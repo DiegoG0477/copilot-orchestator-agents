@@ -369,3 +369,75 @@ When commits are requested, use "type: description" without scopes.
 Supervisors should detect reusable candidates from conversation. If the user did not clearly say the rule is permanent for the sprint, they ask once whether it should be saved. Related candidates should be batched into one concise question.
 
 For important technical choices, supervisors use `request_decision`, ask the user with concrete options/trade-offs, then call `resolve_decision` after the user answers. Scope-changing choices can be persisted as `scope_approval` and resumed in the **same worker session**.
+
+
+## V3.3.1 / 0.3.4 — project context and session-isolation fixes
+
+Real Antigravity usage exposed three additional problems:
+
+1. The supervisor had no safe way to know the current repo after built-in tools were removed, so it tried nonexistent tools such as `get_current_directory`, `run_command`, and `read_file`.
+2. A static `~/ai-sprints/default` workspace allowed unrelated objectives/repos to collide with stale task/worker state.
+3. A new objective in the same repo could be forced onto an old Copilot session, causing unnecessary context reload and high AI-credit consumption.
+
+0.3.4 fixes these issues.
+
+### project_context
+
+A new lightweight MCP tool:
+
+```text
+project_context()
+→ launch cwd
+→ exact git repo root
+→ branch
+→ auto-derived sprint workspace
+→ compact current sprint/task summary
+```
+
+Supervisors call it first and never guess repo paths.
+
+### Automatic repo/branch sprint isolation
+
+The MCP launcher now derives a workspace from the actual launch repo + branch:
+
+```text
+~/ai-sprints/<repo>-<branch>-<repoHash>
+```
+
+The installer no longer injects one static `ORCHESTRATOR_WORKSPACE` into every project. It configures:
+
+```text
+ORCHESTRATOR_AUTO_WORKSPACE=1
+ORCHESTRATOR_SPRINTS_ROOT=~/ai-sprints
+```
+
+This prevents one project's active workers from contaminating another project or branch.
+
+### Safer path handling
+
+Worker/repo tools now:
+
+- default to the exact repo captured at MCP launch;
+- safely expand `~/...`;
+- resolve relative paths against the MCP launch cwd;
+- no longer require the supervisor to invent an absolute repo path.
+
+### New objective vs. same objective
+
+Successful worker turns now mark the durable task `completed`. A follow-up for the **same objective** may still call `continue_worker`, which reopens the task for that turn.
+
+A genuinely new objective creates a new task + new worker session. It must not reuse a previous worker merely because the repo is the same.
+
+This is important for token/credit efficiency: resuming an old session for an unrelated task can pull a large stale context into the new request.
+
+### Easier recovery calls
+
+`worker_status` accepts either `sessionId` or `taskId` and can infer the worker when exactly one current-repo worker exists.
+
+`continue_worker` accepts `taskId` instead of requiring the supervisor to know both session id and repo path.
+
+### Antigravity custom-agent tools
+
+The custom supervisor remains isolated from general repo editing with `excludeDefaultComponents: true`, but explicitly enables the built-in `ask_question` tool so important choices and sprint-configuration candidates can be asked interactively.
+
+The supervisor should never call nonexistent cwd/file helper tools. Use `project_context` for repo/workspace information and `ask_question` for user decisions.
