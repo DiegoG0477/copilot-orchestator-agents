@@ -109,6 +109,25 @@ function clip(text: unknown, max = 12000) {
   return value.length <= max ? value : `${value.slice(0, max)}\n...[truncated by orchestrator]`;
 }
 
+function compactTelemetry(telemetry: any) {
+  return {
+    aiCredits: telemetry?.usage?.aiCredits ?? null,
+    sessionAiCreditsTotal: telemetry?.usage?.sessionAiCreditsTotal ?? null,
+    durationMs: telemetry?.durationMs ?? null,
+    modelCalls: telemetry?.usage?.modelCalls ?? null,
+    inputTokens: telemetry?.usage?.inputTokens ?? null,
+    outputTokens: telemetry?.usage?.outputTokens ?? null,
+    reasoningTokens: telemetry?.usage?.reasoningTokens ?? null,
+    cacheReadTokens: telemetry?.usage?.cacheReadTokens ?? null,
+    cacheWriteTokens: telemetry?.usage?.cacheWriteTokens ?? null,
+    cacheReadShare: telemetry?.usage?.cacheReadShare ?? null,
+    toolCalls: telemetry?.tools?.total ?? null,
+    toolFailures: telemetry?.tools?.failures ?? null,
+    maxContextUtilizationPct: telemetry?.context?.maxContextUtilizationPct ?? null,
+    compactions: telemetry?.context?.compactions ?? null,
+  };
+}
+
 function expandHome(value: string) {
   if (value === "~") return os.homedir();
   if (value.startsWith("~/")) return path.join(os.homedir(), value.slice(2));
@@ -507,7 +526,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
           workerSessionId: sessionId,
         });
         await saveRun(workspace, { runId, kind: "worker.spawn", sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, aiCredits, telemetry, needsApproval, pendingDecisionId: pendingDecision?.id || null, baselineSnapshotId: baseline, answer, createdAt, finishedAt: new Date().toISOString() });
-        return textResult({ taskId: durableTask.id, sessionId, runId, profile: resolvedProfileName, model: resolvedModel, repo: resolvedRepo, aiCredits, telemetry, needsApproval, pendingDecision, baselineSnapshotId: baseline, result: answer });
+        return textResult({ taskId: durableTask.id, sessionId, runId, profile: resolvedProfileName, model: resolvedModel, repo: resolvedRepo, aiCredits, usage: compactTelemetry(telemetry), needsApproval, pendingDecision, baselineSnapshotId: baseline, result: answer });
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         const usageAfter = await safeUsageSnapshot(session);
@@ -682,7 +701,7 @@ ${message}` });
         workerSessionId: activeSessionId,
       });
       await saveRun(workspace, { runId, kind: "worker.continue", sessionId: activeSessionId, recoveredFromSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, profile: prior?.profile ?? null, model: prior?.model || "unknown", aiCredits, telemetry, needsApproval, pendingDecisionId: pendingDecision?.id || null, answer, finishedAt: new Date().toISOString() });
-      return textResult({ taskId: durableTaskId ?? null, sessionId: activeSessionId, recoveredFromSessionId, runId, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, aiCredits, telemetry, needsApproval, pendingDecision, result: answer });
+      return textResult({ taskId: durableTaskId ?? null, sessionId: activeSessionId, recoveredFromSessionId, runId, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, aiCredits, usage: compactTelemetry(telemetry), needsApproval, pendingDecision, result: answer });
     },
   );
 
