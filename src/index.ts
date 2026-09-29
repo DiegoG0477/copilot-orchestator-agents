@@ -33,7 +33,7 @@ import { snapshotRepo } from "./git.js";
 import { aggregateRunTelemetry, attachTurnTelemetry, recommendRollover, safeUsageSnapshot } from "./telemetry.js";
 import { ensureCodegraph, makeCodegraphTool } from "./codegraph.js";
 import { makeReadonlyGitTool, parseScoutRoutingDecision, SCOUT_POLICY } from "./scout.js";
-import { WRITER_POLICY } from "./writer.js";
+import { makeWriterFileTool, WRITER_POLICY } from "./writer.js";
 
 const MCP_INSTANCE_ID = `mcp-${randomUUID()}`;
 const MCP_STARTED_AT = new Date().toISOString();
@@ -125,7 +125,7 @@ function clip(text: unknown, max = 12000) {
   return value.length <= max ? value : `${value.slice(0, max)}\n...[truncated by orchestrator]`;
 }
 
-function workerSessionTools(role: "scout" | "writer" | "implementation" | "reviewer", repo: string) {
+function workerSessionTools(role: "scout" | "writer" | "implementation" | "reviewer", repo: string, allowedPaths: string[] = []) {
   if (role === "scout") {
     return {
       tools: [makeCodegraphTool(repo), makeReadonlyGitTool(repo)],
@@ -133,9 +133,10 @@ function workerSessionTools(role: "scout" | "writer" | "implementation" | "revie
     };
   }
   if (role === "writer") {
+    if (!allowedPaths.length) throw new Error("Writer session requires a non-empty allowedPaths allowlist.");
     return {
-      tools: [],
-      availableTools: ["view", "grep", "glob", "edit"],
+      tools: [makeWriterFileTool(repo, allowedPaths)],
+      availableTools: ["view", "grep", "glob", "docs_write_file"],
     };
   }
   return {
