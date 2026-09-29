@@ -1,4 +1,4 @@
-# Copilot Orchestrator V4.2
+# Copilot Orchestrator V4.4
 
 A technology-agnostic MCP control plane for delegating coding work from a lightweight supervisor (Antigravity or Codex) to autonomous GitHub Copilot workers.
 
@@ -8,7 +8,7 @@ A technology-agnostic MCP control plane for delegating coding work from a lightw
 You
  └─ Supervisor: Antigravity / Codex
       ├─ durable sprint memory (.orchestrator/)
-      ├─ task routing: cheap/default/deep/fallback
+      ├─ task routing: scout/validator/writer/cheap/default/deep/fallback
       └─ MCP: copilot-workers
            └─ GitHub Copilot SDK
                 └─ persistent worker session
@@ -82,6 +82,7 @@ and creates:
 ~/.local/bin/copilot-workers-mcp
 ~/.local/bin/copilot-orchestrator
 ~/.local/bin/codex-orchestrator
+~/.local/bin/agy-orchestrator
 ```
 
 If GitHub Copilot is not authenticated yet:
@@ -1562,3 +1563,205 @@ npm run build
 ```
 
 Fully restart Agy/Codex after installation.
+
+
+# V4.4 / 1.4.0 — selective implementation + engineering plugins
+
+V4.4 is driven by the 2026-09-29 ZombieBox V4.3 run: low-cost Scout/Validator/Writer lanes worked, but Sonnet implementation still dominated total credits. The new rule is:
+
+```text
+Scout / Validator localize the problem
+        ↓
+cheap implementation FIRST
+        ↓
+Validator
+        ↓
+green → STOP
+
+cheap exposes real complexity / fails materially
+        ↓
+default / Sonnet
+
+genuinely hard protocol/concurrency/architecture
+        ↓
+deep
+```
+
+## Implementation economics
+
+Logical soft targets now default to:
+
+```text
+cheap    12 AI credits
+default  14 AI credits
+deep     18 AI credits
+```
+
+The SDK hard cap remains >=30 because Copilot requires it. Soft targets are orchestration guards, not spending goals.
+
+When preparatory evidence/validation recommends ordinary implementation, `spawn_worker(profile="default")` is rejected until:
+- a cheap implementation attempt exists, or
+- the user explicitly resolves a `route_default` decision.
+
+`spawn_worker` itself defaults to `cheap`.
+
+## Exact lane identity
+
+A durable task can contain Scout, Validator, Writer and Implementation sessions. V4.4 no longer treats "latest worker" as a safe identity.
+
+```text
+rollover_worker(
+  taskId=...,
+  sourceSessionId="worker-...",
+  decisionId=...
+)
+```
+
+`approve_worker_budget` likewise requires an exact `sessionId`.
+
+`continue_worker(taskId=...)` works only when that task has exactly one worker session; otherwise pass `sessionId` explicitly.
+
+`task_usage(taskId=...)` prefers the latest implementation lane for its rollover recommendation instead of accidentally selecting a newer Validator/Writer/Scout lane.
+
+## Full-access supervisor launchers
+
+Installer creates:
+
+```bash
+codex-orchestrator
+agy-orchestrator
+```
+
+`codex-orchestrator` launches:
+
+```bash
+codex --profile orchestrator --dangerously-bypass-approvals-and-sandbox
+```
+
+so new Codex supervisor sessions start in Full Access without manually changing permissions.
+
+`agy-orchestrator` launches:
+
+```bash
+agy --agent copilot-orchestrator --dangerously-skip-permissions
+```
+
+so the MCP supervisor agent is selected at startup and Antigravity permission prompts are auto-approved.
+
+These commands intentionally disable normal permission prompts. Use them only in trusted repositories/environments. Normal `codex` and `agy` remain unchanged.
+
+## Engineering plugins
+
+Bundled prompt-overlay plugins:
+
+```text
+ui
+security-owasp
+performance
+dry
+functional
+solid
+repo-style
+```
+
+List them locally with:
+
+```text
+list_plugins()
+```
+
+Examples:
+
+```text
+spawn_scout(
+  plugins=["security-owasp","performance"]
+)
+
+spawn_worker(
+  profile="cheap",
+  plugins=["ui","solid","repo-style"]
+)
+```
+
+The principles are intentionally pragmatic:
+- OWASP review is evidence/threat-boundary driven.
+- Performance work should be measured or structurally justified.
+- DRY targets duplicated knowledge, not every repeated line.
+- Functional programming is used where pure transformations/explicit state help.
+- SOLID is heuristic guidance and does not force Clean Architecture.
+- UI follows the repository's design system and accessibility/focus patterns.
+
+Plugins do not create extra workers by themselves.
+
+## Durable repository CODE_PROFILE
+
+V4.4 adds:
+
+```text
+scan_code_profile
+code_profile
+```
+
+`scan_code_profile` runs one low-cost read-only Luna pass that records the repository's established:
+
+- naming/file layout;
+- error handling and logging;
+- dependency/state patterns;
+- concurrency/async idioms;
+- test naming, fixtures and assertions;
+- abstraction/DRY/functional/SOLID tendencies;
+- UI/component conventions when present;
+- representative files/symbols;
+- path-specific style differences;
+- legacy areas not to imitate.
+
+The result lives outside source control at:
+
+```text
+<workspace>/.orchestrator/code-profile.json
+```
+
+When a CODE_PROFILE exists, implementation workers automatically receive `repo-style`, even if it was not explicitly requested.
+
+Normal workflow:
+
+```text
+project_context
+↓
+code_profile
+↓
+absent? scan_code_profile once
+↓
+Scout / Validator
+↓
+cheap implementation + repo-style
+↓
+Validator
+```
+
+Do not regenerate the profile for every task; refresh only after meaningful convention/architecture changes.
+
+## Upgrade
+
+```bash
+git checkout v4.4-selective-implementation-plugins
+git pull
+npm install
+npm run check
+npm run build
+./install.sh
+```
+
+Then fully restart old supervisor sessions.
+
+For Codex:
+```bash
+cd /path/to/repo
+codex-orchestrator
+```
+
+For Antigravity:
+```bash
+cd /path/to/repo
+agy-orchestrator
+```
