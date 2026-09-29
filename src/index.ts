@@ -1528,6 +1528,9 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
 
       const scoutEvidence = await latestEvidencePackForTask(workspace, durableTask.id);
       const validationAuthorization = await validationAuthorizationStatus(workspace, durableTask, capabilities);
+      if (validationAuthorization.auth?.enabled && !validationAuthorization.allowed && validationAuthorization.reason === "task_validation_budget_exhausted") {
+        throw new Error(`Task-level validation authorization is exhausted (${validationAuthorization.spent.toFixed(2)} / ${validationAuthorization.auth.maxTaskAiCredits.toFixed(2)} AI credits). Ask the user whether to renew/increase the validation authorization before spawning another Validator.`);
+      }
       if (!scoutEvidence && !allowWithoutEvidenceReason?.trim() && !validationAuthorization.allowed) {
         throw new Error("spawn_validator requires a scout EVIDENCE_PACK, a precise allowWithoutEvidenceReason, or an active task-level validation authorization.");
       }
