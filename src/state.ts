@@ -3,6 +3,7 @@ import { mkdir, readFile, readdir, writeFile, appendFile, stat } from "node:fs/p
 import path from "node:path";
 
 export type TaskStatus = "planned" | "active" | "blocked" | "completed" | "cancelled";
+export type TaskWorkKind = "investigation" | "documentation" | "implementation" | "mixed";
 
 export type SupervisorBinding = {
   client: string;
@@ -61,6 +62,8 @@ export type TaskState = {
   id: string;
   title: string;
   goal: string;
+  objectiveKey?: string | null;
+  workKind?: TaskWorkKind;
   repo?: string | null;
   status: TaskStatus;
   acceptanceCriteria: string[];
@@ -90,7 +93,7 @@ export type WorkerState = {
   lastCredits?: number | null;
   lastRunId?: string | null;
   ownerInstanceId?: string | null;
-  role?: "scout" | "implementation" | "reviewer";
+  role?: "scout" | "writer" | "implementation" | "reviewer";
   rolloverFromSessionId?: string | null;
   rolloverReason?: string | null;
 };
@@ -324,6 +327,8 @@ export async function createTask(input: {
   acceptanceCriteria?: string[];
   constraints?: string[];
   approvedScopeChanges?: string[];
+  objectiveKey?: string;
+  workKind?: TaskWorkKind;
 }) {
   const sprint = await loadSprint(input.workspace);
   if (!sprint) throw new Error("No active sprint. Call ensure_sprint first.");
@@ -332,6 +337,8 @@ export async function createTask(input: {
     id,
     title: input.title,
     goal: input.goal,
+    objectiveKey: input.objectiveKey?.trim() || null,
+    workKind: input.workKind || "mixed",
     repo: input.repo ? path.resolve(input.repo) : null,
     status: input.status || "planned",
     acceptanceCriteria: input.acceptanceCriteria || [],
@@ -373,6 +380,8 @@ export async function updateTask(input: {
   approvedScopeChangesToRemove?: string[];
   baselineSnapshotId?: string | null;
   latestEvidencePackId?: string | null;
+  objectiveKey?: string | null;
+  workKind?: TaskWorkKind;
 }) {
   const task = await loadTask(input.workspace, input.id);
   if (!task) throw new Error(`Unknown task ${input.id}`);
@@ -396,6 +405,8 @@ export async function updateTask(input: {
   if (removeApprovals.size) task.approvedScopeChanges = task.approvedScopeChanges.filter((x) => !removeApprovals.has(x));
   if (input.baselineSnapshotId !== undefined) task.baselineSnapshotId = input.baselineSnapshotId;
   if (input.latestEvidencePackId !== undefined) task.latestEvidencePackId = input.latestEvidencePackId;
+  if (input.objectiveKey !== undefined) task.objectiveKey = input.objectiveKey?.trim() || null;
+  if (input.workKind !== undefined) task.workKind = input.workKind;
   if (input.workerSessionId && !task.workerSessions.includes(input.workerSessionId)) task.workerSessions.push(input.workerSessionId);
   task.updatedAt = now();
   const p = statePaths(input.workspace);
@@ -427,6 +438,7 @@ export async function saveEvidencePack(workspace: string | undefined, input: {
   profile: string;
   content: string;
   usage?: Record<string, unknown> | null;
+  recommendedAction?: "stop" | "writer" | "default" | "deep" | "user_decision" | "unknown";
 }) {
   const p = await ensureStateDirs(workspace);
   const evidenceId = `EVID-${randomUUID().slice(0, 8)}`;
@@ -441,6 +453,7 @@ export async function saveEvidencePack(workspace: string | undefined, input: {
     createdAt,
     content: input.content,
     usage: input.usage ?? null,
+    recommendedAction: input.recommendedAction || "unknown",
   };
   await writeJson(path.join(p.evidence, `${evidenceId}.json`), value);
   await updateTask({ workspace, id: input.taskId, latestEvidencePackId: evidenceId });
