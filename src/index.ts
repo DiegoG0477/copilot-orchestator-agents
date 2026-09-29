@@ -632,11 +632,23 @@ When the user changes to a materially different technical objective (for example
   server.registerTool(
     "project_context",
     {
-      description: "Return the current MCP launch repository, branch, and automatically isolated sprint workspace. Call this first instead of guessing cwd/repo paths or trying shell/read tools.",
-      inputSchema: z.object({}),
+      description: "Resolve project context without assuming the launch directory is itself a Git repo. In a multi-service Linux directory, pass repo=<specific service repo path> when the user names the service. If omitted and no repo contains the launch cwd, returns requiresRepoSelection=true plus discovered repo candidates; it never auto-selects among sibling microservices.",
+      inputSchema: z.object({
+        repo: z.string().optional().describe("Optional specific service/repository path. May be a subdirectory inside that repo. Use this when the launch directory contains multiple independent Git repos."),
+      }),
     },
-    async () => {
-      const project = currentProjectContext();
+    async ({ repo }) => {
+      const project = currentProjectContext(repo);
+      if (!project.repo) {
+        return textResult({
+          ...project,
+          codegraph: null,
+          codeProfile: null,
+          plugins: pluginCatalog(),
+          sprint: null,
+          guidance: "No Git repo is selected. Do not create a sprint against the parent Linux directory. Use the service/repo named by the user and call project_context(repo=...) again. repoCandidates are suggestions only; never auto-select among multiple services.",
+        });
+      }
       const codegraph = await ensureCodegraph(project.repo);
       const sprint = await loadSprint(project.workspace);
       const codeProfile = await loadCodeProfile(project.workspace);
