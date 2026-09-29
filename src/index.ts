@@ -2527,6 +2527,10 @@ ${approvedScopeChanges.length ? approvedScopeChanges.map((x) => `- ${x}`).join("
 ENGINEERING PLUGINS:
 ${rolloverPlugins.text || "- None."}
 
+EXPENSIVE ESCALATION CONTRACT:
+${prior.escalationContract ? JSON.stringify(prior.escalationContract, null, 2) : "- None."}
+Shell access: ${prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit") ? "enabled" : "disabled; deterministic commands/tests belong to Validator"}
+
 REPOSITORY BASELINE:
 ${baseline ? baseline : "None recorded."}
 
@@ -2970,6 +2974,10 @@ ${approvedScopeChanges.length ? approvedScopeChanges.map((x) => `- ${x}`).join("
 
 ENGINEERING PLUGINS
 ${continuedPlugins.text || "- None."}
+
+EXPENSIVE ESCALATION CONTRACT
+${prior.escalationContract ? JSON.stringify(prior.escalationContract, null, 2) : "- None."}
+Shell access: ${prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit") ? "enabled" : "disabled; deterministic commands/tests belong to Validator"}
 
 REPOSITORY BASELINE
 ${baseline ? `Baseline snapshot: ${baseline}.` : "No baseline snapshot is attached."}
