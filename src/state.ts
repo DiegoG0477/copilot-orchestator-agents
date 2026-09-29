@@ -32,6 +32,7 @@ export type DecisionRequest = {
   context?: string | null;
   sourceWorkerSessionId?: string | null;
   requiresFreshUserReply?: boolean;
+  freshUserReplyConfirmed?: boolean;
   persistHint?: "decision" | "constraint" | "preference" | "scope_approval" | "none";
   status: "pending" | "resolved" | "cancelled";
   answer?: string | null;
@@ -775,6 +776,7 @@ export async function resolveDecision(input: {
   }
 
   decision.status = "resolved";
+  decision.freshUserReplyConfirmed = decision.requiresFreshUserReply ? input.freshUserReply === true : Boolean(input.freshUserReply);
   decision.answer = input.answer.trim();
   decision.resolutionCode = input.resolutionCode?.trim() || null;
   decision.resolvedAt = now();
