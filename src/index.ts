@@ -1405,6 +1405,7 @@ COST TARGET
     async ({ workspace, repo, taskId, taskTitle, objectiveKey, task, acceptanceCriteria, profile, model, maxAiCredits, newLaneReason, routingDecisionId }) => {
       const resolvedRepo = resolveRepoPath(repo);
       if (profile === "scout") throw new Error("Use spawn_scout for read-only scout work; spawn_worker is for implementation/review lanes.");
+      if (profile === "validator") throw new Error("Use spawn_validator for deterministic runtime/test validation; do not spend an implementation worker just to drive commands.");
       if (profile === "writer") throw new Error("Use spawn_writer for documentation/report/handoff work; do not spend an implementation worker on evidence-to-Markdown tasks.");
       const mappedProfile = await resolveModelProfile(profile);
       const modelMatchesProfile = !model || model === mappedProfile.model;
@@ -1431,9 +1432,9 @@ COST TARGET
           const taskWorkers = durableTask.workerSessions
             .map((id) => existingWorkers.find((w) => w.sessionId === id))
             .filter(Boolean) as Array<any>;
-          const hasImplementation = taskWorkers.some((w) => w.role !== "scout" && w.role !== "writer");
+          const hasImplementation = taskWorkers.some((w) => !["scout", "validator", "writer"].includes(w.role || ""));
           const allPrepCompleted = taskWorkers.length > 0 && taskWorkers.every((w) =>
-            (w.role === "scout" || w.role === "writer") && w.status === "completed"
+            ["scout", "validator", "writer"].includes(w.role || "") && w.status === "completed"
           );
           if (hasImplementation || !allPrepCompleted) {
             const previous = durableTask.workerSessions[durableTask.workerSessions.length - 1];
@@ -1471,7 +1472,10 @@ COST TARGET
       const taskConstraints = durableTask.constraints || [];
       const approvedScopeChanges = durableTask.approvedScopeChanges || [];
       const scoutEvidence = await latestEvidencePackForTask(workspace, durableTask.id);
+      const validationPack = await latestValidationPackForTask(workspace, durableTask.id);
       const evidenceAction = scoutEvidence?.recommendedAction || "unknown";
+      const validationAction = validationPack?.recommendedAction || "unknown";
+      const routeAction = validationPack ? validationAction : evidenceAction;
 
       if (durableTask.workKind === "documentation") {
         throw new Error(`Task ${durableTask.id} is documentation-only. Use spawn_writer; default/deep implementation workers are blocked for this work kind.`);
@@ -1488,17 +1492,22 @@ COST TARGET
         }
       }
 
-      const needsExplicitRoute =
-        Boolean(scoutEvidence) &&
-        (evidenceAction === "writer" || evidenceAction === "stop" || evidenceAction === "user_decision" || evidenceAction === "unknown");
-      if (needsExplicitRoute && !routingDecision) {
-        const preferred = evidenceAction === "writer" ? "spawn_writer" : "ask the user";
-        throw new Error(`Scout evidence ${scoutEvidence?.id} recommends '${evidenceAction}'. Do not invoke an implementation model automatically; ${preferred}. If the user explicitly changes the requested deliverable, resolve a routing decision with route_default/route_deep and pass routingDecisionId.`);
+      if (!validationPack && evidenceAction === "validator") {
+        throw new Error(`Scout evidence ${scoutEvidence?.id} recommends deterministic validation. Use spawn_validator before invoking an implementation model.`);
       }
 
-      if (profile === "deep" && scoutEvidence && evidenceAction !== "deep") {
+      const routeSource = validationPack ? `validation ${validationPack.id}` : scoutEvidence ? `scout evidence ${scoutEvidence.id}` : "no preparatory pack";
+      const needsExplicitRoute =
+        Boolean(validationPack || scoutEvidence) &&
+        (routeAction === "writer" || routeAction === "stop" || routeAction === "user_decision" || routeAction === "unknown");
+      if (needsExplicitRoute && !routingDecision) {
+        const preferred = routeAction === "writer" ? "spawn_writer" : "ask the user";
+        throw new Error(`${routeSource} recommends '${routeAction}'. Do not invoke an implementation model automatically; ${preferred}. If the user explicitly changes the requested deliverable, resolve a routing decision with route_default/route_deep and pass routingDecisionId.`);
+      }
+
+      if (profile === "deep" && (validationPack || scoutEvidence) && routeAction !== "deep") {
         if (!routingDecision || routingDecision.resolutionCode !== "route_deep") {
-          throw new Error(`Deep escalation is not justified by scout evidence ('${evidenceAction}'). Ask the user and resolve a route_deep decision before using the deep profile.`);
+          throw new Error(`Deep escalation is not justified by ${routeSource} ('${routeAction}'). Ask the user and resolve a route_deep decision before using the deep profile.`);
         }
       }
       if (routingDecision?.resolutionCode === "route_default" && profile === "deep") {
@@ -1557,8 +1566,12 @@ APPROVED SCOPE CHANGES
 ${approvedScopeChanges.length ? approvedScopeChanges.map((x) => `- ${x}`).join("\n") : "- None."}
 
 SCOUT EVIDENCE PACK
-${scoutEvidence ? clip(scoutEvidence.content, 8000) : "- None. If discovery is needed, use CodeGraph first and keep it targeted."}
-${scoutEvidence ? "Treat this as prior evidence. Do not repeat broad discovery; verify only exact details needed for implementation." : ""}
+${scoutEvidence ? clip(scoutEvidence.content, 6500) : "- None. If discovery is needed, use CodeGraph first and keep it targeted."}
+
+VALIDATION PACK
+${validationPack ? clip(validationPack.content, 6500) : "- None."}
+
+${scoutEvidence || validationPack ? "Treat these packs as prior evidence. Do not repeat broad discovery or deterministic validation; verify only exact details needed for implementation." : ""}
 
 REPOSITORY BASELINE
 ${baseline ? `A baseline snapshot exists: ${baseline}. Treat pre-existing dirty work as user/pre-sprint work unless your own tool calls changed it.` : "No baseline snapshot is attached. Do not make unsupported claims about authorship of pre-existing uncommitted changes."}
