@@ -476,6 +476,234 @@ A completed scout is not a competing implementation lane; a later implementation
   );
 
   server.registerTool(
+    "spawn_scout",
+    {
+      description: "Start a cheap READ-ONLY evidence scout for code archaeology, cross-file discovery, git/log inspection, test-coverage inspection, or QA evidence gathering. The scout cannot edit or run shell/build/test commands. It stores a compact evidence pack for a later implementation worker.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        repo: z.string().optional().describe("Repo/worktree path. Omit to use current project repo."),
+        taskId: z.string().optional().describe("Existing durable task id. If omitted, a task is created."),
+        taskTitle: z.string().optional(),
+        question: z.string().min(1).describe("Focused read-only investigation question. Do not ask for implementation."),
+        acceptanceCriteria: z.array(z.string()).default([]),
+        maxAiCredits: z.number().min(5).max(30).optional().describe("Optional scout cap. Cannot exceed the configured scout profile cap."),
+        newLaneReason: z.string().optional().describe("Required only when this task already has a non-scout worker and a new read-only review lane is intentionally requested."),
+      }),
+    },
+    async ({ workspace, repo, taskId, taskTitle, question, acceptanceCriteria, maxAiCredits, newLaneReason }) => {
+      const resolvedRepo = resolveRepoPath(repo);
+      const resolvedScout = await resolveModelProfile("scout");
+      const profileCap = resolvedScout.maxAiCredits ?? 12;
+      if (maxAiCredits !== undefined && maxAiCredits > profileCap) {
+        throw new Error(`Cannot start scout above configured scout cap ${profileCap}.`);
+      }
+      const resolvedMaxAiCredits = maxAiCredits ?? profileCap;
+      if (resolvedMaxAiCredits < 5 || resolvedMaxAiCredits > 30) {
+        throw new Error(`Scout maxAiCredits must be between 5 and 30; got ${resolvedMaxAiCredits}`);
+      }
+
+      let durableTask = taskId ? await loadTask(workspace, taskId) : null;
+      if (taskId && !durableTask) throw new Error(`Unknown task ${taskId}`);
+      if (!durableTask) {
+        durableTask = await createTask({
+          workspace,
+          title: taskTitle || question.split("\n")[0].slice(0, 90),
+          goal: question,
+          repo: resolvedRepo,
+          status: "active",
+          acceptanceCriteria,
+        });
+      }
+
+      const workers = await listWorkers(workspace);
+      const taskWorkers = durableTask.workerSessions
+        .map((id) => workers.find((w) => w.sessionId === id))
+        .filter(Boolean) as Array<any>;
+      const blocking = taskWorkers.find((w) => w.role !== "scout" && (w.status === "running" || w.status === "completed"));
+      if (blocking && !newLaneReason?.trim()) {
+        throw new Error(`Task ${durableTask.id} already has non-scout worker ${blocking.sessionId}. Do not add a scout after implementation unless an explicit independent review lane is intended; pass newLaneReason.`);
+      }
+      const liveScout = taskWorkers.find((w) => w.role === "scout" && w.status === "running");
+      if (liveScout) throw new Error(`Scout ${liveScout.sessionId} is already running for task ${durableTask.id}.`);
+
+      let baseline = durableTask.baselineSnapshotId || null;
+      if (!baseline) {
+        const snapshot = await snapshotRepo(workspace, resolvedRepo);
+        baseline = snapshot.snapshotId;
+        await updateTask({ workspace, id: durableTask.id, baselineSnapshotId: baseline });
+        durableTask = (await loadTask(workspace, durableTask.id)) || durableTask;
+      }
+
+      const sprint = await loadSprint(workspace);
+      const sprintConstraints = sprint?.constraints || [];
+      const sprintPreferences = sprint?.preferences || [];
+      const taskConstraints = durableTask.constraints || [];
+
+      const sessionId = `scout-${randomUUID()}`;
+      const runId = `run-${randomUUID()}`;
+      const createdAt = new Date().toISOString();
+
+      await upsertWorker(workspace, {
+        sessionId,
+        taskId: durableTask.id,
+        repo: resolvedRepo,
+        role: "scout",
+        profile: "scout",
+        model: resolvedScout.model,
+        maxAiCredits: resolvedMaxAiCredits,
+        status: "running",
+        createdAt,
+        updatedAt: createdAt,
+        lastCredits: 0,
+        lastRunId: runId,
+        ownerInstanceId: MCP_INSTANCE_ID,
+      });
+      await updateTask({ workspace, id: durableTask.id, workerSessionId: sessionId, status: "active" });
+
+      const copilot = await getClient();
+      const capability = workerSessionTools("scout", resolvedRepo);
+      const session = await copilot.createSession({
+        sessionId,
+        model: resolvedScout.model,
+        workingDirectory: resolvedRepo,
+        streaming: true,
+        tools: capability.tools,
+        availableTools: capability.availableTools,
+        sessionLimits: { maxAiCredits: resolvedMaxAiCredits },
+        onPermissionRequest: async () => ({ kind: "approve-once" }),
+      });
+
+      const usageBefore = await safeUsageSnapshot(session);
+      const turnTelemetry = attachTurnTelemetry(session);
+      const prompt = `${SCOUT_POLICY}
+
+TASK ID: ${durableTask.id}
+
+SPRINT CONSTRAINTS
+${sprintConstraints.length ? sprintConstraints.map((x) => `- ${x}`).join("\n") : "- None."}
+
+TASK CONSTRAINTS
+${taskConstraints.length ? taskConstraints.map((x) => `- ${x}`).join("\n") : "- None."}
+
+SPRINT PREFERENCES
+${sprintPreferences.length ? sprintPreferences.map((x) => `- ${x}`).join("\n") : "- None."}
+
+REPOSITORY BASELINE
+${baseline || "None."}
+
+READ-ONLY QUESTION
+${question}
+
+ACCEPTANCE CRITERIA
+${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n") : "- Produce the minimum source-grounded evidence needed to decide the next action."}`;
+
+      try {
+        const response = await sendWorkerTurn(session, prompt);
+        const usageAfter = await safeUsageSnapshot(session);
+        const telemetry = turnTelemetry.finish(usageBefore, usageAfter);
+        const answer = clip(response?.data?.content ?? null, SCOUT_OUTPUT_MAX_CHARS);
+        const evidence = await saveEvidencePack(workspace, {
+          taskId: durableTask.id,
+          sessionId,
+          model: resolvedScout.model,
+          profile: "scout",
+          content: answer,
+          usage: compactTelemetry(telemetry),
+        });
+        await upsertWorker(workspace, {
+          sessionId,
+          taskId: durableTask.id,
+          repo: resolvedRepo,
+          role: "scout",
+          profile: "scout",
+          model: resolvedScout.model,
+          maxAiCredits: resolvedMaxAiCredits,
+          status: "completed",
+          createdAt,
+          updatedAt: new Date().toISOString(),
+          lastCredits: telemetry.usage.aiCredits,
+          lastRunId: runId,
+          ownerInstanceId: MCP_INSTANCE_ID,
+        });
+        await updateTask({
+          workspace,
+          id: durableTask.id,
+          status: "active",
+          latestResult: `Scout evidence pack ${evidence.id} ready. Use it before spawning an implementation worker.`,
+          latestCredits: telemetry.usage.aiCredits,
+          workerSessionId: sessionId,
+          latestEvidencePackId: evidence.id,
+        });
+        await saveRun(workspace, {
+          runId,
+          kind: "worker.scout",
+          taskId: durableTask.id,
+          sessionId,
+          repo: resolvedRepo,
+          role: "scout",
+          profile: "scout",
+          model: resolvedScout.model,
+          aiCredits: telemetry.usage.aiCredits,
+          telemetry,
+          evidencePackId: evidence.id,
+          answer,
+          createdAt,
+          finishedAt: new Date().toISOString(),
+        });
+        return textResult({
+          taskId: durableTask.id,
+          sessionId,
+          runId,
+          role: "scout",
+          profile: "scout",
+          model: resolvedScout.model,
+          maxAiCredits: resolvedMaxAiCredits,
+          aiCredits: telemetry.usage.aiCredits,
+          usage: compactTelemetry(telemetry),
+          evidencePackId: evidence.id,
+          result: answer,
+          guidance: "If implementation is needed, spawn_worker on the SAME durable task. It will receive this evidence pack automatically; do not repeat discovery.",
+        });
+      } catch (error) {
+        const usageAfter = await safeUsageSnapshot(session);
+        const telemetry = turnTelemetry.finish(usageBefore, usageAfter);
+        const message = error instanceof Error ? error.message : String(error);
+        await upsertWorker(workspace, {
+          sessionId,
+          taskId: durableTask.id,
+          repo: resolvedRepo,
+          role: "scout",
+          profile: "scout",
+          model: resolvedScout.model,
+          maxAiCredits: resolvedMaxAiCredits,
+          status: "failed",
+          createdAt,
+          updatedAt: new Date().toISOString(),
+          lastCredits: telemetry.usage.aiCredits,
+          lastRunId: runId,
+          ownerInstanceId: MCP_INSTANCE_ID,
+        });
+        await saveRun(workspace, {
+          runId,
+          kind: "worker.scout",
+          taskId: durableTask.id,
+          sessionId,
+          repo: resolvedRepo,
+          role: "scout",
+          profile: "scout",
+          model: resolvedScout.model,
+          aiCredits: telemetry.usage.aiCredits,
+          telemetry,
+          error: message,
+          createdAt,
+          finishedAt: new Date().toISOString(),
+        });
+        throw error;
+      }
+    },
+  );
+
+  server.registerTool(
     "spawn_worker",
     {
       description: "Start one autonomous Copilot worker in a repository/worktree and wait for its concise result. The worker owns repo inspection, edits, shell commands, builds/tests, logs, and local reproduction.",
