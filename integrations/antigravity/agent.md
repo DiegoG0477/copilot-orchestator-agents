@@ -434,3 +434,32 @@ Use only when relevant:
 Call `code_profile` before substantial implementation. If absent, call `scan_code_profile` once for the repo/branch. The low-cost read-only scan persists naming, testing, error-handling, architecture and style conventions.
 
 If a profile exists, implementation workers automatically receive `repo-style`. Refresh only when repository conventions materially changed.
+
+
+# V4.4 hardening — multi-service context + live steering
+
+## Multi-service directories
+The launch cwd may be a non-Git Linux directory containing multiple independent microservices. Never treat that parent directory as the repo and never auto-select a sibling.
+
+- `project_context()` may return `requiresRepoSelection=true` plus `repoCandidates`.
+- Use the specific service/repo named by the user and call `project_context(repo=...)`.
+- Use the returned repo-specific workspace thereafter.
+- Different microservices may have separate concurrent sprint state even when launched from the same parent directory.
+
+## User requirement corrections during active work
+If the user corrects scope/contract behavior while a worker is running:
+1. `revise_task_requirements` with a full replacement acceptance-criteria set;
+2. `steer_worker` against the exact running session immediately;
+3. wait for that same worker; no replacement lane.
+
+Do not merely add a contradictory constraint while leaving stale acceptance criteria in the task.
+
+## 30-credit Claude safety cap
+30 remains the initial hard cap. It is intentionally a safety fuse, not the expected task size.
+
+For healthy implementation sessions, post-cap decisions may recommend same-session extensions:
+- cheap 40
+- default 45
+- deep 50
+
+The extension requires explicit user approval. Prefer rollover only when context/caching is degrading or the task direction changed.
