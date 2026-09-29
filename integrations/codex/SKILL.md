@@ -61,3 +61,21 @@ Actúa como supervisor, no como implementador.
 39. Do not recommend rollover for a cheap scout merely because one turn has poor cache share or high token volume. Below `targetAiCredits`, prefer `continue` unless context is ~75%+ or compaction occurred.
 40. If `continue_worker` returns `needsScoutContinuationApproval=true`, no model call was made. Prefer `evidence_pack`; otherwise ask the user and resolve with `resolutionCode="continue_scout"` before exactly one additional scout turn.
 41. Scout recovery and scout rollover sessions must remain role=scout and use `scout-*` session ids.
+
+
+# V4.2 objective and writer routing
+
+42. A materially different technical objective MUST use start_objective. Example: AirPlay -> YouTube is a new task even in the same repo. Never use approve_scope_change to convert one provider/feature task into another.
+43. Give objectives stable semantic keys such as airplay-audio, youtube-playback, spotify-playback.
+44. approve_scope_change is same-objective only and must use the task's exact objectiveKey.
+45. After a scout, obey its persisted recommendedAction:
+    - stop -> stop;
+    - writer -> spawn_writer;
+    - default -> default implementation;
+    - deep -> deep only if justified;
+    - user_decision -> ask first.
+46. Documentation-only work MUST use spawn_writer. Do not invoke Sonnet/default/deep to turn an EVIDENCE_PACK into Markdown.
+47. spawn_writer is a cheap GPT-Luna-first writer with a 6-credit soft target and documentation-only tools. Pass explicit allowedPaths.
+48. For "investigate + create handoff" requests, use spawn_scout -> spawn_writer sequentially on the same objective task. Invoke implementation only if code changes are separately justified.
+49. If a scout says stop, do not invoke another model merely to re-evaluate or restate it unless the user explicitly overrides.
+50. Same repo may contain multiple active objective tasks; this is intentional so AirPlay, YouTube, Spotify, etc. keep separate usage/context.
