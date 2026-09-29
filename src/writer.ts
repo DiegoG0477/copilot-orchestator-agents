@@ -1,3 +1,53 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { defineTool } from "@github/copilot-sdk";
+import * as z from "zod/v4";
+
+function normalizeRelative(value: string) {
+  const normalized = path.posix.normalize(String(value).replaceAll("\\", "/")).replace(/^\.\//, "");
+  if (!normalized || normalized === "." || normalized.startsWith("../") || normalized.includes("/../") || path.posix.isAbsolute(normalized)) {
+    throw new Error(`Invalid writer path: ${value}`);
+  }
+  return normalized;
+}
+
+export function makeWriterFileTool(repo: string, allowedPaths: string[]) {
+  const resolvedRepo = path.resolve(repo);
+  const allowed = new Map<string, string>();
+  for (const item of allowedPaths) {
+    const rel = normalizeRelative(item);
+    const absolute = path.resolve(resolvedRepo, rel);
+    if (absolute !== resolvedRepo && !absolute.startsWith(resolvedRepo + path.sep)) {
+      throw new Error(`Writer allowlist escapes repository: ${item}`);
+    }
+    allowed.set(rel, absolute);
+  }
+
+  return defineTool("docs_write_file", {
+    description: "Create or replace one UTF-8 documentation/config text file. The path must exactly match the writer allowlist supplied by the orchestrator. Cannot write product-code or unlisted paths.",
+    parameters: z.object({
+      path: z.string().min(1).describe("Repo-relative path. Must exactly match an allowed path."),
+      content: z.string().describe("Complete UTF-8 file contents to write."),
+    }),
+    skipPermission: true,
+    defer: "never",
+    handler: async ({ path: requested, content }) => {
+      const rel = normalizeRelative(requested);
+      const absolute = allowed.get(rel);
+      if (!absolute) {
+        throw new Error(`Writer path '${rel}' is not allowed. Allowed paths: ${[...allowed.keys()].join(", ")}`);
+      }
+      await mkdir(path.dirname(absolute), { recursive: true });
+      await writeFile(absolute, content, "utf8");
+      return {
+        ok: true,
+        path: rel,
+        bytes: Buffer.byteLength(content, "utf8"),
+      };
+    },
+  });
+}
+
 export const WRITER_POLICY = `
 You are a low-cost documentation writer, not an implementation engineer.
 
@@ -10,8 +60,9 @@ Hard scope:
 - Documentation/config prose only.
 - No product-code edits.
 - No shell, build, tests, ADB, deploy, commit, push, package install, network actions, or architecture changes.
-- Use only view/grep/glob/edit.
-- Modify only the paths explicitly allowed by the task prompt.
+- Use only view/grep/glob and docs_write_file.
+- docs_write_file is hard restricted to the exact ALLOWED PATHS supplied by the orchestrator.
+- Modify only those explicitly allowed paths.
 - If evidence is insufficient for a requested factual claim, say so in the document instead of researching broadly.
 
 Cost discipline:
