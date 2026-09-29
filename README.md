@@ -1848,3 +1848,135 @@ Changes:
 - Rollover remains preferred when cache/context efficiency is actually deteriorating.
 
 This keeps the worst-case first-turn exposure bounded while reducing the repeated 30-credit rollover pattern seen in long Claude tasks.
+
+
+# V4.4.2 / 1.4.2 — expensive-lane governance patch
+
+This patch is driven by measured runs where Scout/Validator/cheap lanes were inexpensive while repeated Claude Sonnet sessions consumed tens of AI credits, often without editing source.
+
+## Fresh approval for every expensive lane
+
+A new `default`, `deep`, `fallback`, or explicit-model implementation lane now requires a NEW durable `escalation` decision after the latest implementation result.
+
+```text
+request_decision(category="escalation", requiresFreshUserReply=true)
+→ show the user the exact decision
+→ WAIT for a NEW user message
+→ resolve_decision(freshUserReply=true)
+→ spawn / rollover / increase expensive lane
+```
+
+Earlier broad instructions such as "finish the repair" are not reusable authorization for unlimited Sonnet sessions.
+
+The same fresh-reply rule applies to:
+- every NEW expensive implementation lane;
+- every rollover of an expensive lane;
+- every budget extension of an expensive lane.
+
+## Source-grounded escalation contract
+
+Every expensive implementation must provide:
+
+```text
+sourcePackId
+targetSymbols[]
+ownedPaths[]
+intendedSemanticChange
+cheapLimitation
+```
+
+The source pack must be the task's current EVID/VALID pack. Default/deep is therefore reserved for an already-localized semantic change, not open-ended archaeology.
+
+## Expensive shell is disabled by default
+
+```text
+default/deep implementation
+→ CodeGraph + view/grep/glob + edit
+
+Validator
+→ deterministic commands/tests/build-like checks
+```
+
+An expensive worker can receive shell only with `allowShell=true` plus an explicit reason. This prevents paying Sonnet mainly to drive `go test`, `mvn test`, Docker inspection, etc.
+
+## No-edit watchdog
+
+Expensive implementation turns are live-monitored.
+
+Defaults:
+```text
+warning: ~4 model calls and >=20s with no edit
+abort:   ~7 model calls and >=55s with no edit
+```
+
+The warning immediately steers the active worker: either make the already-justified bounded edit or return a concise handoff. Prolonged no-edit exploration is aborted rather than allowing a 20–30 credit read-only Sonnet turn.
+
+Config:
+```text
+ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_CALLS
+ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_CALLS
+ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_MS
+ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_MS
+```
+
+A watchdog abort must not be followed by an automatic new expensive lane.
+
+## Engineering task completion is validation-gated
+
+Implementation worker completion no longer marks an engineering task completed.
+
+```text
+implementation
+→ post-change Validator
+→ VALIDATION_DECISION: stop
+→ finalize_task
+→ completed
+```
+
+`finalize_task` rejects completion when:
+- no validation pack exists;
+- the validation does not recommend STOP;
+- the validation predates the latest implementation;
+- a worker is still running;
+- a task decision remains unresolved.
+
+`update_task(status="completed")` is rejected for non-documentation engineering tasks.
+
+## Durable Validator authorization
+
+Repeated focused validation can be authorized once:
+
+```text
+set_validation_authorization(
+  taskId=...,
+  maxTaskAiCredits=15,
+  capabilities=["readonly","focused_tests"],
+  note="Focused host tests for this objective; no ADB/device tests"
+)
+```
+
+Within that exact capability + cumulative task-credit envelope, Validator can spawn/continue without asking again after every small sub-credit test pass. Expanding capability, device access, or budget requires another authorization.
+
+## User corrections during active work
+
+Use:
+
+```text
+revise_task_requirements
+→ steer_worker(exact live session)
+```
+
+The current acceptance criteria are replaced atomically and the prior contract remains only in versioned history. `steer_worker` injects the correction into the currently-running Copilot turn instead of waiting for stale expensive work to finish.
+
+## Claude cap strategy remains conservative
+
+Initial hard cap stays at 30 AI credits as a safety fuse. Model profiles retain user-approved extension ceilings:
+
+```text
+cheap       30 → 40
+default     30 → 45
+deep        30 → 50
+fallback    30 → 45
+```
+
+For expensive lanes, an extension itself requires a fresh escalation decision. The goal is to preserve a healthy cached session when worthwhile without exposing the first Sonnet call to an automatic 45–50 credit runaway.
