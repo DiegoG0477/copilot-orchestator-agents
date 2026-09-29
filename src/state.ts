@@ -83,6 +83,7 @@ export type WorkerState = {
   profile?: string | null;
   model: string;
   maxAiCredits?: number | null;
+  targetAiCredits?: number | null;
   status: "running" | "completed" | "failed" | "paused";
   createdAt: string;
   updatedAt: string;
