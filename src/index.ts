@@ -2190,7 +2190,7 @@ ${message}`;
         workspace: workspaceField,
         sessionId: z.string().optional().describe("Worker session id. Omit when taskId is supplied; the latest worker for that task is resolved automatically."),
         repo: z.string().optional().describe("Omit to reuse the persisted worker repo/current launch repo. '~/' is expanded safely."),
-        taskId: z.string().optional().describe("Task id. Can be used instead of sessionId."),
+        taskId: z.string().optional().describe("Task id. Can be used instead of sessionId only when the task has exactly one worker lane; otherwise provide sessionId explicitly."),
         message: z.string().min(1),
         maxAiCredits: z.number().min(30).max(500).optional().describe("Optional lower/equal SDK cap only. Copilot sessions require >=30; scout soft targets are stored separately."),
       }),
@@ -2201,7 +2201,16 @@ ${message}`;
       let resolvedSessionId = sessionId;
       if (!resolvedSessionId && taskId) {
         const task = await loadTask(workspace, taskId);
-        resolvedSessionId = task?.workerSessions.at(-1);
+        if (!task) throw new Error(`Unknown task ${taskId}`);
+        if (task.workerSessions.length === 1) {
+          resolvedSessionId = task.workerSessions[0];
+        } else if (task.workerSessions.length > 1) {
+          const candidates = task.workerSessions
+            .map((id) => workers.find((w) => w.sessionId === id))
+            .filter(Boolean)
+            .map((w) => `${w!.sessionId} [${w!.role || "implementation"}/${w!.profile || "explicit"}]`);
+          throw new Error(`Task ${taskId} has multiple worker lanes. V4.4 will not guess the continuation target. Provide sessionId explicitly. Candidates: ${candidates.join(", ")}`);
+        }
       }
       if (!resolvedSessionId) {
         const projectRepo = resolveRepoPath(repo);
@@ -2290,6 +2299,7 @@ ${message}`;
           targetAiCredits: prior.targetAiCredits ?? null,
           allowedPaths: prior.allowedPaths || [],
           validatorCapabilities: prior.validatorCapabilities || [],
+          plugins: prior.plugins || [],
           status: "running",
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
@@ -2304,8 +2314,8 @@ ${message}`;
       const usageBefore = await safeUsageSnapshot(session);
       const usedBeforeCredits = usageBefore.totalNanoAiu / 1e9;
 
-      if ((workerRole === "scout" || workerRole === "validator" || workerRole === "writer") && durableTaskId) {
-        const targetAiCredits = Math.max(1, prior.targetAiCredits ?? (workerRole === "scout" ? 12 : workerRole === "validator" ? 8 : 6));
+      if (durableTaskId && prior.targetAiCredits && prior.targetAiCredits > 0) {
+        const targetAiCredits = Math.max(1, prior.targetAiCredits);
         const approvedExtraTurn = hasFreshLowCostContinuationApproval(
           sprint,
           activeSessionId,
@@ -2325,7 +2335,7 @@ ${message}`;
             workspace,
             id: durableTaskId,
             status: "blocked",
-            blockedReason: `${workerRole === "scout" ? "Scout" : workerRole === "validator" ? "Validator" : "Writer"} soft target reached: ${usedBeforeCredits.toFixed(2)} / ${targetAiCredits.toFixed(2)} credits. Existing result remains available without another model call.`,
+            blockedReason: `${workerRole === "scout" ? "Scout" : workerRole === "validator" ? "Validator" : workerRole === "writer" ? "Writer" : "Implementation"} soft target reached: ${usedBeforeCredits.toFixed(2)} / ${targetAiCredits.toFixed(2)} credits. Existing result remains available without another model call.`,
           });
           return textResult({
             taskId: durableTaskId,
@@ -2343,7 +2353,9 @@ ${message}`;
               ? "No model call was made. Prefer evidence_pack(taskId=...) or STOP. To authorize exactly one additional scout turn, resolve this decision with resolutionCode='continue_scout' and call continue_worker again."
               : workerRole === "validator"
                 ? "No model call was made. Prefer validation_pack(taskId=...) or STOP. To authorize exactly one additional validator turn, resolve this decision with resolutionCode='continue_validator' and call continue_worker again."
-                : "No model call was made. Prefer the current documentation/result or STOP. To authorize exactly one additional writer turn, resolve this decision with resolutionCode='continue_writer' and call continue_worker again.",
+                : workerRole === "writer"
+                  ? "No model call was made. Prefer the current documentation/result or STOP. To authorize exactly one additional writer turn, resolve this decision with resolutionCode='continue_writer' and call continue_worker again."
+                  : "No model call was made. Prefer the current implementation handoff or a fresh same-role rollover. To authorize exactly one more focused implementation turn, resolve with resolutionCode='continue_implementation'.",
           });
         }
       }
@@ -2389,6 +2401,7 @@ Continue from the repository's current state and the follow-up below. Do not red
 `
         : "";
       const activePolicy = workerRole === "scout" ? SCOUT_POLICY : workerRole === "validator" ? VALIDATOR_POLICY : workerRole === "writer" ? WRITER_POLICY : WORKER_POLICY;
+      const continuedPlugins = await pluginContext(workspace, prior.plugins || []);
       const response = await sendWorkerTurn(session, `${activePolicy}
 
 SPRINT CONSTRAINTS
@@ -2402,6 +2415,9 @@ ${sprintPreferences.length ? sprintPreferences.map((x) => `- ${x}`).join("\n") :
 
 APPROVED SCOPE CHANGES
 ${approvedScopeChanges.length ? approvedScopeChanges.map((x) => `- ${x}`).join("\n") : "- None."}
+
+ENGINEERING PLUGINS
+${continuedPlugins.text || "- None."}
 
 REPOSITORY BASELINE
 ${baseline ? `Baseline snapshot: ${baseline}.` : "No baseline snapshot is attached."}
@@ -2439,7 +2455,7 @@ ${message}`);
       const pendingDecision = needsApproval && durableTaskId
         ? await persistApprovalDecision(workspace, durableTaskId, activeSessionId, answer)
         : null;
-      await upsertWorker(workspace, { sessionId: activeSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, role: workerRole, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, targetAiCredits: prior.targetAiCredits ?? null, allowedPaths: prior.allowedPaths || [], validatorCapabilities: prior.validatorCapabilities || [], status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
+      await upsertWorker(workspace, { sessionId: activeSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, role: workerRole, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, targetAiCredits: prior.targetAiCredits ?? null, allowedPaths: prior.allowedPaths || [], validatorCapabilities: prior.validatorCapabilities || [], plugins: prior.plugins || [], status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
       if (durableTaskId) await updateTask({
         workspace,
         id: durableTaskId,
