@@ -315,7 +315,7 @@ async function persistLowCostTargetDecision(
   workspace: string | undefined,
   taskId: string,
   sessionId: string,
-  role: "scout" | "validator" | "writer" | "implementation",
+  role: "scout" | "validator" | "writer" | "implementation" | "reviewer",
   used: number,
   target: number,
 ) {
@@ -377,7 +377,7 @@ function hasFreshLowCostContinuationApproval(
   sprint: any,
   sessionId: string,
   workerUpdatedAt: string,
-  role: "scout" | "validator" | "writer" | "implementation",
+  role: "scout" | "validator" | "writer" | "implementation" | "reviewer",
 ) {
   const workerUpdated = Date.parse(workerUpdatedAt || "") || 0;
   const resolutionCode = role === "scout" ? "continue_scout" : role === "validator" ? "continue_validator" : role === "writer" ? "continue_writer" : "continue_implementation";
