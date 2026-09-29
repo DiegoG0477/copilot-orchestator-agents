@@ -3,7 +3,7 @@ import { mkdir, readFile, readdir, writeFile, appendFile, stat } from "node:fs/p
 import path from "node:path";
 
 export type TaskStatus = "planned" | "active" | "blocked" | "completed" | "cancelled";
-export type TaskWorkKind = "investigation" | "documentation" | "implementation" | "mixed";
+export type TaskWorkKind = "investigation" | "validation" | "documentation" | "implementation" | "mixed";
 
 export type SupervisorBinding = {
   client: string;
