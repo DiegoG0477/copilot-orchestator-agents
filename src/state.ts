@@ -359,6 +359,60 @@ export async function createTask(input: {
   return task;
 }
 
+export async function startObjective(input: {
+  workspace?: string;
+  objectiveKey: string;
+  title: string;
+  goal: string;
+  repo?: string;
+  workKind?: TaskWorkKind;
+  acceptanceCriteria?: string[];
+  constraints?: string[];
+}) {
+  const sprint = await loadSprint(input.workspace);
+  if (!sprint) throw new Error("No active sprint. Call ensure_sprint first.");
+  const key = input.objectiveKey.trim().toLowerCase();
+  if (!key) throw new Error("objectiveKey is required.");
+
+  const tasks = await listTasks(input.workspace);
+  const existing = tasks.find((t) =>
+    (t.objectiveKey || "").trim().toLowerCase() === key &&
+    t.status !== "cancelled"
+  );
+  if (existing) {
+    return {
+      created: false,
+      task: existing,
+      guidance: "Objective already has a durable task. Continue/reopen this task rather than mutating another objective.",
+    };
+  }
+
+  const task = await createTask({
+    workspace: input.workspace,
+    title: input.title,
+    goal: input.goal,
+    repo: input.repo,
+    status: "active",
+    acceptanceCriteria: input.acceptanceCriteria || [],
+    constraints: input.constraints || [],
+    objectiveKey: key,
+    workKind: input.workKind || "mixed",
+  });
+
+  const otherActive = tasks
+    .filter((t) => (t.status === "active" || t.status === "planned" || t.status === "blocked") && t.id !== task.id)
+    .map((t) => ({ id: t.id, objectiveKey: t.objectiveKey || null, title: t.title, status: t.status }));
+
+  return {
+    created: true,
+    task,
+    otherActiveObjectives: otherActive,
+    guidance: otherActive.length
+      ? "A new objective received a separate durable task. Existing objectives were preserved and not scope-mutated."
+      : "New objective task created.",
+  };
+}
+
 export async function loadTask(workspace: string | undefined, id: string) {
   const p = statePaths(workspace);
   const file = path.join(p.tasks, `${id}.json`);
@@ -520,6 +574,8 @@ export async function sprintContext(workspace?: string) {
       id: t.id,
       title: t.title,
       goal: t.goal,
+      objectiveKey: t.objectiveKey || null,
+      workKind: t.workKind || "mixed",
       repo: t.repo,
       status: t.status,
       acceptanceCriteria: t.acceptanceCriteria,
@@ -530,8 +586,8 @@ export async function sprintContext(workspace?: string) {
       workerSessions: t.workerSessions,
       latestResult: t.latestResult,
     })),
-    blocked: blocked.map((t) => ({ id: t.id, title: t.title, reason: t.blockedReason })),
-    recentlyCompleted: completed.map((t) => ({ id: t.id, title: t.title, latestResult: t.latestResult, latestCredits: t.latestCredits })),
+    blocked: blocked.map((t) => ({ id: t.id, objectiveKey: t.objectiveKey || null, workKind: t.workKind || "mixed", title: t.title, reason: t.blockedReason })),
+    recentlyCompleted: completed.map((t) => ({ id: t.id, objectiveKey: t.objectiveKey || null, workKind: t.workKind || "mixed", title: t.title, latestResult: t.latestResult, latestCredits: t.latestCredits })),
     supervisorBindings: sprint.supervisorBindings.slice(-8),
   };
 }
