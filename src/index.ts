@@ -814,6 +814,78 @@ When the user changes to a materially different technical objective (for example
   );
 
   server.registerTool(
+    "revise_task_requirements",
+    {
+      description: "Atomically reconcile a user's corrected requirements. Replaces stale acceptance criteria instead of layering contradictory constraints. Use immediately when the user corrects scope/contract behavior.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        taskId: z.string().min(1),
+        summary: z.string().min(1).describe("Concise user-authoritative correction summary."),
+        goal: z.string().optional(),
+        acceptanceCriteria: z.array(z.string()).describe("Complete authoritative replacement set after the correction; omit stale/superseded criteria."),
+        constraintsToAdd: z.array(z.string()).default([]),
+        constraintsToRemove: z.array(z.string()).default([]),
+      }),
+    },
+    async ({ workspace, taskId, summary, goal, acceptanceCriteria, constraintsToAdd, constraintsToRemove }) => {
+      const task = await updateTask({
+        workspace,
+        id: taskId,
+        goal,
+        acceptanceCriteriaReplace: acceptanceCriteria,
+        requirementRevisionSummary: summary,
+        constraintsToAdd,
+        constraintsToRemove,
+        status: "active",
+        blockedReason: null,
+      });
+      return textResult({
+        task,
+        guidance: "Requirements reconciled and versioned. If a worker turn is currently running, call steer_worker immediately with the exact sessionId so it receives the correction mid-turn instead of finishing stale work.",
+      });
+    },
+  );
+
+  server.registerTool(
+    "steer_worker",
+    {
+      description: "Inject a user correction into a currently running Copilot worker turn using SDK immediate steering. Use for scope/contract corrections instead of waiting for the expensive turn to finish. Requires exact sessionId.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        taskId: z.string().min(1),
+        sessionId: z.string().min(1),
+        correction: z.string().min(1).describe("Exact authoritative correction to apply now. Do not invent new scope."),
+      }),
+    },
+    async ({ workspace, taskId, sessionId, correction }) => {
+      const task = await loadTask(workspace, taskId);
+      if (!task) throw new Error(`Unknown task ${taskId}`);
+      if (!task.workerSessions.includes(sessionId)) {
+        throw new Error(`Session ${sessionId} does not belong to task ${taskId}.`);
+      }
+      const workers = await listWorkers(workspace);
+      const worker = workers.find((w) => w.sessionId === sessionId);
+      if (!worker) throw new Error(`Unknown worker ${sessionId}`);
+      const live = liveWorkerSessions.get(sessionId);
+      if (!live) {
+        throw new Error(`Worker ${sessionId} is not live in this MCP process. Durable requirements may still be revised, but mid-turn steering is unavailable after completion/restart. Use worker_status and then continue/roll over the exact lane as appropriate.`);
+      }
+      const messageId = await live.send({
+        prompt: `USER REQUIREMENT CORRECTION — authoritative and immediate. Reconcile your current plan/edits with this correction before making further changes. Revert/avoid any in-flight work that conflicts with it.\n\n${correction}`,
+        mode: "immediate",
+      });
+      return textResult({
+        taskId,
+        sessionId,
+        workerRole: worker.role || "implementation",
+        messageId,
+        steered: true,
+        guidance: "Correction injected into the active turn. Do not spawn a replacement lane. Wait for this same worker result, then validate against the revised durable acceptance criteria.",
+      });
+    },
+  );
+
+  server.registerTool(
     "request_decision",
     {
       description: "Persist an important question that requires the user's choice before continuing. Use for material technical/scope decisions and for reusable workflow/config candidates that should be confirmed with the user.",
