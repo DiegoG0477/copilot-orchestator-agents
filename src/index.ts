@@ -1,4 +1,6 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { readdirSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -204,9 +206,102 @@ function expandHome(value: string) {
   return value;
 }
 
+function safeSegment(value: string) {
+  return String(value || "repo")
+    .trim()
+    .replace(/[^a-zA-Z0-9._-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 80) || "repo";
+}
+
+function gitValue(args: string[], cwd: string) {
+  try {
+    return execFileSync("git", ["-C", cwd, ...args], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    return "";
+  }
+}
+
+function resolveGitRepo(candidate: string) {
+  const root = gitValue(["rev-parse", "--show-toplevel"], candidate);
+  if (!root) return null;
+  const branch = gitValue(["branch", "--show-current"], root) || gitValue(["rev-parse", "--short", "HEAD"], root) || "detached";
+  return { repo: path.normalize(root), branch };
+}
+
+function workspaceForRepo(repo: string, branch: string) {
+  const sprintsRoot = path.resolve(process.env.ORCHESTRATOR_SPRINTS_ROOT || path.join(os.homedir(), "ai-sprints"));
+  const repoHash = createHash("sha256").update(repo).digest("hex").slice(0, 8);
+  return path.join(sprintsRoot, `${safeSegment(path.basename(repo))}-${safeSegment(branch)}-${repoHash}`);
+}
+
+function discoverGitRepos(root: string, maxDepth = 2, maxResults = 40) {
+  const out = new Set<string>();
+  const ignored = new Set([".git", "node_modules", "target", "build", "dist", ".next", ".gradle", ".idea", ".vscode", "vendor"]);
+  const visit = (dir: string, depth: number) => {
+    if (out.size >= maxResults || depth > maxDepth) return;
+    let entries: Array<ReturnType<typeof readdirSync>[number]> = [];
+    try { entries = readdirSync(dir, { withFileTypes: true }) as any; } catch { return; }
+    for (const entry of entries as any[]) {
+      if (out.size >= maxResults) break;
+      if (!entry.isDirectory() || ignored.has(entry.name) || entry.name.startsWith(".")) continue;
+      const child = path.join(dir, entry.name);
+      const detected = resolveGitRepo(child);
+      if (detected?.repo) {
+        out.add(detected.repo);
+        continue;
+      }
+      visit(child, depth + 1);
+    }
+  };
+  visit(root, 1);
+  return [...out].sort();
+}
+
+function deriveProjectContext(repoOverride?: string | null) {
+  const launchCwd = process.env.ORCHESTRATOR_LAUNCH_CWD || process.cwd();
+  const contextRoot = process.env.ORCHESTRATOR_CONTEXT_ROOT || launchCwd;
+  const explicit = repoOverride?.trim();
+  const candidate = explicit ? resolveRepoPath(explicit) : (process.env.ORCHESTRATOR_REPO || launchCwd);
+  const detected = resolveGitRepo(candidate);
+  if (explicit && !detected) {
+    throw new Error(`project_context repo '${candidate}' is not inside a Git repository. In a multi-service directory, pass the specific service repository path named by the user.`);
+  }
+  if (detected) {
+    return {
+      launchCwd,
+      contextRoot,
+      repo: detected.repo,
+      branch: detected.branch,
+      workspace: workspaceForRepo(detected.repo, detected.branch),
+      requiresRepoSelection: false,
+      repoCandidates: [] as string[],
+      mcpInstanceId: MCP_INSTANCE_ID,
+      mcpStartedAt: MCP_STARTED_AT,
+    };
+  }
+  return {
+    launchCwd,
+    contextRoot,
+    repo: null as string | null,
+    branch: null as string | null,
+    workspace: resolveWorkspace(),
+    requiresRepoSelection: true,
+    repoCandidates: discoverGitRepos(contextRoot),
+    mcpInstanceId: MCP_INSTANCE_ID,
+    mcpStartedAt: MCP_STARTED_AT,
+  };
+}
+
 function resolveRepoPath(repo?: string | null) {
-  const fallback = process.env.ORCHESTRATOR_REPO || process.env.ORCHESTRATOR_LAUNCH_CWD || process.cwd();
+  const fallback = process.env.ORCHESTRATOR_REPO || "";
   const raw = repo?.trim() || fallback;
+  if (!raw) {
+    throw new Error("No repository is selected. This launch context may contain multiple microservices. Call project_context(repo='/path/to/the/service-repo') using the service named by the user.");
+  }
   const expanded = expandHome(raw);
   if (path.isAbsolute(expanded)) return path.normalize(expanded);
   const base = process.env.ORCHESTRATOR_LAUNCH_CWD || process.cwd();
@@ -240,15 +335,8 @@ function requireObjectiveForNewTask(objectiveKey: string | undefined, operation:
   return key;
 }
 
-function currentProjectContext() {
-  return {
-    launchCwd: process.env.ORCHESTRATOR_LAUNCH_CWD || process.cwd(),
-    repo: resolveRepoPath(),
-    branch: process.env.ORCHESTRATOR_BRANCH || null,
-    workspace: resolveWorkspace(),
-    mcpInstanceId: MCP_INSTANCE_ID,
-    mcpStartedAt: MCP_STARTED_AT,
-  };
+function currentProjectContext(repoOverride?: string | null) {
+  return deriveProjectContext(repoOverride);
 }
 
 async function sendWorkerTurn(session: any, prompt: string) {
