@@ -301,3 +301,28 @@ targetAiCredits  = 12   # orchestrator soft cost target
 Do not pass `maxAiCredits=12` to `spawn_scout`. Normally omit `maxAiCredits` entirely.
 
 If `spawn_scout` returns `softTargetExceeded=true`, do not automatically continue the scout. Prefer using its evidence pack, stopping, or asking the user before another read-only pass.
+
+
+## V4 scout rollover policy refinement
+
+Do not recommend scout rollover merely because a single cheap Luna pass has:
+- low cache-read share;
+- high fresh-input tokens;
+- many tool calls.
+
+For scouts, those are informational signals until cost/context pressure is real.
+
+Scout rollover should become relevant mainly when:
+- cumulative scout spend reaches/exceeds its `targetAiCredits`;
+- the scout has multiple turns with repeated context inefficiency;
+- context utilization reaches ~75%+;
+- compaction occurs.
+
+If the scout is below its soft target and context is healthy, prefer `continue` rather than rollover even if token volume is high.
+
+If a scout has reached its soft target, `continue_worker` now stops locally before another model call and returns `needsScoutContinuationApproval=true`.
+- Prefer the existing `evidence_pack`.
+- If one more scout pass is genuinely needed, ask the user and resolve with `resolutionCode="continue_scout"`.
+- That approval authorizes one additional scout turn; another turn will require a fresh approval if the target is still exceeded.
+
+Recovery/replacement session IDs for scouts must remain `scout-*`, not `worker-*`.
