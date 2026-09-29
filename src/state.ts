@@ -24,6 +24,7 @@ export type SprintState = {
   blocked: string[];
   completed: string[];
   decisions: string[];
+  constraints?: string[];
   supervisorBindings: SupervisorBinding[];
 };
 
@@ -34,6 +35,9 @@ export type TaskState = {
   repo?: string | null;
   status: TaskStatus;
   acceptanceCriteria: string[];
+  constraints?: string[];
+  approvedScopeChanges?: string[];
+  baselineSnapshotId?: string | null;
   createdAt: string;
   updatedAt: string;
   workerSessions: string[];
@@ -83,6 +87,7 @@ export function statePaths(workspace?: string) {
     tasks: path.join(root, "tasks"),
     workers: path.join(root, "workers.json"),
     runs: path.join(root, "runs"),
+    baselines: path.join(root, "baselines"),
   };
 }
 
@@ -107,6 +112,7 @@ export async function ensureStateDirs(workspace?: string) {
   const p = statePaths(workspace);
   await mkdir(p.tasks, { recursive: true });
   await mkdir(p.runs, { recursive: true });
+  await mkdir(p.baselines, { recursive: true });
   if (!(await exists(p.workers))) await writeJson(p.workers, { workers: [] });
   if (!(await exists(p.taskEvents))) await writeFile(p.taskEvents, "", "utf8");
   if (!(await exists(p.decisions))) await writeFile(p.decisions, "# Sprint decisions\n\n", "utf8");
@@ -190,6 +196,7 @@ export async function ensureSprint(input: {
     blocked: [],
     completed: [],
     decisions: [],
+    constraints: [],
     supervisorBindings: input.supervisorClient ? [{ client: input.supervisorClient, externalSessionId: input.externalSessionId ?? null, boundAt: now() }] : [],
   };
   return saveSprint(input.workspace, sprint);
@@ -212,6 +219,8 @@ export async function checkpointSprint(input: {
   goal?: string;
   currentFocus?: string | null;
   decisionsToAdd?: string[];
+  constraintsToAdd?: string[];
+  constraintsToRemove?: string[];
   supervisorClient?: string;
   externalSessionId?: string;
 }) {
@@ -225,6 +234,15 @@ export async function checkpointSprint(input: {
     const p = statePaths(input.workspace);
     for (const d of freshDecisions) await appendFile(p.decisions, `- ${now()} — ${d}\n`, "utf8");
   }
+
+  sprint.constraints ||= [];
+  const addConstraints = (input.constraintsToAdd || []).map((d) => d.trim()).filter(Boolean);
+  for (const constraint of addConstraints) {
+    if (!sprint.constraints.includes(constraint)) sprint.constraints.push(constraint);
+  }
+  const removeConstraints = new Set((input.constraintsToRemove || []).map((d) => d.trim()).filter(Boolean));
+  if (removeConstraints.size) sprint.constraints = sprint.constraints.filter((d) => !removeConstraints.has(d));
+
   if (input.supervisorClient) {
     const duplicate = sprint.supervisorBindings.some((b) => b.client === input.supervisorClient && (b.externalSessionId ?? null) === (input.externalSessionId ?? null));
     if (!duplicate) sprint.supervisorBindings.push({ client: input.supervisorClient, externalSessionId: input.externalSessionId ?? null, boundAt: now() });
@@ -256,6 +274,8 @@ export async function createTask(input: {
   repo?: string;
   status?: TaskStatus;
   acceptanceCriteria?: string[];
+  constraints?: string[];
+  approvedScopeChanges?: string[];
 }) {
   const sprint = await loadSprint(input.workspace);
   if (!sprint) throw new Error("No active sprint. Call ensure_sprint first.");
@@ -267,6 +287,9 @@ export async function createTask(input: {
     repo: input.repo ? path.resolve(input.repo) : null,
     status: input.status || "planned",
     acceptanceCriteria: input.acceptanceCriteria || [],
+    constraints: input.constraints || [],
+    approvedScopeChanges: input.approvedScopeChanges || [],
+    baselineSnapshotId: null,
     createdAt: now(),
     updatedAt: now(),
     workerSessions: [],
@@ -296,6 +319,11 @@ export async function updateTask(input: {
   latestCredits?: number | null;
   blockedReason?: string | null;
   workerSessionId?: string;
+  constraintsToAdd?: string[];
+  constraintsToRemove?: string[];
+  approvedScopeChangesToAdd?: string[];
+  approvedScopeChangesToRemove?: string[];
+  baselineSnapshotId?: string | null;
 }) {
   const task = await loadTask(input.workspace, input.id);
   if (!task) throw new Error(`Unknown task ${input.id}`);
@@ -303,6 +331,21 @@ export async function updateTask(input: {
   if (input.latestResult !== undefined) task.latestResult = input.latestResult;
   if (input.latestCredits !== undefined) task.latestCredits = input.latestCredits;
   if (input.blockedReason !== undefined) task.blockedReason = input.blockedReason;
+  task.constraints ||= [];
+  task.approvedScopeChanges ||= [];
+  for (const constraint of input.constraintsToAdd || []) {
+    const value = constraint.trim();
+    if (value && !task.constraints.includes(value)) task.constraints.push(value);
+  }
+  const removeConstraints = new Set((input.constraintsToRemove || []).map((x) => x.trim()).filter(Boolean));
+  if (removeConstraints.size) task.constraints = task.constraints.filter((x) => !removeConstraints.has(x));
+  for (const approval of input.approvedScopeChangesToAdd || []) {
+    const value = approval.trim();
+    if (value && !task.approvedScopeChanges.includes(value)) task.approvedScopeChanges.push(value);
+  }
+  const removeApprovals = new Set((input.approvedScopeChangesToRemove || []).map((x) => x.trim()).filter(Boolean));
+  if (removeApprovals.size) task.approvedScopeChanges = task.approvedScopeChanges.filter((x) => !removeApprovals.has(x));
+  if (input.baselineSnapshotId !== undefined) task.baselineSnapshotId = input.baselineSnapshotId;
   if (input.workerSessionId && !task.workerSessions.includes(input.workerSessionId)) task.workerSessions.push(input.workerSessionId);
   task.updatedAt = now();
   const p = statePaths(input.workspace);
@@ -352,7 +395,20 @@ export async function sprintContext(workspace?: string) {
       updatedAt: sprint.updatedAt,
     },
     decisions: sprint.decisions.slice(-20),
-    active: active.map((t) => ({ id: t.id, title: t.title, goal: t.goal, repo: t.repo, status: t.status, acceptanceCriteria: t.acceptanceCriteria, latestResult: t.latestResult })),
+    constraints: (sprint.constraints || []).slice(-20),
+    active: active.map((t) => ({
+      id: t.id,
+      title: t.title,
+      goal: t.goal,
+      repo: t.repo,
+      status: t.status,
+      acceptanceCriteria: t.acceptanceCriteria,
+      constraints: t.constraints || [],
+      approvedScopeChanges: t.approvedScopeChanges || [],
+      baselineSnapshotId: t.baselineSnapshotId || null,
+      workerSessions: t.workerSessions,
+      latestResult: t.latestResult,
+    })),
     blocked: blocked.map((t) => ({ id: t.id, title: t.title, reason: t.blockedReason })),
     recentlyCompleted: completed.map((t) => ({ id: t.id, title: t.title, latestResult: t.latestResult, latestCredits: t.latestCredits })),
     supervisorBindings: sprint.supervisorBindings.slice(-8),
