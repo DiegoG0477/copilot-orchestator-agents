@@ -58,6 +58,13 @@ export type SprintState = {
   supervisorBindings: SupervisorBinding[];
 };
 
+export type RequirementRevision = {
+  at: string;
+  summary: string;
+  previousGoal: string;
+  previousAcceptanceCriteria: string[];
+};
+
 export type TaskState = {
   id: string;
   title: string;
@@ -67,6 +74,8 @@ export type TaskState = {
   repo?: string | null;
   status: TaskStatus;
   acceptanceCriteria: string[];
+  requirementVersion?: number;
+  requirementHistory?: RequirementRevision[];
   constraints?: string[];
   approvedScopeChanges?: string[];
   baselineSnapshotId?: string | null;
@@ -372,6 +381,8 @@ export async function createTask(input: {
     repo: input.repo ? path.resolve(input.repo) : null,
     status: input.status || "planned",
     acceptanceCriteria: input.acceptanceCriteria || [],
+    requirementVersion: 1,
+    requirementHistory: [],
     constraints: input.constraints || [],
     approvedScopeChanges: input.approvedScopeChanges || [],
     baselineSnapshotId: null,
@@ -467,10 +478,27 @@ export async function updateTask(input: {
   latestValidationPackId?: string | null;
   objectiveKey?: string | null;
   workKind?: TaskWorkKind;
+  goal?: string;
+  acceptanceCriteriaReplace?: string[];
+  requirementRevisionSummary?: string;
 }) {
   const task = await loadTask(input.workspace, input.id);
   if (!task) throw new Error(`Unknown task ${input.id}`);
   if (input.status !== undefined) task.status = input.status;
+  if (input.goal !== undefined || input.acceptanceCriteriaReplace !== undefined) {
+    const summary = input.requirementRevisionSummary?.trim();
+    if (!summary) throw new Error("Requirement changes require requirementRevisionSummary so superseded criteria remain auditable.");
+    task.requirementHistory ||= [];
+    task.requirementHistory.push({
+      at: now(),
+      summary,
+      previousGoal: task.goal,
+      previousAcceptanceCriteria: [...task.acceptanceCriteria],
+    });
+    task.requirementVersion = (task.requirementVersion || 1) + 1;
+    if (input.goal !== undefined) task.goal = input.goal;
+    if (input.acceptanceCriteriaReplace !== undefined) task.acceptanceCriteria = [...input.acceptanceCriteriaReplace];
+  }
   if (input.latestResult !== undefined) task.latestResult = input.latestResult;
   if (input.latestCredits !== undefined) task.latestCredits = input.latestCredits;
   if (input.blockedReason !== undefined) task.blockedReason = input.blockedReason;
