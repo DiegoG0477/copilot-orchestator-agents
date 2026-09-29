@@ -703,6 +703,8 @@ export async function sprintContext(workspace?: string) {
       repo: t.repo,
       status: t.status,
       acceptanceCriteria: t.acceptanceCriteria,
+      requirementVersion: t.requirementVersion || 1,
+      validationAuthorization: t.validationAuthorization || null,
       constraints: t.constraints || [],
       approvedScopeChanges: t.approvedScopeChanges || [],
       baselineSnapshotId: t.baselineSnapshotId || null,
@@ -711,8 +713,8 @@ export async function sprintContext(workspace?: string) {
       workerSessions: t.workerSessions,
       latestResult: t.latestResult,
     })),
-    blocked: blocked.map((t) => ({ id: t.id, objectiveKey: t.objectiveKey || null, workKind: t.workKind || "mixed", title: t.title, reason: t.blockedReason })),
-    recentlyCompleted: completed.map((t) => ({ id: t.id, objectiveKey: t.objectiveKey || null, workKind: t.workKind || "mixed", title: t.title, latestResult: t.latestResult, latestCredits: t.latestCredits })),
+    blocked: blocked.map((t) => ({ id: t.id, objectiveKey: t.objectiveKey || null, workKind: t.workKind || "mixed", title: t.title, requirementVersion: t.requirementVersion || 1, validationAuthorization: t.validationAuthorization || null, reason: t.blockedReason })),
+    recentlyCompleted: completed.map((t) => ({ id: t.id, objectiveKey: t.objectiveKey || null, workKind: t.workKind || "mixed", title: t.title, requirementVersion: t.requirementVersion || 1, latestValidationPackId: t.latestValidationPackId || null, latestResult: t.latestResult, latestCredits: t.latestCredits })),
     supervisorBindings: sprint.supervisorBindings.slice(-8),
   };
 }
