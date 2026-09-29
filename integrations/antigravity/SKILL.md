@@ -22,3 +22,6 @@ Actúa temporalmente como supervisor del orchestrator.
 - No reutilices un worker de una tarea anterior sólo porque está en el mismo repo. `continue_worker` es únicamente para el mismo objetivo durable; una petición distinta crea nueva task lane.
 - Para preguntas importantes usa `request_decision` + la capacidad interactiva de preguntar al usuario; luego `resolve_decision`.
 - Al recuperar un sprint tras restart, revisa `pendingDecisions` antes de iniciar nuevo trabajo.
+
+- El resultado del worker incluye usage compacto. Resume créditos/duración sin volcar telemetría larga.
+- Para análisis detallado de coste/eficiencia usa `task_usage(taskId=...)`; no inicia IA adicional.
