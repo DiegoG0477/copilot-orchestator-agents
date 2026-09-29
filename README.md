@@ -1,4 +1,4 @@
-# Copilot Orchestrator V3
+# Copilot Orchestrator V3.3
 
 A technology-agnostic MCP control plane for delegating coding work from a lightweight supervisor (Antigravity or Codex) to autonomous GitHub Copilot workers.
 
@@ -19,6 +19,20 @@ You
 ```
 
 The control plane never needs Java-, Next.js-, Go-, ADB-, or project-specific tools. The worker gets generic repository + shell access and discovers the stack itself.
+
+## V3.3 hardening
+
+V3.3 is based on real usage with dirty repositories and partially implemented features. It adds four control-plane guardrails:
+
+- **Durable enforceable constraints.** Sprint/task constraints are injected into every new and resumed worker. Rules like "no builds", "no commits", or "typecheck/lint only" are no longer passive notes.
+- **One worker per task lane.** A task with an existing worker session rejects another `spawn_worker` unless the supervisor provides an explicit `newLaneReason`. Normal iteration uses `continue_worker`.
+- **Git baseline snapshots.** `repo_snapshot` records HEAD, branch, porcelain status, a binary patch for tracked changes, and hashes of untracked files before workers touch a dirty repo.
+- **Scope expansion approval gate.** Workers must return `NEEDS_APPROVAL` before introducing schedulers/crons, infrastructure, deploy config, database migrations, major dependencies, external services, auth/security changes, or broad architectural refactors unless explicitly approved. The supervisor records approval with `approve_scope_change`.
+- **Antigravity supervisor tool isolation.** The installed custom supervisor uses `excludeDefaultComponents: true` so its built-in repo read/write/shell tools are removed; implementation stays behind the `copilot-workers` MCP control plane.
+
+V3.3 also tightens the Antigravity/Codex supervisor contracts so supervisors do not re-open the target repository to independently re-solve worker conclusions.
+
+The MCP now exposes 18 tools (V3.2 exposed 13), adding `repo_snapshot`, `approve_scope_change`, `worker_status`, `request_decision`, and `resolve_decision`.
 
 ## V3 changes
 
@@ -153,7 +167,7 @@ For one delegated task while staying on the normal agent:
 
 Unix status `143` is `128 + SIGTERM(15)`. A stdio MCP host normally terminates its child on reload. Older V2 launchers used `exec tsx ...`, so Antigravity 1.2.x could report the normal SIGTERM shutdown as a reload failure.
 
-V3 runs a small signal-aware launcher that forwards the signal to the MCP server and exits `0` after an expected stop. The installer also clears only Antigravity's generated cache for `copilot-workers` so the 14-tool schema is rediscovered.
+V3 runs a small signal-aware launcher that forwards the signal to the MCP server and exits `0` after an expected stop. The installer also clears only Antigravity's generated cache for `copilot-workers` so the 15-tool schema is rediscovered.
 
 If an old live session still owns the V2 process, fully exit `agy` and relaunch it after installation.
 
@@ -254,3 +268,104 @@ agy
 ```
 
 Do not use `/mcp` from the old `agy` process after upgrading; start a fresh process.
+
+
+## V3.3 workflow example
+
+For a dirty repo with a rule such as "do not build":
+
+```text
+sprint_context
+  ↓
+ensure_sprint
+  ↓
+checkpoint_sprint(
+  constraintsToAdd=[
+    "Do not run build commands. Allowed validation: tsc --noEmit, lint, formatting checks, unit tests.",
+    "Do not git commit, push, deploy, or publish."
+  ]
+)
+  ↓
+create_task
+  ↓
+repo_snapshot(taskId=...)
+  ↓
+spawn_worker(profile="default")   # one lane
+  ↓
+continue_worker(...)              # same task, same cached session
+```
+
+If the worker discovers that a cron is necessary but the task never asked for one:
+
+```text
+worker → NEEDS_APPROVAL
+supervisor → asks user
+user approves
+supervisor → approve_scope_change(taskId, "Add a Vercel Cron ...")
+supervisor → continue_worker(existing session)
+```
+
+The supervisor must not silently approve its own architectural or infrastructure expansion.
+
+## Upgrade to V3.3
+
+Pull the branch/release and rerun:
+
+```bash
+./install.sh
+```
+
+Existing `~/ai-sprints/*` state remains compatible. Old sprint/task JSON files simply lack the new optional `constraints`, `approvedScopeChanges`, and `baselineSnapshotId` fields until they are used.
+
+V3.3 also treats an existing **empty** Antigravity `mcp_config.json` or `settings.json` as an empty configuration instead of failing JSON parsing.
+
+
+### Worker fan-out and timeout discipline
+
+V3.3 treats a worker as a **task lane**, not as a disposable query.
+
+Normal flow:
+
+```text
+one user objective
+  → one durable task
+  → one spawn_worker
+  → continue_worker for audit / implementation / validation / corrections
+```
+
+A second worker requires `newLaneReason`. The MCP also prevents a new worker in the same repository while another active/planned task already owns a worker lane, unless the supervisor explicitly justifies a real parallel/escalation lane.
+
+If the client times out while waiting for `spawn_worker`, **do not respawn**. The original server-side worker may still be running. Use:
+
+```text
+worker_registry
+worker_status(sessionId)
+```
+
+and wait if the status is `running`.
+
+### Interactive decisions and sprint configuration
+
+V3.3 distinguishes:
+
+- **constraints** — hard execution/safety rules injected into workers;
+- **preferences** — reusable workflow/style conventions injected into workers;
+- **decisions** — durable architectural/product conclusions;
+- **pending decisions** — user questions that block or materially affect the workflow.
+
+Examples:
+
+```text
+constraint:
+Do not run builds. Allowed validation: tsc --noEmit, lint, formatting checks and unit tests.
+
+constraint:
+Do not git push, deploy, or publish.
+
+preference:
+When commits are requested, use "type: description" without scopes.
+```
+
+Supervisors should detect reusable candidates from conversation. If the user did not clearly say the rule is permanent for the sprint, they ask once whether it should be saved. Related candidates should be batched into one concise question.
+
+For important technical choices, supervisors use `request_decision`, ask the user with concrete options/trade-offs, then call `resolve_decision` after the user answers. Scope-changing choices can be persisted as `scope_approval` and resumed in the **same worker session**.

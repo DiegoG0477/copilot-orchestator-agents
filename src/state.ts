@@ -10,6 +10,29 @@ export type SupervisorBinding = {
   boundAt: string;
 };
 
+export type DecisionCategory =
+  | "scope"
+  | "workflow"
+  | "architecture"
+  | "validation"
+  | "git"
+  | "deployment"
+  | "other";
+
+export type DecisionRequest = {
+  id: string;
+  taskId?: string | null;
+  category: DecisionCategory;
+  question: string;
+  options: string[];
+  recommendation?: string | null;
+  persistHint?: "decision" | "constraint" | "preference" | "scope_approval" | "none";
+  status: "pending" | "resolved" | "cancelled";
+  answer?: string | null;
+  createdAt: string;
+  resolvedAt?: string | null;
+};
+
 export type SprintState = {
   schemaVersion: 1;
   id: string;
@@ -24,6 +47,9 @@ export type SprintState = {
   blocked: string[];
   completed: string[];
   decisions: string[];
+  constraints?: string[];
+  preferences?: string[];
+  pendingDecisions?: DecisionRequest[];
   supervisorBindings: SupervisorBinding[];
 };
 
@@ -34,6 +60,9 @@ export type TaskState = {
   repo?: string | null;
   status: TaskStatus;
   acceptanceCriteria: string[];
+  constraints?: string[];
+  approvedScopeChanges?: string[];
+  baselineSnapshotId?: string | null;
   createdAt: string;
   updatedAt: string;
   workerSessions: string[];
@@ -83,6 +112,7 @@ export function statePaths(workspace?: string) {
     tasks: path.join(root, "tasks"),
     workers: path.join(root, "workers.json"),
     runs: path.join(root, "runs"),
+    baselines: path.join(root, "baselines"),
   };
 }
 
@@ -107,6 +137,7 @@ export async function ensureStateDirs(workspace?: string) {
   const p = statePaths(workspace);
   await mkdir(p.tasks, { recursive: true });
   await mkdir(p.runs, { recursive: true });
+  await mkdir(p.baselines, { recursive: true });
   if (!(await exists(p.workers))) await writeJson(p.workers, { workers: [] });
   if (!(await exists(p.taskEvents))) await writeFile(p.taskEvents, "", "utf8");
   if (!(await exists(p.decisions))) await writeFile(p.decisions, "# Sprint decisions\n\n", "utf8");
@@ -126,7 +157,7 @@ async function saveSprint(workspace: string | undefined, sprint: SprintState) {
   return sprint;
 }
 
-async function listTasks(workspace?: string): Promise<TaskState[]> {
+export async function listTasks(workspace?: string): Promise<TaskState[]> {
   const p = await ensureStateDirs(workspace);
   const files = (await readdir(p.tasks)).filter((f) => f.endsWith(".json")).sort();
   const out: TaskState[] = [];
@@ -190,6 +221,9 @@ export async function ensureSprint(input: {
     blocked: [],
     completed: [],
     decisions: [],
+    constraints: [],
+    preferences: [],
+    pendingDecisions: [],
     supervisorBindings: input.supervisorClient ? [{ client: input.supervisorClient, externalSessionId: input.externalSessionId ?? null, boundAt: now() }] : [],
   };
   return saveSprint(input.workspace, sprint);
@@ -212,6 +246,10 @@ export async function checkpointSprint(input: {
   goal?: string;
   currentFocus?: string | null;
   decisionsToAdd?: string[];
+  constraintsToAdd?: string[];
+  constraintsToRemove?: string[];
+  preferencesToAdd?: string[];
+  preferencesToRemove?: string[];
   supervisorClient?: string;
   externalSessionId?: string;
 }) {
@@ -225,6 +263,22 @@ export async function checkpointSprint(input: {
     const p = statePaths(input.workspace);
     for (const d of freshDecisions) await appendFile(p.decisions, `- ${now()} — ${d}\n`, "utf8");
   }
+
+  sprint.constraints ||= [];
+  const addConstraints = (input.constraintsToAdd || []).map((d) => d.trim()).filter(Boolean);
+  for (const constraint of addConstraints) {
+    if (!sprint.constraints.includes(constraint)) sprint.constraints.push(constraint);
+  }
+  const removeConstraints = new Set((input.constraintsToRemove || []).map((d) => d.trim()).filter(Boolean));
+  if (removeConstraints.size) sprint.constraints = sprint.constraints.filter((d) => !removeConstraints.has(d));
+
+  sprint.preferences ||= [];
+  for (const preference of (input.preferencesToAdd || []).map((d) => d.trim()).filter(Boolean)) {
+    if (!sprint.preferences.includes(preference)) sprint.preferences.push(preference);
+  }
+  const removePreferences = new Set((input.preferencesToRemove || []).map((d) => d.trim()).filter(Boolean));
+  if (removePreferences.size) sprint.preferences = sprint.preferences.filter((d) => !removePreferences.has(d));
+
   if (input.supervisorClient) {
     const duplicate = sprint.supervisorBindings.some((b) => b.client === input.supervisorClient && (b.externalSessionId ?? null) === (input.externalSessionId ?? null));
     if (!duplicate) sprint.supervisorBindings.push({ client: input.supervisorClient, externalSessionId: input.externalSessionId ?? null, boundAt: now() });
@@ -256,6 +310,8 @@ export async function createTask(input: {
   repo?: string;
   status?: TaskStatus;
   acceptanceCriteria?: string[];
+  constraints?: string[];
+  approvedScopeChanges?: string[];
 }) {
   const sprint = await loadSprint(input.workspace);
   if (!sprint) throw new Error("No active sprint. Call ensure_sprint first.");
@@ -267,6 +323,9 @@ export async function createTask(input: {
     repo: input.repo ? path.resolve(input.repo) : null,
     status: input.status || "planned",
     acceptanceCriteria: input.acceptanceCriteria || [],
+    constraints: input.constraints || [],
+    approvedScopeChanges: input.approvedScopeChanges || [],
+    baselineSnapshotId: null,
     createdAt: now(),
     updatedAt: now(),
     workerSessions: [],
@@ -296,6 +355,11 @@ export async function updateTask(input: {
   latestCredits?: number | null;
   blockedReason?: string | null;
   workerSessionId?: string;
+  constraintsToAdd?: string[];
+  constraintsToRemove?: string[];
+  approvedScopeChangesToAdd?: string[];
+  approvedScopeChangesToRemove?: string[];
+  baselineSnapshotId?: string | null;
 }) {
   const task = await loadTask(input.workspace, input.id);
   if (!task) throw new Error(`Unknown task ${input.id}`);
@@ -303,6 +367,21 @@ export async function updateTask(input: {
   if (input.latestResult !== undefined) task.latestResult = input.latestResult;
   if (input.latestCredits !== undefined) task.latestCredits = input.latestCredits;
   if (input.blockedReason !== undefined) task.blockedReason = input.blockedReason;
+  task.constraints ||= [];
+  task.approvedScopeChanges ||= [];
+  for (const constraint of input.constraintsToAdd || []) {
+    const value = constraint.trim();
+    if (value && !task.constraints.includes(value)) task.constraints.push(value);
+  }
+  const removeConstraints = new Set((input.constraintsToRemove || []).map((x) => x.trim()).filter(Boolean));
+  if (removeConstraints.size) task.constraints = task.constraints.filter((x) => !removeConstraints.has(x));
+  for (const approval of input.approvedScopeChangesToAdd || []) {
+    const value = approval.trim();
+    if (value && !task.approvedScopeChanges.includes(value)) task.approvedScopeChanges.push(value);
+  }
+  const removeApprovals = new Set((input.approvedScopeChangesToRemove || []).map((x) => x.trim()).filter(Boolean));
+  if (removeApprovals.size) task.approvedScopeChanges = task.approvedScopeChanges.filter((x) => !removeApprovals.has(x));
+  if (input.baselineSnapshotId !== undefined) task.baselineSnapshotId = input.baselineSnapshotId;
   if (input.workerSessionId && !task.workerSessions.includes(input.workerSessionId)) task.workerSessions.push(input.workerSessionId);
   task.updatedAt = now();
   const p = statePaths(input.workspace);
@@ -352,9 +431,100 @@ export async function sprintContext(workspace?: string) {
       updatedAt: sprint.updatedAt,
     },
     decisions: sprint.decisions.slice(-20),
-    active: active.map((t) => ({ id: t.id, title: t.title, goal: t.goal, repo: t.repo, status: t.status, acceptanceCriteria: t.acceptanceCriteria, latestResult: t.latestResult })),
+    constraints: (sprint.constraints || []).slice(-20),
+    preferences: (sprint.preferences || []).slice(-20),
+    pendingDecisions: (sprint.pendingDecisions || []).filter((d) => d.status === "pending").slice(-12),
+    active: active.map((t) => ({
+      id: t.id,
+      title: t.title,
+      goal: t.goal,
+      repo: t.repo,
+      status: t.status,
+      acceptanceCriteria: t.acceptanceCriteria,
+      constraints: t.constraints || [],
+      approvedScopeChanges: t.approvedScopeChanges || [],
+      baselineSnapshotId: t.baselineSnapshotId || null,
+      workerSessions: t.workerSessions,
+      latestResult: t.latestResult,
+    })),
     blocked: blocked.map((t) => ({ id: t.id, title: t.title, reason: t.blockedReason })),
     recentlyCompleted: completed.map((t) => ({ id: t.id, title: t.title, latestResult: t.latestResult, latestCredits: t.latestCredits })),
     supervisorBindings: sprint.supervisorBindings.slice(-8),
   };
+}
+
+
+export async function requestDecision(input: {
+  workspace?: string;
+  taskId?: string;
+  category: DecisionCategory;
+  question: string;
+  options?: string[];
+  recommendation?: string;
+  persistHint?: DecisionRequest["persistHint"];
+}) {
+  const sprint = await loadSprint(input.workspace);
+  if (!sprint) throw new Error("No active sprint. Call ensure_sprint first.");
+  sprint.pendingDecisions ||= [];
+
+  const normalizedQuestion = input.question.trim();
+  const duplicate = sprint.pendingDecisions.find(
+    (d) => d.status === "pending" && d.taskId === (input.taskId ?? null) && d.question === normalizedQuestion,
+  );
+  if (duplicate) return duplicate;
+
+  const decision: DecisionRequest = {
+    id: `DEC-${randomUUID().slice(0, 8)}`,
+    taskId: input.taskId ?? null,
+    category: input.category,
+    question: normalizedQuestion,
+    options: (input.options || []).map((x) => x.trim()).filter(Boolean),
+    recommendation: input.recommendation?.trim() || null,
+    persistHint: input.persistHint || "none",
+    status: "pending",
+    answer: null,
+    createdAt: now(),
+    resolvedAt: null,
+  };
+  sprint.pendingDecisions.push(decision);
+  await saveSprint(input.workspace, sprint);
+  return decision;
+}
+
+export async function resolveDecision(input: {
+  workspace?: string;
+  decisionId: string;
+  answer: string;
+  persistAs?: "decision" | "constraint" | "preference" | "scope_approval" | "none";
+  persistedText?: string;
+}) {
+  const sprint = await loadSprint(input.workspace);
+  if (!sprint) throw new Error("No active sprint. Call ensure_sprint first.");
+  sprint.pendingDecisions ||= [];
+  sprint.preferences ||= [];
+  sprint.constraints ||= [];
+
+  const decision = sprint.pendingDecisions.find((d) => d.id === input.decisionId);
+  if (!decision) throw new Error(`Unknown decision ${input.decisionId}`);
+  if (decision.status !== "pending") throw new Error(`Decision ${decision.id} is already ${decision.status}`);
+
+  decision.status = "resolved";
+  decision.answer = input.answer.trim();
+  decision.resolvedAt = now();
+
+  const persistAs = input.persistAs || decision.persistHint || "none";
+  const text = (input.persistedText || decision.answer || "").trim();
+
+  if (text && persistAs === "decision" && !sprint.decisions.includes(text)) sprint.decisions.push(text);
+  if (text && persistAs === "constraint" && !sprint.constraints.includes(text)) sprint.constraints.push(text);
+  if (text && persistAs === "preference" && !sprint.preferences.includes(text)) sprint.preferences.push(text);
+
+  await saveSprint(input.workspace, sprint);
+
+  if (text && persistAs === "scope_approval") {
+    if (!decision.taskId) throw new Error("A scope approval decision must be associated with a task.");
+    await updateTask({ workspace: input.workspace, id: decision.taskId, approvedScopeChangesToAdd: [text], status: "active", blockedReason: null });
+  }
+
+  return { decision, persistedAs: persistAs, persistedText: text || null };
 }

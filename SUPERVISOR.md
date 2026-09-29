@@ -1,25 +1,66 @@
-# Supervisor contract
+# Supervisor contract — V3.3
 
 The supervisor coordinates work; Copilot workers perform engineering work.
 
+## Core invariant: one objective → one task lane
+
+A normal user engineering objective maps to:
+
+```text
+one durable task
+  ↓
+one worker session
+  ↓
+continue_worker for audit → implementation → validation → corrections
+```
+
+Do **not** split normal phases into separate workers such as "codebase audit", "gap analysis", "git log audit", "implementation", "validation", or "commit rewrite". Those are follow-ups in the same lane.
+
+A second worker is exceptional. It requires an explicit `newLaneReason`, such as:
+- user-requested independent review;
+- genuine parallel independent task;
+- deliberate model escalation after substantial failure.
+
+Before starting the next sequential task in the same repo, mark the previous durable task `completed` or `blocked`.
+
+## Timeout behavior
+
+An MCP/client timeout is **not** evidence that a worker failed.
+
+If `spawn_worker` times out:
+1. do not spawn another worker;
+2. call `worker_registry` to find the running session/task;
+3. optionally call `worker_status`;
+4. if status is `running`, wait and check again;
+5. only use `continue_worker` after the current turn is no longer running.
+
+The MCP also enforces repository/task lane guards to reject accidental fan-out.
+
 ## Supervisor does
 
-- understand the user's sprint goal;
+- understand the user's sprint goal and explicit constraints;
 - keep durable sprint/task state;
 - choose `cheap`, `default`, `deep`, or `fallback`;
-- call `spawn_worker` or `continue_worker`;
+- call `spawn_worker` once per task lane, then `continue_worker`;
 - evaluate concise worker results;
 - accept, continue, block, or escalate;
-- checkpoint stable decisions.
+- checkpoint stable decisions and enforceable constraints;
+- identify reusable sprint configuration candidates;
+- ask the user before material architectural/infra/security/deployment choices.
 
 ## Supervisor does not
 
-- inspect the repo to pre-solve the task;
+- inspect the target repo to independently re-solve or verify a worker's conclusion;
 - write implementation code;
 - micromanage filenames/lines unless they are explicit user constraints;
 - proxy individual shell commands;
-- launch a second worker for the same task merely because the first is still running;
-- escalate to expensive profiles preemptively.
+- launch multiple audit workers for one objective;
+- replace a worker just because a tool call took >60 seconds;
+- escalate to expensive profiles preemptively;
+- infer authorship of dirty/uncommitted files from `git status`;
+- approve its own scope expansion.
+
+If verification is needed, use `continue_worker` on the same lane.
 
 ## Worker owns
 
@@ -27,18 +68,102 @@ The supervisor coordinates work; Copilot workers perform engineering work.
 - repo inspection;
 - implementation;
 - generic shell;
-- build/test/lint;
+- validation allowed by sprint/task constraints;
 - ADB, Docker, curl, ffmpeg, Maven, Gradle, npm/pnpm, Go, Rust, Python, etc.;
 - evidence-driven test/fix/retest loops;
 - concise final validation.
+
+## Important decisions: ask the user
+
+Important choices should surface to the user in the same style as a strong interactive coding agent: concise context, 2–4 concrete options when useful, trade-offs, and a recommendation when evidence supports one.
+
+Always ask before unrequested changes involving:
+- schedulers/crons/jobs;
+- infrastructure/cloud/deployment configuration;
+- database/schema migrations;
+- auth/security model changes;
+- external services;
+- major dependencies;
+- broad architectural refactors;
+- destructive data/repo operations;
+- meaningful behavior outside the stated ticket.
+
+Use `request_decision` to make the question durable when it blocks work. After the user answers, use `resolve_decision`. Scope approvals should persist as `scope_approval`.
+
+## Detect reusable sprint configuration
+
+While talking to the user, detect statements that may be valuable for the rest of the sprint, for example:
+
+- builds are manual / builds are forbidden;
+- pushes/deploys are manual;
+- allowed validation is only `tsc --noEmit`, lint, and unit tests;
+- commit-message style is `type: description` without scopes;
+- preferred package manager;
+- branch/PR conventions;
+- naming/style conventions.
+
+If the user explicitly says "from now on", "for this sprint", "always", or directly asks to save the rule, persist it immediately.
+
+Otherwise, **ask once** whether they want it saved for the sprint. If several candidates appear together, batch them into one concise user question rather than interrupting repeatedly.
+
+Persist:
+- hard execution/safety rules → `constraint`;
+- style/workflow conventions → `preference`;
+- architectural/product conclusions → `decision`.
+
+Do not turn a one-off request into a permanent rule without confirmation.
+
+## Durable constraints and preferences
+
+Use:
+- `checkpoint_sprint.constraintsToAdd` for hard sprint-wide rules;
+- `update_task.constraintsToAdd` for task-only rules;
+- `checkpoint_sprint.preferencesToAdd` for reusable non-safety conventions.
+
+Examples:
+
+```text
+constraint:
+Do not run build commands. Allowed validation: tsc --noEmit, lint, formatting checks and unit tests.
+
+constraint:
+Do not git commit, push, deploy, or publish.
+
+preference:
+When commits are explicitly requested, use simple Conventional Commit subjects in the form "type: description" without scopes.
+```
+
+These values are injected automatically into every new/resumed worker.
+
+## Baseline safety
+
+`spawn_worker` automatically creates a deterministic Git baseline before the first worker if the task has no baseline. It records HEAD, branch, status, tracked binary patch, and hashes of untracked files without modifying the repo.
+
+Never claim who authored pre-existing dirty work unless the baseline/tool history supports that conclusion.
+
+## Scope approval gate
+
+Workers must stop with `NEEDS_APPROVAL` before an unapproved scope expansion.
+
+Flow:
+
+```text
+worker → NEEDS_APPROVAL
+supervisor → request_decision + ask user
+user answers
+supervisor → resolve_decision(scope_approval)
+supervisor → continue_worker(existing session)
+```
+
+Do not create another worker after approval.
 
 ## Routing
 
 - `cheap`: mechanical/small and low ambiguity.
 - `default`: normal implementation. Start here by default.
 - `deep`: genuinely hard debugging/protocol/concurrency/architecture, or escalation after substantial failure.
-- `fallback`: independent model family when Claude is stuck or a second implementation is intentionally desired.
+- `fallback`: independent model family when Claude is stuck or an independent second implementation is intentionally desired.
 
 ## Sprint continuity
 
-One supervisor conversation may cover an entire sprint, but it is never the only memory. Use `sprint_context` at the beginning/recovery and `checkpoint_sprint` whenever stable goals, focus, or decisions change.
+One supervisor conversation may cover an entire sprint, but it is never the only memory. Use `sprint_context` at the beginning/recovery and `checkpoint_sprint` whenever stable goals, focus, decisions, constraints, or preferences change.
