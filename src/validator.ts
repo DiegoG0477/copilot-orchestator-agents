@@ -24,7 +24,7 @@ function safeRepoCwd(repo: string, relative?: string | null) {
 
 function requireReadonlyGit(args: string[]) {
   const sub = args[0] || "";
-  const allowed = new Set(["status", "diff", "log", "show", "rev-parse", "branch", "ls-files"]);
+  const allowed = new Set(["status", "diff", "log", "show", "rev-parse", "ls-files"]);
   if (!allowed.has(sub)) throw new Error(`validator git subcommand '${sub}' is not read-only allowed`);
 }
 
@@ -71,6 +71,10 @@ function requireReadonlyDocker(args: string[]) {
   if (["inspect", "ps", "images", "history", "image", "container"].includes(sub)) {
     if (sub === "image" && !["inspect", "ls"].includes(args[1] || "")) throw new Error("validator docker image allows only inspect/ls");
     if (sub === "container" && !["inspect", "ls"].includes(args[1] || "")) throw new Error("validator docker container allows only inspect/ls");
+    const isInspect = sub === "inspect" || (sub === "image" && args[1] === "inspect") || (sub === "container" && args[1] === "inspect");
+    if (isInspect && !args.some((a, i) => a === "--format" || a.startsWith("--format=") || a === "-f" || args[i - 1] === "-f")) {
+      throw new Error("validator docker inspect requires an explicit --format/-f selector to avoid dumping environment/secrets");
+    }
     return;
   }
   if (sub !== "run") throw new Error(`validator docker subcommand '${sub}' is not allowed`);
@@ -81,6 +85,8 @@ function requireReadonlyDocker(args: string[]) {
   const hasNetworkNone = args.some((a, i) => a === "--network=none" || (a === "--network" && args[i + 1] === "none"));
   if (!hasNetworkNone) throw new Error("validator docker run requires --network none");
   if (!args.includes("--read-only")) throw new Error("validator docker run requires --read-only");
+  const hasEntrypoint = args.some((a, i) => a.startsWith("--entrypoint=") || a === "--entrypoint" || (i > 0 && args[i - 1] === "--entrypoint"));
+  if (!hasEntrypoint) throw new Error("validator docker run requires an explicit --entrypoint so the image service entrypoint cannot start accidentally");
 
   const forbidden = [
     /^-v$/, /^--volume(?:=|$)/, /^--mount(?:=|$)/, /^--device(?:=|$)/,
@@ -95,7 +101,7 @@ function requireReadonlyDocker(args: string[]) {
 function validateProgram(program: string, args: string[], caps: Set<ValidatorCapability>) {
   const base = path.basename(program);
   const readonly = new Set([
-    "git", "rg", "grep", "find", "ls", "cat", "sed", "head", "tail",
+    "git", "rg", "grep", "ls", "cat", "head", "tail",
     "stat", "file", "sha256sum", "shasum", "diff", "cmp", "wc", "jq"
   ]);
 
@@ -182,7 +188,8 @@ Hard safety:
 - Never start/stop/restart existing services or touch persistent volumes.
 - No generic shell tool is available.
 - Use validator_exec only with the granted capabilities.
-- Docker run, when available, is restricted to disposable --rm --network none --read-only containers with no mounts/devices/privileges.
+- Docker inspect requires a narrow --format selector so secrets/env are not dumped.
+- Docker run, when available, is restricted to disposable --rm --network none --read-only containers with no mounts/devices/privileges and an explicit non-service entrypoint.
 - If the requested validation requires a prohibited mutation, report it as an unresolved next step instead of bypassing the guard.
 
 Efficiency:
