@@ -180,15 +180,21 @@ async function persistBudgetDecision(workspace: string | undefined, taskId: stri
   const suggested = Math.max(cap + 10, Math.ceil((used + 10) / 5) * 5);
   const taskRuns = (await listRuns(workspace)).filter((run) => run.taskId === taskId);
   const rollover = recommendRollover(taskRuns, sessionId, cap);
+  const worker = (await listWorkers(workspace)).find((w) => w.sessionId === sessionId);
+  let rolloverCap = 30;
+  if (worker?.profile && worker.profile !== "explicit") {
+    try { rolloverCap = (await resolveModelProfile(worker.profile)).maxAiCredits ?? 30; } catch {}
+  }
+  const rolloverLabel = `ROLLOVER: Start a fresh worker session for the SAME durable task with normal profile cap ${rolloverCap}`;
   const options = rollover.recommendation === "rollover"
     ? [
-        "ROLLOVER: Start a fresh worker session for the SAME durable task (recommended by telemetry)",
+        `${rolloverLabel} (recommended by telemetry)`,
         `INCREASE: Continue this same session with cap ${suggested}`,
         "STOP: Stop here",
       ]
     : [
         `INCREASE: Continue this same session with cap ${suggested}`,
-        "ROLLOVER: Start a fresh worker session for the SAME durable task",
+        rolloverLabel,
         "STOP: Stop here",
       ];
   return requestDecision({
