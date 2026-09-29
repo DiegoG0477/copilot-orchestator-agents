@@ -849,7 +849,17 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         const usageAfter = await safeUsageSnapshot(session);
         const telemetry = turnTelemetry.finish(usageBefore, usageAfter);
         const aiCredits = telemetry.usage.aiCredits;
-        const answer = clip(response?.data?.content ?? null);
+        const answer = clip(response?.data?.content ?? null, workerRole === "scout" ? SCOUT_OUTPUT_MAX_CHARS : 12000);
+        const scoutEvidence = workerRole === "scout"
+          ? await saveEvidencePack(workspace, {
+              taskId,
+              sessionId: newSessionId,
+              model: resolvedModel,
+              profile: resolvedProfileName,
+              content: answer,
+              usage: compactTelemetry(telemetry),
+            })
+          : null;
         const needsApproval = /\bNEEDS_APPROVAL\b/.test(answer);
         const pendingDecision = needsApproval
           ? await persistApprovalDecision(workspace, durableTask.id, sessionId, answer)
@@ -942,7 +952,8 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         throw new Error(`Worker ${previousSessionId} is still running in this MCP instance. Wait/abort that turn before rolling over context.`);
       }
 
-      const rank: Record<string, number> = { cheap: 0, default: 1, deep: 2, fallback: 2, explicit: 2 };
+      const workerRole: "scout" | "implementation" | "reviewer" = prior.role || (prior.profile === "scout" ? "scout" : "implementation");
+      const rank: Record<string, number> = { scout: -1, cheap: 0, default: 1, deep: 2, fallback: 2, explicit: 2 };
       const priorProfile = prior.profile || "explicit";
       const targetProfile = profile || (priorProfile !== "explicit" ? priorProfile : "explicit");
 
@@ -977,13 +988,14 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       const createdAt = new Date().toISOString();
 
       const copilot = await getClient();
+      const rolloverCapability = workerSessionTools(workerRole, resolvedRepo);
       const session = await copilot.createSession({
         sessionId: newSessionId,
         model: resolvedModel,
         workingDirectory: resolvedRepo,
         streaming: true,
-        tools: [makeCodegraphTool(resolvedRepo)],
-        availableTools: ["bash", "edit", "view", "grep", "glob", "codegraph_explore"],
+        tools: rolloverCapability.tools,
+        availableTools: rolloverCapability.availableTools,
         sessionLimits: { maxAiCredits: resolvedMaxAiCredits },
         onPermissionRequest: async () => ({ kind: "approve-once" }),
       });
@@ -992,6 +1004,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         sessionId: newSessionId,
         taskId,
         repo: resolvedRepo,
+        role: workerRole,
         profile: resolvedProfileName,
         model: resolvedModel,
         maxAiCredits: resolvedMaxAiCredits,
@@ -1009,7 +1022,8 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       const usageBefore = await safeUsageSnapshot(session);
       const telemetryCollector = attachTurnTelemetry(session);
 
-      const prompt = `${WORKER_POLICY}
+      const rolloverPolicy = workerRole === "scout" ? SCOUT_POLICY : WORKER_POLICY;
+      const prompt = `${rolloverPolicy}
 
 ROLLOVER HANDOFF
 This is a FRESH Copilot session for the SAME durable task. Do not redo broad onboarding or repeat completed documentation/research unless the repository state contradicts the handoff.
@@ -1072,6 +1086,8 @@ ${message}`;
           sessionId: newSessionId,
           taskId,
           repo: resolvedRepo,
+          role: workerRole,
+          role: workerRole,
           profile: resolvedProfileName,
           model: resolvedModel,
           maxAiCredits: resolvedMaxAiCredits,
@@ -1087,20 +1103,22 @@ ${message}`;
         await updateTask({
           workspace,
           id: taskId,
-          status: needsApproval ? "blocked" : "completed",
+          status: needsApproval ? "blocked" : (workerRole === "scout" ? "active" : "completed"),
           blockedReason: needsApproval ? "Worker requested explicit scope approval. Review its NEEDS_APPROVAL report with the user." : null,
-          latestResult: answer,
+          latestResult: workerRole === "scout" && scoutEvidence ? `Scout evidence pack ${scoutEvidence.id} ready.` : answer,
           latestCredits: aiCredits,
           workerSessionId: newSessionId,
+          latestEvidencePackId: scoutEvidence?.id,
         });
         await saveRun(workspace, {
           runId,
-          kind: "worker.rollover",
+          kind: workerRole === "scout" ? "worker.scout.rollover" : "worker.rollover",
           taskId,
           sessionId: newSessionId,
           rolloverFromSessionId: previousSessionId,
           decisionId,
           repo: resolvedRepo,
+          role: workerRole,
           profile: resolvedProfileName,
           model: resolvedModel,
           aiCredits,
@@ -1135,6 +1153,7 @@ ${message}`;
           sessionId: newSessionId,
           taskId,
           repo: resolvedRepo,
+          role: workerRole,
           profile: resolvedProfileName,
           model: resolvedModel,
           maxAiCredits: resolvedMaxAiCredits,
@@ -1157,12 +1176,13 @@ ${message}`;
         });
         await saveRun(workspace, {
           runId,
-          kind: "worker.rollover",
+          kind: workerRole === "scout" ? "worker.scout.rollover" : "worker.rollover",
           taskId,
           sessionId: newSessionId,
           rolloverFromSessionId: previousSessionId,
           decisionId,
           repo: resolvedRepo,
+          role: workerRole,
           profile: resolvedProfileName,
           model: resolvedModel,
           aiCredits: telemetry.usage.aiCredits,
