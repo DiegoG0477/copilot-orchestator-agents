@@ -1,4 +1,4 @@
-# Supervisor contract — V3.3
+# Supervisor contract — V4
 
 The supervisor coordinates work; Copilot workers perform engineering work.
 
@@ -286,3 +286,72 @@ This avoids both failure modes:
 
 - endlessly growing one expensive context;
 - discarding the durable task and rediscovering everything from scratch.
+
+
+# V4 scout architecture
+
+## Why scout exists
+
+Expensive coding models were spending large fractions of their budget just locating code, reading commits, and inspecting QA logs. V4 separates evidence acquisition from implementation.
+
+```text
+Supervisor (cheap/fast)
+      ↓
+Scout (GPT Luna, read-only)
+      ↓
+compact EVIDENCE_PACK
+      ↓
+Implementation worker only if justified
+```
+
+The scout is not an implementation lane. It is a preparatory evidence lane attached to the same durable task.
+
+## Routing
+
+Use scout for:
+- architecture/code-path discovery;
+- git commit/diff archaeology;
+- log/QA triage;
+- existing-test coverage inspection;
+- blast radius;
+- deciding whether a reported symptom has enough evidence for a code change.
+
+Skip scout when:
+- the exact file/change is already known;
+- the task is a tiny mechanical edit;
+- the user explicitly asks to implement a well-localized change.
+
+## Evidence-pack handoff
+
+Scout output is persisted under `.orchestrator/evidence/` and attached to the task. The first implementation worker receives it automatically.
+
+Implementation workers must treat the evidence pack as prior discovery and avoid replaying the same repo archaeology.
+
+## Read-only enforcement
+
+Scout sessions exclude `bash` and `edit`. They receive:
+- `codegraph_explore`;
+- `view`;
+- `grep`;
+- `glob`;
+- `git_inspect` (read-only git status/log/show/diff).
+
+Therefore a scout cannot silently modify the repository through the normal tool set.
+
+## Same model family, different role
+
+The supervisor may also be GPT Luna. This is intentional.
+
+Supervisor Luna:
+- routes work;
+- manages sprint/task memory;
+- asks user decisions;
+- does not inspect the repo.
+
+Scout Luna:
+- has repo evidence tools;
+- is read-only;
+- produces an evidence pack;
+- does not coordinate workers.
+
+The same inexpensive model can be effective in both roles because the tool contract and output objective are different.
