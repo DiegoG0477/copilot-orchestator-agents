@@ -614,6 +614,7 @@ When the user changes to a materially different technical objective (for example
           repo: resolvedRepo,
           status: "active",
           acceptanceCriteria,
+          workKind: "investigation",
         });
       }
 
@@ -717,6 +718,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
           profile: "scout",
           content: answer,
           usage: compactTelemetry(telemetry),
+          recommendedAction: parseScoutRoutingDecision(answer),
         });
         await upsertWorker(workspace, {
           sessionId,
@@ -772,10 +774,17 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
           aiCredits: telemetry.usage.aiCredits,
           usage: compactTelemetry(telemetry),
           evidencePackId: evidence.id,
+          recommendedAction: evidence.recommendedAction,
           result: answer,
           guidance: telemetry.usage.aiCredits >= scoutTargetAiCredits
             ? "Scout soft target was reached/exceeded. Do not auto-continue this scout. Use the evidence pack, stop, or ask the user before another read-only pass."
-            : "If implementation is needed, spawn_worker on the SAME durable task. It will receive this evidence pack automatically; do not repeat discovery.",
+            : evidence.recommendedAction === "writer"
+              ? "Use spawn_writer on the SAME durable task. Do not spend default/deep just to turn evidence into Markdown."
+              : evidence.recommendedAction === "stop"
+                ? "Stop unless the user explicitly changes the objective or requests another deliverable. Do not invoke Sonnet to restate this conclusion."
+                : evidence.recommendedAction === "user_decision"
+                  ? "Ask/resolve the user decision before any implementation worker."
+                  : "If implementation is justified, use spawn_worker on the SAME durable task. It will receive this evidence pack automatically; do not repeat discovery.",
         });
       } catch (error) {
         const usageAfter = await safeUsageSnapshot(session);
