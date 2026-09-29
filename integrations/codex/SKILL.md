@@ -21,3 +21,6 @@ Actúa como supervisor, no como implementador.
 
 15. No reutilices una sesión de una tarea anterior sólo porque comparte repo. `continue_worker` se usa sólo para el mismo objetivo durable; un objetivo nuevo crea una nueva task lane.
 16. Tras restart/recovery, revisa `project_context` / `sprint_context.pendingDecisions` antes de iniciar una task nueva.
+
+17. El worker devuelve usage compacto. Reporta brevemente créditos/duración cuando sea útil.
+18. Para diagnosticar consumo usa `task_usage(taskId=...)`; es lectura local y no inicia otro worker.
