@@ -791,9 +791,10 @@ When the user changes to a materially different technical objective (for example
         acceptanceCriteria: z.array(z.string()).default([]),
         maxAiCredits: z.number().min(30).max(500).optional().describe("Optional SDK session cap. Copilot SDK currently requires >=30. Scout cost control uses a separate soft target."),
         newLaneReason: z.string().optional().describe("Required only when this task already has a non-scout worker and a new read-only review lane is intentionally requested."),
+        plugins: z.array(z.string()).default([]).describe("Optional read-only review plugins, e.g. ui, security-owasp, performance, dry, functional, solid, repo-style."),
       }),
     },
-    async ({ workspace, repo, taskId, taskTitle, objectiveKey, question, acceptanceCriteria, maxAiCredits, newLaneReason }) => {
+    async ({ workspace, repo, taskId, taskTitle, objectiveKey, question, acceptanceCriteria, maxAiCredits, newLaneReason, plugins }) => {
       const resolvedRepo = resolveRepoPath(repo);
       const resolvedScout = await resolveModelProfile("scout");
       // Copilot SDK rejects sessionLimits.maxAiCredits below 30. Keep the
@@ -847,6 +848,7 @@ When the user changes to a materially different technical objective (for example
       }
 
       const sprint = await loadSprint(workspace);
+      const pluginBundle = await pluginContext(workspace, plugins);
       const sprintConstraints = sprint?.constraints || [];
       const sprintPreferences = sprint?.preferences || [];
       const taskConstraints = durableTask.constraints || [];
@@ -864,6 +866,7 @@ When the user changes to a materially different technical objective (for example
         model: resolvedScout.model,
         maxAiCredits: resolvedMaxAiCredits,
         targetAiCredits: scoutTargetAiCredits,
+        plugins: pluginBundle.ids,
         status: "running",
         createdAt,
         updatedAt: createdAt,
@@ -900,6 +903,9 @@ ${taskConstraints.length ? taskConstraints.map((x) => `- ${x}`).join("\n") : "- 
 
 SPRINT PREFERENCES
 ${sprintPreferences.length ? sprintPreferences.map((x) => `- ${x}`).join("\n") : "- None."}
+
+ENGINEERING REVIEW PLUGINS
+${pluginBundle.text || "- None."}
 
 REPOSITORY BASELINE
 ${baseline || "None."}
@@ -938,6 +944,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
           model: resolvedScout.model,
           maxAiCredits: resolvedMaxAiCredits,
           targetAiCredits: scoutTargetAiCredits,
+          plugins: pluginBundle.ids,
           status: "completed",
           createdAt,
           updatedAt: new Date().toISOString(),
@@ -979,6 +986,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
           model: resolvedScout.model,
           maxAiCredits: resolvedMaxAiCredits,
           targetAiCredits: scoutTargetAiCredits,
+          plugins: pluginBundle.ids,
           softTargetExceeded: telemetry.usage.aiCredits >= scoutTargetAiCredits,
           aiCredits: telemetry.usage.aiCredits,
           usage: compactTelemetry(telemetry),
@@ -1010,6 +1018,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
           model: resolvedScout.model,
           maxAiCredits: resolvedMaxAiCredits,
           targetAiCredits: scoutTargetAiCredits,
+          plugins: pluginBundle.ids,
           status: "failed",
           createdAt,
           updatedAt: new Date().toISOString(),
