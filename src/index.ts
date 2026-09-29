@@ -2003,10 +2003,19 @@ COST TARGET
         maxAiCredits: z.number().min(30).max(500).optional().describe("Optional lower/equal cap override. Cannot raise the configured profile cap; budget increases require explicit user approval."),
         newLaneReason: z.string().optional().describe("Required to create an additional worker lane when this task already has a worker session, e.g. explicit model escalation or independent review."),
         routingDecisionId: z.string().optional().describe("Resolved user routing decision id. Required to override scout writer/stop/user_decision/unknown routing or to escalate to a more expensive implementation tier."),
+        escalationContract: z.object({
+          sourcePackId: z.string().min(1).describe("Exact EVID-* or VALID-* pack that justifies the expensive lane."),
+          targetSymbols: z.array(z.string().min(1)).min(1),
+          ownedPaths: z.array(z.string().min(1)).min(1),
+          intendedSemanticChange: z.string().min(1),
+          cheapLimitation: z.string().min(1).describe("Concrete limitation/failure that cheap could not safely resolve."),
+        }).optional().describe("Required for default/deep/fallback/explicit implementation lanes."),
+        allowShell: z.boolean().optional().describe("Implementation shell capability. Defaults true for cheap and false for expensive lanes."),
+        allowShellReason: z.string().optional().describe("Required when explicitly enabling shell on an expensive implementation lane. Prefer Validator for tests/builds."),
         plugins: z.array(z.string()).default([]).describe("Optional V4.4 engineering plugins: ui, security-owasp, performance, dry, functional, solid, repo-style."),
       }),
     },
-    async ({ workspace, repo, taskId, taskTitle, objectiveKey, task, acceptanceCriteria, profile, model, maxAiCredits, newLaneReason, routingDecisionId, plugins }) => {
+    async ({ workspace, repo, taskId, taskTitle, objectiveKey, task, acceptanceCriteria, profile, model, maxAiCredits, newLaneReason, routingDecisionId, escalationContract, allowShell, allowShellReason, plugins }) => {
       const resolvedRepo = resolveRepoPath(repo);
       if (profile === "scout") throw new Error("Use spawn_scout for read-only scout work; spawn_worker is for implementation/review lanes.");
       if (profile === "validator") throw new Error("Use spawn_validator for deterministic runtime/test validation; do not spend an implementation worker just to drive commands.");
@@ -2134,6 +2143,7 @@ COST TARGET
       }
 
       const expensiveProfile = ["default", "deep", "fallback", "explicit"].includes(resolvedProfileName);
+      let verifiedEscalationContract: typeof escalationContract | null = null;
       if (expensiveProfile) {
         const expectedCode = resolvedProfileName === "deep" ? "route_deep" : "route_default";
         if (!routingDecision) {
@@ -2150,6 +2160,28 @@ COST TARGET
         if (latestPriorImplementation && Date.parse(routingDecision.createdAt || "") <= Date.parse(latestPriorImplementation.updatedAt || "")) {
           throw new Error(`Escalation decision ${routingDecision.id} predates the latest implementation result. Ask the user again after showing the latest cheap/default outcome; each NEW expensive lane needs a fresh decision.`);
         }
+
+        if (!escalationContract) {
+          throw new Error("Expensive implementation requires escalationContract with sourcePackId, targetSymbols, ownedPaths, intendedSemanticChange, and cheapLimitation. Sonnet/default/deep must not be used for open-ended discovery.");
+        }
+        const sourcePack = escalationContract.sourcePackId.startsWith("VALID-")
+          ? await loadValidationPack(workspace, escalationContract.sourcePackId)
+          : escalationContract.sourcePackId.startsWith("EVID-")
+            ? await loadEvidencePack(workspace, escalationContract.sourcePackId)
+            : null;
+        if (!sourcePack || sourcePack.taskId !== durableTask.id) {
+          throw new Error(`Escalation source pack ${escalationContract.sourcePackId} is missing or does not belong to task ${durableTask.id}.`);
+        }
+        const currentPackIds = new Set([validationPack?.id, scoutEvidence?.id].filter(Boolean));
+        if (!currentPackIds.has(escalationContract.sourcePackId)) {
+          throw new Error(`Escalation source pack ${escalationContract.sourcePackId} is stale. Use the current evidence/validation pack before spending an expensive lane.`);
+        }
+        verifiedEscalationContract = escalationContract;
+      }
+
+      const resolvedAllowShell = allowShell ?? !expensiveProfile;
+      if (expensiveProfile && resolvedAllowShell && !allowShellReason?.trim()) {
+        throw new Error("Expensive implementation shell access is disabled by default. If it is genuinely required, provide allowShell=true plus allowShellReason after fresh user approval; deterministic tests/builds should stay in Validator.");
       }
 
       let effectivePlugins = normalizePluginIds(plugins);
@@ -2174,11 +2206,11 @@ COST TARGET
       const runId = `run-${randomUUID()}`;
       const createdAt = new Date().toISOString();
 
-      await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, targetAiCredits: resolvedTargetAiCredits, plugins: pluginBundle.ids, status: "running", createdAt, updatedAt: createdAt, lastCredits: 0, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
+      await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, targetAiCredits: resolvedTargetAiCredits, plugins: pluginBundle.ids, allowShell: resolvedAllowShell, escalationContract: verifiedEscalationContract, status: "running", createdAt, updatedAt: createdAt, lastCredits: 0, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
       await updateTask({ workspace, id: durableTask.id, workerSessionId: sessionId, status: "active" });
 
       const copilot = await getClient();
-      const capability = workerSessionTools("implementation", resolvedRepo);
+      const capability = workerSessionTools("implementation", resolvedRepo, [], [], resolvedAllowShell);
       const session = await copilot.createSession({
         sessionId,
         model: resolvedModel,
@@ -2213,6 +2245,11 @@ ${approvedScopeChanges.length ? approvedScopeChanges.map((x) => `- ${x}`).join("
 ENGINEERING PLUGINS
 ${pluginBundle.text || "- None."}
 
+EXPENSIVE ESCALATION CONTRACT
+${verifiedEscalationContract ? JSON.stringify(verifiedEscalationContract, null, 2) : "- Not applicable; cheap lane."}
+Shell access: ${resolvedAllowShell ? "enabled" : "disabled (Validator owns deterministic commands/tests/builds)"}
+${expensiveProfile && allowShellReason?.trim() ? `Shell reason: ${allowShellReason.trim()}` : ""}
+
 IMPLEMENTATION COST TARGET
 - SDK hard cap: ${resolvedMaxAiCredits} AI credits.
 - Soft target for this implementation lane: ${resolvedTargetAiCredits} AI credits.
@@ -2243,7 +2280,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         const pendingDecision = needsApproval
           ? await persistApprovalDecision(workspace, durableTask.id, sessionId, answer)
           : null;
-        await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, targetAiCredits: resolvedTargetAiCredits, plugins: pluginBundle.ids, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
+        await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, targetAiCredits: resolvedTargetAiCredits, plugins: pluginBundle.ids, allowShell: resolvedAllowShell, escalationContract: verifiedEscalationContract, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
         await updateTask({
           workspace,
           id: durableTask.id,
@@ -2259,7 +2296,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         const message = error instanceof Error ? error.message : String(error);
         const usageAfter = await safeUsageSnapshot(session);
         const telemetry = turnTelemetry.finish(usageBefore, usageAfter);
-        await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, targetAiCredits: resolvedTargetAiCredits, plugins: pluginBundle.ids, status: "failed", createdAt, updatedAt: new Date().toISOString(), lastCredits: telemetry.usage.aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
+        await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, targetAiCredits: resolvedTargetAiCredits, plugins: pluginBundle.ids, allowShell: resolvedAllowShell, escalationContract: verifiedEscalationContract, status: "failed", createdAt, updatedAt: new Date().toISOString(), lastCredits: telemetry.usage.aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
         await updateTask({ workspace, id: durableTask.id, latestResult: `Worker failed: ${message}`, latestCredits: telemetry.usage.aiCredits, workerSessionId: sessionId });
         await saveRun(workspace, { runId, kind: "worker.spawn", sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, aiCredits: telemetry.usage.aiCredits, telemetry, error: message, createdAt, finishedAt: new Date().toISOString() });
         throw error;
