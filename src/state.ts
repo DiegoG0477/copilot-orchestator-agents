@@ -498,7 +498,7 @@ export async function saveEvidencePack(workspace: string | undefined, input: {
   profile: string;
   content: string;
   usage?: Record<string, unknown> | null;
-  recommendedAction?: "stop" | "writer" | "default" | "deep" | "user_decision" | "unknown";
+  recommendedAction?: "stop" | "writer" | "validator" | "default" | "deep" | "user_decision" | "unknown";
 }) {
   const p = await ensureStateDirs(workspace);
   const evidenceId = `EVID-${randomUUID().slice(0, 8)}`;
