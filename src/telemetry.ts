@@ -167,6 +167,22 @@ export function attachTurnTelemetry(session: any) {
   session.on("subagent.failed", () => { live.subagentsFailed += 1; });
 
   return {
+    liveSnapshot() {
+      return {
+        elapsedMs: Math.max(0, Date.now() - startedAtMs),
+        modelCalls: live.modelCalls,
+        toolCalls: live.toolCalls,
+        toolCallsByName: { ...toolCallsByName },
+        toolFailures: live.toolFailures,
+        inputTokens: live.inputTokens,
+        outputTokens: live.outputTokens,
+        reasoningTokens: live.reasoningTokens,
+        cacheReadTokens: live.cacheReadTokens,
+        cacheWriteTokens: live.cacheWriteTokens,
+        maxContextUtilizationPct: live.maxContextUtilizationPct,
+        compactions: live.compactions,
+      };
+    },
     finish(before: UsageSnapshot, after: UsageSnapshot) {
       const durationMs = Math.max(0, Date.now() - startedAtMs);
       const usage = diffUsage(before, after);
