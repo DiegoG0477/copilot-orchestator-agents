@@ -250,7 +250,7 @@ async function persistBudgetDecision(workspace: string | undefined, taskId: stri
   const suggested = Math.max(cap + 10, Math.ceil((used + 10) / 5) * 5);
   const taskRuns = (await listRuns(workspace)).filter((run) => run.taskId === taskId);
   const worker = (await listWorkers(workspace)).find((w) => w.sessionId === sessionId);
-  const workerRole = worker?.role || (worker?.profile === "scout" ? "scout" : "implementation");
+  const workerRole = worker?.role || (worker?.profile === "scout" ? "scout" : worker?.profile === "validator" ? "validator" : worker?.profile === "writer" ? "writer" : "implementation");
   const rollover = recommendRollover(taskRuns, sessionId, Math.max(30, cap), {
     role: workerRole,
     targetAiCredits: worker?.targetAiCredits ?? null,
@@ -297,13 +297,13 @@ async function persistLowCostTargetDecision(
   workspace: string | undefined,
   taskId: string,
   sessionId: string,
-  role: "scout" | "writer",
+  role: "scout" | "validator" | "writer",
   used: number,
   target: number,
 ) {
   const sprint = await loadSprint(workspace);
-  const roleLabel = role === "scout" ? "Scout" : "Writer";
-  const resolutionCode = role === "scout" ? "continue_scout" : "continue_writer";
+  const roleLabel = role === "scout" ? "Scout" : role === "validator" ? "Validator" : "Writer";
+  const resolutionCode = role === "scout" ? "continue_scout" : role === "validator" ? "continue_validator" : "continue_writer";
   const existing = sprint?.pendingDecisions?.find((d) =>
     d.status === "pending" &&
     d.taskId === taskId &&
@@ -317,21 +317,29 @@ async function persistLowCostTargetDecision(
     workspace,
     taskId,
     category: "budget",
-    question: `${roleLabel} soft target reached (${used.toFixed(2)} / ${target.toFixed(2)} AI credits). Use the current result, authorize one more ${role === "scout" ? "read-only scout" : "documentation writer"} turn, or stop?`,
+    question: `${roleLabel} soft target reached (${used.toFixed(2)} / ${target.toFixed(2)} AI credits). Use the current result, authorize one more ${role === "scout" ? "read-only scout" : role === "validator" ? "bounded validator" : "documentation writer"} turn, or stop?`,
     options: role === "scout"
       ? [
           "USE_EVIDENCE: Do not spend more; continue from the existing evidence pack",
           "CONTINUE_SCOUT: Authorize one additional read-only scout turn",
           "STOP: Stop this task for now",
         ]
-      : [
-          "USE_RESULT: Keep the current documentation/result and spend no more",
-          "CONTINUE_WRITER: Authorize one additional documentation-only writer turn",
-          "STOP: Stop this task for now",
-        ],
+      : role === "validator"
+        ? [
+            "USE_VALIDATION: Keep the current validation pack and spend no more",
+            "CONTINUE_VALIDATOR: Authorize one additional bounded validation turn",
+            "STOP: Stop this task for now",
+          ]
+        : [
+            "USE_RESULT: Keep the current documentation/result and spend no more",
+            "CONTINUE_WRITER: Authorize one additional documentation-only writer turn",
+            "STOP: Stop this task for now",
+          ],
     recommendation: role === "scout"
       ? "Prefer the existing evidence pack unless a concrete unresolved evidence gap still matters."
-      : "Prefer the current documentation unless a concrete requested documentation gap remains.",
+      : role === "validator"
+        ? "Prefer the existing validation pack unless one concrete deterministic check remains unresolved."
+        : "Prefer the current documentation unless a concrete requested documentation gap remains.",
     context: `This is a soft cost guard, not the Copilot SDK hard cap. No model call was made for this decision. To continue, resolve with resolutionCode='${resolutionCode}'.`,
     sourceWorkerSessionId: sessionId,
     persistHint: "none",
@@ -342,10 +350,10 @@ function hasFreshLowCostContinuationApproval(
   sprint: any,
   sessionId: string,
   workerUpdatedAt: string,
-  role: "scout" | "writer",
+  role: "scout" | "validator" | "writer",
 ) {
   const workerUpdated = Date.parse(workerUpdatedAt || "") || 0;
-  const resolutionCode = role === "scout" ? "continue_scout" : "continue_writer";
+  const resolutionCode = role === "scout" ? "continue_scout" : role === "validator" ? "continue_validator" : "continue_writer";
   return Boolean(sprint?.pendingDecisions?.some((d: any) =>
     d.status === "resolved" &&
     d.sourceWorkerSessionId === sessionId &&
