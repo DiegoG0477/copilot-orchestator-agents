@@ -358,7 +358,6 @@ async function sendWorkerTurn(session: any, prompt: string) {
 }
 
 async function persistBudgetDecision(workspace: string | undefined, taskId: string, sessionId: string, used: number, cap: number) {
-  const suggested = Math.max(cap + 10, Math.ceil((used + 10) / 5) * 5);
   const taskRuns = (await listRuns(workspace)).filter((run) => run.taskId === taskId);
   const worker = (await listWorkers(workspace)).find((w) => w.sessionId === sessionId);
   const workerRole = worker?.role || (worker?.profile === "scout" ? "scout" : worker?.profile === "validator" ? "validator" : worker?.profile === "writer" ? "writer" : "implementation");
@@ -366,37 +365,68 @@ async function persistBudgetDecision(workspace: string | undefined, taskId: stri
     role: workerRole,
     targetAiCredits: worker?.targetAiCredits ?? null,
   });
+
   let rolloverCap = 30;
+  let extensionCap = Math.max(cap + 10, Math.ceil((used + 10) / 5) * 5);
   if (worker?.profile && worker.profile !== "explicit") {
-    try { rolloverCap = (await resolveModelProfile(worker.profile)).maxAiCredits ?? 30; } catch {}
+    try {
+      const resolved = await resolveModelProfile(worker.profile);
+      rolloverCap = resolved.maxAiCredits ?? 30;
+      extensionCap = Math.max(cap + 5, resolved.extensionAiCredits ?? extensionCap);
+    } catch {}
   }
+
+  // Initial 30-credit caps remain a safety fuse. For an expensive
+  // implementation session that still has a healthy context, extending the
+  // SAME cached session after user approval is often cheaper than forcing a
+  // fresh rollover every time it reaches 30.
+  const healthySameSessionExtension =
+    workerRole === "implementation" &&
+    rollover.compactions === 0 &&
+    rollover.maxContextUtilizationPct < 55 &&
+    (rollover.recentCacheReadShare == null || rollover.recentCacheReadShare >= 0.45);
+
   const rolloverLabel = `ROLLOVER: Start a fresh worker session for the SAME durable task with normal profile cap ${rolloverCap}`;
-  const options = rollover.recommendation === "rollover"
+  const increaseLabel = `INCREASE: Continue this exact session with cap ${extensionCap}`;
+  const preferIncrease = healthySameSessionExtension && extensionCap > cap;
+  const options = preferIncrease
     ? [
-        `${rolloverLabel} (recommended by telemetry)`,
-        `INCREASE: Continue this same session with cap ${suggested}`,
-        "STOP: Stop here",
-      ]
-    : [
-        `INCREASE: Continue this same session with cap ${suggested}`,
+        `${increaseLabel} (recommended: context is still healthy)`,
         rolloverLabel,
         "STOP: Stop here",
-      ];
+      ]
+    : rollover.recommendation === "rollover"
+      ? [
+          `${rolloverLabel} (recommended by telemetry)`,
+          increaseLabel,
+          "STOP: Stop here",
+        ]
+      : [
+          increaseLabel,
+          rolloverLabel,
+          "STOP: Stop here",
+        ];
+
   return requestDecision({
     workspace,
     taskId,
     category: "budget",
-    question: `Worker budget is nearly exhausted (${used.toFixed(2)} / ${cap.toFixed(2)} AI credits). Continue the same context, roll over to a fresh context, or stop?`,
+    question: `Worker budget is nearly exhausted (${used.toFixed(2)} / ${cap.toFixed(2)} AI credits). Continue this exact context, roll over to a fresh context, or stop?`,
     options,
-    recommendation: rollover.recommendation === "rollover"
-      ? "Telemetry recommends a fresh-session rollover to reduce repeated context cost while preserving the same durable task."
-      : rollover.recommendation === "continue"
-        ? "Telemetry still favors the current session; continue only if the remaining work is concrete and worth the added budget."
-        : "Telemetry is mixed; choose based on how much focused work remains.",
+    recommendation: preferIncrease
+      ? `Keep the existing cached session and raise its cap to ${extensionCap} only if the remaining work is still concrete. The initial 30-credit cap remains the safety fuse; this extension requires your approval.`
+      : rollover.recommendation === "rollover"
+        ? "Telemetry recommends a fresh-session rollover because context efficiency is deteriorating."
+        : rollover.recommendation === "continue"
+          ? "Telemetry still favors the current session; continue only if the remaining work is concrete and worth the added budget."
+          : "Telemetry is mixed; choose based on how much focused work remains.",
     context: clip(JSON.stringify({
       sessionId,
+      profile: worker?.profile ?? null,
       remainingCredits: Math.max(0, cap - used),
-      suggestedSameSessionCap: suggested,
+      suggestedSameSessionCap: extensionCap,
+      normalRolloverCap: rolloverCap,
+      healthySameSessionExtension,
       rollover,
     }, null, 2), 6000),
     sourceWorkerSessionId: sessionId,
