@@ -94,6 +94,7 @@ export type WorkerState = {
   lastRunId?: string | null;
   ownerInstanceId?: string | null;
   role?: "scout" | "writer" | "implementation" | "reviewer";
+  allowedPaths?: string[];
   rolloverFromSessionId?: string | null;
   rolloverReason?: string | null;
 };
