@@ -1055,17 +1055,20 @@ COST TARGET
         repo: z.string().optional().describe("Repo/worktree path. Omit to use the exact repository captured when the MCP was launched. '~/' is expanded safely."),
         taskId: z.string().optional().describe("Existing sprint task id. If omitted, a task record is created from taskTitle/task."),
         taskTitle: z.string().optional(),
+        objectiveKey: z.string().optional().describe("Semantic objective key when creating a task directly. Prefer start_objective for focus changes."),
         task: z.string().min(1).describe("Goal, constraints, symptoms and acceptance criteria. Do not pre-solve it for the worker."),
         acceptanceCriteria: z.array(z.string()).default([]),
         profile: z.string().default("default").describe("Implementation profile from ~/.config/copilot-orchestrator/models.json, e.g. cheap/default/deep/fallback. Use spawn_scout for the scout profile."),
         model: z.string().optional().describe("Explicit Copilot model id. Overrides profile mapping; useful for diagnostics/backward compatibility."),
         maxAiCredits: z.number().min(30).max(500).optional().describe("Optional lower/equal cap override. Cannot raise the configured profile cap; budget increases require explicit user approval."),
         newLaneReason: z.string().optional().describe("Required to create an additional worker lane when this task already has a worker session, e.g. explicit model escalation or independent review."),
+        routingOverrideReason: z.string().optional().describe("Explicit user-authorized reason to override a scout stop/user-decision recommendation. Never use merely because the supervisor wants to keep working."),
       }),
     },
-    async ({ workspace, repo, taskId, taskTitle, task, acceptanceCriteria, profile, model, maxAiCredits, newLaneReason }) => {
+    async ({ workspace, repo, taskId, taskTitle, objectiveKey, task, acceptanceCriteria, profile, model, maxAiCredits, newLaneReason, routingOverrideReason }) => {
       const resolvedRepo = resolveRepoPath(repo);
       if (profile === "scout") throw new Error("Use spawn_scout for read-only scout work; spawn_worker is for implementation/review lanes.");
+      if (profile === "writer") throw new Error("Use spawn_writer for documentation/report/handoff work; do not spend an implementation worker on evidence-to-Markdown tasks.");
       const mappedProfile = await resolveModelProfile(profile);
       const modelMatchesProfile = !model || model === mappedProfile.model;
       const resolvedProfile = modelMatchesProfile ? mappedProfile : null;
@@ -1082,7 +1085,7 @@ COST TARGET
       let durableTask = taskId ? await loadTask(workspace, taskId) : null;
       if (taskId && !durableTask) throw new Error(`Unknown task ${taskId}`);
       if (!durableTask) {
-        durableTask = await createTask({ workspace, title: taskTitle || task.split("\n")[0].slice(0, 90), goal: task, repo: resolvedRepo, status: "active", acceptanceCriteria });
+        durableTask = await createTask({ workspace, title: taskTitle || task.split("\n")[0].slice(0, 90), goal: task, objectiveKey, workKind: "implementation", repo: resolvedRepo, status: "active", acceptanceCriteria });
       } else {
         if (durableTask.workerSessions.length > 0 && !newLaneReason?.trim()) {
           const existingWorkers = await listWorkers(workspace);
@@ -1106,13 +1109,16 @@ COST TARGET
       // true parallel/escalation lane.
       const repoPath = resolvedRepo;
       const repoTasks = await listTasks(workspace);
-      const blockingTask = repoTasks.find((candidate) =>
-        candidate.id !== durableTask!.id &&
-        (candidate.status === "active" || candidate.status === "planned") &&
-        candidate.workerSessions.length > 0 &&
-        candidate.repo &&
-        path.resolve(candidate.repo) === repoPath
-      );
+      const blockingTask = repoTasks.find((candidate) => {
+        if (candidate.id === durableTask!.id) return false;
+        if (!(candidate.status === "active" || candidate.status === "planned")) return false;
+        if (!candidate.workerSessions.length || !candidate.repo || path.resolve(candidate.repo) !== repoPath) return false;
+        const a = (candidate.objectiveKey || "").trim().toLowerCase();
+        const b = (durableTask!.objectiveKey || "").trim().toLowerCase();
+        // Legacy tasks without semantic keys remain conservative. Once both
+        // tasks have objective keys, independent objectives may coexist.
+        return !a || !b || a === b;
+      });
       if (blockingTask && !newLaneReason?.trim()) {
         const previous = blockingTask.workerSessions[blockingTask.workerSessions.length - 1];
         throw new Error(`Repo already has active task ${blockingTask.id} with worker ${previous}. Do not create a micro-task/new worker for the same ongoing objective. Use continue_worker on that lane or complete/block the previous task. For a genuinely independent parallel/escalation lane, pass newLaneReason.`);
@@ -1124,6 +1130,17 @@ COST TARGET
       const taskConstraints = durableTask.constraints || [];
       const approvedScopeChanges = durableTask.approvedScopeChanges || [];
       const scoutEvidence = await latestEvidencePackForTask(workspace, durableTask.id);
+      const evidenceAction = scoutEvidence?.recommendedAction || "unknown";
+
+      if (durableTask.workKind === "documentation") {
+        throw new Error(`Task ${durableTask.id} is documentation-only. Use spawn_writer; default/deep implementation workers are blocked for this work kind.`);
+      }
+      if (evidenceAction === "writer") {
+        throw new Error(`Scout evidence ${scoutEvidence?.id} recommends documentation-only follow-up. Use spawn_writer instead of an implementation worker.`);
+      }
+      if ((evidenceAction === "stop" || evidenceAction === "user_decision") && !routingOverrideReason?.trim()) {
+        throw new Error(`Scout evidence ${scoutEvidence?.id} recommends '${evidenceAction}'. Do not invoke an implementation model until the user explicitly overrides/resolves that routing decision; pass routingOverrideReason only after explicit authorization.`);
+      }
 
       // Baseline is deterministic/local and costs no AI credits. Create it
       // automatically before the first worker so dirty pre-existing work is
