@@ -2022,7 +2022,7 @@ ${message}`;
         throw new Error(`Worker ${resolvedSessionId} is still running in the current MCP instance. Do not start or continue another worker because of a client timeout. Use worker_status/worker_registry and wait for this lane to finish.`);
       }
       const staleRunningWorker = prior.status === "running" && prior.ownerInstanceId !== MCP_INSTANCE_ID;
-      const workerRole: "scout" | "writer" | "implementation" | "reviewer" = prior.role || (prior.profile === "scout" ? "scout" : prior.profile === "writer" ? "writer" : "implementation");
+      const workerRole: "scout" | "validator" | "writer" | "implementation" | "reviewer" = prior.role || (prior.profile === "scout" ? "scout" : prior.profile === "validator" ? "validator" : prior.profile === "writer" ? "writer" : "implementation");
       const durableTaskId = taskId || prior.taskId || undefined;
       const resolvedRepo = resolveRepoPath(repo || prior.repo);
       const persistedBudget = Math.max(30, prior.maxAiCredits ?? 30);
@@ -2043,7 +2043,7 @@ ${message}`;
       let recoveredFromSessionId: string | null = null;
       let session;
       try {
-        const capability = workerSessionTools(workerRole, resolvedRepo, prior.allowedPaths || []);
+        const capability = workerSessionTools(workerRole, resolvedRepo, prior.allowedPaths || [], (prior.validatorCapabilities || []) as ValidatorCapability[]);
         session = await copilot.resumeSession(resolvedSessionId, {
           workingDirectory: resolvedRepo,
           streaming: true,
@@ -2067,8 +2067,8 @@ ${message}`;
         }
 
         recoveredFromSessionId = resolvedSessionId;
-        activeSessionId = `${workerRole === "scout" ? "scout" : workerRole === "writer" ? "writer" : "worker"}-${randomUUID()}`;
-        const recoveryCapability = workerSessionTools(workerRole, resolvedRepo, prior.allowedPaths || []);
+        activeSessionId = `${workerRole === "scout" ? "scout" : workerRole === "validator" ? "validator" : workerRole === "writer" ? "writer" : "worker"}-${randomUUID()}`;
+        const recoveryCapability = workerSessionTools(workerRole, resolvedRepo, prior.allowedPaths || [], (prior.validatorCapabilities || []) as ValidatorCapability[]);
         session = await copilot.createSession({
           sessionId: activeSessionId,
           model: recoveryModel,
@@ -2096,6 +2096,7 @@ ${message}`;
           maxAiCredits: resolvedContinueCredits,
           targetAiCredits: prior.targetAiCredits ?? null,
           allowedPaths: prior.allowedPaths || [],
+          validatorCapabilities: prior.validatorCapabilities || [],
           status: "running",
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
@@ -2110,8 +2111,8 @@ ${message}`;
       const usageBefore = await safeUsageSnapshot(session);
       const usedBeforeCredits = usageBefore.totalNanoAiu / 1e9;
 
-      if ((workerRole === "scout" || workerRole === "writer") && durableTaskId) {
-        const targetAiCredits = Math.max(1, prior.targetAiCredits ?? (workerRole === "scout" ? 12 : 6));
+      if ((workerRole === "scout" || workerRole === "validator" || workerRole === "writer") && durableTaskId) {
+        const targetAiCredits = Math.max(1, prior.targetAiCredits ?? (workerRole === "scout" ? 12 : workerRole === "validator" ? 8 : 6));
         const approvedExtraTurn = hasFreshLowCostContinuationApproval(
           sprint,
           activeSessionId,
@@ -2131,7 +2132,7 @@ ${message}`;
             workspace,
             id: durableTaskId,
             status: "blocked",
-            blockedReason: `${workerRole === "scout" ? "Scout" : "Writer"} soft target reached: ${usedBeforeCredits.toFixed(2)} / ${targetAiCredits.toFixed(2)} credits. Existing result remains available without another model call.`,
+            blockedReason: `${workerRole === "scout" ? "Scout" : workerRole === "validator" ? "Validator" : "Writer"} soft target reached: ${usedBeforeCredits.toFixed(2)} / ${targetAiCredits.toFixed(2)} credits. Existing result remains available without another model call.`,
           });
           return textResult({
             taskId: durableTaskId,
@@ -2147,7 +2148,9 @@ ${message}`;
             pendingDecision,
             guidance: workerRole === "scout"
               ? "No model call was made. Prefer evidence_pack(taskId=...) or STOP. To authorize exactly one additional scout turn, resolve this decision with resolutionCode='continue_scout' and call continue_worker again."
-              : "No model call was made. Prefer the current documentation/result or STOP. To authorize exactly one additional writer turn, resolve this decision with resolutionCode='continue_writer' and call continue_worker again.",
+              : workerRole === "validator"
+                ? "No model call was made. Prefer validation_pack(taskId=...) or STOP. To authorize exactly one additional validator turn, resolve this decision with resolutionCode='continue_validator' and call continue_worker again."
+                : "No model call was made. Prefer the current documentation/result or STOP. To authorize exactly one additional writer turn, resolve this decision with resolutionCode='continue_writer' and call continue_worker again.",
           });
         }
       }
@@ -2192,7 +2195,7 @@ Continue from the repository's current state and the follow-up below. Do not red
 
 `
         : "";
-      const activePolicy = workerRole === "scout" ? SCOUT_POLICY : workerRole === "writer" ? WRITER_POLICY : WORKER_POLICY;
+      const activePolicy = workerRole === "scout" ? SCOUT_POLICY : workerRole === "validator" ? VALIDATOR_POLICY : workerRole === "writer" ? WRITER_POLICY : WORKER_POLICY;
       const response = await sendWorkerTurn(session, `${activePolicy}
 
 SPRINT CONSTRAINTS
@@ -2215,7 +2218,7 @@ ${message}`);
       const usageAfter = await safeUsageSnapshot(session);
       const telemetry = turnTelemetry.finish(usageBefore, usageAfter);
       const aiCredits = telemetry.usage.aiCredits;
-      const answer = clip(response?.data?.content ?? null, workerRole === "scout" ? SCOUT_OUTPUT_MAX_CHARS : 12000);
+      const answer = clip(response?.data?.content ?? null, workerRole === "scout" ? SCOUT_OUTPUT_MAX_CHARS : workerRole === "validator" ? 14000 : 12000);
       const scoutEvidence = workerRole === "scout" && durableTaskId
         ? await saveEvidencePack(workspace, {
             taskId: durableTaskId,
@@ -2227,30 +2230,46 @@ ${message}`);
             recommendedAction: parseScoutRoutingDecision(answer),
           })
         : null;
+      const validationPack = workerRole === "validator" && durableTaskId
+        ? await saveValidationPack(workspace, {
+            taskId: durableTaskId,
+            sessionId: activeSessionId,
+            model: prior.model,
+            profile: prior.profile || "validator",
+            content: answer,
+            usage: compactTelemetry(telemetry),
+            recommendedAction: parseValidationDecision(answer),
+          })
+        : null;
       const createdAt = prior?.createdAt || new Date().toISOString();
       const needsApproval = /\bNEEDS_APPROVAL\b/.test(answer);
       const pendingDecision = needsApproval && durableTaskId
         ? await persistApprovalDecision(workspace, durableTaskId, activeSessionId, answer)
         : null;
-      await upsertWorker(workspace, { sessionId: activeSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, role: workerRole, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, targetAiCredits: prior.targetAiCredits ?? null, allowedPaths: prior.allowedPaths || [], status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
+      await upsertWorker(workspace, { sessionId: activeSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, role: workerRole, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, targetAiCredits: prior.targetAiCredits ?? null, allowedPaths: prior.allowedPaths || [], validatorCapabilities: prior.validatorCapabilities || [], status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
       if (durableTaskId) await updateTask({
         workspace,
         id: durableTaskId,
         status: needsApproval
           ? "blocked"
-          : workerRole === "scout"
+          : workerRole === "scout" || workerRole === "validator"
             ? "active"
             : workerRole === "writer" && durableTask?.workKind !== "documentation"
               ? "active"
               : "completed",
         blockedReason: needsApproval ? "Worker requested explicit scope approval. Review its NEEDS_APPROVAL report with the user." : null,
-        latestResult: workerRole === "scout" && scoutEvidence ? `Scout evidence pack ${scoutEvidence.id} ready.` : answer,
+        latestResult: workerRole === "scout" && scoutEvidence
+          ? `Scout evidence pack ${scoutEvidence.id} ready.`
+          : workerRole === "validator" && validationPack
+            ? `Validation pack ${validationPack.id} ready.`
+            : answer,
         latestCredits: aiCredits,
         workerSessionId: activeSessionId,
         latestEvidencePackId: scoutEvidence?.id,
+        latestValidationPackId: validationPack?.id,
       });
-      await saveRun(workspace, { runId, kind: workerRole === "scout" ? "worker.scout.continue" : workerRole === "writer" ? "worker.writer.continue" : "worker.continue", sessionId: activeSessionId, recoveredFromSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, profile: prior?.profile ?? null, model: prior?.model || "unknown", aiCredits, telemetry, needsApproval, pendingDecisionId: pendingDecision?.id || null, answer, finishedAt: new Date().toISOString() });
-      return textResult({ taskId: durableTaskId ?? null, sessionId: activeSessionId, recoveredFromSessionId, runId, role: workerRole, evidencePackId: scoutEvidence?.id || null, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, aiCredits, usage: compactTelemetry(telemetry), needsApproval, pendingDecision, result: answer });
+      await saveRun(workspace, { runId, kind: workerRole === "scout" ? "worker.scout.continue" : workerRole === "validator" ? "worker.validator.continue" : workerRole === "writer" ? "worker.writer.continue" : "worker.continue", sessionId: activeSessionId, recoveredFromSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, profile: prior?.profile ?? null, model: prior?.model || "unknown", aiCredits, telemetry, needsApproval, pendingDecisionId: pendingDecision?.id || null, answer, finishedAt: new Date().toISOString() });
+      return textResult({ taskId: durableTaskId ?? null, sessionId: activeSessionId, recoveredFromSessionId, runId, role: workerRole, evidencePackId: scoutEvidence?.id || null, validationPackId: validationPack?.id || null, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, aiCredits, usage: compactTelemetry(telemetry), needsApproval, pendingDecision, result: answer });
     },
   );
 
