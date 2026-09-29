@@ -249,20 +249,23 @@ async function persistBudgetDecision(workspace: string | undefined, taskId: stri
   });
 }
 
-async function persistScoutTargetDecision(
+async function persistLowCostTargetDecision(
   workspace: string | undefined,
   taskId: string,
   sessionId: string,
+  role: "scout" | "writer",
   used: number,
   target: number,
 ) {
   const sprint = await loadSprint(workspace);
+  const roleLabel = role === "scout" ? "Scout" : "Writer";
+  const resolutionCode = role === "scout" ? "continue_scout" : "continue_writer";
   const existing = sprint?.pendingDecisions?.find((d) =>
     d.status === "pending" &&
     d.taskId === taskId &&
     d.sourceWorkerSessionId === sessionId &&
     d.category === "budget" &&
-    d.question.includes("scout soft target")
+    d.question.includes(`${roleLabel} soft target`)
   );
   if (existing) return existing;
 
@@ -270,26 +273,40 @@ async function persistScoutTargetDecision(
     workspace,
     taskId,
     category: "budget",
-    question: `Scout soft target reached (${used.toFixed(2)} / ${target.toFixed(2)} AI credits). Use the current evidence, authorize one more read-only scout turn, or stop?`,
-    options: [
-      "USE_EVIDENCE: Do not spend more; continue from the existing evidence pack",
-      "CONTINUE_SCOUT: Authorize one additional read-only scout turn",
-      "STOP: Stop this task for now",
-    ],
-    recommendation: "Prefer the existing evidence pack unless a concrete unresolved evidence gap still matters.",
-    context: `This is a soft cost guard, not the Copilot SDK hard cap. No model call was made for this decision.`,
+    question: `${roleLabel} soft target reached (${used.toFixed(2)} / ${target.toFixed(2)} AI credits). Use the current result, authorize one more ${role === "scout" ? "read-only scout" : "documentation writer"} turn, or stop?`,
+    options: role === "scout"
+      ? [
+          "USE_EVIDENCE: Do not spend more; continue from the existing evidence pack",
+          "CONTINUE_SCOUT: Authorize one additional read-only scout turn",
+          "STOP: Stop this task for now",
+        ]
+      : [
+          "USE_RESULT: Keep the current documentation/result and spend no more",
+          "CONTINUE_WRITER: Authorize one additional documentation-only writer turn",
+          "STOP: Stop this task for now",
+        ],
+    recommendation: role === "scout"
+      ? "Prefer the existing evidence pack unless a concrete unresolved evidence gap still matters."
+      : "Prefer the current documentation unless a concrete requested documentation gap remains.",
+    context: `This is a soft cost guard, not the Copilot SDK hard cap. No model call was made for this decision. To continue, resolve with resolutionCode='${resolutionCode}'.`,
     sourceWorkerSessionId: sessionId,
     persistHint: "none",
   });
 }
 
-function hasFreshScoutContinuationApproval(sprint: any, sessionId: string, workerUpdatedAt: string) {
+function hasFreshLowCostContinuationApproval(
+  sprint: any,
+  sessionId: string,
+  workerUpdatedAt: string,
+  role: "scout" | "writer",
+) {
   const workerUpdated = Date.parse(workerUpdatedAt || "") || 0;
+  const resolutionCode = role === "scout" ? "continue_scout" : "continue_writer";
   return Boolean(sprint?.pendingDecisions?.some((d: any) =>
     d.status === "resolved" &&
     d.sourceWorkerSessionId === sessionId &&
     d.category === "budget" &&
-    d.resolutionCode === "continue_scout" &&
+    d.resolutionCode === resolutionCode &&
     (Date.parse(d.resolvedAt || "") || 0) > workerUpdated
   ));
 }
