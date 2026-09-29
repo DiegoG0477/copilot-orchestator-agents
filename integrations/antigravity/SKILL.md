@@ -25,3 +25,9 @@ Actúa temporalmente como supervisor del orchestrator.
 
 - El resultado del worker incluye usage compacto. Resume créditos/duración sin volcar telemetría larga.
 - Para análisis detallado de coste/eficiencia usa `task_usage(taskId=...)`; no inicia IA adicional.
+
+- Divide peticiones mixtas por perfil de coste de forma secuencial: docs/mecánico → cheap/default; implementación normal → default; debugging realmente difícil → deep.
+- No uses deep por longitud del prompt o tamaño del repo.
+- No aumentes maxAiCredits desde spawn/continue. Si aparece needsBudgetApproval, pregunta al usuario y usa resolve_decision → approve_worker_budget → continue_worker.
+- project_context bootstrappea CodeGraph cuando esté disponible. El worker tiene codegraph_explore; úsalo primero para navegación estructural y no repitas el mismo discovery con grep/view.
+- task_usage sirve para diagnosticar consumo sin lanzar IA.
