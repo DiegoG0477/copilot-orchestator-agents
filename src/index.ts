@@ -21,6 +21,7 @@ import {
   resolveWorkspace,
   saveEvidencePack,
   saveRun,
+  startObjective,
   requestDecision,
   resolveDecision,
   sprintContext,
@@ -31,7 +32,8 @@ import { loadModelProfiles, modelProfilesPath, resolveModelProfile } from "./mod
 import { snapshotRepo } from "./git.js";
 import { aggregateRunTelemetry, attachTurnTelemetry, recommendRollover, safeUsageSnapshot } from "./telemetry.js";
 import { ensureCodegraph, makeCodegraphTool } from "./codegraph.js";
-import { makeReadonlyGitTool, SCOUT_POLICY } from "./scout.js";
+import { makeReadonlyGitTool, parseScoutRoutingDecision, SCOUT_POLICY } from "./scout.js";
+import { WRITER_POLICY } from "./writer.js";
 
 const MCP_INSTANCE_ID = `mcp-${randomUUID()}`;
 const MCP_STARTED_AT = new Date().toISOString();
@@ -123,11 +125,17 @@ function clip(text: unknown, max = 12000) {
   return value.length <= max ? value : `${value.slice(0, max)}\n...[truncated by orchestrator]`;
 }
 
-function workerSessionTools(role: "scout" | "implementation" | "reviewer", repo: string) {
+function workerSessionTools(role: "scout" | "writer" | "implementation" | "reviewer", repo: string) {
   if (role === "scout") {
     return {
       tools: [makeCodegraphTool(repo), makeReadonlyGitTool(repo)],
       availableTools: ["view", "grep", "glob", "codegraph_explore", "git_inspect"],
+    };
+  }
+  if (role === "writer") {
+    return {
+      tools: [],
+      availableTools: ["view", "grep", "glob", "edit"],
     };
   }
   return {
@@ -320,6 +328,8 @@ Do not increase a worker AI-credit cap autonomously. Budget increases require ex
 A long or mixed request is not automatically a deep task. Keep documentation/configuration/handoff work in cheap/default lanes and reserve deep for genuinely difficult debugging/protocol/concurrency/architecture. Sequentially split materially different cost profiles rather than paying deep-model rates for mechanical work.
 For read-only investigation, code archaeology, commit/log inspection, test-coverage inspection, or evidence gathering, use spawn_scout before an implementation worker. The scout profile is intentionally cheap (prefer GPT Luna), read-only, and produces a compact evidence pack. Do not use Sonnet merely to discover where code lives if a scout can answer it.
 A completed scout is not a competing implementation lane; a later implementation worker for the SAME task should consume the evidence pack instead of repeating discovery.
+For documentation-only/report/handoff work, use spawn_writer. Do not use default/deep implementation workers merely to turn an evidence pack into Markdown. The writer profile is cheap and documentation-scoped.
+When the user changes to a materially different technical objective (for example AirPlay → YouTube), create/reuse a separate objective task via start_objective instead of approve_scope_change on the old task. Keep task_usage semantically isolated by objective.
 `.trim(),
     },
   );
