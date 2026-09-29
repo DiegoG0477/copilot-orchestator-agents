@@ -26,7 +26,7 @@ import {
 } from "./state.js";
 import { loadModelProfiles, modelProfilesPath, resolveModelProfile } from "./models.js";
 import { snapshotRepo } from "./git.js";
-import { aggregateRunTelemetry, attachTurnTelemetry, safeUsageSnapshot } from "./telemetry.js";
+import { aggregateRunTelemetry, attachTurnTelemetry, recommendRollover, safeUsageSnapshot } from "./telemetry.js";
 import { ensureCodegraph, makeCodegraphTool } from "./codegraph.js";
 
 const MCP_INSTANCE_ID = `mcp-${randomUUID()}`;
@@ -178,18 +178,36 @@ async function sendWorkerTurn(session: any, prompt: string) {
 
 async function persistBudgetDecision(workspace: string | undefined, taskId: string, sessionId: string, used: number, cap: number) {
   const suggested = Math.max(cap + 10, Math.ceil((used + 10) / 5) * 5);
+  const taskRuns = (await listRuns(workspace)).filter((run) => run.taskId === taskId);
+  const rollover = recommendRollover(taskRuns, sessionId, cap);
+  const options = rollover.recommendation === "rollover"
+    ? [
+        "ROLLOVER: Start a fresh worker session for the SAME durable task (recommended by telemetry)",
+        `INCREASE: Continue this same session with cap ${suggested}`,
+        "STOP: Stop here",
+      ]
+    : [
+        `INCREASE: Continue this same session with cap ${suggested}`,
+        "ROLLOVER: Start a fresh worker session for the SAME durable task",
+        "STOP: Stop here",
+      ];
   return requestDecision({
     workspace,
     taskId,
     category: "budget",
-    question: `Worker budget is nearly exhausted (${used.toFixed(2)} / ${cap.toFixed(2)} AI credits). Increase the task budget before another model turn?`,
-    options: [
-      `Stop at the current cap (${cap})`,
-      `Increase to ${suggested} credits`,
-      "Choose another cap",
-    ],
-    recommendation: "Only increase if the remaining work is still worth the additional inference cost.",
-    context: `Session ${sessionId} has approximately ${Math.max(0, cap - used).toFixed(2)} credits remaining.`,
+    question: `Worker budget is nearly exhausted (${used.toFixed(2)} / ${cap.toFixed(2)} AI credits). Continue the same context, roll over to a fresh context, or stop?`,
+    options,
+    recommendation: rollover.recommendation === "rollover"
+      ? "Telemetry recommends a fresh-session rollover to reduce repeated context cost while preserving the same durable task."
+      : rollover.recommendation === "continue"
+        ? "Telemetry still favors the current session; continue only if the remaining work is concrete and worth the added budget."
+        : "Telemetry is mixed; choose based on how much focused work remains.",
+    context: clip(JSON.stringify({
+      sessionId,
+      remainingCredits: Math.max(0, cap - used),
+      suggestedSameSessionCap: suggested,
+      rollover,
+    }, null, 2), 6000),
     sourceWorkerSessionId: sessionId,
     persistHint: "none",
   });
