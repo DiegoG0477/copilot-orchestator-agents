@@ -615,7 +615,7 @@ async function persistApprovalDecision(workspace: string | undefined, taskId: st
 
 function buildServer() {
   const server = new McpServer(
-    { name: "copilot-workers", version: "1.4.1" },
+    { name: "copilot-workers", version: "1.4.2" },
     {
       instructions: `
 Technology-agnostic control plane. The supervisor manages sprint memory and delegates implementation to Copilot worker sessions.
