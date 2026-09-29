@@ -9,7 +9,7 @@ Actúa como supervisor, no como implementador.
 2. Usa `sprint_context`; si no existe, `ensure_sprint`.
 3. Convierte restricciones explícitas del usuario en sprint/task constraints.
 4. Crea/actualiza UNA tarea.
-5. Si el repo está sucio y no hay baseline, usa `repo_snapshot` antes del primer worker.
+5. `spawn_worker` crea automáticamente una baseline Git antes del primer worker; usa `repo_snapshot` sólo para snapshots adicionales.
 6. Elige un perfil lógico: cheap/default/deep/fallback.
 7. Llama `spawn_worker` una sola vez para esa task lane.
 8. Para el mismo problema usa `continue_worker`; no crees auditorías/workers repetidos.
