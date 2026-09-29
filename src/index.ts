@@ -487,20 +487,24 @@ A completed scout is not a competing implementation lane; a later implementation
         taskTitle: z.string().optional(),
         question: z.string().min(1).describe("Focused read-only investigation question. Do not ask for implementation."),
         acceptanceCriteria: z.array(z.string()).default([]),
-        maxAiCredits: z.number().min(5).max(30).optional().describe("Optional scout cap. Cannot exceed the configured scout profile cap."),
+        maxAiCredits: z.number().min(30).max(500).optional().describe("Optional SDK session cap. Copilot SDK currently requires >=30. Scout cost control uses a separate soft target."),
         newLaneReason: z.string().optional().describe("Required only when this task already has a non-scout worker and a new read-only review lane is intentionally requested."),
       }),
     },
     async ({ workspace, repo, taskId, taskTitle, question, acceptanceCriteria, maxAiCredits, newLaneReason }) => {
       const resolvedRepo = resolveRepoPath(repo);
       const resolvedScout = await resolveModelProfile("scout");
-      const profileCap = resolvedScout.maxAiCredits ?? 12;
+      // Copilot SDK rejects sessionLimits.maxAiCredits below 30. Keep the
+      // SDK ceiling valid and treat the lower scout budget as an advisory
+      // soft target instead.
+      const profileCap = Math.max(30, resolvedScout.maxAiCredits ?? 30);
+      const scoutTargetAiCredits = Math.max(1, resolvedScout.targetAiCredits ?? 12);
       if (maxAiCredits !== undefined && maxAiCredits > profileCap) {
-        throw new Error(`Cannot start scout above configured scout cap ${profileCap}.`);
+        throw new Error(`Cannot start scout above configured SDK cap ${profileCap}.`);
       }
       const resolvedMaxAiCredits = maxAiCredits ?? profileCap;
-      if (resolvedMaxAiCredits < 5 || resolvedMaxAiCredits > 30) {
-        throw new Error(`Scout maxAiCredits must be between 5 and 30; got ${resolvedMaxAiCredits}`);
+      if (resolvedMaxAiCredits < 30 || resolvedMaxAiCredits > 500) {
+        throw new Error(`Scout SDK maxAiCredits must be between 30 and 500; got ${resolvedMaxAiCredits}`);
       }
 
       let durableTask = taskId ? await loadTask(workspace, taskId) : null;
@@ -552,6 +556,7 @@ A completed scout is not a competing implementation lane; a later implementation
         profile: "scout",
         model: resolvedScout.model,
         maxAiCredits: resolvedMaxAiCredits,
+        targetAiCredits: scoutTargetAiCredits,
         status: "running",
         createdAt,
         updatedAt: createdAt,
@@ -592,6 +597,11 @@ ${sprintPreferences.length ? sprintPreferences.map((x) => `- ${x}`).join("\n") :
 REPOSITORY BASELINE
 ${baseline || "None."}
 
+SCOUT COST TARGET
+- Copilot SDK hard session cap: ${resolvedMaxAiCredits} AI credits.
+- Advisory target for this evidence pass: ${scoutTargetAiCredits} AI credits.
+- Stop as soon as enough evidence exists; do not consume toward the hard cap merely because it is available.
+
 READ-ONLY QUESTION
 ${question}
 
@@ -619,6 +629,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
           profile: "scout",
           model: resolvedScout.model,
           maxAiCredits: resolvedMaxAiCredits,
+          targetAiCredits: scoutTargetAiCredits,
           status: "completed",
           createdAt,
           updatedAt: new Date().toISOString(),
@@ -659,6 +670,8 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
           profile: "scout",
           model: resolvedScout.model,
           maxAiCredits: resolvedMaxAiCredits,
+          targetAiCredits: scoutTargetAiCredits,
+          softTargetExceeded: telemetry.usage.aiCredits >= scoutTargetAiCredits,
           aiCredits: telemetry.usage.aiCredits,
           usage: compactTelemetry(telemetry),
           evidencePackId: evidence.id,
@@ -677,6 +690,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
           profile: "scout",
           model: resolvedScout.model,
           maxAiCredits: resolvedMaxAiCredits,
+          targetAiCredits: scoutTargetAiCredits,
           status: "failed",
           createdAt,
           updatedAt: new Date().toISOString(),
