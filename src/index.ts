@@ -187,6 +187,7 @@ function workerSessionTools(
   repo: string,
   allowedPaths: string[] = [],
   validatorCapabilities: ValidatorCapability[] = [],
+  implementationAllowShell = true,
 ) {
   if (role === "scout") {
     return {
@@ -210,7 +211,9 @@ function workerSessionTools(
   }
   return {
     tools: [makeCodegraphTool(repo)],
-    availableTools: ["bash", "edit", "view", "grep", "glob", "codegraph_explore"],
+    availableTools: implementationAllowShell
+      ? ["bash", "edit", "view", "grep", "glob", "codegraph_explore"]
+      : ["edit", "view", "grep", "glob", "codegraph_explore"],
   };
 }
 
