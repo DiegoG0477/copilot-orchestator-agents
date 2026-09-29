@@ -2,7 +2,11 @@
 import { access, readFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { CopilotClient } from "@github/copilot-sdk";
+
+const execFileAsync = promisify(execFile);
 
 const home = os.homedir();
 const modelsPath = path.resolve(process.env.ORCHESTRATOR_MODELS_CONFIG || path.join(home, ".config", "copilot-orchestrator", "models.json"));
@@ -15,6 +19,14 @@ const checks = [
   ["Codex skill", path.join(home, ".codex", "skills", "orchestrate", "SKILL.md")],
 ];
 console.log(`Node: ${process.version}`);
+try {
+  const { stdout, stderr } = await execFileAsync("codegraph", ["--version"], { encoding: "utf8", timeout: 10000 });
+  console.log(`[OK] CodeGraph: ${String(stdout || stderr).trim() || "installed"}`);
+} catch {
+  console.log("[OPTIONAL] CodeGraph not found. Workers will fall back to grep/view. Install: npm i -g @colbymchenry/codegraph");
+}
+console.log(`Worker turn timeout: ${process.env.ORCHESTRATOR_WORKER_TURN_TIMEOUT_MS || "3600000"} ms`);
+console.log(`Budget reserve: ${process.env.ORCHESTRATOR_BUDGET_RESERVE_CREDITS || "2"} credits`);
 for (const [label, p] of checks) {
   try { await access(p); console.log(`[OK] ${label}: ${p}`); }
   catch { console.log(`[MISSING] ${label}: ${p}`); }

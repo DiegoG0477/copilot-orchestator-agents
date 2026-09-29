@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-VERSION="0.3.3"
+VERSION="0.4.0"
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INSTALL_DIR="${ORCH_HOME:-$HOME/.local/share/copilot-orchestrator-v3}"
-DEFAULT_SPRINT="${DEFAULT_SPRINT:-$HOME/ai-sprints/default}"
+SPRINTS_ROOT="${ORCHESTRATOR_SPRINTS_ROOT:-$HOME/ai-sprints}"
 MODELS_CONFIG="${ORCHESTRATOR_MODELS_CONFIG:-$HOME/.config/copilot-orchestrator/models.json}"
 BIN_DIR="${BIN_DIR:-$HOME/.local/bin}"
 MCP_BIN="$BIN_DIR/copilot-workers-mcp"
@@ -24,9 +24,9 @@ command -v npm >/dev/null || die "npm is required."
 command -v python3 >/dev/null || die "python3 is required for safe config merging."
 NODE_MAJOR="$(node -p 'Number(process.versions.node.split(".")[0])')"
 (( NODE_MAJOR >= 22 )) || die "Node 22+ required; found $(node -v)."
-mkdir -p "$BACKUP_ROOT" "$BIN_DIR" "$DEFAULT_SPRINT" "$(dirname "$MODELS_CONFIG")"
+mkdir -p "$BACKUP_ROOT" "$BIN_DIR" "$SPRINTS_ROOT" "$(dirname "$MODELS_CONFIG")"
 
-log "1/9 Installing Copilot Orchestrator V3"
+log "1/9 Installing Copilot Orchestrator V3.4"
 if [[ "$SRC_DIR" != "$INSTALL_DIR" ]]; then
   mkdir -p "$INSTALL_DIR"
   tar -C "$SRC_DIR" --exclude='./node_modules' --exclude='./dist' --exclude='./.git' -cf - . | tar -C "$INSTALL_DIR" -xf -
@@ -67,6 +67,12 @@ else
   ok "Copilot CLI found: $(command -v copilot)"
 fi
 
+if command -v codegraph >/dev/null; then
+  ok "CodeGraph found: $(command -v codegraph)"
+else
+  warn "CodeGraph is optional but recommended for lower-token structural discovery. Install with: npm i -g @colbymchenry/codegraph"
+fi
+
 log "4/9 Discovering Copilot worker model IDs"
 backup "$MODELS_CONFIG"
 if ORCHESTRATOR_MODELS_CONFIG="$MODELS_CONFIG" node "$INSTALL_DIR/scripts/configure-models.mjs"; then
@@ -84,9 +90,9 @@ AG_SKILL="$HOME/.gemini/antigravity-cli/skills/orchestrate/SKILL.md"
 AG_SETTINGS="$HOME/.gemini/antigravity-cli/settings.json"
 mkdir -p "$(dirname "$AG_MCP")" "$(dirname "$AG_AGENT")" "$(dirname "$AG_SKILL")" "$(dirname "$AG_SETTINGS")"
 backup "$AG_MCP"; backup "$AG_AGENT"; backup "$AG_SKILL"; backup "$AG_SETTINGS"
-python3 - "$AG_MCP" "$MCP_BIN" "$DEFAULT_SPRINT" "$MODELS_CONFIG" <<'PY'
+python3 - "$AG_MCP" "$MCP_BIN" "$SPRINTS_ROOT" "$MODELS_CONFIG" <<'PY'
 import json, os, sys
-p, command, workspace, models = sys.argv[1:]
+p, command, sprints_root, models = sys.argv[1:]
 try:
     if not os.path.exists(p) or os.path.getsize(p) == 0:
         data={}
@@ -94,12 +100,22 @@ try:
         data=json.load(open(p,encoding='utf-8'))
 except Exception as e:
     raise SystemExit(f"Invalid non-empty Antigravity mcp_config.json; not modified: {e}")
-data.setdefault('mcpServers', {})['copilot-workers']={
+server=data.setdefault('mcpServers', {}).setdefault('copilot-workers', {})
+server.update({
   'command':command,
   'args':[],
-  'env':{'ORCHESTRATOR_WORKSPACE':workspace,'ORCHESTRATOR_MODELS_CONFIG':models},
+  'env':{
+    'ORCHESTRATOR_AUTO_WORKSPACE':'1',
+    'ORCHESTRATOR_SPRINTS_ROOT':sprints_root,
+    'ORCHESTRATOR_MODELS_CONFIG':models,
+    'ORCHESTRATOR_CODEGRAPH':'auto',
+    'ORCHESTRATOR_CODEGRAPH_MAX_OUTPUT_CHARS':'24000',
+    'ORCHESTRATOR_WORKER_TURN_TIMEOUT_MS':'3600000',
+    'ORCHESTRATOR_BUDGET_RESERVE_CREDITS':'2'
+  },
   'disabled':False
-}
+})
+server.get('env', {}).pop('ORCHESTRATOR_WORKSPACE', None)
 os.makedirs(os.path.dirname(p),exist_ok=True)
 json.dump(data,open(p,'w',encoding='utf-8'),indent=2,ensure_ascii=False); open(p,'a').write('\n')
 PY
@@ -155,8 +171,13 @@ startup_timeout_sec = 20
 tool_timeout_sec = 21600
 
 [mcp_servers.copilot-workers.env]
-ORCHESTRATOR_WORKSPACE = "$DEFAULT_SPRINT"
+ORCHESTRATOR_AUTO_WORKSPACE = "1"
+ORCHESTRATOR_SPRINTS_ROOT = "$SPRINTS_ROOT"
 ORCHESTRATOR_MODELS_CONFIG = "$MODELS_CONFIG"
+ORCHESTRATOR_CODEGRAPH = "auto"
+ORCHESTRATOR_CODEGRAPH_MAX_OUTPUT_CHARS = "24000"
+ORCHESTRATOR_WORKER_TURN_TIMEOUT_MS = "3600000"
+ORCHESTRATOR_BUDGET_RESERVE_CREDITS = "2"
 EOM
 cp "$INSTALL_DIR/integrations/codex/SKILL.md" "$CODEX_SKILL"
 ok "Codex profile + \$orchestrate skill configured"
@@ -179,11 +200,11 @@ python3 -m json.tool "$AG_SETTINGS" >/dev/null
 ok "JSON configs and compact-run are valid"
 
 log "9/9 Finished"
-printf '\nCopilot Orchestrator V3 %s installed.\n' "$VERSION"
+printf '\nCopilot Orchestrator V3.4 (%s) installed.\n' "$VERSION"
 printf '  Code:           %s\n' "$INSTALL_DIR"
 printf '  MCP:            %s\n' "$MCP_BIN"
 printf '  Profiles:       %s\n' "$MODELS_CONFIG"
-printf '  Default sprint: %s\n' "$DEFAULT_SPRINT"
+printf '  Sprint root:    %s\n' "$SPRINTS_ROOT"
 printf '  Backups:        %s\n' "$BACKUP_ROOT"
 printf '\nNext steps on a NEW laptop:\n'
 printf '  1) If Copilot is not logged in: run `copilot`, then `/login`.\n'

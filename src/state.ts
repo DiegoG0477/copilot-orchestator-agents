@@ -17,6 +17,7 @@ export type DecisionCategory =
   | "validation"
   | "git"
   | "deployment"
+  | "budget"
   | "other";
 
 export type DecisionRequest = {
@@ -26,9 +27,12 @@ export type DecisionRequest = {
   question: string;
   options: string[];
   recommendation?: string | null;
+  context?: string | null;
+  sourceWorkerSessionId?: string | null;
   persistHint?: "decision" | "constraint" | "preference" | "scope_approval" | "none";
   status: "pending" | "resolved" | "cancelled";
   answer?: string | null;
+  resolutionCode?: string | null;
   createdAt: string;
   resolvedAt?: string | null;
 };
@@ -83,6 +87,9 @@ export type WorkerState = {
   updatedAt: string;
   lastCredits?: number | null;
   lastRunId?: string | null;
+  ownerInstanceId?: string | null;
+  rolloverFromSessionId?: string | null;
+  rolloverReason?: string | null;
 };
 
 export type WorkersFile = { workers: WorkerState[] };
@@ -413,6 +420,21 @@ export async function saveRun(workspace: string | undefined, value: Record<strin
   return runId;
 }
 
+
+export async function listRuns(workspace?: string) {
+  const p = await ensureStateDirs(workspace);
+  const files = (await readdir(p.runs)).filter((f) => f.endsWith(".json")).sort();
+  const runs: Record<string, any>[] = [];
+  for (const file of files) {
+    try {
+      runs.push(await readJson<Record<string, any>>(path.join(p.runs, file)));
+    } catch {
+      // Ignore a partially-written/corrupt historical run rather than breaking observability.
+    }
+  }
+  return runs.sort((a, b) => String(a.finishedAt || a.createdAt || "").localeCompare(String(b.finishedAt || b.createdAt || "")));
+}
+
 export async function sprintContext(workspace?: string) {
   const sprint = await loadSprint(workspace);
   if (!sprint) return null;
@@ -461,6 +483,8 @@ export async function requestDecision(input: {
   question: string;
   options?: string[];
   recommendation?: string;
+  context?: string;
+  sourceWorkerSessionId?: string;
   persistHint?: DecisionRequest["persistHint"];
 }) {
   const sprint = await loadSprint(input.workspace);
@@ -480,6 +504,8 @@ export async function requestDecision(input: {
     question: normalizedQuestion,
     options: (input.options || []).map((x) => x.trim()).filter(Boolean),
     recommendation: input.recommendation?.trim() || null,
+    context: input.context?.trim() || null,
+    sourceWorkerSessionId: input.sourceWorkerSessionId || null,
     persistHint: input.persistHint || "none",
     status: "pending",
     answer: null,
@@ -497,6 +523,7 @@ export async function resolveDecision(input: {
   answer: string;
   persistAs?: "decision" | "constraint" | "preference" | "scope_approval" | "none";
   persistedText?: string;
+  resolutionCode?: string;
 }) {
   const sprint = await loadSprint(input.workspace);
   if (!sprint) throw new Error("No active sprint. Call ensure_sprint first.");
@@ -510,6 +537,7 @@ export async function resolveDecision(input: {
 
   decision.status = "resolved";
   decision.answer = input.answer.trim();
+  decision.resolutionCode = input.resolutionCode?.trim() || null;
   decision.resolvedAt = now();
 
   const persistAs = input.persistAs || decision.persistHint || "none";

@@ -1,4 +1,4 @@
-# Copilot Orchestrator V3.3
+# Copilot Orchestrator V3.4
 
 A technology-agnostic MCP control plane for delegating coding work from a lightweight supervisor (Antigravity or Codex) to autonomous GitHub Copilot workers.
 
@@ -32,7 +32,7 @@ V3.3 is based on real usage with dirty repositories and partially implemented fe
 
 V3.3 also tightens the Antigravity/Codex supervisor contracts so supervisors do not re-open the target repository to independently re-solve worker conclusions.
 
-The MCP now exposes 18 tools (V3.2 exposed 13), adding `repo_snapshot`, `approve_scope_change`, `worker_status`, `request_decision`, and `resolve_decision`.
+The control-plane MCP now exposes 22 tools; CodeGraph is exposed separately as a local custom tool inside Copilot worker sessions. Later hardening adds `project_context`, `task_usage`, `approve_worker_budget`, and `rollover_worker`.
 
 ## V3 changes
 
@@ -167,7 +167,7 @@ For one delegated task while staying on the normal agent:
 
 Unix status `143` is `128 + SIGTERM(15)`. A stdio MCP host normally terminates its child on reload. Older V2 launchers used `exec tsx ...`, so Antigravity 1.2.x could report the normal SIGTERM shutdown as a reload failure.
 
-V3 runs a small signal-aware launcher that forwards the signal to the MCP server and exits `0` after an expected stop. The installer also clears only Antigravity's generated cache for `copilot-workers` so the 15-tool schema is rediscovered.
+V3 runs a small signal-aware launcher that forwards the signal to the MCP server and exits `0` after an expected stop. The installer also clears only Antigravity's generated cache for `copilot-workers` so the current MCP schema is rediscovered.
 
 If an old live session still owns the V2 process, fully exit `agy` and relaunch it after installation.
 
@@ -369,3 +369,586 @@ When commits are requested, use "type: description" without scopes.
 Supervisors should detect reusable candidates from conversation. If the user did not clearly say the rule is permanent for the sprint, they ask once whether it should be saved. Related candidates should be batched into one concise question.
 
 For important technical choices, supervisors use `request_decision`, ask the user with concrete options/trade-offs, then call `resolve_decision` after the user answers. Scope-changing choices can be persisted as `scope_approval` and resumed in the **same worker session**.
+
+
+## V3.3.1 / 0.3.4 — project context and session-isolation fixes
+
+Real Antigravity usage exposed three additional problems:
+
+1. The supervisor had no safe way to know the current repo after built-in tools were removed, so it tried nonexistent tools such as `get_current_directory`, `run_command`, and `read_file`.
+2. A static `~/ai-sprints/default` workspace allowed unrelated objectives/repos to collide with stale task/worker state.
+3. A new objective in the same repo could be forced onto an old Copilot session, causing unnecessary context reload and high AI-credit consumption.
+
+0.3.4 fixes these issues.
+
+### project_context
+
+A new lightweight MCP tool:
+
+```text
+project_context()
+→ launch cwd
+→ exact git repo root
+→ branch
+→ auto-derived sprint workspace
+→ compact current sprint/task summary
+```
+
+Supervisors call it first and never guess repo paths.
+
+### Automatic repo/branch sprint isolation
+
+The MCP launcher now derives a workspace from the actual launch repo + branch:
+
+```text
+~/ai-sprints/<repo>-<branch>-<repoHash>
+```
+
+The installer no longer injects one static `ORCHESTRATOR_WORKSPACE` into every project. It configures:
+
+```text
+ORCHESTRATOR_AUTO_WORKSPACE=1
+ORCHESTRATOR_SPRINTS_ROOT=~/ai-sprints
+```
+
+This prevents one project's active workers from contaminating another project or branch.
+
+### Safer path handling
+
+Worker/repo tools now:
+
+- default to the exact repo captured at MCP launch;
+- safely expand `~/...`;
+- resolve relative paths against the MCP launch cwd;
+- no longer require the supervisor to invent an absolute repo path.
+
+### New objective vs. same objective
+
+Successful worker turns now mark the durable task `completed`. A follow-up for the **same objective** may still call `continue_worker`, which reopens the task for that turn.
+
+A genuinely new objective creates a new task + new worker session. It must not reuse a previous worker merely because the repo is the same.
+
+This is important for token/credit efficiency: resuming an old session for an unrelated task can pull a large stale context into the new request.
+
+### Easier recovery calls
+
+`worker_status` accepts either `sessionId` or `taskId` and can infer the worker when exactly one current-repo worker exists.
+
+`continue_worker` accepts `taskId` instead of requiring the supervisor to know both session id and repo path.
+
+### Antigravity custom-agent tools
+
+The custom supervisor remains isolated from general repo editing with `excludeDefaultComponents: true`, but explicitly enables the built-in `ask_question` tool so important choices and sprint-configuration candidates can be asked interactively.
+
+The supervisor should never call nonexistent cwd/file helper tools. Use `project_context` for repo/workspace information and `ask_question` for user decisions.
+
+
+## 0.3.5 — durable approvals and restart-safe lane recovery
+
+A further real workload exposed two recovery gaps:
+
+1. A worker correctly returned `NEEDS_APPROVAL`, but the supervisor asked the user without persisting the pending choice first.
+2. After an MCP/runtime restart, a persisted Copilot session id may no longer be recognized by the new runtime even though the durable task should continue.
+
+0.3.5 fixes both.
+
+### Automatic pending decisions
+
+When a worker result contains `NEEDS_APPROVAL`, the MCP now automatically creates a durable pending decision attached to the task and source worker session.
+
+The worker result returned to the supervisor includes:
+
+```text
+needsApproval: true
+pendingDecision: {
+  id,
+  category,
+  question,
+  context,
+  sourceWorkerSessionId,
+  persistHint
+}
+```
+
+The supervisor should **not** call `request_decision` again. It should ask the user using that pending decision and then call `resolve_decision`.
+
+Because the decision lives in sprint state, a restarted/new Antigravity or Codex conversation can recover it through `project_context` / `sprint_context` before doing more work.
+
+### MCP-instance ownership and stale-running recovery
+
+Workers now record the MCP instance that launched their active turn.
+
+```text
+ownerInstanceId: mcp-...
+```
+
+`worker_status` distinguishes:
+
+- **running in the current MCP instance** → wait; do not respawn;
+- **persisted running from an older MCP instance** → `staleRunning=true`; the old turn is stale after restart and the same task lane can be recovered.
+
+### Lost Copilot session recovery
+
+`continue_worker` first tries `resumeSession`.
+
+If Copilot reports that the persisted session no longer exists after a runtime/MCP restart, the orchestrator automatically:
+
+1. keeps the same durable task lane;
+2. marks the old session paused;
+3. creates a replacement session using the same model/profile/repo/budget;
+4. injects a compact recovery handoff with task goal + previous result + current constraints/preferences;
+5. continues the requested follow-up.
+
+This is **not** treated as a new objective and does not create a second durable task.
+
+### Supervisor recovery rule
+
+After any restart/reconnect:
+
+```text
+project_context
+  ↓
+sprint_context
+  ↓
+pendingDecisions?
+  ├─ yes → ask/resolve user decision first
+  └─ no  → continue current task or create a new objective
+```
+
+Never trust stale task/session identifiers from the chat without reconciling them against the current repo/branch workspace first.
+
+
+## 0.3.6 — per-turn usage observability
+
+0.3.6 adds first-class telemetry so AI-credit optimization can be based on evidence instead of the GitHub dashboard alone.
+
+GitHub Copilot SDK emits `assistant.usage` once per model API call and exposes prompt-cache, reasoning, latency, and token fields. It also emits tool lifecycle events and exposes cumulative session usage through `session.usage.getMetrics`.
+
+The orchestrator now records those signals for each worker **turn**.
+
+### Important accounting fix: turn delta vs session total
+
+`session.usage.getMetrics` is cumulative for the entire Copilot session. Reusing a session therefore cannot use the raw cumulative number as the cost of the latest follow-up.
+
+For every spawn/continue turn, 0.3.6 takes:
+
+```text
+usageBefore
+  ↓
+worker turn
+  ↓
+usageAfter
+  ↓
+delta = usageAfter - usageBefore
+```
+
+Persisted `telemetry.usage.aiCredits` is the **turn delta**.
+
+`telemetry.usage.sessionAiCreditsTotal` is retained separately as the cumulative session total.
+
+### Signals collected
+
+Full telemetry is persisted only in:
+
+```text
+<workspace>/.orchestrator/runs/<runId>.json
+```
+
+It includes:
+
+```text
+durationMs
+
+usage:
+  aiCredits                  # this turn only
+  sessionAiCreditsTotal      # cumulative session total
+  modelCalls
+  inputTokens
+  outputTokens
+  reasoningTokens
+  cacheReadTokens
+  cacheWriteTokens
+  cacheReadShare
+  premiumRequestCostSignal
+  apiDurationMs
+  averageTimeToFirstTokenMs
+  modelCallsByModel
+  modelMetrics
+
+tools:
+  total
+  successes
+  failures
+  byName
+  failuresByName
+  durationMsByName
+
+context:
+  maxTokens
+  tokenLimit
+  maxUtilizationPct
+  maxMessagesLength
+  compactions
+  compactionTokensRemoved
+
+subagents:
+  started
+  completed
+  failed
+```
+
+Tool arguments and raw command output are **not** duplicated into telemetry.
+
+### Compact worker response
+
+The supervisor does not receive the full telemetry payload after every worker turn. It gets a compact `usage` object with the main diagnostics:
+
+```text
+aiCredits
+sessionAiCreditsTotal
+durationMs
+modelCalls
+input/output/reasoning tokens
+cacheRead/cacheWrite tokens
+cacheReadShare
+toolCalls/toolFailures
+maxContextUtilizationPct
+compactions
+```
+
+This preserves supervisor context while keeping the full evidence on disk.
+
+### task_usage
+
+New MCP tool:
+
+```text
+task_usage(taskId=...)
+```
+
+It aggregates all observed runs in the task without launching another AI worker.
+
+Example use cases:
+
+```text
+"How much did this task cost?"
+"How many model calls did it make?"
+"Did the prompt cache actually help?"
+"Which tools caused the most round-trips?"
+"Did the task compact its context?"
+```
+
+It returns:
+
+- total observed AI-credit deltas;
+- run/model-call/token totals;
+- cache-read/write totals;
+- per-model breakdown;
+- tool-call/failure counts by tool;
+- per-run compact metrics.
+
+Historical runs created before telemetry are reported as `unobservedRuns` rather than guessed.
+
+### Why this matters
+
+The dashboard can show that a task moved the account from, for example, 96 to 106 credits. It cannot explain whether that was caused by:
+
+- many model API calls;
+- large fresh prompts;
+- poor cache reuse;
+- high output/reasoning volume;
+- many tool/model round-trips;
+- context compaction;
+- or an unnecessarily reused long session.
+
+0.3.6 makes those cases distinguishable.
+
+
+# V3.4 / 0.4.0 — cost control and CodeGraph-first workers
+
+V3.4 consolidates the fixes learned from real Antigravity and Codex runs.
+
+## What changed
+
+### Real worker-turn timeout
+
+Copilot SDK `sendAndWait` defaults to a short wait if no timeout is supplied. V3.4 explicitly uses:
+
+```text
+ORCHESTRATOR_WORKER_TURN_TIMEOUT_MS=3600000
+```
+
+(default 60 minutes).
+
+If that real timeout is reached, the orchestrator calls `session.abort()` before recording failure. A client timeout can no longer silently leave the worker burning credits in the background.
+
+### Budget increases require the user
+
+Supervisors cannot raise the profile/session credit cap in `spawn_worker` or `continue_worker`.
+
+When a continuation approaches its cap, the MCP returns locally:
+
+```text
+needsBudgetApproval: true
+pendingDecision: ...
+```
+
+without making another model call.
+
+After the user explicitly approves:
+
+```text
+resolve_decision
+→ approve_worker_budget
+→ continue_worker
+```
+
+This prevents a supervisor from autonomously changing 30 → 35 → 40 credits.
+
+### Cost-aware task decomposition
+
+"One lane per objective" is retained, but mixed-cost work is no longer supposed to be bundled into one expensive worker.
+
+Example:
+
+```text
+AGENTS/docs/handoff cleanup
+  → cheap/default
+  → complete
+
+AirPlay protocol debugging
+  → deep
+```
+
+These lanes are sequential unless truly independent. A long prompt or large repo alone is not a reason to select `deep`.
+
+## CodeGraph under the hood
+
+When `codegraph` is on PATH and `ORCHESTRATOR_CODEGRAPH` is not disabled, `project_context` verifies/initializes the graph once for the repo.
+
+Before initialization, the orchestrator writes these rules to the repository-local Git exclude file resolved by:
+
+```bash
+git rev-parse --git-path info/exclude
+```
+
+Rules:
+
+```text
+.codegraph/
+.codegraph-cache/
+```
+
+The tracked project `.gitignore` is not intentionally modified by the orchestrator.
+
+If the graph does not exist:
+
+```text
+codegraph init <repo>
+```
+
+If it exists:
+
+```text
+codegraph sync <repo>
+```
+
+Initialization/sync are local deterministic work and use no Copilot AI credits.
+
+### Worker tool
+
+Every Copilot worker gets one additional custom tool:
+
+```text
+codegraph_explore
+```
+
+It shells out to the local CodeGraph CLI, syncs incrementally, runs a focused `codegraph explore` query, and bounds the returned output.
+
+Workers are instructed to use it first for:
+
+- unknown code locations;
+- cross-file flows;
+- callers/callees;
+- callbacks/dynamic dispatch;
+- architecture/relationship questions;
+- blast radius.
+
+They should **not** re-run grep/view over the same source immediately after CodeGraph already returned that source.
+
+For exact known-file edits or precise post-edit verification, normal view/grep remains appropriate.
+
+If CodeGraph is unavailable, workers fall back to built-in tools instead of retrying repeatedly.
+
+### Why CodeGraph can reduce token use
+
+CodeGraph itself does not make model tokens free. The intended saving is:
+
+```text
+one targeted graph query
+vs.
+grep → read → grep → read → callers search → more reads
+```
+
+Fewer model/tool round-trips and fewer irrelevant file bodies mean less repeated fresh input.
+
+Broad CodeGraph queries can still return too much context, so the worker policy explicitly requires focused queries.
+
+## V3.4 runtime environment
+
+Installer configures:
+
+```text
+ORCHESTRATOR_CODEGRAPH=auto
+ORCHESTRATOR_CODEGRAPH_MAX_OUTPUT_CHARS=24000
+ORCHESTRATOR_WORKER_TURN_TIMEOUT_MS=3600000
+ORCHESTRATOR_BUDGET_RESERVE_CREDITS=2
+```
+
+Set `ORCHESTRATOR_CODEGRAPH=off` to disable graph bootstrap/tool usage.
+
+CodeGraph is optional. If it is missing, install it separately:
+
+```bash
+npm i -g @colbymchenry/codegraph
+```
+
+The installer warns but does not install it silently.
+
+## Other token-saving behavior already retained
+
+V3.4 keeps the previous hardening:
+
+- same objective → same persistent worker session;
+- new objective → new session, avoiding stale-context baggage;
+- one worker lane instead of audit/gap/implementation fan-out;
+- compact command output through `compact-run`;
+- repo/branch-isolated sprint workspaces;
+- stable model/tool configuration within a lane for better prompt-cache reuse;
+- durable constraints/preferences instead of re-explaining them every turn;
+- CodeGraph-first discovery instead of repeated filesystem exploration;
+- per-turn telemetry and `task_usage` for measured optimization.
+
+## Recommended validation before merging
+
+```bash
+git checkout v3.3.1-context-fixes
+git pull
+npm install
+npm run check
+npm run build
+./install.sh
+```
+
+Then fully restart `agy` and `codex-orchestrator`.
+
+
+## V3.4 context rollover
+
+V3.4 can rotate the **physical Copilot session** without discarding the durable task.
+
+This addresses long-running lanes where the task is still valid but the model context has become expensive:
+
+```text
+TASK ZB-001
+├── worker session A  ← old, large context
+└── worker session B  ← fresh rollover, same durable task
+```
+
+### Telemetry-based recommendation
+
+`task_usage` and `worker_status` now include `rolloverRecommendation`.
+
+The recommendation scores observed signals such as:
+
+- cumulative session credits relative to its cap;
+- recent prompt cache-read share;
+- fresh input tokens per model call;
+- total recent fresh input;
+- context-window utilization;
+- compactions;
+- context-heavy model/tool-call ratio.
+
+The recommendation is one of:
+
+```text
+continue
+rollover
+ask
+```
+
+It does **not** automatically spend more credits. It is advisory until the user approves.
+
+### Budget-boundary decision
+
+When `continue_worker` reaches the configured budget reserve, it makes **no model call**. It creates a durable decision with:
+
+```text
+ROLLOVER
+  Start a fresh worker session for the SAME task
+  using the normal profile cap.
+
+INCREASE
+  Keep the existing session/context and raise its cap.
+
+STOP
+  Stop here.
+```
+
+If telemetry indicates context inefficiency, ROLLOVER is presented first and recommended.
+
+### Rollover approval flow
+
+```text
+needsBudgetApproval
+        ↓
+user chooses ROLLOVER
+        ↓
+resolve_decision(
+  resolutionCode="rollover"
+)
+        ↓
+rollover_worker(
+  taskId=...,
+  decisionId=...,
+  message="focused remaining work"
+)
+```
+
+The new session receives a compact handoff containing:
+
+- durable task goal;
+- acceptance criteria;
+- sprint/task constraints;
+- sprint preferences;
+- approved scope changes;
+- Git baseline id;
+- previous worker result;
+- compact recent usage/rollover signal;
+- focused remaining work.
+
+It explicitly tells the new worker not to redo broad discovery and to use CodeGraph first for unknown structural questions.
+
+### Cost safety
+
+A rollover requires explicit user approval because a fresh Copilot session gets a fresh normal profile cap. This prevents rollover from silently bypassing the budget controls.
+
+The target profile defaults to the previous profile. A rollover may move to the same or a cheaper logical profile (for example `deep → default`), but it may not silently escalate to a more expensive one.
+
+### Why rollover can be cheaper than increasing the old cap
+
+Continuing an old session can repeatedly process a large prompt/context even when prompt caching is partial. A fresh session trades that historical context for a compact durable handoff.
+
+The expected optimization is:
+
+```text
+old session:
+large context × many model calls
+
+vs.
+
+rollover:
+small handoff + CodeGraph-targeted rediscovery
+```
+
+The actual savings are measured with `task_usage`, not assumed.

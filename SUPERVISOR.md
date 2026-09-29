@@ -167,3 +167,122 @@ Do not create another worker after approval.
 ## Sprint continuity
 
 One supervisor conversation may cover an entire sprint, but it is never the only memory. Use `sprint_context` at the beginning/recovery and `checkpoint_sprint` whenever stable goals, focus, decisions, constraints, or preferences change.
+
+
+## Usage observability
+
+Every observed worker turn persists full telemetry in `.orchestrator/runs/*.json` while returning only a compact usage summary to the supervisor.
+
+Tracked signals include:
+
+- per-turn AI-credit **delta** and cumulative session credits;
+- model API call count;
+- input/output/reasoning tokens;
+- prompt cache read/write tokens;
+- model-call/API latency;
+- tool invocation count, failures and per-tool breakdown;
+- maximum context-window utilization;
+- compactions;
+- unexpected sub-agent activity.
+
+Use `task_usage` to aggregate these runs by task/session. It is a local state query and does not launch a Copilot worker.
+
+When comparing task cost, use `usage.aiCredits` / the telemetry delta. Do not mistake `sessionAiCreditsTotal` for the cost of the latest turn.
+
+
+## V3.4 cost-aware orchestration
+
+### One lane means one coherent technical objective
+
+Do not interpret "one request → one lane" as "everything in the user's message must run in one worker."
+
+When a request combines different cost classes, decompose **sequentially**:
+
+```text
+docs / handoff / AGENTS / mechanical prep
+  → cheap/default
+  → complete
+
+ordinary implementation
+  → default
+  → complete
+
+hard protocol/concurrency/multimedia/architecture debugging
+  → deep
+```
+
+This prevents deep-model rates from being spent on mechanical work while preserving anti-fanout discipline.
+
+### Budget is a user decision
+
+Profile caps are the default. Supervisors must not raise them directly.
+
+If a session is within the configured reserve of its cap, `continue_worker` returns a local `needsBudgetApproval` response **without making another model call**.
+
+After explicit approval:
+
+```text
+resolve_decision
+→ approve_worker_budget
+→ continue_worker
+```
+
+### Long worker turns
+
+Worker turns use a configurable long timeout (`ORCHESTRATOR_WORKER_TURN_TIMEOUT_MS`, default 60 minutes). If the real timeout is reached, the orchestrator calls `session.abort()` before recording failure so inference does not continue invisibly in the background.
+
+### CodeGraph-first structural discovery
+
+When CodeGraph is installed, `project_context` initializes/verifies the repository graph and workers receive a local `codegraph_explore` custom tool.
+
+Use it for:
+- unknown code location;
+- cross-file execution flow;
+- callbacks/dynamic dispatch;
+- caller/callee relationships;
+- impact/blast-radius exploration.
+
+Do not use it blindly for:
+- an exact known file that only needs a tiny edit;
+- repeated verification of source CodeGraph already returned;
+- broad "show me the whole repo" queries.
+
+The graph tool is local and deterministic; its main savings come from reducing model/tool round-trips and irrelevant file reads, not from making model tokens free.
+
+
+## Context rollover
+
+A durable task and a Copilot session are not the same thing.
+
+When a session becomes context-expensive, keep the task and rotate only the physical model session:
+
+```text
+TASK ZB-001
+├─ session A (old / expensive context)
+└─ session B (fresh rollover)
+```
+
+The MCP's telemetry-based rollover recommendation considers:
+
+- cumulative session credits vs cap;
+- recent cache-read share;
+- fresh input tokens per model call;
+- recent total fresh input;
+- context utilization;
+- context compactions;
+- context-heavy model-call/tool-call ratio.
+
+At budget boundary the user chooses:
+
+```text
+ROLLOVER
+INCREASE SAME SESSION
+STOP
+```
+
+Rollover requires an explicitly resolved decision with `resolutionCode="rollover"`. The new session receives a compact handoff and normal profile cap. It may keep the same profile or move to a cheaper profile, but it may not silently escalate to a more expensive one.
+
+This avoids both failure modes:
+
+- endlessly growing one expensive context;
+- discarding the durable task and rediscovering everything from scratch.

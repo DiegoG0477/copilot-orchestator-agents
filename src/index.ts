@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CopilotClient } from "@github/copilot-sdk";
@@ -10,6 +11,7 @@ import {
   checkpointSprint,
   createTask,
   ensureSprint,
+  listRuns,
   listTasks,
   listWorkers,
   loadSprint,
@@ -24,6 +26,13 @@ import {
 } from "./state.js";
 import { loadModelProfiles, modelProfilesPath, resolveModelProfile } from "./models.js";
 import { snapshotRepo } from "./git.js";
+import { aggregateRunTelemetry, attachTurnTelemetry, recommendRollover, safeUsageSnapshot } from "./telemetry.js";
+import { ensureCodegraph, makeCodegraphTool } from "./codegraph.js";
+
+const MCP_INSTANCE_ID = `mcp-${randomUUID()}`;
+const MCP_STARTED_AT = new Date().toISOString();
+const WORKER_TURN_TIMEOUT_MS = Math.max(60_000, Number(process.env.ORCHESTRATOR_WORKER_TURN_TIMEOUT_MS || 60 * 60 * 1000));
+const WORKER_BUDGET_RESERVE_CREDITS = Math.max(0.5, Number(process.env.ORCHESTRATOR_BUDGET_RESERVE_CREDITS || 2));
 
 let client: CopilotClient | null = null;
 let clientStart: Promise<CopilotClient> | null = null;
@@ -65,6 +74,12 @@ Engineering behavior:
 - If an experiment fails, inspect concrete evidence, form the next hypothesis, make a targeted change, and retry in this same session.
 - Stop when acceptance criteria are met; avoid speculative cleanup.
 
+Code navigation discipline:
+- If codegraph_explore is available, use it FIRST for unknown code paths, cross-file flows, call relationships, or blast-radius questions.
+- Treat CodeGraph's returned verbatim source as already read. Do not immediately repeat the same discovery with grep/view.
+- Use grep/view directly when the exact file is already known, after edits when you need a precise re-read, or when CodeGraph reports unavailable/stale/missing data.
+- Keep CodeGraph queries focused. A broad graph dump can cost more context than a targeted query.
+
 Scope expansion gate:
 - Do not introduce new schedulers/crons, infrastructure, deployment configuration, external services, major dependencies, database migrations, auth/security model changes, or broad architectural refactors unless they are explicitly required by the task or listed under APPROVED SCOPE CHANGES.
 - If one of those changes appears necessary but is not approved, STOP before making it and report NEEDS_APPROVAL with: what you found, why the expansion seems necessary, the smallest options, and the trade-offs. Do not implement the expansion speculatively.
@@ -103,14 +118,128 @@ function clip(text: unknown, max = 12000) {
   return value.length <= max ? value : `${value.slice(0, max)}\n...[truncated by orchestrator]`;
 }
 
+function compactTelemetry(telemetry: any) {
+  return {
+    aiCredits: telemetry?.usage?.aiCredits ?? null,
+    sessionAiCreditsTotal: telemetry?.usage?.sessionAiCreditsTotal ?? null,
+    durationMs: telemetry?.durationMs ?? null,
+    modelCalls: telemetry?.usage?.modelCalls ?? null,
+    inputTokens: telemetry?.usage?.inputTokens ?? null,
+    outputTokens: telemetry?.usage?.outputTokens ?? null,
+    reasoningTokens: telemetry?.usage?.reasoningTokens ?? null,
+    cacheReadTokens: telemetry?.usage?.cacheReadTokens ?? null,
+    cacheWriteTokens: telemetry?.usage?.cacheWriteTokens ?? null,
+    cacheReadShare: telemetry?.usage?.cacheReadShare ?? null,
+    toolCalls: telemetry?.tools?.total ?? null,
+    toolFailures: telemetry?.tools?.failures ?? null,
+    maxContextUtilizationPct: telemetry?.context?.maxContextUtilizationPct ?? null,
+    compactions: telemetry?.context?.compactions ?? null,
+  };
+}
+
+function expandHome(value: string) {
+  if (value === "~") return os.homedir();
+  if (value.startsWith("~/")) return path.join(os.homedir(), value.slice(2));
+  return value;
+}
+
+function resolveRepoPath(repo?: string | null) {
+  const fallback = process.env.ORCHESTRATOR_REPO || process.env.ORCHESTRATOR_LAUNCH_CWD || process.cwd();
+  const raw = repo?.trim() || fallback;
+  const expanded = expandHome(raw);
+  if (path.isAbsolute(expanded)) return path.normalize(expanded);
+  const base = process.env.ORCHESTRATOR_LAUNCH_CWD || process.cwd();
+  return path.resolve(base, expanded);
+}
+
+function currentProjectContext() {
+  return {
+    launchCwd: process.env.ORCHESTRATOR_LAUNCH_CWD || process.cwd(),
+    repo: resolveRepoPath(),
+    branch: process.env.ORCHESTRATOR_BRANCH || null,
+    workspace: resolveWorkspace(),
+    mcpInstanceId: MCP_INSTANCE_ID,
+    mcpStartedAt: MCP_STARTED_AT,
+  };
+}
+
+async function sendWorkerTurn(session: any, prompt: string) {
+  try {
+    return await session.sendAndWait({ prompt }, WORKER_TURN_TIMEOUT_MS);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (/timeout|timed out/i.test(message)) {
+      try { await session.abort(); } catch {}
+      throw new Error(`Worker turn exceeded ${WORKER_TURN_TIMEOUT_MS} ms and was explicitly aborted to prevent background credit burn. Original error: ${message}`);
+    }
+    throw error;
+  }
+}
+
+async function persistBudgetDecision(workspace: string | undefined, taskId: string, sessionId: string, used: number, cap: number) {
+  const suggested = Math.max(cap + 10, Math.ceil((used + 10) / 5) * 5);
+  const taskRuns = (await listRuns(workspace)).filter((run) => run.taskId === taskId);
+  const rollover = recommendRollover(taskRuns, sessionId, cap);
+  const worker = (await listWorkers(workspace)).find((w) => w.sessionId === sessionId);
+  let rolloverCap = 30;
+  if (worker?.profile && worker.profile !== "explicit") {
+    try { rolloverCap = (await resolveModelProfile(worker.profile)).maxAiCredits ?? 30; } catch {}
+  }
+  const rolloverLabel = `ROLLOVER: Start a fresh worker session for the SAME durable task with normal profile cap ${rolloverCap}`;
+  const options = rollover.recommendation === "rollover"
+    ? [
+        `${rolloverLabel} (recommended by telemetry)`,
+        `INCREASE: Continue this same session with cap ${suggested}`,
+        "STOP: Stop here",
+      ]
+    : [
+        `INCREASE: Continue this same session with cap ${suggested}`,
+        rolloverLabel,
+        "STOP: Stop here",
+      ];
+  return requestDecision({
+    workspace,
+    taskId,
+    category: "budget",
+    question: `Worker budget is nearly exhausted (${used.toFixed(2)} / ${cap.toFixed(2)} AI credits). Continue the same context, roll over to a fresh context, or stop?`,
+    options,
+    recommendation: rollover.recommendation === "rollover"
+      ? "Telemetry recommends a fresh-session rollover to reduce repeated context cost while preserving the same durable task."
+      : rollover.recommendation === "continue"
+        ? "Telemetry still favors the current session; continue only if the remaining work is concrete and worth the added budget."
+        : "Telemetry is mixed; choose based on how much focused work remains.",
+    context: clip(JSON.stringify({
+      sessionId,
+      remainingCredits: Math.max(0, cap - used),
+      suggestedSameSessionCap: suggested,
+      rollover,
+    }, null, 2), 6000),
+    sourceWorkerSessionId: sessionId,
+    persistHint: "none",
+  });
+}
+
+async function persistApprovalDecision(workspace: string | undefined, taskId: string, sessionId: string, workerReport: string) {
+  return requestDecision({
+    workspace,
+    taskId,
+    category: "scope",
+    question: "The worker paused because a material scope/architecture decision requires your approval. Review the worker report and choose how to proceed.",
+    options: [],
+    context: clip(workerReport, 6000),
+    sourceWorkerSessionId: sessionId,
+    persistHint: "scope_approval",
+  });
+}
+
 function buildServer() {
   const server = new McpServer(
-    { name: "copilot-workers", version: "0.3.3" },
+    { name: "copilot-workers", version: "0.4.0" },
     {
       instructions: `
 Technology-agnostic control plane. The supervisor manages sprint memory and delegates implementation to Copilot worker sessions.
 Do not inspect/implement the target repo from the supervisor when a worker can do it.
-At the beginning of a supervisor conversation call sprint_context; if absent, call ensure_sprint using the goal/project inferred from the user's conversation.
+At the beginning of a supervisor conversation call project_context first. It returns the exact repo path, branch, and auto-derived repo/branch sprint workspace. Then call sprint_context using that workspace; if absent, call ensure_sprint.
 Checkpoint stable goals/decisions/focus and enforceable constraints with checkpoint_sprint after meaningful changes and before ending/compacting a long supervisor conversation.
 Workers own repo inspection, file edits, shell commands, and allowed validation/reproduction. Reuse continue_worker for the same task lane.
 Do not launch multiple audit/implementation workers for the same task. spawn_worker will reject duplicate lanes unless an explicit newLaneReason is supplied.
@@ -120,11 +249,54 @@ If a spawn_worker call times out at the MCP client, NEVER infer that the worker 
 One user-requested engineering objective should normally map to ONE durable task and ONE worker lane. Auditing, gap analysis, implementation, validation, git-log inspection, and follow-up corrections belong in the same worker session unless the user explicitly requests independent parallel review.
 Identify reusable workflow choices (build policy, push/commit policy, validation commands, commit-message style, package manager, deployment conventions). If the user has not clearly made them durable, ask once—preferably batching related choices—and persist accepted hard rules as constraints and style conventions as preferences.
 When a technical choice materially changes architecture, infrastructure, data model, deployment, security, external dependencies/services, or operational behavior, ask the user before implementation. Use request_decision to preserve the question when useful.
+Do not increase a worker AI-credit cap autonomously. Budget increases require explicit user approval through the budget-approval tool.
+A long or mixed request is not automatically a deep task. Keep documentation/configuration/handoff work in cheap/default lanes and reserve deep for genuinely difficult debugging/protocol/concurrency/architecture. Sequentially split materially different cost profiles rather than paying deep-model rates for mechanical work.
 `.trim(),
     },
   );
 
-  const workspaceField = z.string().optional().describe("Sprint/control workspace. State is stored in <workspace>/.orchestrator. Defaults to ORCHESTRATOR_WORKSPACE or MCP process cwd.");
+  const workspaceField = z.string().optional().describe("Sprint/control workspace. State is stored in <workspace>/.orchestrator. In normal use omit it and use the workspace returned by project_context.");
+
+  server.registerTool(
+    "project_context",
+    {
+      description: "Return the current MCP launch repository, branch, and automatically isolated sprint workspace. Call this first instead of guessing cwd/repo paths or trying shell/read tools.",
+      inputSchema: z.object({}),
+    },
+    async () => {
+      const project = currentProjectContext();
+      const codegraph = await ensureCodegraph(project.repo);
+      const sprint = await loadSprint(project.workspace);
+      const tasks = sprint ? await listTasks(project.workspace) : [];
+      const workers = sprint ? await listWorkers(project.workspace) : [];
+      const active = tasks
+        .filter((t) => t.status === "active" || t.status === "planned" || t.status === "blocked")
+        .slice(-8)
+        .map((t) => {
+          const sessionId = t.workerSessions.at(-1) || null;
+          const worker = sessionId ? workers.find((w) => w.sessionId === sessionId) : null;
+          return {
+            id: t.id,
+            title: t.title,
+            status: t.status,
+            latestWorkerSessionId: sessionId,
+            latestWorkerStatus: worker?.status || null,
+          };
+        });
+      return textResult({
+        ...project,
+        codegraph,
+        sprint: sprint ? {
+          id: sprint.id,
+          title: sprint.title,
+          goal: sprint.goal,
+          constraints: sprint.constraints || [],
+          preferences: sprint.preferences || [],
+          active,
+        } : null,
+      });
+    },
+  );
 
   server.registerTool(
     "ensure_sprint",
@@ -196,7 +368,7 @@ When a technical choice materially changes architecture, infrastructure, data mo
         approvedScopeChanges: z.array(z.string()).default([]).describe("Scope expansions explicitly approved by the user."),
       }),
     },
-    async (input) => textResult(await createTask(input)),
+    async (input) => textResult(await createTask({ ...input, repo: input.repo ? resolveRepoPath(input.repo) : resolveRepoPath() })),
   );
 
   server.registerTool(
@@ -225,10 +397,12 @@ When a technical choice materially changes architecture, infrastructure, data mo
       inputSchema: z.object({
         workspace: workspaceField,
         taskId: z.string().optional(),
-        category: z.enum(["scope", "workflow", "architecture", "validation", "git", "deployment", "other"]),
+        category: z.enum(["scope", "workflow", "architecture", "validation", "git", "deployment", "budget", "other"]),
         question: z.string().min(1),
         options: z.array(z.string()).default([]),
         recommendation: z.string().optional(),
+        context: z.string().optional().describe("Relevant concise context for the decision, such as a worker NEEDS_APPROVAL report."),
+        sourceWorkerSessionId: z.string().optional(),
         persistHint: z.enum(["decision", "constraint", "preference", "scope_approval", "none"]).default("none"),
       }),
     },
@@ -245,6 +419,7 @@ When a technical choice materially changes architecture, infrastructure, data mo
         answer: z.string().min(1),
         persistAs: z.enum(["decision", "constraint", "preference", "scope_approval", "none"]).optional(),
         persistedText: z.string().optional().describe("Normalized durable text to store, e.g. 'Do not run builds; validation is tsc --noEmit + lint + unit tests.'"),
+        resolutionCode: z.string().optional().describe("Machine-readable action chosen by the user, e.g. rollover, increase_budget, stop, approve_scope."),
       }),
     },
     async (input) => textResult(await resolveDecision(input)),
@@ -256,12 +431,13 @@ When a technical choice materially changes architecture, infrastructure, data mo
       description: "Create a deterministic Git baseline before workers modify a dirty repo. Stores HEAD/branch/status, a binary patch for tracked changes, and hashes for untracked files. Does not modify the repo.",
       inputSchema: z.object({
         workspace: workspaceField,
-        repo: z.string().min(1),
+        repo: z.string().optional().describe("Omit to snapshot the current launch repo. '~/' is expanded safely."),
         taskId: z.string().optional().describe("If provided, attach the snapshot id to this durable task."),
       }),
     },
     async ({ workspace, repo, taskId }) => {
-      const snapshot = await snapshotRepo(workspace, repo);
+      const resolvedRepo = resolveRepoPath(repo);
+      const snapshot = await snapshotRepo(workspace, resolvedRepo);
       if (taskId) await updateTask({ workspace, id: taskId, baselineSnapshotId: snapshot.snapshotId });
       return textResult(snapshot);
     },
@@ -286,21 +462,26 @@ When a technical choice materially changes architecture, infrastructure, data mo
       description: "Start one autonomous Copilot worker in a repository/worktree and wait for its concise result. The worker owns repo inspection, edits, shell commands, builds/tests, logs, and local reproduction.",
       inputSchema: z.object({
         workspace: workspaceField,
-        repo: z.string().min(1).describe("Absolute path to repo or dedicated git worktree"),
+        repo: z.string().optional().describe("Repo/worktree path. Omit to use the exact repository captured when the MCP was launched. '~/' is expanded safely."),
         taskId: z.string().optional().describe("Existing sprint task id. If omitted, a task record is created from taskTitle/task."),
         taskTitle: z.string().optional(),
         task: z.string().min(1).describe("Goal, constraints, symptoms and acceptance criteria. Do not pre-solve it for the worker."),
         acceptanceCriteria: z.array(z.string()).default([]),
         profile: z.string().default("default").describe("Logical worker profile from ~/.config/copilot-orchestrator/models.json, e.g. cheap/default/deep/fallback"),
         model: z.string().optional().describe("Explicit Copilot model id. Overrides profile mapping; useful for diagnostics/backward compatibility."),
-        maxAiCredits: z.number().min(30).max(500).optional().describe("Optional override. Otherwise the profile value is used, then 30."),
+        maxAiCredits: z.number().min(30).max(500).optional().describe("Optional lower/equal cap override. Cannot raise the configured profile cap; budget increases require explicit user approval."),
         newLaneReason: z.string().optional().describe("Required to create an additional worker lane when this task already has a worker session, e.g. explicit model escalation or independent review."),
       }),
     },
     async ({ workspace, repo, taskId, taskTitle, task, acceptanceCriteria, profile, model, maxAiCredits, newLaneReason }) => {
+      const resolvedRepo = resolveRepoPath(repo);
       const resolvedProfile = model ? null : await resolveModelProfile(profile);
       const resolvedModel = model || resolvedProfile!.model;
-      const resolvedMaxAiCredits = maxAiCredits ?? resolvedProfile?.maxAiCredits ?? 30;
+      const profileCap = resolvedProfile?.maxAiCredits ?? 30;
+      if (maxAiCredits !== undefined && maxAiCredits > profileCap) {
+        throw new Error(`Cannot start a worker above profile cap ${profileCap} without first running at the normal cap. Budget increases are user decisions, not supervisor routing decisions.`);
+      }
+      const resolvedMaxAiCredits = maxAiCredits ?? profileCap;
       if (resolvedMaxAiCredits < 30 || resolvedMaxAiCredits > 500) {
         throw new Error(`Resolved maxAiCredits must be between 30 and 500; got ${resolvedMaxAiCredits}`);
       }
@@ -308,7 +489,7 @@ When a technical choice materially changes architecture, infrastructure, data mo
       let durableTask = taskId ? await loadTask(workspace, taskId) : null;
       if (taskId && !durableTask) throw new Error(`Unknown task ${taskId}`);
       if (!durableTask) {
-        durableTask = await createTask({ workspace, title: taskTitle || task.split("\n")[0].slice(0, 90), goal: task, repo, status: "active", acceptanceCriteria });
+        durableTask = await createTask({ workspace, title: taskTitle || task.split("\n")[0].slice(0, 90), goal: task, repo: resolvedRepo, status: "active", acceptanceCriteria });
       } else {
         if (durableTask.workerSessions.length > 0 && !newLaneReason?.trim()) {
           const previous = durableTask.workerSessions[durableTask.workerSessions.length - 1];
@@ -322,7 +503,7 @@ When a technical choice materially changes architecture, infrastructure, data mo
       // worker merely for auditing, git-log inspection, verification, or a
       // follow-up. Finish/continue the existing lane or explicitly justify a
       // true parallel/escalation lane.
-      const repoPath = path.resolve(repo);
+      const repoPath = resolvedRepo;
       const repoTasks = await listTasks(workspace);
       const blockingTask = repoTasks.find((candidate) =>
         candidate.id !== durableTask!.id &&
@@ -347,7 +528,7 @@ When a technical choice materially changes architecture, infrastructure, data mo
       // never attributed by guesswork.
       let baseline = durableTask.baselineSnapshotId || null;
       if (!baseline) {
-        const snapshot = await snapshotRepo(workspace, repo);
+        const snapshot = await snapshotRepo(workspace, resolvedRepo);
         baseline = snapshot.snapshotId;
         await updateTask({ workspace, id: durableTask.id, baselineSnapshotId: baseline });
         durableTask = (await loadTask(workspace, durableTask.id)) || durableTask;
@@ -356,26 +537,24 @@ When a technical choice materially changes architecture, infrastructure, data mo
       const sessionId = `worker-${randomUUID()}`;
       const runId = `run-${randomUUID()}`;
       const createdAt = new Date().toISOString();
-      let liveCost = 0;
 
-      await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: path.resolve(repo), profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, status: "running", createdAt, updatedAt: createdAt, lastCredits: 0, lastRunId: runId });
+      await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, status: "running", createdAt, updatedAt: createdAt, lastCredits: 0, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
       await updateTask({ workspace, id: durableTask.id, workerSessionId: sessionId, status: "active" });
 
       const copilot = await getClient();
       const session = await copilot.createSession({
         sessionId,
         model: resolvedModel,
-        workingDirectory: repo,
+        workingDirectory: resolvedRepo,
         streaming: true,
-        availableTools: ["bash", "edit", "view", "grep", "glob"],
+        tools: [makeCodegraphTool(resolvedRepo)],
+        availableTools: ["bash", "edit", "view", "grep", "glob", "codegraph_explore"],
         sessionLimits: { maxAiCredits: resolvedMaxAiCredits },
         onPermissionRequest: async () => ({ kind: "approve-once" }),
       });
 
-      session.on("assistant.usage", (event) => {
-        liveCost += event.data.cost ?? 0;
-        console.error(`[copilot:${sessionId}] ${event.data.model} in=${event.data.inputTokens ?? 0} out=${event.data.outputTokens ?? 0} cost=${event.data.cost ?? 0}`);
-      });
+      const turnTelemetry = attachTurnTelemetry(session);
+      const usageBefore = await safeUsageSnapshot(session);
 
       try {
         const prompt = `${WORKER_POLICY}
@@ -402,28 +581,333 @@ ${task}
 
 ACCEPTANCE CRITERIA
 ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n") : "- Satisfy the requested behavior and validate it concretely."}`;
-        const response = await session.sendAndWait({ prompt });
-        const metrics = await session.rpc.usage.getMetrics();
-        const aiCredits = (metrics.totalNanoAiu ?? 0) / 1e9;
+        const response = await sendWorkerTurn(session, prompt);
+        const usageAfter = await safeUsageSnapshot(session);
+        const telemetry = turnTelemetry.finish(usageBefore, usageAfter);
+        const aiCredits = telemetry.usage.aiCredits;
         const answer = clip(response?.data?.content ?? null);
         const needsApproval = /\bNEEDS_APPROVAL\b/.test(answer);
-        await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: path.resolve(repo), profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId });
+        const pendingDecision = needsApproval
+          ? await persistApprovalDecision(workspace, durableTask.id, sessionId, answer)
+          : null;
+        await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
         await updateTask({
           workspace,
           id: durableTask.id,
-          status: needsApproval ? "blocked" : "active",
+          status: needsApproval ? "blocked" : "completed",
           blockedReason: needsApproval ? "Worker requested explicit scope approval. Review its NEEDS_APPROVAL report with the user." : null,
           latestResult: answer,
           latestCredits: aiCredits,
           workerSessionId: sessionId,
         });
-        await saveRun(workspace, { runId, kind: "worker.spawn", sessionId, taskId: durableTask.id, repo: path.resolve(repo), profile: resolvedProfileName, model: resolvedModel, aiCredits, observedUsageCost: liveCost, needsApproval, baselineSnapshotId: baseline, answer, createdAt, finishedAt: new Date().toISOString() });
-        return textResult({ taskId: durableTask.id, sessionId, runId, profile: resolvedProfileName, model: resolvedModel, repo: path.resolve(repo), aiCredits, observedUsageCost: liveCost, needsApproval, baselineSnapshotId: baseline, result: answer });
+        await saveRun(workspace, { runId, kind: "worker.spawn", sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, aiCredits, telemetry, needsApproval, pendingDecisionId: pendingDecision?.id || null, baselineSnapshotId: baseline, answer, createdAt, finishedAt: new Date().toISOString() });
+        return textResult({ taskId: durableTask.id, sessionId, runId, profile: resolvedProfileName, model: resolvedModel, repo: resolvedRepo, aiCredits, usage: compactTelemetry(telemetry), needsApproval, pendingDecision, baselineSnapshotId: baseline, result: answer });
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: path.resolve(repo), profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, status: "failed", createdAt, updatedAt: new Date().toISOString(), lastCredits: null, lastRunId: runId });
-        await updateTask({ workspace, id: durableTask.id, latestResult: `Worker failed: ${message}`, workerSessionId: sessionId });
-        await saveRun(workspace, { runId, kind: "worker.spawn", sessionId, taskId: durableTask.id, repo: path.resolve(repo), profile: resolvedProfileName, model: resolvedModel, error: message, createdAt, finishedAt: new Date().toISOString() });
+        const usageAfter = await safeUsageSnapshot(session);
+        const telemetry = turnTelemetry.finish(usageBefore, usageAfter);
+        await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, status: "failed", createdAt, updatedAt: new Date().toISOString(), lastCredits: telemetry.usage.aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
+        await updateTask({ workspace, id: durableTask.id, latestResult: `Worker failed: ${message}`, latestCredits: telemetry.usage.aiCredits, workerSessionId: sessionId });
+        await saveRun(workspace, { runId, kind: "worker.spawn", sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, aiCredits: telemetry.usage.aiCredits, telemetry, error: message, createdAt, finishedAt: new Date().toISOString() });
+        throw error;
+      }
+    },
+  );
+
+  server.registerTool(
+    "approve_worker_budget",
+    {
+      description: "Increase the persisted AI-credit cap for the latest worker in a task. Call only after an explicit user budget decision has been resolved.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        taskId: z.string().min(1),
+        newMaxAiCredits: z.number().min(30).max(500),
+        decisionId: z.string().min(1).describe("Resolved budget decision id proving that the user approved the increase."),
+      }),
+    },
+    async ({ workspace, taskId, newMaxAiCredits, decisionId }) => {
+      const sprint = await loadSprint(workspace);
+      const decision = sprint?.pendingDecisions?.find((d) => d.id === decisionId);
+      if (!decision || decision.status !== "resolved" || decision.category !== "budget" || decision.taskId !== taskId || decision.resolutionCode !== "increase_budget") {
+        throw new Error("approve_worker_budget requires a resolved budget decision for this task with resolutionCode='increase_budget'.");
+      }
+      const task = await loadTask(workspace, taskId);
+      const sessionId = task?.workerSessions.at(-1);
+      if (!task || !sessionId) throw new Error(`Task ${taskId} has no worker session to update.`);
+      const workers = await listWorkers(workspace);
+      const worker = workers.find((w) => w.sessionId === sessionId);
+      if (!worker) throw new Error(`Worker ${sessionId} not found.`);
+      const current = worker.maxAiCredits ?? 30;
+      if (newMaxAiCredits <= current) throw new Error(`New budget must be greater than current cap ${current}.`);
+      const updated = { ...worker, maxAiCredits: newMaxAiCredits, updatedAt: new Date().toISOString() };
+      await upsertWorker(workspace, updated);
+      await updateTask({ workspace, id: taskId, status: "active", blockedReason: null });
+      return textResult({ taskId, sessionId, previousMaxAiCredits: current, maxAiCredits: newMaxAiCredits });
+    },
+  );
+
+  server.registerTool(
+    "rollover_worker",
+    {
+      description: "Retire the current Copilot session context and continue the SAME durable task in a fresh session with a compact handoff. Requires an explicitly resolved budget decision with resolutionCode='rollover'. Use when telemetry shows context/caching inefficiency or the user chooses fresh context instead of increasing the old session cap.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        taskId: z.string().min(1),
+        decisionId: z.string().min(1),
+        message: z.string().min(1).describe("The focused work to continue after rollover. Do not repeat the entire old prompt."),
+        profile: z.string().optional().describe("Optional same-or-cheaper profile for the fresh session. Defaults to the prior worker profile/model."),
+        reason: z.string().optional().describe("Short human-readable reason for the rollover."),
+      }),
+    },
+    async ({ workspace, taskId, decisionId, message, profile, reason }) => {
+      const sprint = await loadSprint(workspace);
+      const decision = sprint?.pendingDecisions?.find((d) => d.id === decisionId);
+      if (!decision || decision.status !== "resolved" || decision.category !== "budget" || decision.taskId !== taskId || decision.resolutionCode !== "rollover") {
+        throw new Error("rollover_worker requires a resolved budget decision for this task with resolutionCode='rollover'.");
+      }
+
+      const task = await loadTask(workspace, taskId);
+      if (!task) throw new Error(`Unknown task ${taskId}`);
+      const previousSessionId = task.workerSessions.at(-1);
+      if (!previousSessionId) throw new Error(`Task ${taskId} has no worker session to roll over.`);
+
+      const workers = await listWorkers(workspace);
+      const prior = workers.find((w) => w.sessionId === previousSessionId);
+      if (!prior) throw new Error(`Worker ${previousSessionId} not found.`);
+      if (prior.status === "running" && prior.ownerInstanceId === MCP_INSTANCE_ID) {
+        throw new Error(`Worker ${previousSessionId} is still running in this MCP instance. Wait/abort that turn before rolling over context.`);
+      }
+
+      const rank: Record<string, number> = { cheap: 0, default: 1, deep: 2, fallback: 2, explicit: 2 };
+      const priorProfile = prior.profile || "explicit";
+      const targetProfile = profile || (priorProfile !== "explicit" ? priorProfile : "explicit");
+
+      let resolvedProfileName = targetProfile;
+      let resolvedModel: string;
+      let resolvedMaxAiCredits: number;
+      if (targetProfile === "explicit") {
+        resolvedModel = prior.model;
+        resolvedMaxAiCredits = 30;
+      } else {
+        if ((rank[targetProfile] ?? 99) > (rank[priorProfile] ?? 99)) {
+          throw new Error(`rollover_worker only allows the same or a cheaper profile. Requested ${targetProfile} from ${priorProfile}; use a separate explicit escalation decision for a more expensive model.`);
+        }
+        const resolved = await resolveModelProfile(targetProfile);
+        resolvedModel = resolved.model;
+        resolvedMaxAiCredits = resolved.maxAiCredits ?? 30;
+      }
+
+      const resolvedRepo = resolveRepoPath(prior.repo || task.repo || undefined);
+      const taskRuns = (await listRuns(workspace)).filter((run) => run.taskId === taskId);
+      const recommendation = recommendRollover(taskRuns, previousSessionId, prior.maxAiCredits ?? null);
+      const usageSummary = aggregateRunTelemetry(taskRuns.slice(-6));
+
+      const sprintConstraints = sprint?.constraints || [];
+      const sprintPreferences = sprint?.preferences || [];
+      const taskConstraints = task.constraints || [];
+      const approvedScopeChanges = task.approvedScopeChanges || [];
+      const baseline = task.baselineSnapshotId || null;
+
+      const newSessionId = `worker-${randomUUID()}`;
+      const runId = `run-${randomUUID()}`;
+      const createdAt = new Date().toISOString();
+
+      const copilot = await getClient();
+      const session = await copilot.createSession({
+        sessionId: newSessionId,
+        model: resolvedModel,
+        workingDirectory: resolvedRepo,
+        streaming: true,
+        tools: [makeCodegraphTool(resolvedRepo)],
+        availableTools: ["bash", "edit", "view", "grep", "glob", "codegraph_explore"],
+        sessionLimits: { maxAiCredits: resolvedMaxAiCredits },
+        onPermissionRequest: async () => ({ kind: "approve-once" }),
+      });
+
+      await upsertWorker(workspace, {
+        sessionId: newSessionId,
+        taskId,
+        repo: resolvedRepo,
+        profile: resolvedProfileName,
+        model: resolvedModel,
+        maxAiCredits: resolvedMaxAiCredits,
+        status: "running",
+        createdAt,
+        updatedAt: createdAt,
+        lastCredits: 0,
+        lastRunId: runId,
+        ownerInstanceId: MCP_INSTANCE_ID,
+        rolloverFromSessionId: previousSessionId,
+        rolloverReason: reason?.trim() || recommendation.reasons.join(" "),
+      });
+      await updateTask({ workspace, id: taskId, workerSessionId: newSessionId, status: "active", blockedReason: null });
+
+      const usageBefore = await safeUsageSnapshot(session);
+      const telemetryCollector = attachTurnTelemetry(session);
+
+      const prompt = `${WORKER_POLICY}
+
+ROLLOVER HANDOFF
+This is a FRESH Copilot session for the SAME durable task. Do not redo broad onboarding or repeat completed documentation/research unless the repository state contradicts the handoff.
+
+TASK ID: ${task.id}
+TASK GOAL:
+${task.goal}
+
+ACCEPTANCE CRITERIA:
+${task.acceptanceCriteria.length ? task.acceptanceCriteria.map((x) => `- ${x}`).join("\n") : "- Complete the durable task goal."}
+
+SPRINT CONSTRAINTS:
+${sprintConstraints.length ? sprintConstraints.map((x) => `- ${x}`).join("\n") : "- None."}
+
+TASK CONSTRAINTS:
+${taskConstraints.length ? taskConstraints.map((x) => `- ${x}`).join("\n") : "- None."}
+
+SPRINT PREFERENCES:
+${sprintPreferences.length ? sprintPreferences.map((x) => `- ${x}`).join("\n") : "- None."}
+
+APPROVED SCOPE CHANGES:
+${approvedScopeChanges.length ? approvedScopeChanges.map((x) => `- ${x}`).join("\n") : "- None."}
+
+REPOSITORY BASELINE:
+${baseline ? baseline : "None recorded."}
+
+PREVIOUS SESSION:
+${previousSessionId}
+Previous result:
+${clip(task.latestResult || "(no previous result)", 4500)}
+
+RECENT USAGE / ROLLOVER SIGNAL:
+${clip(JSON.stringify({
+  recommendation,
+  recentTaskTotals: usageSummary.totals,
+}, null, 2), 3500)}
+
+ROLLOVER RULES:
+- Continue from the repository's CURRENT state.
+- Use CodeGraph first for unknown structural discovery.
+- Do not re-read everything from the previous session.
+- Re-check only evidence needed for the focused follow-up.
+- Preserve the same durable task scope and constraints.
+
+FOCUSED FOLLOW-UP:
+${message}`;
+
+      try {
+        const response = await sendWorkerTurn(session, prompt);
+        const usageAfter = await safeUsageSnapshot(session);
+        const telemetry = telemetryCollector.finish(usageBefore, usageAfter);
+        const aiCredits = telemetry.usage.aiCredits;
+        const answer = clip(response?.data?.content ?? null);
+        const needsApproval = /\bNEEDS_APPROVAL\b/.test(answer);
+        const pendingDecision = needsApproval
+          ? await persistApprovalDecision(workspace, taskId, newSessionId, answer)
+          : null;
+
+        await upsertWorker(workspace, {
+          sessionId: newSessionId,
+          taskId,
+          repo: resolvedRepo,
+          profile: resolvedProfileName,
+          model: resolvedModel,
+          maxAiCredits: resolvedMaxAiCredits,
+          status: "completed",
+          createdAt,
+          updatedAt: new Date().toISOString(),
+          lastCredits: aiCredits,
+          lastRunId: runId,
+          ownerInstanceId: MCP_INSTANCE_ID,
+          rolloverFromSessionId: previousSessionId,
+          rolloverReason: reason?.trim() || recommendation.reasons.join(" "),
+        });
+        await updateTask({
+          workspace,
+          id: taskId,
+          status: needsApproval ? "blocked" : "completed",
+          blockedReason: needsApproval ? "Worker requested explicit scope approval. Review its NEEDS_APPROVAL report with the user." : null,
+          latestResult: answer,
+          latestCredits: aiCredits,
+          workerSessionId: newSessionId,
+        });
+        await saveRun(workspace, {
+          runId,
+          kind: "worker.rollover",
+          taskId,
+          sessionId: newSessionId,
+          rolloverFromSessionId: previousSessionId,
+          decisionId,
+          repo: resolvedRepo,
+          profile: resolvedProfileName,
+          model: resolvedModel,
+          aiCredits,
+          telemetry,
+          rolloverRecommendation: recommendation,
+          needsApproval,
+          pendingDecisionId: pendingDecision?.id || null,
+          answer,
+          createdAt,
+          finishedAt: new Date().toISOString(),
+        });
+        return textResult({
+          taskId,
+          sessionId: newSessionId,
+          rolloverFromSessionId: previousSessionId,
+          runId,
+          profile: resolvedProfileName,
+          model: resolvedModel,
+          maxAiCredits: resolvedMaxAiCredits,
+          aiCredits,
+          usage: compactTelemetry(telemetry),
+          rolloverRecommendation: recommendation,
+          needsApproval,
+          pendingDecision,
+          result: answer,
+        });
+      } catch (error) {
+        const messageText = error instanceof Error ? error.message : String(error);
+        const usageAfter = await safeUsageSnapshot(session);
+        const telemetry = telemetryCollector.finish(usageBefore, usageAfter);
+        await upsertWorker(workspace, {
+          sessionId: newSessionId,
+          taskId,
+          repo: resolvedRepo,
+          profile: resolvedProfileName,
+          model: resolvedModel,
+          maxAiCredits: resolvedMaxAiCredits,
+          status: "failed",
+          createdAt,
+          updatedAt: new Date().toISOString(),
+          lastCredits: telemetry.usage.aiCredits,
+          lastRunId: runId,
+          ownerInstanceId: MCP_INSTANCE_ID,
+          rolloverFromSessionId: previousSessionId,
+          rolloverReason: reason?.trim() || recommendation.reasons.join(" "),
+        });
+        await updateTask({
+          workspace,
+          id: taskId,
+          status: "active",
+          latestResult: `Rollover worker failed: ${messageText}`,
+          latestCredits: telemetry.usage.aiCredits,
+          workerSessionId: newSessionId,
+        });
+        await saveRun(workspace, {
+          runId,
+          kind: "worker.rollover",
+          taskId,
+          sessionId: newSessionId,
+          rolloverFromSessionId: previousSessionId,
+          decisionId,
+          repo: resolvedRepo,
+          profile: resolvedProfileName,
+          model: resolvedModel,
+          aiCredits: telemetry.usage.aiCredits,
+          telemetry,
+          rolloverRecommendation: recommendation,
+          error: messageText,
+          createdAt,
+          finishedAt: new Date().toISOString(),
+        });
         throw error;
       }
     },
@@ -435,26 +919,40 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       description: "Resume the same Copilot worker/session for the same task lane. Prefer this after a test failure, new log/evidence, or a targeted correction instead of spawning a fresh worker.",
       inputSchema: z.object({
         workspace: workspaceField,
-        sessionId: z.string().min(1),
-        repo: z.string().min(1),
-        taskId: z.string().optional(),
+        sessionId: z.string().optional().describe("Worker session id. Omit when taskId is supplied; the latest worker for that task is resolved automatically."),
+        repo: z.string().optional().describe("Omit to reuse the persisted worker repo/current launch repo. '~/' is expanded safely."),
+        taskId: z.string().optional().describe("Task id. Can be used instead of sessionId."),
         message: z.string().min(1),
-        maxAiCredits: z.number().min(30).max(500).optional().describe("Optional override; otherwise reuses the worker session budget/profile budget."),
+        maxAiCredits: z.number().min(30).max(500).optional().describe("Optional lower/equal cap only. Cannot increase the persisted worker cap; use approve_worker_budget after explicit user approval."),
       }),
     },
     async ({ workspace, sessionId, repo, taskId, message, maxAiCredits }) => {
       const runId = `run-${randomUUID()}`;
       const workers = await listWorkers(workspace);
-      const prior = workers.find((w) => w.sessionId === sessionId);
-      if (!prior) throw new Error(`Unknown worker session ${sessionId}`);
-      if (prior.status === "running") {
-        throw new Error(`Worker ${sessionId} is still running. Do not start or continue another worker because of an MCP/client timeout. Use worker_status/worker_registry and wait for this lane to finish.`);
+      let resolvedSessionId = sessionId;
+      if (!resolvedSessionId && taskId) {
+        const task = await loadTask(workspace, taskId);
+        resolvedSessionId = task?.workerSessions.at(-1);
       }
-      const durableTaskId = taskId || prior?.taskId || undefined;
-      let resolvedContinueCredits = maxAiCredits ?? prior?.maxAiCredits ?? 30;
-      if (maxAiCredits === undefined && prior?.profile && prior.profile !== "explicit") {
-        try { resolvedContinueCredits = (await resolveModelProfile(prior.profile)).maxAiCredits ?? resolvedContinueCredits; } catch { /* preserve persisted budget if config changed/missing */ }
+      if (!resolvedSessionId) {
+        const projectRepo = resolveRepoPath(repo);
+        const candidates = workers.filter((w) => path.normalize(w.repo) === projectRepo);
+        if (candidates.length === 1) resolvedSessionId = candidates[0].sessionId;
       }
+      if (!resolvedSessionId) throw new Error("continue_worker requires sessionId or taskId unless exactly one worker exists for the current repo. Use sprint_context/worker_registry rather than guessing.");
+      const prior = workers.find((w) => w.sessionId === resolvedSessionId);
+      if (!prior) throw new Error(`Unknown worker session ${resolvedSessionId}`);
+      if (prior.status === "running" && prior.ownerInstanceId === MCP_INSTANCE_ID) {
+        throw new Error(`Worker ${resolvedSessionId} is still running in the current MCP instance. Do not start or continue another worker because of a client timeout. Use worker_status/worker_registry and wait for this lane to finish.`);
+      }
+      const staleRunningWorker = prior.status === "running" && prior.ownerInstanceId !== MCP_INSTANCE_ID;
+      const durableTaskId = taskId || prior.taskId || undefined;
+      const resolvedRepo = resolveRepoPath(repo || prior.repo);
+      const persistedBudget = prior.maxAiCredits ?? 30;
+      if (maxAiCredits !== undefined && maxAiCredits > persistedBudget) {
+        throw new Error(`Cannot increase worker budget from ${persistedBudget} to ${maxAiCredits} inside continue_worker. Ask the user first, resolve the budget decision, then call approve_worker_budget.`);
+      }
+      const resolvedContinueCredits = maxAiCredits ?? persistedBudget;
       const durableTask = durableTaskId ? await loadTask(workspace, durableTaskId) : null;
       const sprint = await loadSprint(workspace);
       const sprintConstraints = sprint?.constraints || [];
@@ -464,15 +962,112 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       const baseline = durableTask?.baselineSnapshotId || null;
 
       const copilot = await getClient();
-      const session = await copilot.resumeSession(sessionId, {
-        workingDirectory: repo,
-        streaming: true,
-        availableTools: ["bash", "edit", "view", "grep", "glob"],
-        sessionLimits: { maxAiCredits: resolvedContinueCredits },
-        onPermissionRequest: async () => ({ kind: "approve-once" }),
-      });
+      let activeSessionId = resolvedSessionId;
+      let recoveredFromSessionId: string | null = null;
+      let session;
+      try {
+        session = await copilot.resumeSession(resolvedSessionId, {
+          workingDirectory: resolvedRepo,
+          streaming: true,
+          tools: [makeCodegraphTool(resolvedRepo)],
+          availableTools: ["bash", "edit", "view", "grep", "glob", "codegraph_explore"],
+          sessionLimits: { maxAiCredits: resolvedContinueCredits },
+          onPermissionRequest: async () => ({ kind: "approve-once" }),
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        const looksMissing = /unknown|not found|missing|does not exist|no such session/i.test(message);
+        if (!looksMissing || !durableTaskId || !durableTask) throw error;
+
+        let recoveryModel = prior.model;
+        if (!recoveryModel || recoveryModel === "unknown") {
+          if (prior.profile && prior.profile !== "explicit") {
+            recoveryModel = (await resolveModelProfile(prior.profile)).model;
+          } else {
+            recoveryModel = (await resolveModelProfile("default")).model;
+          }
+        }
+
+        recoveredFromSessionId = resolvedSessionId;
+        activeSessionId = `worker-${randomUUID()}`;
+        session = await copilot.createSession({
+          sessionId: activeSessionId,
+          model: recoveryModel,
+          workingDirectory: resolvedRepo,
+          streaming: true,
+          tools: [makeCodegraphTool(resolvedRepo)],
+          availableTools: ["bash", "edit", "view", "grep", "glob", "codegraph_explore"],
+          sessionLimits: { maxAiCredits: resolvedContinueCredits },
+          onPermissionRequest: async () => ({ kind: "approve-once" }),
+        });
+
+        await upsertWorker(workspace, {
+          ...prior,
+          status: "paused",
+          updatedAt: new Date().toISOString(),
+          lastRunId: runId,
+        });
+        await upsertWorker(workspace, {
+          sessionId: activeSessionId,
+          taskId: durableTaskId,
+          repo: resolvedRepo,
+          profile: prior.profile ?? null,
+          model: recoveryModel,
+          maxAiCredits: resolvedContinueCredits,
+          status: "running",
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          lastCredits: 0,
+          lastRunId: runId,
+          ownerInstanceId: MCP_INSTANCE_ID,
+        });
+        await updateTask({ workspace, id: durableTaskId, workerSessionId: activeSessionId, status: "active", blockedReason: null });
+      }
+
       if (durableTaskId) await updateTask({ workspace, id: durableTaskId, status: "active", blockedReason: null });
-      const response = await session.sendAndWait({ prompt: `${WORKER_POLICY}
+      const usageBefore = await safeUsageSnapshot(session);
+      const usedBeforeCredits = usageBefore.totalNanoAiu / 1e9;
+      const remainingCredits = Math.max(0, resolvedContinueCredits - usedBeforeCredits);
+      if (remainingCredits <= WORKER_BUDGET_RESERVE_CREDITS) {
+        const pendingDecision = durableTaskId
+          ? await persistBudgetDecision(workspace, durableTaskId, activeSessionId, usedBeforeCredits, resolvedContinueCredits)
+          : null;
+        if (durableTaskId) {
+          await updateTask({
+            workspace,
+            id: durableTaskId,
+            status: "blocked",
+            blockedReason: `Worker budget nearly exhausted: ${usedBeforeCredits.toFixed(2)} / ${resolvedContinueCredits.toFixed(2)} credits. User approval required before increasing the cap.`,
+          });
+        }
+        return textResult({
+          taskId: durableTaskId ?? null,
+          sessionId: activeSessionId,
+          model: prior.model,
+          profile: prior.profile ?? null,
+          aiCredits: 0,
+          sessionAiCreditsTotal: usedBeforeCredits,
+          remainingCredits,
+          needsBudgetApproval: true,
+          pendingDecision,
+          guidance: "No model call was made. Ask the user to choose INCREASE, ROLLOVER, or STOP. Resolve the decision with resolutionCode='increase_budget' or 'rollover'. For INCREASE call approve_worker_budget then continue_worker; for ROLLOVER call rollover_worker on the same durable task.",
+        });
+      }
+
+      const turnTelemetry = attachTurnTelemetry(session);
+      const staleRecoveryNote = staleRunningWorker
+        ? `The persisted worker was marked running by an older MCP instance (${prior.ownerInstanceId || "unknown"}). Treat that status as stale after restart and recover/resume this same task lane.\n`
+        : "";
+      const recoveryHandoff = recoveredFromSessionId
+        ? `${staleRecoveryNote}RECOVERY HANDOFF
+The previous Copilot session ${recoveredFromSessionId} became unavailable after a runtime/MCP restart. This is a replacement session for the SAME durable task lane, not a new objective.
+Task goal: ${durableTask?.goal || "(unknown)"}
+Previous worker result: ${clip(durableTask?.latestResult || "(none)", 4000)}
+Continue from the repository's current state and the follow-up below. Do not redo broad discovery unless needed.
+
+`
+        : "";
+      const response = await sendWorkerTurn(session, `${WORKER_POLICY}
 
 SPRINT CONSTRAINTS
 ${sprintConstraints.length ? sprintConstraints.map((x) => `- ${x}`).join("\n") : "- None."}
@@ -489,25 +1084,29 @@ ${approvedScopeChanges.length ? approvedScopeChanges.map((x) => `- ${x}`).join("
 REPOSITORY BASELINE
 ${baseline ? `Baseline snapshot: ${baseline}.` : "No baseline snapshot is attached."}
 
-FOLLOW-UP
-${message}` });
-      const metrics = await session.rpc.usage.getMetrics();
-      const aiCredits = (metrics.totalNanoAiu ?? 0) / 1e9;
+${recoveryHandoff}FOLLOW-UP
+${message}`);
+      const usageAfter = await safeUsageSnapshot(session);
+      const telemetry = turnTelemetry.finish(usageBefore, usageAfter);
+      const aiCredits = telemetry.usage.aiCredits;
       const answer = clip(response?.data?.content ?? null);
       const createdAt = prior?.createdAt || new Date().toISOString();
       const needsApproval = /\bNEEDS_APPROVAL\b/.test(answer);
-      await upsertWorker(workspace, { sessionId, taskId: durableTaskId ?? null, repo: path.resolve(repo), profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId });
+      const pendingDecision = needsApproval && durableTaskId
+        ? await persistApprovalDecision(workspace, durableTaskId, activeSessionId, answer)
+        : null;
+      await upsertWorker(workspace, { sessionId: activeSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
       if (durableTaskId) await updateTask({
         workspace,
         id: durableTaskId,
-        status: needsApproval ? "blocked" : "active",
+        status: needsApproval ? "blocked" : "completed",
         blockedReason: needsApproval ? "Worker requested explicit scope approval. Review its NEEDS_APPROVAL report with the user." : null,
         latestResult: answer,
         latestCredits: aiCredits,
-        workerSessionId: sessionId,
+        workerSessionId: activeSessionId,
       });
-      await saveRun(workspace, { runId, kind: "worker.continue", sessionId, taskId: durableTaskId ?? null, repo: path.resolve(repo), aiCredits, needsApproval, answer, finishedAt: new Date().toISOString() });
-      return textResult({ taskId: durableTaskId ?? null, sessionId, runId, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, aiCredits, needsApproval, result: answer });
+      await saveRun(workspace, { runId, kind: "worker.continue", sessionId: activeSessionId, recoveredFromSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, profile: prior?.profile ?? null, model: prior?.model || "unknown", aiCredits, telemetry, needsApproval, pendingDecisionId: pendingDecision?.id || null, answer, finishedAt: new Date().toISOString() });
+      return textResult({ taskId: durableTaskId ?? null, sessionId: activeSessionId, recoveredFromSessionId, runId, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, aiCredits, usage: compactTelemetry(telemetry), needsApproval, pendingDecision, result: answer });
     },
   );
 
@@ -517,13 +1116,25 @@ ${message}` });
       description: "Inspect one persisted worker/session after a long-running call or client timeout. Never respawn merely because spawn_worker timed out; check this first.",
       inputSchema: z.object({
         workspace: workspaceField,
-        sessionId: z.string().min(1),
+        sessionId: z.string().optional(),
+        taskId: z.string().optional(),
       }),
     },
-    async ({ workspace, sessionId }) => {
+    async ({ workspace, sessionId, taskId }) => {
       const workers = await listWorkers(workspace);
-      const worker = workers.find((w) => w.sessionId === sessionId);
-      if (!worker) return textResult({ found: false, sessionId });
+      let resolvedSessionId = sessionId;
+      if (!resolvedSessionId && taskId) {
+        const task = await loadTask(workspace, taskId);
+        resolvedSessionId = task?.workerSessions.at(-1);
+      }
+      if (!resolvedSessionId) {
+        const repo = resolveRepoPath();
+        const candidates = workers.filter((w) => path.normalize(w.repo) === repo);
+        if (candidates.length === 1) resolvedSessionId = candidates[0].sessionId;
+      }
+      if (!resolvedSessionId) return textResult({ found: false, error: "Provide sessionId or taskId; no unique current-repo worker could be inferred." });
+      const worker = workers.find((w) => w.sessionId === resolvedSessionId);
+      if (!worker) return textResult({ found: false, sessionId: resolvedSessionId });
       const task = worker.taskId ? await loadTask(workspace, worker.taskId) : null;
       return textResult({
         found: true,
@@ -536,9 +1147,18 @@ ${message}` });
           latestCredits: task.latestCredits,
           blockedReason: task.blockedReason,
         } : null,
-        guidance: worker.status === "running"
-          ? "Still running. Wait/check again; do not spawn a replacement lane because of a timeout."
-          : "Worker turn is no longer running. Continue the same session for follow-up on the same task.",
+        staleRunning: worker.status === "running" && worker.ownerInstanceId !== MCP_INSTANCE_ID,
+        currentMcpInstanceId: MCP_INSTANCE_ID,
+        rolloverRecommendation: recommendRollover(
+          (await listRuns(workspace)).filter((run) => run.taskId === worker.taskId),
+          worker.sessionId,
+          worker.maxAiCredits ?? null,
+        ),
+        guidance: worker.status === "running" && worker.ownerInstanceId === MCP_INSTANCE_ID
+          ? "Still running in this MCP instance. Wait/check again; do not spawn a replacement lane because of a timeout."
+          : worker.status === "running"
+            ? "Persisted as running by an older MCP instance. The old turn is stale after restart; continue_worker may safely attempt resume/recovery for the same task lane."
+            : "Worker turn is no longer running. Continue the same session for follow-up on the same task.",
       });
     },
   );
@@ -550,6 +1170,61 @@ ${message}` });
       inputSchema: z.object({ workspace: workspaceField }),
     },
     async ({ workspace }) => textResult(await listWorkers(workspace)),
+  );
+
+  server.registerTool(
+    "task_usage",
+    {
+      description: "Summarize observed AI-credit, token, cache, model-call, tool-call, context, and duration telemetry for a task/session. If no task/session is supplied, use the most recently updated task for the current repo.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        taskId: z.string().optional(),
+        sessionId: z.string().optional(),
+        limit: z.number().int().min(1).max(100).default(20),
+      }),
+    },
+    async ({ workspace, taskId, sessionId, limit }) => {
+      let resolvedTaskId = taskId;
+      if (!resolvedTaskId && !sessionId) {
+        const repo = resolveRepoPath();
+        const tasks = (await listTasks(workspace))
+          .filter((task) => task.repo && path.normalize(task.repo) === repo)
+          .sort((a, b) => String(a.updatedAt).localeCompare(String(b.updatedAt)));
+        resolvedTaskId = tasks.at(-1)?.id;
+      }
+
+      const allRuns = await listRuns(workspace);
+      const filtered = allRuns.filter((run) => {
+        if (resolvedTaskId && run.taskId !== resolvedTaskId) return false;
+        if (sessionId && run.sessionId !== sessionId) return false;
+        return run.kind === "worker.spawn" || run.kind === "worker.continue" || run.kind === "worker.rollover";
+      }).slice(-limit);
+
+      const summary = aggregateRunTelemetry(filtered);
+      const workers = await listWorkers(workspace);
+      let recommendationSessionId = sessionId;
+      if (!recommendationSessionId && resolvedTaskId) {
+        const task = await loadTask(workspace, resolvedTaskId);
+        recommendationSessionId = task?.workerSessions.at(-1);
+      }
+      const recommendationWorker = recommendationSessionId
+        ? workers.find((w) => w.sessionId === recommendationSessionId)
+        : null;
+      const rolloverRecommendation = recommendRollover(
+        allRuns.filter((run) => run.taskId === resolvedTaskId),
+        recommendationSessionId,
+        recommendationWorker?.maxAiCredits ?? null,
+      );
+      return textResult({
+        workspace: resolveWorkspace(workspace),
+        taskId: resolvedTaskId ?? null,
+        sessionId: sessionId ?? null,
+        recommendationSessionId: recommendationSessionId ?? null,
+        note: "Telemetry is per observed turn. aiCredits is a delta for that turn; sessionAiCreditsTotal is the cumulative session total after the turn. Older pre-telemetry runs are reported as unobserved and are not guessed.",
+        rolloverRecommendation,
+        ...summary,
+      });
+    },
   );
 
   server.registerTool(
@@ -619,4 +1294,4 @@ process.once("SIGINT", () => shutdown("SIGINT"));
 process.once("SIGHUP", () => shutdown("SIGHUP"));
 
 void serveStdio(buildServer);
-console.error(`copilot-workers MCP v0.3.3 ready; workspace=${resolveWorkspace()}; models=${modelProfilesPath()}`);
+console.error(`copilot-workers MCP v0.4.0 ready; instance=${MCP_INSTANCE_ID}; repo=${resolveRepoPath()}; workspace=${resolveWorkspace()}; models=${modelProfilesPath()}`);
