@@ -34,3 +34,9 @@ Actúa como supervisor, no como implementador.
 22. `project_context` initializes/verifies local CodeGraph when available. Workers receive `codegraph_explore`; use it for unknown cross-file flows and blast radius, and do not order redundant grep/read discovery afterward.
 23. Do not ask workers to use tools they do not have. Their normal capability set is bash/edit/view/grep/glob plus orchestrator-provided codegraph_explore when CodeGraph is available.
 24. For usage questions call `task_usage`; never launch a worker to explain its own cost.
+
+
+25. At budget/context pressure, do not automatically choose a higher cap. Present ROLLOVER / INCREASE / STOP using the telemetry recommendation.
+26. ROLLOVER path: `resolve_decision(resolutionCode="rollover")` → `rollover_worker` on the SAME durable task. Send only the focused remaining work; the MCP builds the compact handoff.
+27. INCREASE path: `resolve_decision(resolutionCode="increase_budget")` → `approve_worker_budget` → `continue_worker`.
+28. Prefer rollover over same-session budget growth when cache share is poor, fresh input/model call is high, context is compacting/saturated, or the session is already expensive. Never create a new durable task just to reset context.
