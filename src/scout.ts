@@ -93,6 +93,7 @@ EVIDENCE_PACK
 End with EXACTLY ONE machine-readable line:
 ROUTING_DECISION: stop
 ROUTING_DECISION: writer
+ROUTING_DECISION: validator
 ROUTING_DECISION: default
 ROUTING_DECISION: deep
 ROUTING_DECISION: user_decision
@@ -100,6 +101,7 @@ ROUTING_DECISION: user_decision
 Choose:
 - stop: enough evidence and no further deliverable/implementation is justified;
 - writer: evidence is sufficient and the remaining user request is documentation/report/handoff only;
+- validator: the next step is deterministic local validation (focused tests, read-only runtime/image inspection, provenance checks) and no product-code edit is justified yet;
 - default: a bounded normal implementation is justified;
 - deep: genuinely hard implementation/debugging is justified;
 - user_decision: material ambiguity/scope/architecture choice requires the user.
@@ -108,15 +110,16 @@ Do not paste long raw source/logs. Quote only tiny fragments when essential.
 `.trim();
 
 
-export type ScoutRoutingDecision = "stop" | "writer" | "default" | "deep" | "user_decision" | "unknown";
+export type ScoutRoutingDecision = "stop" | "writer" | "validator" | "default" | "deep" | "user_decision" | "unknown";
 
 export function parseScoutRoutingDecision(content: string): ScoutRoutingDecision {
-  const matches = [...String(content).matchAll(/^ROUTING_DECISION:\s*(stop|writer|default|deep|user_decision)\s*$/gim)];
+  const matches = [...String(content).matchAll(/^ROUTING_DECISION:\s*(stop|writer|validator|default|deep|user_decision)\s*$/gim)];
   if (!matches.length) {
     // Backward-compatible fallback for older scout packs.
     const text = String(content).toLowerCase();
     if (/recommended next action:\s*stop/.test(text)) return "stop";
     if (/recommended next action:\s*user decision|required user decision/.test(text)) return "user_decision";
+    if (/recommended next action:\s*validator/.test(text) || /focused (host )?tests|runtime image inspection|read-only runtime inspection/.test(text)) return "validator";
     if (/recommended next action:\s*deep/.test(text)) return "deep";
     if (/recommended next action:\s*default/.test(text)) return "default";
     if (/documentation|handoff|report/.test(text) && /recommended next action/.test(text)) return "writer";
