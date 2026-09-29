@@ -1552,7 +1552,7 @@ COST TARGET
         objectiveKey: z.string().optional().describe("Semantic objective key when creating a task directly. Prefer start_objective for focus changes."),
         task: z.string().min(1).describe("Goal, constraints, symptoms and acceptance criteria. Do not pre-solve it for the worker."),
         acceptanceCriteria: z.array(z.string()).default([]),
-        profile: z.string().default("default").describe("Implementation profile from ~/.config/copilot-orchestrator/models.json, e.g. cheap/default/deep/fallback. Use spawn_scout for the scout profile."),
+        profile: z.string().default("cheap").describe("Implementation profile from ~/.config/copilot-orchestrator/models.json. V4.4 defaults to cheap; default/Sonnet is an escalation, deep is a further escalation. Use spawn_scout/validator/writer for those roles."),
         model: z.string().optional().describe("Explicit Copilot model id. Overrides profile mapping; useful for diagnostics/backward compatibility."),
         maxAiCredits: z.number().min(30).max(500).optional().describe("Optional lower/equal cap override. Cannot raise the configured profile cap; budget increases require explicit user approval."),
         newLaneReason: z.string().optional().describe("Required to create an additional worker lane when this task already has a worker session, e.g. explicit model escalation or independent review."),
