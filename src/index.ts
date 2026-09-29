@@ -128,6 +128,19 @@ function currentProjectContext() {
   };
 }
 
+async function persistApprovalDecision(workspace: string | undefined, taskId: string, sessionId: string, workerReport: string) {
+  return requestDecision({
+    workspace,
+    taskId,
+    category: "scope",
+    question: "The worker paused because a material scope/architecture decision requires your approval. Review the worker report and choose how to proceed.",
+    options: [],
+    context: clip(workerReport, 6000),
+    sourceWorkerSessionId: sessionId,
+    persistHint: "scope_approval",
+  });
+}
+
 function buildServer() {
   const server = new McpServer(
     { name: "copilot-workers", version: "0.3.4" },
@@ -293,6 +306,8 @@ When a technical choice materially changes architecture, infrastructure, data mo
         question: z.string().min(1),
         options: z.array(z.string()).default([]),
         recommendation: z.string().optional(),
+        context: z.string().optional().describe("Relevant concise context for the decision, such as a worker NEEDS_APPROVAL report."),
+        sourceWorkerSessionId: z.string().optional(),
         persistHint: z.enum(["decision", "constraint", "preference", "scope_approval", "none"]).default("none"),
       }),
     },
@@ -473,6 +488,9 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         const aiCredits = (metrics.totalNanoAiu ?? 0) / 1e9;
         const answer = clip(response?.data?.content ?? null);
         const needsApproval = /\bNEEDS_APPROVAL\b/.test(answer);
+        const pendingDecision = needsApproval
+          ? await persistApprovalDecision(workspace, durableTask.id, sessionId, answer)
+          : null;
         await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId });
         await updateTask({
           workspace,
@@ -483,8 +501,8 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
           latestCredits: aiCredits,
           workerSessionId: sessionId,
         });
-        await saveRun(workspace, { runId, kind: "worker.spawn", sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, aiCredits, observedUsageCost: liveCost, needsApproval, baselineSnapshotId: baseline, answer, createdAt, finishedAt: new Date().toISOString() });
-        return textResult({ taskId: durableTask.id, sessionId, runId, profile: resolvedProfileName, model: resolvedModel, repo: resolvedRepo, aiCredits, observedUsageCost: liveCost, needsApproval, baselineSnapshotId: baseline, result: answer });
+        await saveRun(workspace, { runId, kind: "worker.spawn", sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, aiCredits, observedUsageCost: liveCost, needsApproval, pendingDecisionId: pendingDecision?.id || null, baselineSnapshotId: baseline, answer, createdAt, finishedAt: new Date().toISOString() });
+        return textResult({ taskId: durableTask.id, sessionId, runId, profile: resolvedProfileName, model: resolvedModel, repo: resolvedRepo, aiCredits, observedUsageCost: liveCost, needsApproval, pendingDecision, baselineSnapshotId: baseline, result: answer });
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, status: "failed", createdAt, updatedAt: new Date().toISOString(), lastCredits: null, lastRunId: runId });
@@ -574,6 +592,9 @@ ${message}` });
       const answer = clip(response?.data?.content ?? null);
       const createdAt = prior?.createdAt || new Date().toISOString();
       const needsApproval = /\bNEEDS_APPROVAL\b/.test(answer);
+      const pendingDecision = needsApproval && durableTaskId
+        ? await persistApprovalDecision(workspace, durableTaskId, resolvedSessionId, answer)
+        : null;
       await upsertWorker(workspace, { sessionId: resolvedSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId });
       if (durableTaskId) await updateTask({
         workspace,
@@ -584,8 +605,8 @@ ${message}` });
         latestCredits: aiCredits,
         workerSessionId: resolvedSessionId,
       });
-      await saveRun(workspace, { runId, kind: "worker.continue", sessionId: resolvedSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, aiCredits, needsApproval, answer, finishedAt: new Date().toISOString() });
-      return textResult({ taskId: durableTaskId ?? null, sessionId: resolvedSessionId, runId, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, aiCredits, needsApproval, result: answer });
+      await saveRun(workspace, { runId, kind: "worker.continue", sessionId: resolvedSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, aiCredits, needsApproval, pendingDecisionId: pendingDecision?.id || null, answer, finishedAt: new Date().toISOString() });
+      return textResult({ taskId: durableTaskId ?? null, sessionId: resolvedSessionId, runId, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, aiCredits, needsApproval, pendingDecision, result: answer });
     },
   );
 
