@@ -11,12 +11,14 @@ import {
   checkpointSprint,
   createTask,
   ensureSprint,
+  latestEvidencePackForTask,
   listRuns,
   listTasks,
   listWorkers,
   loadSprint,
   loadTask,
   resolveWorkspace,
+  saveEvidencePack,
   saveRun,
   requestDecision,
   resolveDecision,
@@ -28,11 +30,13 @@ import { loadModelProfiles, modelProfilesPath, resolveModelProfile } from "./mod
 import { snapshotRepo } from "./git.js";
 import { aggregateRunTelemetry, attachTurnTelemetry, recommendRollover, safeUsageSnapshot } from "./telemetry.js";
 import { ensureCodegraph, makeCodegraphTool } from "./codegraph.js";
+import { makeReadonlyGitTool, SCOUT_POLICY } from "./scout.js";
 
 const MCP_INSTANCE_ID = `mcp-${randomUUID()}`;
 const MCP_STARTED_AT = new Date().toISOString();
 const WORKER_TURN_TIMEOUT_MS = Math.max(60_000, Number(process.env.ORCHESTRATOR_WORKER_TURN_TIMEOUT_MS || 60 * 60 * 1000));
 const WORKER_BUDGET_RESERVE_CREDITS = Math.max(0.5, Number(process.env.ORCHESTRATOR_BUDGET_RESERVE_CREDITS || 2));
+const SCOUT_OUTPUT_MAX_CHARS = Math.max(6000, Number(process.env.ORCHESTRATOR_SCOUT_OUTPUT_MAX_CHARS || 18000));
 
 let client: CopilotClient | null = null;
 let clientStart: Promise<CopilotClient> | null = null;
@@ -116,6 +120,19 @@ function textResult(value: unknown) {
 function clip(text: unknown, max = 12000) {
   const value = String(text ?? "");
   return value.length <= max ? value : `${value.slice(0, max)}\n...[truncated by orchestrator]`;
+}
+
+function workerSessionTools(role: "scout" | "implementation" | "reviewer", repo: string) {
+  if (role === "scout") {
+    return {
+      tools: [makeCodegraphTool(repo), makeReadonlyGitTool(repo)],
+      availableTools: ["view", "grep", "glob", "codegraph_explore", "git_inspect"],
+    };
+  }
+  return {
+    tools: [makeCodegraphTool(repo)],
+    availableTools: ["bash", "edit", "view", "grep", "glob", "codegraph_explore"],
+  };
 }
 
 function compactTelemetry(telemetry: any) {
@@ -234,7 +251,7 @@ async function persistApprovalDecision(workspace: string | undefined, taskId: st
 
 function buildServer() {
   const server = new McpServer(
-    { name: "copilot-workers", version: "0.4.0" },
+    { name: "copilot-workers", version: "1.0.0" },
     {
       instructions: `
 Technology-agnostic control plane. The supervisor manages sprint memory and delegates implementation to Copilot worker sessions.
@@ -251,6 +268,8 @@ Identify reusable workflow choices (build policy, push/commit policy, validation
 When a technical choice materially changes architecture, infrastructure, data model, deployment, security, external dependencies/services, or operational behavior, ask the user before implementation. Use request_decision to preserve the question when useful.
 Do not increase a worker AI-credit cap autonomously. Budget increases require explicit user approval through the budget-approval tool.
 A long or mixed request is not automatically a deep task. Keep documentation/configuration/handoff work in cheap/default lanes and reserve deep for genuinely difficult debugging/protocol/concurrency/architecture. Sequentially split materially different cost profiles rather than paying deep-model rates for mechanical work.
+For read-only investigation, code archaeology, commit/log inspection, test-coverage inspection, or evidence gathering, use spawn_scout before an implementation worker. The scout profile is intentionally cheap (prefer GPT Luna), read-only, and produces a compact evidence pack. Do not use Sonnet merely to discover where code lives if a scout can answer it.
+A completed scout is not a competing implementation lane; a later implementation worker for the SAME task should consume the evidence pack instead of repeating discovery.
 `.trim(),
     },
   );
