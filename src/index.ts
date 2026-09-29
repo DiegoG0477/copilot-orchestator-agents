@@ -1897,7 +1897,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
           ? Math.max(1, prior.targetAiCredits ?? 8)
           : workerRole === "writer"
             ? Math.max(1, prior.targetAiCredits ?? 6)
-            : null;
+            : Math.max(1, prior.targetAiCredits ?? (targetProfile === "cheap" ? 12 : targetProfile === "default" ? 14 : targetProfile === "deep" ? 18 : 14));
       if (targetProfile === "explicit") {
         resolvedModel = prior.model;
         resolvedMaxAiCredits = 30;
@@ -1911,6 +1911,9 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         if (workerRole === "scout") resolvedTargetAiCredits = Math.max(1, resolved.targetAiCredits ?? prior.targetAiCredits ?? 12);
         if (workerRole === "validator") resolvedTargetAiCredits = Math.max(1, resolved.targetAiCredits ?? prior.targetAiCredits ?? 8);
         if (workerRole === "writer") resolvedTargetAiCredits = Math.max(1, resolved.targetAiCredits ?? prior.targetAiCredits ?? 6);
+        if (workerRole === "implementation" || workerRole === "reviewer") {
+          resolvedTargetAiCredits = Math.max(1, resolved.targetAiCredits ?? prior.targetAiCredits ?? (targetProfile === "cheap" ? 12 : targetProfile === "default" ? 14 : targetProfile === "deep" ? 18 : 14));
+        }
       }
 
       const resolvedRepo = resolveRepoPath(prior.repo || task.repo || undefined);
