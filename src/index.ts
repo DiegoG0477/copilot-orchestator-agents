@@ -518,7 +518,8 @@ A long or mixed request is not automatically a deep task. Keep documentation/con
         model: resolvedModel,
         workingDirectory: resolvedRepo,
         streaming: true,
-        availableTools: ["bash", "edit", "view", "grep", "glob"],
+        tools: [makeCodegraphTool(resolvedRepo)],
+        availableTools: ["bash", "edit", "view", "grep", "glob", "codegraph_explore"],
         sessionLimits: { maxAiCredits: resolvedMaxAiCredits },
         onPermissionRequest: async () => ({ kind: "approve-once" }),
       });
@@ -639,7 +640,8 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         session = await copilot.resumeSession(resolvedSessionId, {
           workingDirectory: resolvedRepo,
           streaming: true,
-          availableTools: ["bash", "edit", "view", "grep", "glob"],
+          tools: [makeCodegraphTool(resolvedRepo)],
+          availableTools: ["bash", "edit", "view", "grep", "glob", "codegraph_explore"],
           sessionLimits: { maxAiCredits: resolvedContinueCredits },
           onPermissionRequest: async () => ({ kind: "approve-once" }),
         });
@@ -664,7 +666,8 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
           model: recoveryModel,
           workingDirectory: resolvedRepo,
           streaming: true,
-          availableTools: ["bash", "edit", "view", "grep", "glob"],
+          tools: [makeCodegraphTool(resolvedRepo)],
+          availableTools: ["bash", "edit", "view", "grep", "glob", "codegraph_explore"],
           sessionLimits: { maxAiCredits: resolvedContinueCredits },
           onPermissionRequest: async () => ({ kind: "approve-once" }),
         });
