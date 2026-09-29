@@ -1206,6 +1206,7 @@ COST TARGET
 
       const sprint = await loadSprint(workspace);
       const scoutEvidence = await latestEvidencePackForTask(workspace, durableTask.id);
+      const validationPack = await latestValidationPackForTask(workspace, durableTask.id);
       const sessionId = `writer-${randomUUID()}`;
       const runId = `run-${randomUUID()}`;
       const createdAt = new Date().toISOString();
@@ -1260,7 +1261,10 @@ TASK CONSTRAINTS
 ${(durableTask.constraints || []).map((x) => `- ${x}`).join("\n") || "- None."}
 
 EVIDENCE PACK
-${scoutEvidence ? clip(scoutEvidence.content, 9000) : "- No scout evidence pack. Do not invent technical facts; use only durable task context and tiny exact-file reads."}
+${scoutEvidence ? clip(scoutEvidence.content, 7000) : "- No scout evidence pack. Do not invent technical facts; use only durable task context and tiny exact-file reads."}
+
+VALIDATION PACK
+${validationPack ? clip(validationPack.content, 7000) : "- No validation pack. Preserve unresolved runtime/test claims as unresolved."}
 
 DOCUMENTATION INSTRUCTION
 ${instruction}
@@ -1317,6 +1321,7 @@ COST TARGET
           aiCredits: telemetry.usage.aiCredits,
           telemetry,
           evidencePackId: scoutEvidence?.id || null,
+          validationPackId: validationPack?.id || null,
           answer,
           createdAt,
           finishedAt: new Date().toISOString(),
@@ -1334,6 +1339,7 @@ COST TARGET
           aiCredits: telemetry.usage.aiCredits,
           usage: compactTelemetry(telemetry),
           evidencePackId: scoutEvidence?.id || null,
+          validationPackId: validationPack?.id || null,
           result: answer,
         });
       } catch (error) {
