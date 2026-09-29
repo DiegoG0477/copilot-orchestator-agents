@@ -181,3 +181,43 @@ Si CodeGraph no está disponible o falla una consulta, cae a las tools normales 
 ### Observabilidad
 
 Para analizar consumo usa `task_usage`. No lances un worker sólo para explicar créditos.
+
+
+## V3.4 — context rollover
+
+When `continue_worker` returns `needsBudgetApproval=true`, do not default to increasing the old session cap.
+
+The pending budget decision now offers three actions:
+
+- **ROLLOVER** — create a fresh Copilot session for the SAME durable task using a compact handoff;
+- **INCREASE** — keep the existing session/context and raise its cap;
+- **STOP** — stop the task.
+
+Use the telemetry recommendation returned by `worker_status` / `task_usage` to guide the user, but never spend a fresh session budget without explicit approval.
+
+Resolution flow:
+
+```text
+user chooses rollover
+→ resolve_decision(resolutionCode="rollover")
+→ rollover_worker(taskId, decisionId, focused message)
+```
+
+```text
+user chooses same session
+→ resolve_decision(resolutionCode="increase_budget")
+→ approve_worker_budget(...)
+→ continue_worker(...)
+```
+
+Use rollover when telemetry indicates stale/expensive context: high cumulative session credits, low cache-read share, high fresh input per model call, context compaction/high utilization, or repeated context-heavy turns.
+
+A rollover:
+- keeps the SAME durable task;
+- appends a new worker session to that task;
+- does not redo completed docs/research;
+- carries goal, acceptance criteria, constraints, preferences, baseline, previous result and compact usage signal;
+- may use the same or a cheaper profile, never a more expensive profile implicitly;
+- starts with the normal profile cap instead of inheriting an inflated old-session cap.
+
+Do not create a new task for a context rollover.
