@@ -94,14 +94,22 @@ try {
   let previous = {};
   try { previous = JSON.parse(await readFile(configPath, "utf8")); } catch {}
   const oldProfiles = previous?.profiles || {};
-  const defaultBudget = (name) => name === "scout" ? 12 : 30;
-  const budget = (name) => Number(oldProfiles?.[name]?.maxAiCredits) >= 5
+  // Copilot SDK currently rejects sessionLimits.maxAiCredits < 30.
+  // Keep scout cost control as an advisory target, separate from the hard SDK cap.
+  const budget = (name) => Number(oldProfiles?.[name]?.maxAiCredits) >= 30
     ? Number(oldProfiles[name].maxAiCredits)
-    : defaultBudget(name);
+    : 30;
+  const scoutTarget = (() => {
+    const explicitTarget = Number(oldProfiles?.scout?.targetAiCredits);
+    if (explicitTarget > 0) return explicitTarget;
+    const legacyScoutCap = Number(oldProfiles?.scout?.maxAiCredits);
+    if (legacyScoutCap > 0 && legacyScoutCap < 30) return legacyScoutCap;
+    return 12;
+  })();
 
   const out = {
     profiles: {
-      scout: { model: scout.model, maxAiCredits: budget("scout") },
+      scout: { model: scout.model, maxAiCredits: budget("scout"), targetAiCredits: scoutTarget },
       cheap: { model: cheap.model, maxAiCredits: budget("cheap") },
       default: { model: def.model, maxAiCredits: budget("default") },
       deep: { model: deep.model, maxAiCredits: budget("deep") },
@@ -113,7 +121,7 @@ try {
   await writeFile(configPath, JSON.stringify(out, null, 2) + "\n", "utf8");
 
   console.log(`Configured ${configPath}`);
-  console.log(`  scout    -> ${scout.model} (${scout.reason})`);
+  console.log(`  scout    -> ${scout.model} (${scout.reason}); SDK cap=${out.profiles.scout.maxAiCredits}, soft target=${out.profiles.scout.targetAiCredits}`);
   console.log(`  cheap    -> ${cheap.model} (${cheap.reason})`);
   console.log(`  default  -> ${def.model} (${def.reason})`);
   console.log(`  deep     -> ${deep.model} (${deep.reason})`);
