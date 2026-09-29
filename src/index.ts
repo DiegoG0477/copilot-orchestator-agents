@@ -1375,7 +1375,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       const createdAt = new Date().toISOString();
 
       const copilot = await getClient();
-      const rolloverCapability = workerSessionTools(workerRole, resolvedRepo);
+      const rolloverCapability = workerSessionTools(workerRole, resolvedRepo, prior.allowedPaths || []);
       const session = await copilot.createSession({
         sessionId: newSessionId,
         model: resolvedModel,
@@ -1396,6 +1396,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         model: resolvedModel,
         maxAiCredits: resolvedMaxAiCredits,
         targetAiCredits: resolvedTargetAiCredits,
+        allowedPaths: prior.allowedPaths || [],
         status: "running",
         createdAt,
         updatedAt: createdAt,
@@ -1490,6 +1491,7 @@ ${message}`;
           model: resolvedModel,
           maxAiCredits: resolvedMaxAiCredits,
           targetAiCredits: resolvedTargetAiCredits,
+          allowedPaths: prior.allowedPaths || [],
           status: "completed",
           createdAt,
           updatedAt: new Date().toISOString(),
@@ -1563,6 +1565,7 @@ ${message}`;
           model: resolvedModel,
           maxAiCredits: resolvedMaxAiCredits,
           targetAiCredits: resolvedTargetAiCredits,
+          allowedPaths: prior.allowedPaths || [],
           status: "failed",
           createdAt,
           updatedAt: new Date().toISOString(),
@@ -1657,7 +1660,7 @@ ${message}`;
       let recoveredFromSessionId: string | null = null;
       let session;
       try {
-        const capability = workerSessionTools(workerRole, resolvedRepo);
+        const capability = workerSessionTools(workerRole, resolvedRepo, prior.allowedPaths || []);
         session = await copilot.resumeSession(resolvedSessionId, {
           workingDirectory: resolvedRepo,
           streaming: true,
@@ -1682,7 +1685,7 @@ ${message}`;
 
         recoveredFromSessionId = resolvedSessionId;
         activeSessionId = `${workerRole === "scout" ? "scout" : workerRole === "writer" ? "writer" : "worker"}-${randomUUID()}`;
-        const recoveryCapability = workerSessionTools(workerRole, resolvedRepo);
+        const recoveryCapability = workerSessionTools(workerRole, resolvedRepo, prior.allowedPaths || []);
         session = await copilot.createSession({
           sessionId: activeSessionId,
           model: recoveryModel,
@@ -1709,6 +1712,7 @@ ${message}`;
           model: recoveryModel,
           maxAiCredits: resolvedContinueCredits,
           targetAiCredits: prior.targetAiCredits ?? null,
+          allowedPaths: prior.allowedPaths || [],
           status: "running",
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
@@ -1845,7 +1849,7 @@ ${message}`);
       const pendingDecision = needsApproval && durableTaskId
         ? await persistApprovalDecision(workspace, durableTaskId, activeSessionId, answer)
         : null;
-      await upsertWorker(workspace, { sessionId: activeSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, role: workerRole, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, targetAiCredits: prior.targetAiCredits ?? null, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
+      await upsertWorker(workspace, { sessionId: activeSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, role: workerRole, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, targetAiCredits: prior.targetAiCredits ?? null, allowedPaths: prior.allowedPaths || [], status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
       if (durableTaskId) await updateTask({
         workspace,
         id: durableTaskId,
