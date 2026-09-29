@@ -167,3 +167,24 @@ Do not create another worker after approval.
 ## Sprint continuity
 
 One supervisor conversation may cover an entire sprint, but it is never the only memory. Use `sprint_context` at the beginning/recovery and `checkpoint_sprint` whenever stable goals, focus, decisions, constraints, or preferences change.
+
+
+## Usage observability
+
+Every observed worker turn persists full telemetry in `.orchestrator/runs/*.json` while returning only a compact usage summary to the supervisor.
+
+Tracked signals include:
+
+- per-turn AI-credit **delta** and cumulative session credits;
+- model API call count;
+- input/output/reasoning tokens;
+- prompt cache read/write tokens;
+- model-call/API latency;
+- tool invocation count, failures and per-tool breakdown;
+- maximum context-window utilization;
+- compactions;
+- unexpected sub-agent activity.
+
+Use `task_usage` to aggregate these runs by task/session. It is a local state query and does not launch a Copilot worker.
+
+When comparing task cost, use `usage.aiCredits` / the telemetry delta. Do not mistake `sessionAiCreditsTotal` for the cost of the latest turn.
