@@ -1965,6 +1965,25 @@ COST TARGET
         }
       }
 
+      const expensiveProfile = ["default", "deep", "fallback", "explicit"].includes(resolvedProfileName);
+      if (expensiveProfile) {
+        const expectedCode = resolvedProfileName === "deep" ? "route_deep" : "route_default";
+        if (!routingDecision) {
+          throw new Error(`Starting a new expensive implementation lane (${resolvedProfileName}) requires a NEW user decision. Create request_decision(category='escalation', requiresFreshUserReply=true), present it to the user, wait for a new reply, then resolve it with ${expectedCode} and pass routingDecisionId.`);
+        }
+        if (routingDecision.category !== "escalation" || routingDecision.requiresFreshUserReply !== true || routingDecision.freshUserReplyConfirmed !== true) {
+          throw new Error("Expensive implementation lanes require an escalation decision explicitly marked and confirmed from a fresh user reply. Earlier/general authorization is not reusable.");
+        }
+        if (routingDecision.resolutionCode !== expectedCode) {
+          throw new Error(`Expensive profile ${resolvedProfileName} requires resolutionCode='${expectedCode}', got '${routingDecision.resolutionCode || "none"}'.`);
+        }
+        const latestPriorImplementation = [...implementationWorkers]
+          .sort((a, b) => Date.parse(b.updatedAt || "") - Date.parse(a.updatedAt || ""))[0];
+        if (latestPriorImplementation && Date.parse(routingDecision.createdAt || "") <= Date.parse(latestPriorImplementation.updatedAt || "")) {
+          throw new Error(`Escalation decision ${routingDecision.id} predates the latest implementation result. Ask the user again after showing the latest cheap/default outcome; each NEW expensive lane needs a fresh decision.`);
+        }
+      }
+
       let effectivePlugins = normalizePluginIds(plugins);
       const existingCodeProfile = await loadCodeProfile(workspace);
       if (existingCodeProfile && !effectivePlugins.includes("repo-style")) {
