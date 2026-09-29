@@ -32,7 +32,7 @@ V3.3 is based on real usage with dirty repositories and partially implemented fe
 
 V3.3 also tightens the Antigravity/Codex supervisor contracts so supervisors do not re-open the target repository to independently re-solve worker conclusions.
 
-The MCP now exposes 15 tools (V3.2 exposed 13), including `repo_snapshot` and `approve_scope_change`.
+The MCP now exposes 18 tools (V3.2 exposed 13), adding `repo_snapshot`, `approve_scope_change`, `worker_status`, `request_decision`, and `resolve_decision`.
 
 ## V3 changes
 
@@ -318,3 +318,54 @@ Pull the branch/release and rerun:
 Existing `~/ai-sprints/*` state remains compatible. Old sprint/task JSON files simply lack the new optional `constraints`, `approvedScopeChanges`, and `baselineSnapshotId` fields until they are used.
 
 V3.3 also treats an existing **empty** Antigravity `mcp_config.json` or `settings.json` as an empty configuration instead of failing JSON parsing.
+
+
+### Worker fan-out and timeout discipline
+
+V3.3 treats a worker as a **task lane**, not as a disposable query.
+
+Normal flow:
+
+```text
+one user objective
+  → one durable task
+  → one spawn_worker
+  → continue_worker for audit / implementation / validation / corrections
+```
+
+A second worker requires `newLaneReason`. The MCP also prevents a new worker in the same repository while another active/planned task already owns a worker lane, unless the supervisor explicitly justifies a real parallel/escalation lane.
+
+If the client times out while waiting for `spawn_worker`, **do not respawn**. The original server-side worker may still be running. Use:
+
+```text
+worker_registry
+worker_status(sessionId)
+```
+
+and wait if the status is `running`.
+
+### Interactive decisions and sprint configuration
+
+V3.3 distinguishes:
+
+- **constraints** — hard execution/safety rules injected into workers;
+- **preferences** — reusable workflow/style conventions injected into workers;
+- **decisions** — durable architectural/product conclusions;
+- **pending decisions** — user questions that block or materially affect the workflow.
+
+Examples:
+
+```text
+constraint:
+Do not run builds. Allowed validation: tsc --noEmit, lint, formatting checks and unit tests.
+
+constraint:
+Do not git push, deploy, or publish.
+
+preference:
+When commits are requested, use "type: description" without scopes.
+```
+
+Supervisors should detect reusable candidates from conversation. If the user did not clearly say the rule is permanent for the sprint, they ask once whether it should be saved. Related candidates should be batched into one concise question.
+
+For important technical choices, supervisors use `request_decision`, ask the user with concrete options/trade-offs, then call `resolve_decision` after the user answers. Scope-changing choices can be persisted as `scope_approval` and resumed in the **same worker session**.
