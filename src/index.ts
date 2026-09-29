@@ -1961,7 +1961,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         targetAiCredits: resolvedTargetAiCredits,
         allowedPaths: prior.allowedPaths || [],
         validatorCapabilities: prior.validatorCapabilities || [],
-        plugins: prior.plugins || [],
+        plugins: rolloverPlugins.ids,
         status: "running",
         createdAt,
         updatedAt: createdAt,
@@ -1977,7 +1977,11 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       const telemetryCollector = attachTurnTelemetry(session);
 
       const rolloverPolicy = workerRole === "scout" ? SCOUT_POLICY : workerRole === "validator" ? VALIDATOR_POLICY : workerRole === "writer" ? WRITER_POLICY : WORKER_POLICY;
-      const rolloverPlugins = await pluginContext(workspace, prior.plugins || []);
+      let rolloverPluginIds = [...(prior.plugins || [])];
+      if ((workerRole === "implementation" || workerRole === "reviewer") && await loadCodeProfile(workspace || currentProjectContext().workspace) && !rolloverPluginIds.includes("repo-style")) {
+        rolloverPluginIds.push("repo-style");
+      }
+      const rolloverPlugins = await pluginContext(workspace, rolloverPluginIds);
       const prompt = `${rolloverPolicy}
 
 ROLLOVER HANDOFF
@@ -2076,7 +2080,7 @@ ${message}`;
           targetAiCredits: resolvedTargetAiCredits,
           allowedPaths: prior.allowedPaths || [],
           validatorCapabilities: prior.validatorCapabilities || [],
-          plugins: prior.plugins || [],
+          plugins: rolloverPlugins.ids,
           status: "completed",
           createdAt,
           updatedAt: new Date().toISOString(),
@@ -2158,7 +2162,7 @@ ${message}`;
           targetAiCredits: resolvedTargetAiCredits,
           allowedPaths: prior.allowedPaths || [],
           validatorCapabilities: prior.validatorCapabilities || [],
-          plugins: prior.plugins || [],
+          plugins: rolloverPlugins.ids,
           status: "failed",
           createdAt,
           updatedAt: new Date().toISOString(),
@@ -2418,7 +2422,11 @@ Continue from the repository's current state and the follow-up below. Do not red
 `
         : "";
       const activePolicy = workerRole === "scout" ? SCOUT_POLICY : workerRole === "validator" ? VALIDATOR_POLICY : workerRole === "writer" ? WRITER_POLICY : WORKER_POLICY;
-      const continuedPlugins = await pluginContext(workspace, prior.plugins || []);
+      let continuedPluginIds = [...(prior.plugins || [])];
+      if ((workerRole === "implementation" || workerRole === "reviewer") && await loadCodeProfile(workspace || currentProjectContext().workspace) && !continuedPluginIds.includes("repo-style")) {
+        continuedPluginIds.push("repo-style");
+      }
+      const continuedPlugins = await pluginContext(workspace, continuedPluginIds);
       const response = await sendWorkerTurn(session, `${activePolicy}
 
 SPRINT CONSTRAINTS
@@ -2472,7 +2480,7 @@ ${message}`);
       const pendingDecision = needsApproval && durableTaskId
         ? await persistApprovalDecision(workspace, durableTaskId, activeSessionId, answer)
         : null;
-      await upsertWorker(workspace, { sessionId: activeSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, role: workerRole, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, targetAiCredits: prior.targetAiCredits ?? null, allowedPaths: prior.allowedPaths || [], validatorCapabilities: prior.validatorCapabilities || [], plugins: prior.plugins || [], status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
+      await upsertWorker(workspace, { sessionId: activeSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, role: workerRole, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, targetAiCredits: prior.targetAiCredits ?? null, allowedPaths: prior.allowedPaths || [], validatorCapabilities: prior.validatorCapabilities || [], plugins: continuedPlugins.ids, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
       if (durableTaskId) await updateTask({
         workspace,
         id: durableTaskId,
