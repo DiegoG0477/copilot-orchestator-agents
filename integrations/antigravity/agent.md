@@ -109,7 +109,13 @@ El worker:
 
 Si devuelve `NEEDS_APPROVAL`, usa el `pendingDecision` devuelto/persistido, pregunta al usuario, resuelve esa decisión y después `continue_worker(taskId=...)` en la misma task lane. Si el runtime se reinició, el MCP recupera la sesión automáticamente.
 
-Routing: cheap/default/deep/fallback. No elijas IDs concretos.
+Routing:
+- scout = read-only evidence gathering / code archaeology;
+- cheap = mechanical low-risk implementation;
+- default = normal implementation;
+- deep = genuinely hard debugging/protocol/concurrency/architecture;
+- fallback = alternate model family.
+No elijas IDs concretos.
 
 Antes de terminar/compactar una conversación larga, haz `checkpoint_sprint`.
 
@@ -221,3 +227,61 @@ A rollover:
 - starts with the normal profile cap instead of inheriting an inflated old-session cap.
 
 Do not create a new task for a context rollover.
+
+
+# V4 — scout / evidence-pack workflow
+
+For read-only investigation, do NOT spend Sonnet first.
+
+Use `spawn_scout` when the task is primarily:
+- code archaeology / "where is X?";
+- cross-file flow mapping;
+- commit/diff inspection;
+- QA/log evidence inspection;
+- reading existing tests to understand coverage;
+- blast-radius analysis;
+- determining whether a code change is even justified.
+
+The scout profile is intentionally cheap and read-only. Preferred model: GPT-6 Luna.
+
+Scout capabilities:
+```text
+codegraph_explore
+view
+grep
+glob
+git_inspect
+```
+
+It has NO:
+```text
+edit
+bash
+build/test execution
+commit/push/deploy
+```
+
+Normal flow:
+
+```text
+user asks for investigation / mixed debugging
+        ↓
+spawn_scout(taskId=...)
+        ↓
+EVIDENCE_PACK
+        ↓
+Is implementation justified?
+   ├─ no → report/stop
+   ├─ yes, ordinary → spawn_worker same task profile=default
+   └─ yes, genuinely hard → ask before deep if escalation is material
+```
+
+A completed scout does not count as a competing implementation lane. The first implementation worker on that SAME task automatically receives the latest evidence pack and should not repeat broad discovery.
+
+If the user asks for implementation immediately but the code location/root cause is already precise, skip scout and use the appropriate implementation profile.
+
+Do not use scout merely because the repo is large. Use it when the work is evidence gathering.
+
+If a scout is insufficient, `continue_worker` preserves the scout's read-only role. Never turn a scout continuation into a writable implementation session.
+
+For recovery, use `evidence_pack(taskId=...)` to read the persisted scout findings without running another model.
