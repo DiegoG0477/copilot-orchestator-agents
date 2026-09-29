@@ -27,9 +27,12 @@ import {
 import { loadModelProfiles, modelProfilesPath, resolveModelProfile } from "./models.js";
 import { snapshotRepo } from "./git.js";
 import { aggregateRunTelemetry, attachTurnTelemetry, safeUsageSnapshot } from "./telemetry.js";
+import { ensureCodegraph, makeCodegraphTool } from "./codegraph.js";
 
 const MCP_INSTANCE_ID = `mcp-${randomUUID()}`;
 const MCP_STARTED_AT = new Date().toISOString();
+const WORKER_TURN_TIMEOUT_MS = Math.max(60_000, Number(process.env.ORCHESTRATOR_WORKER_TURN_TIMEOUT_MS || 60 * 60 * 1000));
+const WORKER_BUDGET_RESERVE_CREDITS = Math.max(0.5, Number(process.env.ORCHESTRATOR_BUDGET_RESERVE_CREDITS || 2));
 
 let client: CopilotClient | null = null;
 let clientStart: Promise<CopilotClient> | null = null;
@@ -70,6 +73,12 @@ Engineering behavior:
 - Choose validation that is allowed by the constraints. If builds are forbidden, do not run builds; use allowed typechecks, linters, tests, or reproduction steps instead.
 - If an experiment fails, inspect concrete evidence, form the next hypothesis, make a targeted change, and retry in this same session.
 - Stop when acceptance criteria are met; avoid speculative cleanup.
+
+Code navigation discipline:
+- If codegraph_explore is available, use it FIRST for unknown code paths, cross-file flows, call relationships, or blast-radius questions.
+- Treat CodeGraph's returned verbatim source as already read. Do not immediately repeat the same discovery with grep/view.
+- Use grep/view directly when the exact file is already known, after edits when you need a precise re-read, or when CodeGraph reports unavailable/stale/missing data.
+- Keep CodeGraph queries focused. A broad graph dump can cost more context than a targeted query.
 
 Scope expansion gate:
 - Do not introduce new schedulers/crons, infrastructure, deployment configuration, external services, major dependencies, database migrations, auth/security model changes, or broad architectural refactors unless they are explicitly required by the task or listed under APPROVED SCOPE CHANGES.
@@ -154,6 +163,38 @@ function currentProjectContext() {
   };
 }
 
+async function sendWorkerTurn(session: any, prompt: string) {
+  try {
+    return await session.sendAndWait({ prompt }, WORKER_TURN_TIMEOUT_MS);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (/timeout|timed out/i.test(message)) {
+      try { await session.abort(); } catch {}
+      throw new Error(`Worker turn exceeded ${WORKER_TURN_TIMEOUT_MS} ms and was explicitly aborted to prevent background credit burn. Original error: ${message}`);
+    }
+    throw error;
+  }
+}
+
+async function persistBudgetDecision(workspace: string | undefined, taskId: string, sessionId: string, used: number, cap: number) {
+  const suggested = Math.max(cap + 10, Math.ceil((used + 10) / 5) * 5);
+  return requestDecision({
+    workspace,
+    taskId,
+    category: "budget",
+    question: `Worker budget is nearly exhausted (${used.toFixed(2)} / ${cap.toFixed(2)} AI credits). Increase the task budget before another model turn?`,
+    options: [
+      `Stop at the current cap (${cap})`,
+      `Increase to ${suggested} credits`,
+      "Choose another cap",
+    ],
+    recommendation: "Only increase if the remaining work is still worth the additional inference cost.",
+    context: `Session ${sessionId} has approximately ${Math.max(0, cap - used).toFixed(2)} credits remaining.`,
+    sourceWorkerSessionId: sessionId,
+    persistHint: "none",
+  });
+}
+
 async function persistApprovalDecision(workspace: string | undefined, taskId: string, sessionId: string, workerReport: string) {
   return requestDecision({
     workspace,
@@ -169,7 +210,7 @@ async function persistApprovalDecision(workspace: string | undefined, taskId: st
 
 function buildServer() {
   const server = new McpServer(
-    { name: "copilot-workers", version: "0.3.6" },
+    { name: "copilot-workers", version: "0.4.0" },
     {
       instructions: `
 Technology-agnostic control plane. The supervisor manages sprint memory and delegates implementation to Copilot worker sessions.
@@ -184,6 +225,8 @@ If a spawn_worker call times out at the MCP client, NEVER infer that the worker 
 One user-requested engineering objective should normally map to ONE durable task and ONE worker lane. Auditing, gap analysis, implementation, validation, git-log inspection, and follow-up corrections belong in the same worker session unless the user explicitly requests independent parallel review.
 Identify reusable workflow choices (build policy, push/commit policy, validation commands, commit-message style, package manager, deployment conventions). If the user has not clearly made them durable, ask once—preferably batching related choices—and persist accepted hard rules as constraints and style conventions as preferences.
 When a technical choice materially changes architecture, infrastructure, data model, deployment, security, external dependencies/services, or operational behavior, ask the user before implementation. Use request_decision to preserve the question when useful.
+Do not increase a worker AI-credit cap autonomously. Budget increases require explicit user approval through the budget-approval tool.
+A long or mixed request is not automatically a deep task. Keep documentation/configuration/handoff work in cheap/default lanes and reserve deep for genuinely difficult debugging/protocol/concurrency/architecture. Sequentially split materially different cost profiles rather than paying deep-model rates for mechanical work.
 `.trim(),
     },
   );
