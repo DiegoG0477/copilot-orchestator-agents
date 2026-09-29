@@ -12,6 +12,8 @@ const home = os.homedir();
 const modelsPath = path.resolve(process.env.ORCHESTRATOR_MODELS_CONFIG || path.join(home, ".config", "copilot-orchestrator", "models.json"));
 const checks = [
   ["models config", modelsPath],
+  ["codex-orchestrator launcher", path.join(home, ".local", "bin", "codex-orchestrator")],
+  ["agy-orchestrator launcher", path.join(home, ".local", "bin", "agy-orchestrator")],
   ["Antigravity MCP config", path.join(home, ".gemini", "config", "mcp_config.json")],
   ["Antigravity agent", path.join(home, ".gemini", "config", "agents", "copilot-orchestrator", "agent.md")],
   ["Antigravity skill", path.join(home, ".gemini", "antigravity-cli", "skills", "orchestrate", "SKILL.md")],
@@ -27,6 +29,7 @@ try {
 }
 console.log(`Worker turn timeout: ${process.env.ORCHESTRATOR_WORKER_TURN_TIMEOUT_MS || "3600000"} ms`);
 console.log(`Budget reserve: ${process.env.ORCHESTRATOR_BUDGET_RESERVE_CREDITS || "2"} credits`);
+console.log(`Code-profile target: ${process.env.ORCHESTRATOR_CODE_PROFILE_TARGET_AI_CREDITS || "6"} credits`);
 for (const [label, p] of checks) {
   try { await access(p); console.log(`[OK] ${label}: ${p}`); }
   catch { console.log(`[MISSING] ${label}: ${p}`); }
@@ -40,7 +43,7 @@ try {
   const ids = new Set(models.models.map((m) => m.id));
   if (profiles?.profiles) {
     for (const [name, p] of Object.entries(profiles.profiles)) {
-      console.log(`${ids.has(p.model) ? "[OK]" : "[BAD]"} profile ${name}: ${p.model} (cap ${p.maxAiCredits})`);
+      console.log(`${ids.has(p.model) ? "[OK]" : "[BAD]"} profile ${name}: ${p.model} (cap ${p.maxAiCredits}${p.targetAiCredits ? `, target ${p.targetAiCredits}` : ""})`);
     }
   }
   try {
