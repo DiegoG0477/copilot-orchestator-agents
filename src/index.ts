@@ -458,10 +458,14 @@ async function persistBudgetDecision(workspace: string | undefined, taskId: stri
           "STOP: Stop here",
         ];
 
+  const expensiveImplementation =
+    workerRole === "implementation" &&
+    ["default", "deep", "fallback", "explicit"].includes(worker?.profile || "explicit");
+
   return requestDecision({
     workspace,
     taskId,
-    category: "budget",
+    category: expensiveImplementation ? "escalation" : "budget",
     question: `Worker budget is nearly exhausted (${used.toFixed(2)} / ${cap.toFixed(2)} AI credits). Continue this exact context, roll over to a fresh context, or stop?`,
     options,
     recommendation: preferIncrease
@@ -481,6 +485,7 @@ async function persistBudgetDecision(workspace: string | undefined, taskId: stri
       rollover,
     }, null, 2), 6000),
     sourceWorkerSessionId: sessionId,
+    requiresFreshUserReply: expensiveImplementation,
     persistHint: "none",
   });
 }
@@ -2114,8 +2119,8 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
     async ({ workspace, taskId, sessionId, newMaxAiCredits, decisionId }) => {
       const sprint = await loadSprint(workspace);
       const decision = sprint?.pendingDecisions?.find((d) => d.id === decisionId);
-      if (!decision || decision.status !== "resolved" || decision.category !== "budget" || decision.taskId !== taskId || decision.resolutionCode !== "increase_budget") {
-        throw new Error("approve_worker_budget requires a resolved budget decision for this task with resolutionCode='increase_budget'.");
+      if (!decision || decision.status !== "resolved" || decision.taskId !== taskId || decision.resolutionCode !== "increase_budget") {
+        throw new Error("approve_worker_budget requires a resolved decision for this task with resolutionCode='increase_budget'.");
       }
       const task = await loadTask(workspace, taskId);
       if (!task) throw new Error(`Unknown task ${taskId}`);
@@ -2126,6 +2131,16 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       const workers = await listWorkers(workspace);
       const worker = workers.find((w) => w.sessionId === sessionId);
       if (!worker) throw new Error(`Worker ${sessionId} not found.`);
+      const expensiveImplementation =
+        (worker.role === "implementation" || worker.role === "reviewer") &&
+        ["default", "deep", "fallback", "explicit"].includes(worker.profile || "explicit");
+      if (expensiveImplementation) {
+        if (decision.category !== "escalation" || decision.requiresFreshUserReply !== true || decision.freshUserReplyConfirmed !== true) {
+          throw new Error("Increasing an expensive implementation session requires a fresh-user escalation decision. Do not self-authorize from an earlier/general instruction.");
+        }
+      } else if (decision.category !== "budget" && decision.category !== "validation") {
+        throw new Error("Low-cost budget increases require a budget/validation decision.");
+      }
       const current = worker.maxAiCredits ?? 30;
       if (newMaxAiCredits <= current) throw new Error(`New budget must be greater than current cap ${current}.`);
       const updated = { ...worker, maxAiCredits: newMaxAiCredits, updatedAt: new Date().toISOString() };
