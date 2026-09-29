@@ -2459,7 +2459,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       const rolloverPlugins = await pluginContext(workspace, rolloverPluginIds);
 
       const copilot = await getClient();
-      const rolloverCapability = workerSessionTools(workerRole, resolvedRepo, prior.allowedPaths || [], (prior.validatorCapabilities || []) as ValidatorCapability[]);
+      const rolloverCapability = workerSessionTools(workerRole, resolvedRepo, prior.allowedPaths || [], (prior.validatorCapabilities || []) as ValidatorCapability[], prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"));
       const session = await copilot.createSession({
         sessionId: newSessionId,
         model: resolvedModel,
@@ -2483,6 +2483,8 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         allowedPaths: prior.allowedPaths || [],
         validatorCapabilities: prior.validatorCapabilities || [],
         plugins: rolloverPlugins.ids,
+        allowShell: prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"),
+        escalationContract: prior.escalationContract || null,
         status: "running",
         createdAt,
         updatedAt: createdAt,
@@ -2597,6 +2599,8 @@ ${message}`;
           allowedPaths: prior.allowedPaths || [],
           validatorCapabilities: prior.validatorCapabilities || [],
           plugins: rolloverPlugins.ids,
+          allowShell: prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"),
+          escalationContract: prior.escalationContract || null,
           status: "completed",
           createdAt,
           updatedAt: new Date().toISOString(),
@@ -2677,6 +2681,8 @@ ${message}`;
           allowedPaths: prior.allowedPaths || [],
           validatorCapabilities: prior.validatorCapabilities || [],
           plugins: rolloverPlugins.ids,
+          allowShell: prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"),
+          escalationContract: prior.escalationContract || null,
           status: "failed",
           createdAt,
           updatedAt: new Date().toISOString(),
@@ -2780,7 +2786,7 @@ ${message}`;
       let recoveredFromSessionId: string | null = null;
       let session;
       try {
-        const capability = workerSessionTools(workerRole, resolvedRepo, prior.allowedPaths || [], (prior.validatorCapabilities || []) as ValidatorCapability[]);
+        const capability = workerSessionTools(workerRole, resolvedRepo, prior.allowedPaths || [], (prior.validatorCapabilities || []) as ValidatorCapability[], prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"));
         session = await copilot.resumeSession(resolvedSessionId, {
           workingDirectory: resolvedRepo,
           streaming: true,
@@ -2805,7 +2811,7 @@ ${message}`;
 
         recoveredFromSessionId = resolvedSessionId;
         activeSessionId = `${workerRole === "scout" ? "scout" : workerRole === "validator" ? "validator" : workerRole === "writer" ? "writer" : "worker"}-${randomUUID()}`;
-        const recoveryCapability = workerSessionTools(workerRole, resolvedRepo, prior.allowedPaths || [], (prior.validatorCapabilities || []) as ValidatorCapability[]);
+        const recoveryCapability = workerSessionTools(workerRole, resolvedRepo, prior.allowedPaths || [], (prior.validatorCapabilities || []) as ValidatorCapability[], prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"));
         session = await copilot.createSession({
           sessionId: activeSessionId,
           model: recoveryModel,
@@ -2835,6 +2841,8 @@ ${message}`;
           allowedPaths: prior.allowedPaths || [],
           validatorCapabilities: prior.validatorCapabilities || [],
           plugins: prior.plugins || [],
+          allowShell: prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"),
+          escalationContract: prior.escalationContract || null,
           status: "running",
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
@@ -3003,7 +3011,7 @@ ${message}`, {
       const pendingDecision = needsApproval && durableTaskId
         ? await persistApprovalDecision(workspace, durableTaskId, activeSessionId, answer)
         : null;
-      await upsertWorker(workspace, { sessionId: activeSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, role: workerRole, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, targetAiCredits: prior.targetAiCredits ?? null, allowedPaths: prior.allowedPaths || [], validatorCapabilities: prior.validatorCapabilities || [], plugins: continuedPlugins.ids, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
+      await upsertWorker(workspace, { sessionId: activeSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, role: workerRole, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, targetAiCredits: prior.targetAiCredits ?? null, allowedPaths: prior.allowedPaths || [], validatorCapabilities: prior.validatorCapabilities || [], plugins: continuedPlugins.ids, allowShell: prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"), escalationContract: prior.escalationContract || null, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
       if (durableTaskId) await updateTask({
         workspace,
         id: durableTaskId,
