@@ -130,7 +130,7 @@ function currentProjectContext() {
 
 function buildServer() {
   const server = new McpServer(
-    { name: "copilot-workers", version: "0.3.3" },
+    { name: "copilot-workers", version: "0.3.4" },
     {
       instructions: `
 Technology-agnostic control plane. The supervisor manages sprint memory and delegates implementation to Copilot worker sessions.
@@ -453,7 +453,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         await updateTask({
           workspace,
           id: durableTask.id,
-          status: needsApproval ? "blocked" : "active",
+          status: needsApproval ? "blocked" : "completed",
           blockedReason: needsApproval ? "Worker requested explicit scope approval. Review its NEEDS_APPROVAL report with the user." : null,
           latestResult: answer,
           latestCredits: aiCredits,
@@ -477,9 +477,9 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       description: "Resume the same Copilot worker/session for the same task lane. Prefer this after a test failure, new log/evidence, or a targeted correction instead of spawning a fresh worker.",
       inputSchema: z.object({
         workspace: workspaceField,
-        sessionId: z.string().min(1),
-        repo: z.string().min(1),
-        taskId: z.string().optional(),
+        sessionId: z.string().optional().describe("Worker session id. Omit when taskId is supplied; the latest worker for that task is resolved automatically."),
+        repo: z.string().optional().describe("Omit to reuse the persisted worker repo/current launch repo. '~/' is expanded safely."),
+        taskId: z.string().optional().describe("Task id. Can be used instead of sessionId."),
         message: z.string().min(1),
         maxAiCredits: z.number().min(30).max(500).optional().describe("Optional override; otherwise reuses the worker session budget/profile budget."),
       }),
@@ -487,12 +487,24 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
     async ({ workspace, sessionId, repo, taskId, message, maxAiCredits }) => {
       const runId = `run-${randomUUID()}`;
       const workers = await listWorkers(workspace);
-      const prior = workers.find((w) => w.sessionId === sessionId);
-      if (!prior) throw new Error(`Unknown worker session ${sessionId}`);
-      if (prior.status === "running") {
-        throw new Error(`Worker ${sessionId} is still running. Do not start or continue another worker because of an MCP/client timeout. Use worker_status/worker_registry and wait for this lane to finish.`);
+      let resolvedSessionId = sessionId;
+      if (!resolvedSessionId && taskId) {
+        const task = await loadTask(workspace, taskId);
+        resolvedSessionId = task?.workerSessions.at(-1);
       }
-      const durableTaskId = taskId || prior?.taskId || undefined;
+      if (!resolvedSessionId) {
+        const projectRepo = resolveRepoPath(repo);
+        const candidates = workers.filter((w) => path.normalize(w.repo) === projectRepo);
+        if (candidates.length === 1) resolvedSessionId = candidates[0].sessionId;
+      }
+      if (!resolvedSessionId) throw new Error("continue_worker requires sessionId or taskId unless exactly one worker exists for the current repo. Use sprint_context/worker_registry rather than guessing.");
+      const prior = workers.find((w) => w.sessionId === resolvedSessionId);
+      if (!prior) throw new Error(`Unknown worker session ${resolvedSessionId}`);
+      if (prior.status === "running") {
+        throw new Error(`Worker ${resolvedSessionId} is still running. Do not start or continue another worker because of an MCP/client timeout. Use worker_status/worker_registry and wait for this lane to finish.`);
+      }
+      const durableTaskId = taskId || prior.taskId || undefined;
+      const resolvedRepo = resolveRepoPath(repo || prior.repo);
       let resolvedContinueCredits = maxAiCredits ?? prior?.maxAiCredits ?? 30;
       if (maxAiCredits === undefined && prior?.profile && prior.profile !== "explicit") {
         try { resolvedContinueCredits = (await resolveModelProfile(prior.profile)).maxAiCredits ?? resolvedContinueCredits; } catch { /* preserve persisted budget if config changed/missing */ }
@@ -506,7 +518,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       const baseline = durableTask?.baselineSnapshotId || null;
 
       const copilot = await getClient();
-      const session = await copilot.resumeSession(sessionId, {
+      const session = await copilot.resumeSession(resolvedSessionId, {
         workingDirectory: resolvedRepo,
         streaming: true,
         availableTools: ["bash", "edit", "view", "grep", "glob"],
@@ -538,18 +550,18 @@ ${message}` });
       const answer = clip(response?.data?.content ?? null);
       const createdAt = prior?.createdAt || new Date().toISOString();
       const needsApproval = /\bNEEDS_APPROVAL\b/.test(answer);
-      await upsertWorker(workspace, { sessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId });
+      await upsertWorker(workspace, { sessionId: resolvedSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId });
       if (durableTaskId) await updateTask({
         workspace,
         id: durableTaskId,
-        status: needsApproval ? "blocked" : "active",
+        status: needsApproval ? "blocked" : "completed",
         blockedReason: needsApproval ? "Worker requested explicit scope approval. Review its NEEDS_APPROVAL report with the user." : null,
         latestResult: answer,
         latestCredits: aiCredits,
         workerSessionId: sessionId,
       });
-      await saveRun(workspace, { runId, kind: "worker.continue", sessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, aiCredits, needsApproval, answer, finishedAt: new Date().toISOString() });
-      return textResult({ taskId: durableTaskId ?? null, sessionId, runId, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, aiCredits, needsApproval, result: answer });
+      await saveRun(workspace, { runId, kind: "worker.continue", sessionId: resolvedSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, aiCredits, needsApproval, answer, finishedAt: new Date().toISOString() });
+      return textResult({ taskId: durableTaskId ?? null, sessionId: resolvedSessionId, runId, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, aiCredits, needsApproval, result: answer });
     },
   );
 
@@ -559,13 +571,25 @@ ${message}` });
       description: "Inspect one persisted worker/session after a long-running call or client timeout. Never respawn merely because spawn_worker timed out; check this first.",
       inputSchema: z.object({
         workspace: workspaceField,
-        sessionId: z.string().min(1),
+        sessionId: z.string().optional(),
+        taskId: z.string().optional(),
       }),
     },
-    async ({ workspace, sessionId }) => {
+    async ({ workspace, sessionId, taskId }) => {
       const workers = await listWorkers(workspace);
-      const worker = workers.find((w) => w.sessionId === sessionId);
-      if (!worker) return textResult({ found: false, sessionId });
+      let resolvedSessionId = sessionId;
+      if (!resolvedSessionId && taskId) {
+        const task = await loadTask(workspace, taskId);
+        resolvedSessionId = task?.workerSessions.at(-1);
+      }
+      if (!resolvedSessionId) {
+        const repo = resolveRepoPath();
+        const candidates = workers.filter((w) => path.normalize(w.repo) === repo);
+        if (candidates.length === 1) resolvedSessionId = candidates[0].sessionId;
+      }
+      if (!resolvedSessionId) return textResult({ found: false, error: "Provide sessionId or taskId; no unique current-repo worker could be inferred." });
+      const worker = workers.find((w) => w.sessionId === resolvedSessionId);
+      if (!worker) return textResult({ found: false, sessionId: resolvedSessionId });
       const task = worker.taskId ? await loadTask(workspace, worker.taskId) : null;
       return textResult({
         found: true,
@@ -661,4 +685,4 @@ process.once("SIGINT", () => shutdown("SIGINT"));
 process.once("SIGHUP", () => shutdown("SIGHUP"));
 
 void serveStdio(buildServer);
-console.error(`copilot-workers MCP v0.3.3 ready; workspace=${resolveWorkspace()}; models=${modelProfilesPath()}`);
+console.error(`copilot-workers MCP v0.3.4 ready; repo=${resolveRepoPath()}; workspace=${resolveWorkspace()}; models=${modelProfilesPath()}`);
