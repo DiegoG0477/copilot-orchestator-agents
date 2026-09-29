@@ -965,6 +965,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       let resolvedProfileName = targetProfile;
       let resolvedModel: string;
       let resolvedMaxAiCredits: number;
+      let resolvedTargetAiCredits: number | null = workerRole === "scout" ? Math.max(1, prior.targetAiCredits ?? 12) : null;
       if (targetProfile === "explicit") {
         resolvedModel = prior.model;
         resolvedMaxAiCredits = 30;
@@ -975,6 +976,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         const resolved = await resolveModelProfile(targetProfile);
         resolvedModel = resolved.model;
         resolvedMaxAiCredits = Math.max(30, resolved.maxAiCredits ?? 30);
+        if (workerRole === "scout") resolvedTargetAiCredits = Math.max(1, resolved.targetAiCredits ?? prior.targetAiCredits ?? 12);
       }
 
       const resolvedRepo = resolveRepoPath(prior.repo || task.repo || undefined);
@@ -1013,6 +1015,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         profile: resolvedProfileName,
         model: resolvedModel,
         maxAiCredits: resolvedMaxAiCredits,
+        targetAiCredits: resolvedTargetAiCredits,
         status: "running",
         createdAt,
         updatedAt: createdAt,
@@ -1105,6 +1108,7 @@ ${message}`;
           profile: resolvedProfileName,
           model: resolvedModel,
           maxAiCredits: resolvedMaxAiCredits,
+          targetAiCredits: resolvedTargetAiCredits,
           status: "completed",
           createdAt,
           updatedAt: new Date().toISOString(),
@@ -1171,6 +1175,7 @@ ${message}`;
           profile: resolvedProfileName,
           model: resolvedModel,
           maxAiCredits: resolvedMaxAiCredits,
+          targetAiCredits: resolvedTargetAiCredits,
           status: "failed",
           createdAt,
           updatedAt: new Date().toISOString(),
@@ -1408,7 +1413,7 @@ ${message}`);
       const pendingDecision = needsApproval && durableTaskId
         ? await persistApprovalDecision(workspace, durableTaskId, activeSessionId, answer)
         : null;
-      await upsertWorker(workspace, { sessionId: activeSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, role: workerRole, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
+      await upsertWorker(workspace, { sessionId: activeSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, role: workerRole, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, targetAiCredits: prior.targetAiCredits ?? null, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
       if (durableTaskId) await updateTask({
         workspace,
         id: durableTaskId,
