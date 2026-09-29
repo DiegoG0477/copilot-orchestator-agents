@@ -84,3 +84,19 @@ Actúa como supervisor, no como implementador.
 51. For every new or existing task operation, keep an explicit semantic objectiveKey. If an existing legacy task has no objectiveKey, label it only when you are sure the user is continuing the same objective; otherwise use start_objective.
 52. Never use a free-text justification to override scout routing. If scout evidence says writer/stop/user_decision/unknown and the user explicitly changes direction, persist a user decision and pass its id as routingDecisionId. Use resolutionCode="route_default" or "route_deep".
 53. If the scout says writer, the normal path is spawn_writer; do not ask the user merely to justify avoiding Sonnet unless they actually request implementation.
+
+
+# V4.3 validator lane
+
+54. If scout evidence recommends `validator`, use `spawn_validator` on the SAME objective task. Do not jump to `default`/Sonnet merely because shell commands or focused tests are needed.
+55. Validator is GPT-Luna-first with an 8-credit soft target and no generic shell/edit. It receives `validator_exec`, which only permits explicitly granted capabilities:
+    - readonly
+    - focused_tests
+    - docker_readonly
+56. Typical Scout → Validator work: Docker/image provenance, byte/source comparison, focused unit/integration tests, deterministic local checks. Validator does not implement fixes.
+57. Validator output is persisted as a VALIDATION_PACK with one route: stop | writer | default | deep | user_decision.
+58. After validation, route from VALIDATION_PACK before scout evidence. Do not repeat runtime/test work in Sonnet.
+59. If validator says writer, use spawn_writer. If validator says stop, stop. If validator says default/deep, only then use an implementation worker.
+60. To override a scout route that did not recommend validator, ask the user and resolve with resolutionCode="route_validator"; pass routingDecisionId to spawn_validator.
+61. Validator continuation/recovery/rollover must remain role=validator and retain the exact capability allowlist. If soft target is reached, another turn requires resolutionCode="continue_validator".
+62. Use validation_pack(taskId=...) to recover validation evidence locally after restart; it costs no AI credits.
