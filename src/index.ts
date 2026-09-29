@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CopilotClient } from "@github/copilot-sdk";
@@ -103,6 +104,30 @@ function clip(text: unknown, max = 12000) {
   return value.length <= max ? value : `${value.slice(0, max)}\n...[truncated by orchestrator]`;
 }
 
+function expandHome(value: string) {
+  if (value === "~") return os.homedir();
+  if (value.startsWith("~/")) return path.join(os.homedir(), value.slice(2));
+  return value;
+}
+
+function resolveRepoPath(repo?: string | null) {
+  const fallback = process.env.ORCHESTRATOR_REPO || process.env.ORCHESTRATOR_LAUNCH_CWD || process.cwd();
+  const raw = repo?.trim() || fallback;
+  const expanded = expandHome(raw);
+  if (path.isAbsolute(expanded)) return path.normalize(expanded);
+  const base = process.env.ORCHESTRATOR_LAUNCH_CWD || process.cwd();
+  return path.resolve(base, expanded);
+}
+
+function currentProjectContext() {
+  return {
+    launchCwd: process.env.ORCHESTRATOR_LAUNCH_CWD || process.cwd(),
+    repo: resolveRepoPath(),
+    branch: process.env.ORCHESTRATOR_BRANCH || null,
+    workspace: resolveWorkspace(),
+  };
+}
+
 function buildServer() {
   const server = new McpServer(
     { name: "copilot-workers", version: "0.3.3" },
@@ -110,7 +135,7 @@ function buildServer() {
       instructions: `
 Technology-agnostic control plane. The supervisor manages sprint memory and delegates implementation to Copilot worker sessions.
 Do not inspect/implement the target repo from the supervisor when a worker can do it.
-At the beginning of a supervisor conversation call sprint_context; if absent, call ensure_sprint using the goal/project inferred from the user's conversation.
+At the beginning of a supervisor conversation call project_context first. It returns the exact repo path, branch, and auto-derived repo/branch sprint workspace. Then call sprint_context using that workspace; if absent, call ensure_sprint.
 Checkpoint stable goals/decisions/focus and enforceable constraints with checkpoint_sprint after meaningful changes and before ending/compacting a long supervisor conversation.
 Workers own repo inspection, file edits, shell commands, and allowed validation/reproduction. Reuse continue_worker for the same task lane.
 Do not launch multiple audit/implementation workers for the same task. spawn_worker will reject duplicate lanes unless an explicit newLaneReason is supplied.
@@ -124,7 +149,22 @@ When a technical choice materially changes architecture, infrastructure, data mo
     },
   );
 
-  const workspaceField = z.string().optional().describe("Sprint/control workspace. State is stored in <workspace>/.orchestrator. Defaults to ORCHESTRATOR_WORKSPACE or MCP process cwd.");
+  const workspaceField = z.string().optional().describe("Sprint/control workspace. State is stored in <workspace>/.orchestrator. In normal use omit it and use the workspace returned by project_context.");
+
+  server.registerTool(
+    "project_context",
+    {
+      description: "Return the current MCP launch repository, branch, and automatically isolated sprint workspace. Call this first instead of guessing cwd/repo paths or trying shell/read tools.",
+      inputSchema: z.object({}),
+    },
+    async () => {
+      const project = currentProjectContext();
+      return textResult({
+        ...project,
+        sprint: await sprintContext(project.workspace),
+      });
+    },
+  );
 
   server.registerTool(
     "ensure_sprint",
@@ -196,7 +236,7 @@ When a technical choice materially changes architecture, infrastructure, data mo
         approvedScopeChanges: z.array(z.string()).default([]).describe("Scope expansions explicitly approved by the user."),
       }),
     },
-    async (input) => textResult(await createTask(input)),
+    async (input) => textResult(await createTask({ ...input, repo: input.repo ? resolveRepoPath(input.repo) : resolveRepoPath() })),
   );
 
   server.registerTool(
@@ -256,12 +296,13 @@ When a technical choice materially changes architecture, infrastructure, data mo
       description: "Create a deterministic Git baseline before workers modify a dirty repo. Stores HEAD/branch/status, a binary patch for tracked changes, and hashes for untracked files. Does not modify the repo.",
       inputSchema: z.object({
         workspace: workspaceField,
-        repo: z.string().min(1),
+        repo: z.string().optional().describe("Omit to snapshot the current launch repo. '~/' is expanded safely."),
         taskId: z.string().optional().describe("If provided, attach the snapshot id to this durable task."),
       }),
     },
     async ({ workspace, repo, taskId }) => {
-      const snapshot = await snapshotRepo(workspace, repo);
+      const resolvedRepo = resolveRepoPath(repo);
+      const snapshot = await snapshotRepo(workspace, resolvedRepo);
       if (taskId) await updateTask({ workspace, id: taskId, baselineSnapshotId: snapshot.snapshotId });
       return textResult(snapshot);
     },
@@ -286,7 +327,7 @@ When a technical choice materially changes architecture, infrastructure, data mo
       description: "Start one autonomous Copilot worker in a repository/worktree and wait for its concise result. The worker owns repo inspection, edits, shell commands, builds/tests, logs, and local reproduction.",
       inputSchema: z.object({
         workspace: workspaceField,
-        repo: z.string().min(1).describe("Absolute path to repo or dedicated git worktree"),
+        repo: z.string().optional().describe("Repo/worktree path. Omit to use the exact repository captured when the MCP was launched. '~/' is expanded safely."),
         taskId: z.string().optional().describe("Existing sprint task id. If omitted, a task record is created from taskTitle/task."),
         taskTitle: z.string().optional(),
         task: z.string().min(1).describe("Goal, constraints, symptoms and acceptance criteria. Do not pre-solve it for the worker."),
@@ -298,6 +339,7 @@ When a technical choice materially changes architecture, infrastructure, data mo
       }),
     },
     async ({ workspace, repo, taskId, taskTitle, task, acceptanceCriteria, profile, model, maxAiCredits, newLaneReason }) => {
+      const resolvedRepo = resolveRepoPath(repo);
       const resolvedProfile = model ? null : await resolveModelProfile(profile);
       const resolvedModel = model || resolvedProfile!.model;
       const resolvedMaxAiCredits = maxAiCredits ?? resolvedProfile?.maxAiCredits ?? 30;
@@ -308,7 +350,7 @@ When a technical choice materially changes architecture, infrastructure, data mo
       let durableTask = taskId ? await loadTask(workspace, taskId) : null;
       if (taskId && !durableTask) throw new Error(`Unknown task ${taskId}`);
       if (!durableTask) {
-        durableTask = await createTask({ workspace, title: taskTitle || task.split("\n")[0].slice(0, 90), goal: task, repo, status: "active", acceptanceCriteria });
+        durableTask = await createTask({ workspace, title: taskTitle || task.split("\n")[0].slice(0, 90), goal: task, repo: resolvedRepo, status: "active", acceptanceCriteria });
       } else {
         if (durableTask.workerSessions.length > 0 && !newLaneReason?.trim()) {
           const previous = durableTask.workerSessions[durableTask.workerSessions.length - 1];
@@ -322,7 +364,7 @@ When a technical choice materially changes architecture, infrastructure, data mo
       // worker merely for auditing, git-log inspection, verification, or a
       // follow-up. Finish/continue the existing lane or explicitly justify a
       // true parallel/escalation lane.
-      const repoPath = path.resolve(repo);
+      const repoPath = resolvedRepo;
       const repoTasks = await listTasks(workspace);
       const blockingTask = repoTasks.find((candidate) =>
         candidate.id !== durableTask!.id &&
@@ -347,7 +389,7 @@ When a technical choice materially changes architecture, infrastructure, data mo
       // never attributed by guesswork.
       let baseline = durableTask.baselineSnapshotId || null;
       if (!baseline) {
-        const snapshot = await snapshotRepo(workspace, repo);
+        const snapshot = await snapshotRepo(workspace, resolvedRepo);
         baseline = snapshot.snapshotId;
         await updateTask({ workspace, id: durableTask.id, baselineSnapshotId: baseline });
         durableTask = (await loadTask(workspace, durableTask.id)) || durableTask;
@@ -358,14 +400,14 @@ When a technical choice materially changes architecture, infrastructure, data mo
       const createdAt = new Date().toISOString();
       let liveCost = 0;
 
-      await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: path.resolve(repo), profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, status: "running", createdAt, updatedAt: createdAt, lastCredits: 0, lastRunId: runId });
+      await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, status: "running", createdAt, updatedAt: createdAt, lastCredits: 0, lastRunId: runId });
       await updateTask({ workspace, id: durableTask.id, workerSessionId: sessionId, status: "active" });
 
       const copilot = await getClient();
       const session = await copilot.createSession({
         sessionId,
         model: resolvedModel,
-        workingDirectory: repo,
+        workingDirectory: resolvedRepo,
         streaming: true,
         availableTools: ["bash", "edit", "view", "grep", "glob"],
         sessionLimits: { maxAiCredits: resolvedMaxAiCredits },
@@ -407,7 +449,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         const aiCredits = (metrics.totalNanoAiu ?? 0) / 1e9;
         const answer = clip(response?.data?.content ?? null);
         const needsApproval = /\bNEEDS_APPROVAL\b/.test(answer);
-        await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: path.resolve(repo), profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId });
+        await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId });
         await updateTask({
           workspace,
           id: durableTask.id,
@@ -417,13 +459,13 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
           latestCredits: aiCredits,
           workerSessionId: sessionId,
         });
-        await saveRun(workspace, { runId, kind: "worker.spawn", sessionId, taskId: durableTask.id, repo: path.resolve(repo), profile: resolvedProfileName, model: resolvedModel, aiCredits, observedUsageCost: liveCost, needsApproval, baselineSnapshotId: baseline, answer, createdAt, finishedAt: new Date().toISOString() });
-        return textResult({ taskId: durableTask.id, sessionId, runId, profile: resolvedProfileName, model: resolvedModel, repo: path.resolve(repo), aiCredits, observedUsageCost: liveCost, needsApproval, baselineSnapshotId: baseline, result: answer });
+        await saveRun(workspace, { runId, kind: "worker.spawn", sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, aiCredits, observedUsageCost: liveCost, needsApproval, baselineSnapshotId: baseline, answer, createdAt, finishedAt: new Date().toISOString() });
+        return textResult({ taskId: durableTask.id, sessionId, runId, profile: resolvedProfileName, model: resolvedModel, repo: resolvedRepo, aiCredits, observedUsageCost: liveCost, needsApproval, baselineSnapshotId: baseline, result: answer });
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: path.resolve(repo), profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, status: "failed", createdAt, updatedAt: new Date().toISOString(), lastCredits: null, lastRunId: runId });
+        await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, status: "failed", createdAt, updatedAt: new Date().toISOString(), lastCredits: null, lastRunId: runId });
         await updateTask({ workspace, id: durableTask.id, latestResult: `Worker failed: ${message}`, workerSessionId: sessionId });
-        await saveRun(workspace, { runId, kind: "worker.spawn", sessionId, taskId: durableTask.id, repo: path.resolve(repo), profile: resolvedProfileName, model: resolvedModel, error: message, createdAt, finishedAt: new Date().toISOString() });
+        await saveRun(workspace, { runId, kind: "worker.spawn", sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, error: message, createdAt, finishedAt: new Date().toISOString() });
         throw error;
       }
     },
@@ -465,7 +507,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
 
       const copilot = await getClient();
       const session = await copilot.resumeSession(sessionId, {
-        workingDirectory: repo,
+        workingDirectory: resolvedRepo,
         streaming: true,
         availableTools: ["bash", "edit", "view", "grep", "glob"],
         sessionLimits: { maxAiCredits: resolvedContinueCredits },
@@ -496,7 +538,7 @@ ${message}` });
       const answer = clip(response?.data?.content ?? null);
       const createdAt = prior?.createdAt || new Date().toISOString();
       const needsApproval = /\bNEEDS_APPROVAL\b/.test(answer);
-      await upsertWorker(workspace, { sessionId, taskId: durableTaskId ?? null, repo: path.resolve(repo), profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId });
+      await upsertWorker(workspace, { sessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId });
       if (durableTaskId) await updateTask({
         workspace,
         id: durableTaskId,
@@ -506,7 +548,7 @@ ${message}` });
         latestCredits: aiCredits,
         workerSessionId: sessionId,
       });
-      await saveRun(workspace, { runId, kind: "worker.continue", sessionId, taskId: durableTaskId ?? null, repo: path.resolve(repo), aiCredits, needsApproval, answer, finishedAt: new Date().toISOString() });
+      await saveRun(workspace, { runId, kind: "worker.continue", sessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, aiCredits, needsApproval, answer, finishedAt: new Date().toISOString() });
       return textResult({ taskId: durableTaskId ?? null, sessionId, runId, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, aiCredits, needsApproval, result: answer });
     },
   );
