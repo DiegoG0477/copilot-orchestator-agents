@@ -1765,3 +1765,68 @@ For Antigravity:
 cd /path/to/repo
 agy-orchestrator
 ```
+
+
+## V4.4 hardening from multi-service / requirement-correction runs
+
+### Multi-service context roots
+
+A supervisor can be launched from a non-Git directory that contains several independent microservices. V4.4 no longer pretends that parent directory is a repository.
+
+`project_context()` now returns:
+
+```text
+requiresRepoSelection: true
+repo: null
+repoCandidates: [...]
+```
+
+when the launch cwd is not inside Git.
+
+Select the user-named service explicitly:
+
+```text
+project_context(repo="/home/user/work/service-a")
+```
+
+The returned branch/workspace are derived from that repo. Sibling repos are never auto-selected.
+
+### Correcting a running worker
+
+New tools:
+
+```text
+revise_task_requirements
+steer_worker
+```
+
+A user correction should be applied in this order:
+
+```text
+revise_task_requirements(full corrected acceptance criteria)
+→ steer_worker(exact active session, correction)
+→ same worker continues
+```
+
+The task stores a requirement version/history, preventing stale acceptance criteria from contradicting new constraints.
+
+`steer_worker` uses Copilot SDK immediate steering so the correction can reach a currently running turn instead of waiting for an expensive stale turn to finish.
+
+### Claude/default/deep cap strategy
+
+Initial hard cap remains 30 AI credits.
+
+Why keep 30:
+- Copilot requires at least 30;
+- one `sendAndWait` can spend most/all of the hard cap before the orchestrator regains control;
+- making the initial cap 45–50 would increase worst-case runaway cost.
+
+V4.4 instead adds user-approved same-session extension ceilings:
+
+```text
+cheap     initial 30 → approved extension 40
+default   initial 30 → approved extension 45
+deep      initial 30 → approved extension 50
+```
+
+If the context is still healthy, the budget decision recommends extending that exact cached session rather than automatically rolling over. Rollover remains preferable when context/caching is deteriorating.
