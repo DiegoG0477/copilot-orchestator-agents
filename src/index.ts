@@ -725,7 +725,9 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
           usage: compactTelemetry(telemetry),
           evidencePackId: evidence.id,
           result: answer,
-          guidance: "If implementation is needed, spawn_worker on the SAME durable task. It will receive this evidence pack automatically; do not repeat discovery.",
+          guidance: telemetry.usage.aiCredits >= scoutTargetAiCredits
+            ? "Scout soft target was reached/exceeded. Do not auto-continue this scout. Use the evidence pack, stop, or ask the user before another read-only pass."
+            : "If implementation is needed, spawn_worker on the SAME durable task. It will receive this evidence pack automatically; do not repeat discovery.",
         });
       } catch (error) {
         const usageAfter = await safeUsageSnapshot(session);
@@ -1373,6 +1375,7 @@ ${message}`;
           profile: prior.profile ?? null,
           model: recoveryModel,
           maxAiCredits: resolvedContinueCredits,
+          targetAiCredits: prior.targetAiCredits ?? null,
           status: "running",
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
@@ -1386,6 +1389,45 @@ ${message}`;
       if (durableTaskId) await updateTask({ workspace, id: durableTaskId, status: "active", blockedReason: null });
       const usageBefore = await safeUsageSnapshot(session);
       const usedBeforeCredits = usageBefore.totalNanoAiu / 1e9;
+
+      if (workerRole === "scout" && durableTaskId) {
+        const scoutTargetAiCredits = Math.max(1, prior.targetAiCredits ?? 12);
+        const approvedExtraScoutTurn = hasFreshScoutContinuationApproval(
+          sprint,
+          activeSessionId,
+          prior.updatedAt,
+        );
+        if (usedBeforeCredits >= scoutTargetAiCredits && !approvedExtraScoutTurn) {
+          const pendingDecision = await persistScoutTargetDecision(
+            workspace,
+            durableTaskId,
+            activeSessionId,
+            usedBeforeCredits,
+            scoutTargetAiCredits,
+          );
+          await updateTask({
+            workspace,
+            id: durableTaskId,
+            status: "blocked",
+            blockedReason: `Scout soft target reached: ${usedBeforeCredits.toFixed(2)} / ${scoutTargetAiCredits.toFixed(2)} credits. Existing evidence remains available without another model call.`,
+          });
+          return textResult({
+            taskId: durableTaskId,
+            sessionId: activeSessionId,
+            role: "scout",
+            profile: prior.profile ?? "scout",
+            model: prior.model,
+            aiCredits: 0,
+            sessionAiCreditsTotal: usedBeforeCredits,
+            targetAiCredits: scoutTargetAiCredits,
+            softTargetExceeded: true,
+            needsScoutContinuationApproval: true,
+            pendingDecision,
+            guidance: "No model call was made. Prefer evidence_pack(taskId=...) or STOP. To authorize exactly one additional scout turn, resolve this decision with resolutionCode='continue_scout' and call continue_worker again.",
+          });
+        }
+      }
+
       const remainingCredits = Math.max(0, resolvedContinueCredits - usedBeforeCredits);
       if (remainingCredits <= WORKER_BUDGET_RESERVE_CREDITS) {
         const pendingDecision = durableTaskId
