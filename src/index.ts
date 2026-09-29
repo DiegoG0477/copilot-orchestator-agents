@@ -130,6 +130,34 @@ Final report must be concise and include:
 - no long raw logs.
 `.trim();
 
+async function validationAuthorizationStatus(
+  workspace: string | undefined,
+  task: any,
+  requestedCapabilities: string[] = [],
+) {
+  const auth = task?.validationAuthorization;
+  if (!auth?.enabled) return { allowed: false, reason: "not_authorized", spent: 0, remaining: 0, auth: null };
+  const allowedCaps = new Set<string>(auth.capabilities || []);
+  const missing = requestedCapabilities.filter((cap) => !allowedCaps.has(cap));
+  if (missing.length) return { allowed: false, reason: `capabilities_not_authorized:${missing.join(",")}`, spent: 0, remaining: 0, auth };
+
+  const runs = (await listRuns(workspace)).filter((run) =>
+    run.taskId === task.id && (
+      run.role === "validator" ||
+      String(run.kind || "").startsWith("worker.validator")
+    )
+  );
+  const spent = runs.reduce((sum, run) => sum + Number(run.aiCredits || run.telemetry?.usage?.aiCredits || 0), 0);
+  const maxTaskAiCredits = Math.max(0, Number(auth.maxTaskAiCredits || 0));
+  return {
+    allowed: spent < maxTaskAiCredits,
+    reason: spent < maxTaskAiCredits ? "authorized" : "task_validation_budget_exhausted",
+    spent,
+    remaining: Math.max(0, maxTaskAiCredits - spent),
+    auth,
+  };
+}
+
 async function pluginContext(workspace: string | undefined, pluginIds: string[] | undefined | null) {
   const effectiveWorkspace = workspace || currentProjectContext().workspace;
   const ids = normalizePluginIds(pluginIds);
