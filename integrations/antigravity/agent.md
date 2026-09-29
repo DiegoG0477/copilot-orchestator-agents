@@ -130,3 +130,54 @@ Cada worker devuelve un resumen compacto de su turno con créditos, duración, m
 - Si el usuario pregunta por eficiencia, consumo o por qué una tarea gastó tanto, usa `task_usage(taskId=...)`.
 - `task_usage` es local/determinista: no crea un worker ni gasta créditos de Copilot.
 - Distingue `aiCredits` (delta del turno) de `sessionAiCreditsTotal` (acumulado de la sesión). Para comparar tareas usa el delta.
+
+
+## V3.4 — coste, routing y CodeGraph
+
+### Routing por coste
+
+"Una petición = una lane" significa **un objetivo técnico coherente**, no mezclar todo lo mencionado por el usuario en un solo worker caro.
+
+Si la petición mezcla trabajo de coste muy distinto, sepárala en tareas **secuenciales**:
+
+1. documentación, handoff, AGENTS, inventario o cambios mecánicos → `cheap` o `default`;
+2. investigación/implementación normal → `default`;
+3. debugging de protocolos, concurrencia, multimedia o arquitectura difícil → `deep`.
+
+No ejecutes esas tareas en paralelo salvo independencia real. No uses `deep` sólo porque el prompt sea largo, el repo sea grande o haya muchas subtareas.
+
+Para `deep`, explica internamente la razón de routing y mantén el alcance técnico estrecho.
+
+### Budget
+
+No pases `maxAiCredits` para aumentar el cap. Usa el cap del perfil.
+
+Si `continue_worker` devuelve `needsBudgetApproval=true`, no hagas otra llamada al modelo. Pregunta al usuario usando `pendingDecision`. Si aprueba:
+1. `resolve_decision`;
+2. `approve_worker_budget`;
+3. `continue_worker`.
+
+Nunca aumentes budget por iniciativa propia.
+
+### Turn timeout
+
+El MCP usa un timeout largo para cada turno y aborta explícitamente la sesión si se alcanza. No interpretes un timeout como permiso para crear otra lane. Consulta estado/recovery como antes.
+
+### CodeGraph
+
+`project_context` verifica/inicializa CodeGraph localmente cuando el CLI está disponible. El índice queda local al repo.
+
+Los workers tienen `codegraph_explore` directamente, además de bash/view/grep/glob/edit.
+
+Para preguntas de estructura, flujo entre archivos, callers/callees, "dónde vive X" o blast radius:
+- usa CodeGraph primero;
+- trata el source devuelto como ya leído;
+- no repitas inmediatamente el mismo descubrimiento con grep/view.
+
+Para un archivo exacto ya conocido o una relectura puntual tras editar, view/grep puede ser más barato.
+
+Si CodeGraph no está disponible o falla una consulta, cae a las tools normales y no hagas retries repetitivos.
+
+### Observabilidad
+
+Para analizar consumo usa `task_usage`. No lances un worker sólo para explicar créditos.
