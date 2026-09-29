@@ -106,3 +106,21 @@ Choose:
 
 Do not paste long raw source/logs. Quote only tiny fragments when essential.
 `.trim();
+
+
+export type ScoutRoutingDecision = "stop" | "writer" | "default" | "deep" | "user_decision" | "unknown";
+
+export function parseScoutRoutingDecision(content: string): ScoutRoutingDecision {
+  const matches = [...String(content).matchAll(/^ROUTING_DECISION:\s*(stop|writer|default|deep|user_decision)\s*$/gim)];
+  if (!matches.length) {
+    // Backward-compatible fallback for older scout packs.
+    const text = String(content).toLowerCase();
+    if (/recommended next action:\s*stop/.test(text)) return "stop";
+    if (/recommended next action:\s*user decision|required user decision/.test(text)) return "user_decision";
+    if (/recommended next action:\s*deep/.test(text)) return "deep";
+    if (/recommended next action:\s*default/.test(text)) return "default";
+    if (/documentation|handoff|report/.test(text) && /recommended next action/.test(text)) return "writer";
+    return "unknown";
+  }
+  return matches.at(-1)![1].toLowerCase() as ScoutRoutingDecision;
+}
