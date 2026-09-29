@@ -654,7 +654,10 @@ When the user changes to a materially different technical objective (for example
 
       let durableTask = taskId ? await loadTask(workspace, taskId) : null;
       if (taskId && !durableTask) throw new Error(`Unknown task ${taskId}`);
-      if (!durableTask) {
+      if (durableTask) {
+        requireObjectiveMatch(durableTask, objectiveKey, "spawn_scout");
+      } else {
+        requireObjectiveForNewTask(objectiveKey, "spawn_scout");
         durableTask = await createTask({
           workspace,
           title: taskTitle || question.split("\n")[0].slice(0, 90),
@@ -898,7 +901,10 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
 
       let durableTask = taskId ? await loadTask(workspace, taskId) : null;
       if (taskId && !durableTask) throw new Error(`Unknown task ${taskId}`);
-      if (!durableTask) {
+      if (durableTask) {
+        requireObjectiveMatch(durableTask, objectiveKey, "spawn_writer");
+      } else {
+        requireObjectiveForNewTask(objectiveKey, "spawn_writer");
         durableTask = await createTask({
           workspace,
           title: taskTitle || instruction.split("\n")[0].slice(0, 90),
@@ -1137,8 +1143,10 @@ COST TARGET
       let durableTask = taskId ? await loadTask(workspace, taskId) : null;
       if (taskId && !durableTask) throw new Error(`Unknown task ${taskId}`);
       if (!durableTask) {
+        requireObjectiveForNewTask(objectiveKey, "spawn_worker");
         durableTask = await createTask({ workspace, title: taskTitle || task.split("\n")[0].slice(0, 90), goal: task, objectiveKey, workKind: "implementation", repo: resolvedRepo, status: "active", acceptanceCriteria });
       } else {
+        requireObjectiveMatch(durableTask, objectiveKey, "spawn_worker");
         if (durableTask.workerSessions.length > 0 && !newLaneReason?.trim()) {
           const existingWorkers = await listWorkers(workspace);
           const taskWorkers = durableTask.workerSessions
