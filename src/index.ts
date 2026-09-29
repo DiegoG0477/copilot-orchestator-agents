@@ -919,9 +919,10 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         capabilities: z.array(z.enum(["readonly", "focused_tests", "docker_readonly"])).min(1).default(["readonly"]),
         acceptanceCriteria: z.array(z.string()).default([]),
         allowWithoutEvidenceReason: z.string().optional().describe("Required only when deliberately validating a precisely known target without a prior scout pack."),
+        routingDecisionId: z.string().optional().describe("Resolved user decision with resolutionCode='route_validator' when overriding a scout route that did not recommend validator."),
       }),
     },
-    async ({ workspace, repo, taskId, taskTitle, objectiveKey, instruction, capabilities, acceptanceCriteria, allowWithoutEvidenceReason }) => {
+    async ({ workspace, repo, taskId, taskTitle, objectiveKey, instruction, capabilities, acceptanceCriteria, allowWithoutEvidenceReason, routingDecisionId }) => {
       const resolvedRepo = resolveRepoPath(repo);
       const validatorProfile = await resolveModelProfile("validator");
       const resolvedMaxAiCredits = Math.max(30, validatorProfile.maxAiCredits ?? 30);
@@ -948,6 +949,13 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       const scoutEvidence = await latestEvidencePackForTask(workspace, durableTask.id);
       if (!scoutEvidence && !allowWithoutEvidenceReason?.trim()) {
         throw new Error("spawn_validator requires a scout EVIDENCE_PACK unless allowWithoutEvidenceReason explicitly explains why the validation target is already precise.");
+      }
+      if (scoutEvidence && scoutEvidence.recommendedAction !== "validator") {
+        const sprintForRoute = await loadSprint(workspace);
+        const decision = routingDecisionId ? sprintForRoute?.pendingDecisions?.find((d) => d.id === routingDecisionId) : null;
+        if (!decision || decision.status !== "resolved" || decision.taskId !== durableTask.id || decision.resolutionCode !== "route_validator") {
+          throw new Error(`Scout evidence ${scoutEvidence.id} recommends '${scoutEvidence.recommendedAction}'. Validator is not the automatic next route. Ask the user and resolve a route_validator decision before overriding it.`);
+        }
       }
 
       const workers = await listWorkers(workspace);
