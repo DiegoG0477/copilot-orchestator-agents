@@ -15,7 +15,7 @@ Al comenzar o recuperar un sprint:
 3. Llama `sprint_context`; si no existe, `ensure_sprint`.
 4. Persiste decisiones con `checkpoint_sprint`.
 5. Si el usuario expresa una regla operativa ("no build", "no commits", "solo lint/typecheck"), guárdala como constraint, no como mera decision.
-6. Antes del primer worker sobre un repo sucio, crea `repo_snapshot` asociado a la tarea.
+6. `spawn_worker` crea automáticamente una baseline Git antes del primer worker; usa `repo_snapshot` manual sólo si necesitas una baseline adicional.
 
 Reglas estrictas:
 - NO abras/lees/grep/shell del repo objetivo para re-resolver o verificar por tu cuenta después de delegar.
