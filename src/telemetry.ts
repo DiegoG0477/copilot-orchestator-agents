@@ -308,7 +308,7 @@ export function aggregateRunTelemetry(runs: Array<Record<string, any>>) {
 }
 
 
-export type WorkerRole = "scout" | "implementation" | "reviewer";
+export type WorkerRole = "scout" | "writer" | "implementation" | "reviewer";
 
 export type RolloverRecommendation = {
   recommendation: "continue" | "rollover" | "ask";
@@ -397,27 +397,27 @@ export function recommendRollover(
   // quality alone must not trigger rollover while the scout is still well
   // below its advisory cost target. Otherwise a successful 1-credit Luna pass
   // gets treated like an expensive Sonnet session.
-  if (role === "scout") {
-    const target = targetAiCredits ?? 12;
+  if (role === "scout" || role === "writer") {
+    const target = targetAiCredits ?? (role === "scout" ? 12 : 6);
     const spent = sessionAiCreditsTotal ?? 0;
 
     if (compactions > 0) {
       score += 3;
-      reasons.push(`Scout compacted context ${compactions} time(s).`);
+      reasons.push(`${role === "scout" ? "Scout" : "Writer"} compacted context ${compactions} time(s).`);
     }
     if (maxContext >= 75) {
       score += 3;
-      reasons.push(`Scout context utilization reached ${maxContext.toFixed(1)}% (>=75%).`);
+      reasons.push(`${role === "scout" ? "Scout" : "Writer"} context utilization reached ${maxContext.toFixed(1)}% (>=75%).`);
     }
 
     if (spent >= target * 1.5) {
       score += 3;
-      reasons.push(`Scout spent ${spent.toFixed(2)} credits, >=150% of soft target ${target.toFixed(2)}.`);
+      reasons.push(`${role === "scout" ? "Scout" : "Writer"} spent ${spent.toFixed(2)} credits, >=150% of soft target ${target.toFixed(2)}.`);
     } else if (spent >= target) {
       score += 2;
-      reasons.push(`Scout reached/exceeded soft target: ${spent.toFixed(2)} / ${target.toFixed(2)} credits.`);
+      reasons.push(`${role === "scout" ? "Scout" : "Writer"} reached/exceeded soft target: ${spent.toFixed(2)} / ${target.toFixed(2)} credits.`);
     } else {
-      reasons.push(`Scout remains below soft target: ${spent.toFixed(2)} / ${target.toFixed(2)} credits.`);
+      reasons.push(`${role === "scout" ? "Scout" : "Writer"} remains below soft target: ${spent.toFixed(2)} / ${target.toFixed(2)} credits.`);
     }
 
     // Context-efficiency signals only matter for scouts after multiple turns.
@@ -434,14 +434,14 @@ export function recommendRollover(
       }
       if (inputPerCall >= 35_000) {
         score += 1;
-        reasons.push(`Scout model calls average ${Math.round(inputPerCall).toLocaleString()} fresh input tokens each.`);
+        reasons.push(`${role === "scout" ? "Scout" : "Writer"} model calls average ${Math.round(inputPerCall).toLocaleString()} fresh input tokens each.`);
       }
       if (modelCalls >= 6 && toolsPerCall < 0.5) {
         score += 1;
-        reasons.push(`Scout became context-heavy: ${modelCalls} model calls vs ${toolCalls} tool calls.`);
+        reasons.push(`${role === "scout" ? "Scout" : "Writer"} became context-heavy: ${modelCalls} model calls vs ${toolCalls} tool calls.`);
       }
     } else if ((cacheReadShare != null && cacheReadShare < 0.60) || inputTokens >= 150_000) {
-      reasons.push("Single-turn token/cache pressure is informational for a cheap scout and does not by itself justify rollover.");
+      reasons.push(`Single-turn token/cache pressure is informational for a cheap ${role} and does not by itself justify rollover.`);
     }
 
     let recommendation: RolloverRecommendation["recommendation"];
