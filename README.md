@@ -1165,3 +1165,31 @@ The stable launchers remain:
 ```
 
 Fully restart Antigravity and Codex after installation so the new 24-tool MCP schema and updated skills are loaded.
+
+
+## V4 scout budget compatibility note
+
+Real Copilot runtime validation showed that `sessionLimits.maxAiCredits` has a minimum of **30 AI credits**. The original V4 draft incorrectly configured the scout hard cap as 12, causing:
+
+```text
+Minimum session limit is 30 AI credits
+```
+
+V4 now separates:
+
+```json
+"scout": {
+  "model": "gpt-6-luna",
+  "maxAiCredits": 30,
+  "targetAiCredits": 12
+}
+```
+
+- `maxAiCredits=30` is the SDK-compatible hard session ceiling.
+- `targetAiCredits=12` is the orchestrator's advisory cost target for the evidence pass.
+
+`spawn_scout` normalizes legacy/stale scout configs below 30 to the SDK minimum automatically, so an old `models.json` with `maxAiCredits: 12` no longer bricks scout startup.
+
+`configure-models` also migrates a legacy scout cap below 30 into `targetAiCredits` and writes a valid hard cap of 30.
+
+The scout prompt is told to stop when sufficient evidence is available rather than treating 30 credits as a spending goal. Its response reports `softTargetExceeded` when the observed turn crossed the advisory target.
