@@ -913,6 +913,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         model: writerProfile.model,
         maxAiCredits: resolvedMaxAiCredits,
         targetAiCredits: writerTargetAiCredits,
+        allowedPaths,
         status: "running",
         createdAt,
         updatedAt: createdAt,
@@ -923,7 +924,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       await updateTask({ workspace, id: durableTask.id, workerSessionId: sessionId, status: "active" });
 
       const copilot = await getClient();
-      const capability = workerSessionTools("writer", resolvedRepo);
+      const capability = workerSessionTools("writer", resolvedRepo, allowedPaths);
       const session = await copilot.createSession({
         sessionId,
         model: writerProfile.model,
@@ -982,6 +983,7 @@ COST TARGET
           model: writerProfile.model,
           maxAiCredits: resolvedMaxAiCredits,
           targetAiCredits: writerTargetAiCredits,
+          allowedPaths,
           status: "completed",
           createdAt,
           updatedAt: new Date().toISOString(),
@@ -1041,6 +1043,7 @@ COST TARGET
           model: writerProfile.model,
           maxAiCredits: resolvedMaxAiCredits,
           targetAiCredits: writerTargetAiCredits,
+          allowedPaths,
           status: "failed",
           createdAt,
           updatedAt: new Date().toISOString(),
