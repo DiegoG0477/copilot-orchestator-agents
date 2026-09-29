@@ -582,11 +582,11 @@ When the user changes to a materially different technical objective (for example
       if (!task) throw new Error(`Unknown task ${taskId}`);
       const taskKey = (task.objectiveKey || "").trim().toLowerCase();
       const requestedKey = objectiveKey.trim().toLowerCase();
-      if (taskKey && taskKey !== requestedKey) {
-        throw new Error(`Objective mismatch: task ${taskId} is '${taskKey}', requested scope is '${requestedKey}'. Use start_objective to keep telemetry/context isolated.`);
-      }
       if (!taskKey) {
-        await updateTask({ workspace, id: taskId, objectiveKey: requestedKey });
+        throw new Error(`Task ${taskId} is legacy/unclassified and has no objectiveKey. Do not use approve_scope_change to introduce a new focus. If this is truly the same objective, label the task with update_task(objectiveKey=...). If it is a different feature/provider/problem, use start_objective.`);
+      }
+      if (taskKey !== requestedKey) {
+        throw new Error(`Objective mismatch: task ${taskId} is '${taskKey}', requested scope is '${requestedKey}'. Use start_objective to keep telemetry/context isolated.`);
       }
       return textResult(await updateTask({ workspace, id: taskId, approvedScopeChangesToAdd: [approval] }));
     },
