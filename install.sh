@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-VERSION="0.3.2"
+VERSION="0.3.3"
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INSTALL_DIR="${ORCH_HOME:-$HOME/.local/share/copilot-orchestrator-v3}"
 DEFAULT_SPRINT="${DEFAULT_SPRINT:-$HOME/ai-sprints/default}"
@@ -88,9 +88,12 @@ python3 - "$AG_MCP" "$MCP_BIN" "$DEFAULT_SPRINT" "$MODELS_CONFIG" <<'PY'
 import json, os, sys
 p, command, workspace, models = sys.argv[1:]
 try:
-    data=json.load(open(p,encoding='utf-8')) if os.path.exists(p) else {}
+    if not os.path.exists(p) or os.path.getsize(p) == 0:
+        data={}
+    else:
+        data=json.load(open(p,encoding='utf-8'))
 except Exception as e:
-    raise SystemExit(f"Invalid Antigravity mcp_config.json; not modified: {e}")
+    raise SystemExit(f"Invalid non-empty Antigravity mcp_config.json; not modified: {e}")
 data.setdefault('mcpServers', {})['copilot-workers']={
   'command':command,
   'args':[],
@@ -105,8 +108,9 @@ cp "$INSTALL_DIR/integrations/antigravity/SKILL.md" "$AG_SKILL"
 python3 - "$AG_SETTINGS" <<'PY'
 import json, os, sys
 p=sys.argv[1]
-try: data=json.load(open(p,encoding='utf-8')) if os.path.exists(p) else {}
-except Exception as e: raise SystemExit(f"Invalid Antigravity settings.json; not modified: {e}")
+try:
+    data={} if (not os.path.exists(p) or os.path.getsize(p) == 0) else json.load(open(p,encoding='utf-8'))
+except Exception as e: raise SystemExit(f"Invalid non-empty Antigravity settings.json; not modified: {e}")
 perms=data.setdefault('permissions',{})
 allow=perms.setdefault('allow',[])
 rule='mcp(copilot-workers/*)'
