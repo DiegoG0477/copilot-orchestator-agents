@@ -54,6 +54,7 @@ const CODE_PROFILE_TARGET_AI_CREDITS = Math.max(1, Number(process.env.ORCHESTRAT
 
 let client: CopilotClient | null = null;
 let clientStart: Promise<CopilotClient> | null = null;
+const liveWorkerSessions = new Map<string, any>();
 
 async function getClient(): Promise<CopilotClient> {
   if (client) return client;
@@ -340,6 +341,8 @@ function currentProjectContext(repoOverride?: string | null) {
 }
 
 async function sendWorkerTurn(session: any, prompt: string) {
+  const sessionId = String(session?.sessionId || "");
+  if (sessionId) liveWorkerSessions.set(sessionId, session);
   try {
     return await session.sendAndWait({ prompt }, WORKER_TURN_TIMEOUT_MS);
   } catch (error) {
@@ -349,6 +352,8 @@ async function sendWorkerTurn(session: any, prompt: string) {
       throw new Error(`Worker turn exceeded ${WORKER_TURN_TIMEOUT_MS} ms and was explicitly aborted to prevent background credit burn. Original error: ${message}`);
     }
     throw error;
+  } finally {
+    if (sessionId && liveWorkerSessions.get(sessionId) === session) liveWorkerSessions.delete(sessionId);
   }
 }
 
