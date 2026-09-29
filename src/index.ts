@@ -548,6 +548,7 @@ When the user changes to a materially different technical objective (for example
       const project = currentProjectContext();
       const codegraph = await ensureCodegraph(project.repo);
       const sprint = await loadSprint(project.workspace);
+      const codeProfile = await loadCodeProfile(project.workspace);
       const tasks = sprint ? await listTasks(project.workspace) : [];
       const workers = sprint ? await listWorkers(project.workspace) : [];
       const active = tasks
@@ -569,6 +570,12 @@ When the user changes to a materially different technical objective (for example
       return textResult({
         ...project,
         codegraph,
+        codeProfile: codeProfile ? {
+          generatedAt: codeProfile.generatedAt,
+          model: codeProfile.model,
+          profile: codeProfile.profile,
+        } : null,
+        plugins: pluginCatalog(),
         sprint: sprint ? {
           id: sprint.id,
           title: sprint.title,
