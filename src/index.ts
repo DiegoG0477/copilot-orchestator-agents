@@ -452,7 +452,11 @@ A long or mixed request is not automatically a deep task. Keep documentation/con
       const resolvedRepo = resolveRepoPath(repo);
       const resolvedProfile = model ? null : await resolveModelProfile(profile);
       const resolvedModel = model || resolvedProfile!.model;
-      const resolvedMaxAiCredits = maxAiCredits ?? resolvedProfile?.maxAiCredits ?? 30;
+      const profileCap = resolvedProfile?.maxAiCredits ?? 30;
+      if (maxAiCredits !== undefined && maxAiCredits > profileCap) {
+        throw new Error(`Cannot start a worker above profile cap ${profileCap} without first running at the normal cap. Budget increases are user decisions, not supervisor routing decisions.`);
+      }
+      const resolvedMaxAiCredits = maxAiCredits ?? profileCap;
       if (resolvedMaxAiCredits < 30 || resolvedMaxAiCredits > 500) {
         throw new Error(`Resolved maxAiCredits must be between 30 and 500; got ${resolvedMaxAiCredits}`);
       }
@@ -977,4 +981,4 @@ process.once("SIGINT", () => shutdown("SIGINT"));
 process.once("SIGHUP", () => shutdown("SIGHUP"));
 
 void serveStdio(buildServer);
-console.error(`copilot-workers MCP v0.3.6 ready; instance=${MCP_INSTANCE_ID}; repo=${resolveRepoPath()}; workspace=${resolveWorkspace()}; models=${modelProfilesPath()}`);
+console.error(`copilot-workers MCP v0.4.0 ready; instance=${MCP_INSTANCE_ID}; repo=${resolveRepoPath()}; workspace=${resolveWorkspace()}; models=${modelProfilesPath()}`);
