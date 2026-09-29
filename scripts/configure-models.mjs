@@ -133,10 +133,10 @@ try {
       validator: { model: validator.model, maxAiCredits: budget("validator"), targetAiCredits: softTarget("validator", 8) },
       writer: { model: writer.model, maxAiCredits: budget("writer"), targetAiCredits: softTarget("writer", 6) },
       scout: { model: scout.model, maxAiCredits: budget("scout"), targetAiCredits: scoutTarget },
-      cheap: { model: cheap.model, maxAiCredits: budget("cheap"), targetAiCredits: softTarget("cheap", 12) },
-      default: { model: def.model, maxAiCredits: budget("default"), targetAiCredits: softTarget("default", 14) },
-      deep: { model: deep.model, maxAiCredits: budget("deep"), targetAiCredits: softTarget("deep", 18) },
-      fallback: { model: fallback.model, maxAiCredits: budget("fallback") },
+      cheap: { model: cheap.model, maxAiCredits: budget("cheap"), targetAiCredits: softTarget("cheap", 12), extensionAiCredits: Number(oldProfiles?.cheap?.extensionAiCredits) || 40 },
+      default: { model: def.model, maxAiCredits: budget("default"), targetAiCredits: softTarget("default", 14), extensionAiCredits: Number(oldProfiles?.default?.extensionAiCredits) || 45 },
+      deep: { model: deep.model, maxAiCredits: budget("deep"), targetAiCredits: softTarget("deep", 18), extensionAiCredits: Number(oldProfiles?.deep?.extensionAiCredits) || 50 },
+      fallback: { model: fallback.model, maxAiCredits: budget("fallback"), extensionAiCredits: Number(oldProfiles?.fallback?.extensionAiCredits) || 45 },
     },
   };
 
@@ -147,9 +147,9 @@ try {
   console.log(`  validator-> ${validator.model} (${validator.reason}); SDK cap=${out.profiles.validator.maxAiCredits}, soft target=${out.profiles.validator.targetAiCredits}`);
   console.log(`  writer   -> ${writer.model} (${writer.reason}); SDK cap=${out.profiles.writer.maxAiCredits}, soft target=${out.profiles.writer.targetAiCredits}`);
   console.log(`  scout    -> ${scout.model} (${scout.reason}); SDK cap=${out.profiles.scout.maxAiCredits}, soft target=${out.profiles.scout.targetAiCredits}`);
-  console.log(`  cheap    -> ${cheap.model} (${cheap.reason}); SDK cap=${out.profiles.cheap.maxAiCredits}, soft target=${out.profiles.cheap.targetAiCredits}`);
-  console.log(`  default  -> ${def.model} (${def.reason}); SDK cap=${out.profiles.default.maxAiCredits}, soft target=${out.profiles.default.targetAiCredits}`);
-  console.log(`  deep     -> ${deep.model} (${deep.reason}); SDK cap=${out.profiles.deep.maxAiCredits}, soft target=${out.profiles.deep.targetAiCredits}`);
+  console.log(`  cheap    -> ${cheap.model} (${cheap.reason}); SDK cap=${out.profiles.cheap.maxAiCredits}, soft target=${out.profiles.cheap.targetAiCredits}, approved extension=${out.profiles.cheap.extensionAiCredits}`);
+  console.log(`  default  -> ${def.model} (${def.reason}); SDK cap=${out.profiles.default.maxAiCredits}, soft target=${out.profiles.default.targetAiCredits}, approved extension=${out.profiles.default.extensionAiCredits}`);
+  console.log(`  deep     -> ${deep.model} (${deep.reason}); SDK cap=${out.profiles.deep.maxAiCredits}, soft target=${out.profiles.deep.targetAiCredits}, approved extension=${out.profiles.deep.extensionAiCredits}`);
   console.log(`  fallback -> ${fallback.model} (${fallback.reason})`);
   console.log(JSON.stringify(out, null, 2));
 
