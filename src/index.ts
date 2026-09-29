@@ -1120,10 +1120,10 @@ COST TARGET
         model: z.string().optional().describe("Explicit Copilot model id. Overrides profile mapping; useful for diagnostics/backward compatibility."),
         maxAiCredits: z.number().min(30).max(500).optional().describe("Optional lower/equal cap override. Cannot raise the configured profile cap; budget increases require explicit user approval."),
         newLaneReason: z.string().optional().describe("Required to create an additional worker lane when this task already has a worker session, e.g. explicit model escalation or independent review."),
-        routingOverrideReason: z.string().optional().describe("Explicit user-authorized reason to override a scout stop/user-decision recommendation. Never use merely because the supervisor wants to keep working."),
+        routingDecisionId: z.string().optional().describe("Resolved user routing decision id. Required to override scout writer/stop/user_decision/unknown routing or to escalate a scout default recommendation to deep."),
       }),
     },
-    async ({ workspace, repo, taskId, taskTitle, objectiveKey, task, acceptanceCriteria, profile, model, maxAiCredits, newLaneReason, routingOverrideReason }) => {
+    async ({ workspace, repo, taskId, taskTitle, objectiveKey, task, acceptanceCriteria, profile, model, maxAiCredits, newLaneReason, routingDecisionId }) => {
       const resolvedRepo = resolveRepoPath(repo);
       if (profile === "scout") throw new Error("Use spawn_scout for read-only scout work; spawn_worker is for implementation/review lanes.");
       if (profile === "writer") throw new Error("Use spawn_writer for documentation/report/handoff work; do not spend an implementation worker on evidence-to-Markdown tasks.");
@@ -1197,11 +1197,33 @@ COST TARGET
       if (durableTask.workKind === "documentation") {
         throw new Error(`Task ${durableTask.id} is documentation-only. Use spawn_writer; default/deep implementation workers are blocked for this work kind.`);
       }
-      if (evidenceAction === "writer" && !routingOverrideReason?.trim()) {
-        throw new Error(`Scout evidence ${scoutEvidence?.id} recommends documentation-only follow-up. Use spawn_writer instead of an implementation worker. Only bypass after the user explicitly changes the requested deliverable, using routingOverrideReason.`);
+
+      let routingDecision: any = null;
+      if (routingDecisionId) {
+        routingDecision = sprint?.pendingDecisions?.find((d) => d.id === routingDecisionId);
+        if (!routingDecision || routingDecision.status !== "resolved" || routingDecision.taskId !== durableTask.id) {
+          throw new Error("routingDecisionId must reference a resolved user decision for this task.");
+        }
+        if (!["route_default", "route_deep"].includes(routingDecision.resolutionCode || "")) {
+          throw new Error("Routing override decision must use resolutionCode='route_default' or 'route_deep'.");
+        }
       }
-      if ((evidenceAction === "stop" || evidenceAction === "user_decision") && !routingOverrideReason?.trim()) {
-        throw new Error(`Scout evidence ${scoutEvidence?.id} recommends '${evidenceAction}'. Do not invoke an implementation model until the user explicitly overrides/resolves that routing decision; pass routingOverrideReason only after explicit authorization.`);
+
+      const needsExplicitRoute =
+        Boolean(scoutEvidence) &&
+        (evidenceAction === "writer" || evidenceAction === "stop" || evidenceAction === "user_decision" || evidenceAction === "unknown");
+      if (needsExplicitRoute && !routingDecision) {
+        const preferred = evidenceAction === "writer" ? "spawn_writer" : "ask the user";
+        throw new Error(`Scout evidence ${scoutEvidence?.id} recommends '${evidenceAction}'. Do not invoke an implementation model automatically; ${preferred}. If the user explicitly changes the requested deliverable, resolve a routing decision with route_default/route_deep and pass routingDecisionId.`);
+      }
+
+      if (profile === "deep" && scoutEvidence && evidenceAction !== "deep") {
+        if (!routingDecision || routingDecision.resolutionCode !== "route_deep") {
+          throw new Error(`Deep escalation is not justified by scout evidence ('${evidenceAction}'). Ask the user and resolve a route_deep decision before using the deep profile.`);
+        }
+      }
+      if (routingDecision?.resolutionCode === "route_default" && profile === "deep") {
+        throw new Error("Routing decision authorizes default, not deep.");
       }
 
       // Baseline is deterministic/local and costs no AI credits. Create it
