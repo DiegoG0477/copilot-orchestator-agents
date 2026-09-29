@@ -513,3 +513,48 @@ These overlays modify review/implementation criteria only. They do not create ex
 A low-cost Scout-derived CODE_PROFILE is persisted in the orchestrator workspace. It records local naming, error handling, testing, state/dependency, UI, abstraction and style patterns. When present, implementation automatically receives the repo-style plugin so generated code follows local practice.
 
 Do not treat legacy/buggy code as a convention merely because it exists; the style profiler must distinguish representative patterns from legacy exceptions.
+
+
+# V4.4 operational hardening from real sessions
+
+## Context root is not necessarily a repository
+A launch directory can be a Linux workspace containing multiple sibling Git microservices.
+
+```text
+/home/user/project-family/
+├── service-a/.git
+├── service-b/.git
+└── web-app/.git
+```
+
+The parent directory is a CONTEXT ROOT, not a fake repo.
+
+`project_context()` returns `requiresRepoSelection=true` when no Git repo contains the launch cwd. It may list candidates but must not choose one automatically.
+
+Use:
+```text
+project_context(repo="/.../service-b")
+```
+when the user identifies the service.
+
+Each selected repo gets its own repo+branch-derived sprint workspace.
+
+## Requirements are versioned, not contradicted
+When the user corrects a requirement, replace the authoritative acceptance criteria with `revise_task_requirements`.
+
+The previous goal/criteria are retained in requirement history for audit, but workers receive only the current set plus current constraints. Do not accumulate mutually contradictory acceptance criteria.
+
+## Steering active workers
+Use `steer_worker` for an authoritative correction while a Copilot worker is still running.
+
+The SDK's immediate steering mode injects the correction into the active turn. This is preferred over paying for a stale full turn and then a second cleanup turn.
+
+## Claude budget strategy
+Initial hard cap stays 30 because it limits worst-case spend of the first expensive turn.
+
+After 30, if the exact session remains healthy (no compaction, low context utilization, reasonable cache reuse), ask the user whether to extend the SAME session using its profile extension ceiling:
+- cheap 40
+- default 45
+- deep 50
+
+Do not force rollover just because the 30-credit safety fuse was reached. Do not start new Sonnet sessions repeatedly for every small remainder.
