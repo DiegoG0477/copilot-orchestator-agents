@@ -19,6 +19,7 @@ export type DecisionCategory =
   | "git"
   | "deployment"
   | "budget"
+  | "escalation"
   | "other";
 
 export type DecisionRequest = {
@@ -65,6 +66,14 @@ export type RequirementRevision = {
   previousAcceptanceCriteria: string[];
 };
 
+export type ValidationAuthorization = {
+  enabled: boolean;
+  maxTaskAiCredits: number;
+  capabilities: Array<"readonly" | "focused_tests" | "docker_readonly">;
+  note: string;
+  grantedAt: string;
+};
+
 export type TaskState = {
   id: string;
   title: string;
@@ -87,6 +96,7 @@ export type TaskState = {
   blockedReason?: string | null;
   latestEvidencePackId?: string | null;
   latestValidationPackId?: string | null;
+  validationAuthorization?: ValidationAuthorization | null;
 };
 
 export type WorkerState = {
@@ -481,6 +491,7 @@ export async function updateTask(input: {
   goal?: string;
   acceptanceCriteriaReplace?: string[];
   requirementRevisionSummary?: string;
+  validationAuthorization?: ValidationAuthorization | null;
 }) {
   const task = await loadTask(input.workspace, input.id);
   if (!task) throw new Error(`Unknown task ${input.id}`);
@@ -521,6 +532,7 @@ export async function updateTask(input: {
   if (input.latestValidationPackId !== undefined) task.latestValidationPackId = input.latestValidationPackId;
   if (input.objectiveKey !== undefined) task.objectiveKey = input.objectiveKey?.trim() || null;
   if (input.workKind !== undefined) task.workKind = input.workKind;
+  if (input.validationAuthorization !== undefined) task.validationAuthorization = input.validationAuthorization;
   if (input.workerSessionId && !task.workerSessions.includes(input.workerSessionId)) task.workerSessions.push(input.workerSessionId);
   task.updatedAt = now();
   const p = statePaths(input.workspace);
