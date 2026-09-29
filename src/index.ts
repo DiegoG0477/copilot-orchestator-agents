@@ -1145,7 +1145,10 @@ When the user changes to a materially different technical objective (for example
         persistHint: z.enum(["decision", "constraint", "preference", "scope_approval", "none"]).default("none"),
       }),
     },
-    async (input) => textResult(await requestDecision(input)),
+    async (input) => textResult(await requestDecision({
+      ...input,
+      requiresFreshUserReply: input.category === "escalation" ? true : input.requiresFreshUserReply,
+    })),
   );
 
   server.registerTool(
