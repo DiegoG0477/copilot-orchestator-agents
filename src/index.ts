@@ -159,9 +159,33 @@ When a technical choice materially changes architecture, infrastructure, data mo
     },
     async () => {
       const project = currentProjectContext();
+      const sprint = await loadSprint(project.workspace);
+      const tasks = sprint ? await listTasks(project.workspace) : [];
+      const workers = sprint ? await listWorkers(project.workspace) : [];
+      const active = tasks
+        .filter((t) => t.status === "active" || t.status === "planned" || t.status === "blocked")
+        .slice(-8)
+        .map((t) => {
+          const sessionId = t.workerSessions.at(-1) || null;
+          const worker = sessionId ? workers.find((w) => w.sessionId === sessionId) : null;
+          return {
+            id: t.id,
+            title: t.title,
+            status: t.status,
+            latestWorkerSessionId: sessionId,
+            latestWorkerStatus: worker?.status || null,
+          };
+        });
       return textResult({
         ...project,
-        sprint: await sprintContext(project.workspace),
+        sprint: sprint ? {
+          id: sprint.id,
+          title: sprint.title,
+          goal: sprint.goal,
+          constraints: sprint.constraints || [],
+          preferences: sprint.preferences || [],
+          active,
+        } : null,
       });
     },
   );
@@ -558,7 +582,7 @@ ${message}` });
         blockedReason: needsApproval ? "Worker requested explicit scope approval. Review its NEEDS_APPROVAL report with the user." : null,
         latestResult: answer,
         latestCredits: aiCredits,
-        workerSessionId: sessionId,
+        workerSessionId: resolvedSessionId,
       });
       await saveRun(workspace, { runId, kind: "worker.continue", sessionId: resolvedSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, aiCredits, needsApproval, answer, finishedAt: new Date().toISOString() });
       return textResult({ taskId: durableTaskId ?? null, sessionId: resolvedSessionId, runId, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, aiCredits, needsApproval, result: answer });
