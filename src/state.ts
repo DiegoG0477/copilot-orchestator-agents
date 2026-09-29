@@ -77,6 +77,7 @@ export type TaskState = {
   latestCredits?: number | null;
   blockedReason?: string | null;
   latestEvidencePackId?: string | null;
+  latestValidationPackId?: string | null;
 };
 
 export type WorkerState = {
@@ -93,7 +94,7 @@ export type WorkerState = {
   lastCredits?: number | null;
   lastRunId?: string | null;
   ownerInstanceId?: string | null;
-  role?: "scout" | "writer" | "implementation" | "reviewer";
+  role?: "scout" | "validator" | "writer" | "implementation" | "reviewer";
   allowedPaths?: string[];
   rolloverFromSessionId?: string | null;
   rolloverReason?: string | null;
@@ -128,6 +129,7 @@ export function statePaths(workspace?: string) {
     runs: path.join(root, "runs"),
     baselines: path.join(root, "baselines"),
     evidence: path.join(root, "evidence"),
+    validations: path.join(root, "validations"),
   };
 }
 
@@ -154,6 +156,7 @@ export async function ensureStateDirs(workspace?: string) {
   await mkdir(p.runs, { recursive: true });
   await mkdir(p.baselines, { recursive: true });
   await mkdir(p.evidence, { recursive: true });
+  await mkdir(p.validations, { recursive: true });
   if (!(await exists(p.workers))) await writeJson(p.workers, { workers: [] });
   if (!(await exists(p.taskEvents))) await writeFile(p.taskEvents, "", "utf8");
   if (!(await exists(p.decisions))) await writeFile(p.decisions, "# Sprint decisions\n\n", "utf8");
@@ -435,6 +438,7 @@ export async function updateTask(input: {
   approvedScopeChangesToRemove?: string[];
   baselineSnapshotId?: string | null;
   latestEvidencePackId?: string | null;
+  latestValidationPackId?: string | null;
   objectiveKey?: string | null;
   workKind?: TaskWorkKind;
 }) {
@@ -460,6 +464,7 @@ export async function updateTask(input: {
   if (removeApprovals.size) task.approvedScopeChanges = task.approvedScopeChanges.filter((x) => !removeApprovals.has(x));
   if (input.baselineSnapshotId !== undefined) task.baselineSnapshotId = input.baselineSnapshotId;
   if (input.latestEvidencePackId !== undefined) task.latestEvidencePackId = input.latestEvidencePackId;
+  if (input.latestValidationPackId !== undefined) task.latestValidationPackId = input.latestValidationPackId;
   if (input.objectiveKey !== undefined) task.objectiveKey = input.objectiveKey?.trim() || null;
   if (input.workKind !== undefined) task.workKind = input.workKind;
   if (input.workerSessionId && !task.workerSessions.includes(input.workerSessionId)) task.workerSessions.push(input.workerSessionId);
@@ -528,6 +533,48 @@ export async function latestEvidencePackForTask(workspace: string | undefined, t
   return loadEvidencePack(workspace, task.latestEvidencePackId);
 }
 
+export async function saveValidationPack(workspace: string | undefined, input: {
+  taskId: string;
+  sessionId: string;
+  model: string;
+  profile: string;
+  content: string;
+  usage?: Record<string, unknown> | null;
+  recommendedAction?: "stop" | "writer" | "default" | "deep" | "user_decision" | "unknown";
+}) {
+  const p = await ensureStateDirs(workspace);
+  const validationId = `VALID-${randomUUID().slice(0, 8)}`;
+  const createdAt = now();
+  const value = {
+    schemaVersion: 1,
+    id: validationId,
+    taskId: input.taskId,
+    sessionId: input.sessionId,
+    model: input.model,
+    profile: input.profile,
+    createdAt,
+    content: input.content,
+    usage: input.usage ?? null,
+    recommendedAction: input.recommendedAction || "unknown",
+  };
+  await writeJson(path.join(p.validations, `${validationId}.json`), value);
+  await updateTask({ workspace, id: input.taskId, latestValidationPackId: validationId });
+  return value;
+}
+
+export async function loadValidationPack(workspace: string | undefined, validationId: string) {
+  const p = await ensureStateDirs(workspace);
+  const file = path.join(p.validations, `${validationId}.json`);
+  if (!(await exists(file))) return null;
+  return readJson<Record<string, any>>(file);
+}
+
+export async function latestValidationPackForTask(workspace: string | undefined, taskId: string) {
+  const task = await loadTask(workspace, taskId);
+  if (!task?.latestValidationPackId) return null;
+  return loadValidationPack(workspace, task.latestValidationPackId);
+}
+
 export async function saveRun(workspace: string | undefined, value: Record<string, unknown>) {
   const p = await ensureStateDirs(workspace);
   const runId = String(value.runId || `run-${randomUUID()}`);
@@ -584,6 +631,7 @@ export async function sprintContext(workspace?: string) {
       approvedScopeChanges: t.approvedScopeChanges || [],
       baselineSnapshotId: t.baselineSnapshotId || null,
       latestEvidencePackId: t.latestEvidencePackId || null,
+      latestValidationPackId: t.latestValidationPackId || null,
       workerSessions: t.workerSessions,
       latestResult: t.latestResult,
     })),
