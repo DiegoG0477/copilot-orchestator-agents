@@ -17,6 +17,7 @@ export type DecisionCategory =
   | "validation"
   | "git"
   | "deployment"
+  | "budget"
   | "other";
 
 export type DecisionRequest = {
