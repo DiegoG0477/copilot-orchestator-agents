@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-VERSION="0.3.6"
+VERSION="0.4.0"
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INSTALL_DIR="${ORCH_HOME:-$HOME/.local/share/copilot-orchestrator-v3}"
 SPRINTS_ROOT="${ORCHESTRATOR_SPRINTS_ROOT:-$HOME/ai-sprints}"
@@ -67,6 +67,12 @@ else
   ok "Copilot CLI found: $(command -v copilot)"
 fi
 
+if command -v codegraph >/dev/null; then
+  ok "CodeGraph found: $(command -v codegraph)"
+else
+  warn "CodeGraph is optional but recommended for lower-token structural discovery. Install with: npm i -g @colbymchenry/codegraph"
+fi
+
 log "4/9 Discovering Copilot worker model IDs"
 backup "$MODELS_CONFIG"
 if ORCHESTRATOR_MODELS_CONFIG="$MODELS_CONFIG" node "$INSTALL_DIR/scripts/configure-models.mjs"; then
@@ -101,7 +107,11 @@ server.update({
   'env':{
     'ORCHESTRATOR_AUTO_WORKSPACE':'1',
     'ORCHESTRATOR_SPRINTS_ROOT':sprints_root,
-    'ORCHESTRATOR_MODELS_CONFIG':models
+    'ORCHESTRATOR_MODELS_CONFIG':models,
+    'ORCHESTRATOR_CODEGRAPH':'auto',
+    'ORCHESTRATOR_CODEGRAPH_MAX_OUTPUT_CHARS':'24000',
+    'ORCHESTRATOR_WORKER_TURN_TIMEOUT_MS':'3600000',
+    'ORCHESTRATOR_BUDGET_RESERVE_CREDITS':'2'
   },
   'disabled':False
 })
@@ -164,6 +174,10 @@ tool_timeout_sec = 21600
 ORCHESTRATOR_AUTO_WORKSPACE = "1"
 ORCHESTRATOR_SPRINTS_ROOT = "$SPRINTS_ROOT"
 ORCHESTRATOR_MODELS_CONFIG = "$MODELS_CONFIG"
+ORCHESTRATOR_CODEGRAPH = "auto"
+ORCHESTRATOR_CODEGRAPH_MAX_OUTPUT_CHARS = "24000"
+ORCHESTRATOR_WORKER_TURN_TIMEOUT_MS = "3600000"
+ORCHESTRATOR_BUDGET_RESERVE_CREDITS = "2"
 EOM
 cp "$INSTALL_DIR/integrations/codex/SKILL.md" "$CODEX_SKILL"
 ok "Codex profile + \$orchestrate skill configured"
