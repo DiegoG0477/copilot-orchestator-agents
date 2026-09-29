@@ -416,6 +416,21 @@ export async function saveRun(workspace: string | undefined, value: Record<strin
   return runId;
 }
 
+
+export async function listRuns(workspace?: string) {
+  const p = await ensureStateDirs(workspace);
+  const files = (await readdir(p.runs)).filter((f) => f.endsWith(".json")).sort();
+  const runs: Record<string, any>[] = [];
+  for (const file of files) {
+    try {
+      runs.push(await readJson<Record<string, any>>(path.join(p.runs, file)));
+    } catch {
+      // Ignore a partially-written/corrupt historical run rather than breaking observability.
+    }
+  }
+  return runs.sort((a, b) => String(a.finishedAt || a.createdAt || "").localeCompare(String(b.finishedAt || b.createdAt || "")));
+}
+
 export async function sprintContext(workspace?: string) {
   const sprint = await loadSprint(workspace);
   if (!sprint) return null;
