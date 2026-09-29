@@ -552,7 +552,7 @@ ${task}
 
 ACCEPTANCE CRITERIA
 ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n") : "- Satisfy the requested behavior and validate it concretely."}`;
-        const response = await session.sendAndWait({ prompt });
+        const response = await sendWorkerTurn(session, prompt);
         const usageAfter = await safeUsageSnapshot(session);
         const telemetry = turnTelemetry.finish(usageBefore, usageAfter);
         const aiCredits = telemetry.usage.aiCredits;
@@ -710,7 +710,7 @@ Continue from the repository's current state and the follow-up below. Do not red
 
 `
         : "";
-      const response = await session.sendAndWait({ prompt: `${WORKER_POLICY}
+      const response = await sendWorkerTurn(session, `${WORKER_POLICY}
 
 SPRINT CONSTRAINTS
 ${sprintConstraints.length ? sprintConstraints.map((x) => `- ${x}`).join("\n") : "- None."}
@@ -728,7 +728,7 @@ REPOSITORY BASELINE
 ${baseline ? `Baseline snapshot: ${baseline}.` : "No baseline snapshot is attached."}
 
 ${recoveryHandoff}FOLLOW-UP
-${message}` });
+${message}`);
       const usageAfter = await safeUsageSnapshot(session);
       const telemetry = turnTelemetry.finish(usageBefore, usageAfter);
       const aiCredits = telemetry.usage.aiCredits;
