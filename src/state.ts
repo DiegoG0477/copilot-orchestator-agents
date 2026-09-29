@@ -1,0 +1,360 @@
+import { randomUUID } from "node:crypto";
+import { mkdir, readFile, readdir, writeFile, appendFile, stat } from "node:fs/promises";
+import path from "node:path";
+
+export type TaskStatus = "planned" | "active" | "blocked" | "completed" | "cancelled";
+
+export type SupervisorBinding = {
+  client: string;
+  externalSessionId?: string | null;
+  boundAt: string;
+};
+
+export type SprintState = {
+  schemaVersion: 1;
+  id: string;
+  title: string;
+  projectKey: string;
+  goal: string;
+  status: "active" | "closed";
+  currentFocus: string | null;
+  createdAt: string;
+  updatedAt: string;
+  active: string[];
+  blocked: string[];
+  completed: string[];
+  decisions: string[];
+  supervisorBindings: SupervisorBinding[];
+};
+
+export type TaskState = {
+  id: string;
+  title: string;
+  goal: string;
+  repo?: string | null;
+  status: TaskStatus;
+  acceptanceCriteria: string[];
+  createdAt: string;
+  updatedAt: string;
+  workerSessions: string[];
+  latestResult?: string | null;
+  latestCredits?: number | null;
+  blockedReason?: string | null;
+};
+
+export type WorkerState = {
+  sessionId: string;
+  taskId?: string | null;
+  repo: string;
+  profile?: string | null;
+  model: string;
+  maxAiCredits?: number | null;
+  status: "running" | "completed" | "failed" | "paused";
+  createdAt: string;
+  updatedAt: string;
+  lastCredits?: number | null;
+  lastRunId?: string | null;
+};
+
+export type WorkersFile = { workers: WorkerState[] };
+
+const now = () => new Date().toISOString();
+
+function sanitizeKey(value: string) {
+  const out = value.toUpperCase().replace(/[^A-Z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return out.slice(0, 12) || "TASK";
+}
+
+function dayStamp() {
+  return new Date().toISOString().slice(0, 10).replaceAll("-", "");
+}
+
+export function resolveWorkspace(workspace?: string) {
+  return path.resolve(workspace || process.env.ORCHESTRATOR_WORKSPACE || process.cwd());
+}
+
+export function statePaths(workspace?: string) {
+  const root = path.join(resolveWorkspace(workspace), ".orchestrator");
+  return {
+    root,
+    sprint: path.join(root, "sprint.json"),
+    decisions: path.join(root, "decisions.md"),
+    taskEvents: path.join(root, "tasks.jsonl"),
+    tasks: path.join(root, "tasks"),
+    workers: path.join(root, "workers.json"),
+    runs: path.join(root, "runs"),
+  };
+}
+
+async function exists(file: string) {
+  try {
+    await stat(file);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function writeJson(file: string, value: unknown) {
+  await writeFile(file, JSON.stringify(value, null, 2) + "\n", "utf8");
+}
+
+async function readJson<T>(file: string): Promise<T> {
+  return JSON.parse(await readFile(file, "utf8")) as T;
+}
+
+export async function ensureStateDirs(workspace?: string) {
+  const p = statePaths(workspace);
+  await mkdir(p.tasks, { recursive: true });
+  await mkdir(p.runs, { recursive: true });
+  if (!(await exists(p.workers))) await writeJson(p.workers, { workers: [] });
+  if (!(await exists(p.taskEvents))) await writeFile(p.taskEvents, "", "utf8");
+  if (!(await exists(p.decisions))) await writeFile(p.decisions, "# Sprint decisions\n\n", "utf8");
+  return p;
+}
+
+export async function loadSprint(workspace?: string): Promise<SprintState | null> {
+  const p = statePaths(workspace);
+  if (!(await exists(p.sprint))) return null;
+  return readJson<SprintState>(p.sprint);
+}
+
+async function saveSprint(workspace: string | undefined, sprint: SprintState) {
+  const p = await ensureStateDirs(workspace);
+  sprint.updatedAt = now();
+  await writeJson(p.sprint, sprint);
+  return sprint;
+}
+
+async function listTasks(workspace?: string): Promise<TaskState[]> {
+  const p = await ensureStateDirs(workspace);
+  const files = (await readdir(p.tasks)).filter((f) => f.endsWith(".json")).sort();
+  const out: TaskState[] = [];
+  for (const file of files) out.push(await readJson<TaskState>(path.join(p.tasks, file)));
+  return out;
+}
+
+async function refreshIndexes(workspace?: string) {
+  const sprint = await loadSprint(workspace);
+  if (!sprint) return null;
+  const tasks = await listTasks(workspace);
+  sprint.active = tasks.filter((t) => t.status === "active" || t.status === "planned").map((t) => t.id);
+  sprint.blocked = tasks.filter((t) => t.status === "blocked").map((t) => t.id);
+  sprint.completed = tasks.filter((t) => t.status === "completed").map((t) => t.id);
+  await saveSprint(workspace, sprint);
+  return sprint;
+}
+
+export async function ensureSprint(input: {
+  workspace?: string;
+  title?: string;
+  projectKey?: string;
+  goal?: string;
+  supervisorClient?: string;
+  externalSessionId?: string;
+  forceNew?: boolean;
+}) {
+  await ensureStateDirs(input.workspace);
+  const existing = await loadSprint(input.workspace);
+  if (existing && existing.status === "active" && !input.forceNew) {
+    let changed = false;
+    if (input.goal && !existing.goal) { existing.goal = input.goal; changed = true; }
+    if (input.title && existing.title === "Active sprint") { existing.title = input.title; changed = true; }
+    if (input.supervisorClient) {
+      const duplicate = existing.supervisorBindings.some((b) => b.client === input.supervisorClient && (b.externalSessionId ?? null) === (input.externalSessionId ?? null));
+      if (!duplicate) {
+        existing.supervisorBindings.push({ client: input.supervisorClient, externalSessionId: input.externalSessionId ?? null, boundAt: now() });
+        changed = true;
+      }
+    }
+    if (changed) await saveSprint(input.workspace, existing);
+    return existing;
+  }
+
+  if (existing && existing.status === "active" && input.forceNew) {
+    throw new Error("An active sprint already exists. Close/archive it before forceNew in this demo to avoid accidental state loss.");
+  }
+
+  const key = sanitizeKey(input.projectKey || "TASK");
+  const sprint: SprintState = {
+    schemaVersion: 1,
+    id: `SPR-${dayStamp()}-${randomUUID().slice(0, 8)}`,
+    title: input.title || "Active sprint",
+    projectKey: key,
+    goal: input.goal || "",
+    status: "active",
+    currentFocus: null,
+    createdAt: now(),
+    updatedAt: now(),
+    active: [],
+    blocked: [],
+    completed: [],
+    decisions: [],
+    supervisorBindings: input.supervisorClient ? [{ client: input.supervisorClient, externalSessionId: input.externalSessionId ?? null, boundAt: now() }] : [],
+  };
+  return saveSprint(input.workspace, sprint);
+}
+
+export async function bindSupervisor(input: {
+  workspace?: string;
+  client: string;
+  externalSessionId?: string;
+}) {
+  const sprint = await loadSprint(input.workspace);
+  if (!sprint) throw new Error("No active sprint. Call ensure_sprint first.");
+  const duplicate = sprint.supervisorBindings.some((b) => b.client === input.client && (b.externalSessionId ?? null) === (input.externalSessionId ?? null));
+  if (!duplicate) sprint.supervisorBindings.push({ client: input.client, externalSessionId: input.externalSessionId ?? null, boundAt: now() });
+  return saveSprint(input.workspace, sprint);
+}
+
+export async function checkpointSprint(input: {
+  workspace?: string;
+  goal?: string;
+  currentFocus?: string | null;
+  decisionsToAdd?: string[];
+  supervisorClient?: string;
+  externalSessionId?: string;
+}) {
+  const sprint = await loadSprint(input.workspace);
+  if (!sprint) throw new Error("No active sprint. Call ensure_sprint first.");
+  if (input.goal !== undefined) sprint.goal = input.goal;
+  if (input.currentFocus !== undefined) sprint.currentFocus = input.currentFocus;
+  const freshDecisions = (input.decisionsToAdd || []).map((d) => d.trim()).filter(Boolean).filter((d) => !sprint.decisions.includes(d));
+  if (freshDecisions.length) {
+    sprint.decisions.push(...freshDecisions);
+    const p = statePaths(input.workspace);
+    for (const d of freshDecisions) await appendFile(p.decisions, `- ${now()} — ${d}\n`, "utf8");
+  }
+  if (input.supervisorClient) {
+    const duplicate = sprint.supervisorBindings.some((b) => b.client === input.supervisorClient && (b.externalSessionId ?? null) === (input.externalSessionId ?? null));
+    if (!duplicate) sprint.supervisorBindings.push({ client: input.supervisorClient, externalSessionId: input.externalSessionId ?? null, boundAt: now() });
+  }
+  await saveSprint(input.workspace, sprint);
+  return refreshIndexes(input.workspace);
+}
+
+async function nextTaskId(workspace: string | undefined, key: string) {
+  const tasks = await listTasks(workspace);
+  let max = 0;
+  for (const t of tasks) {
+    const m = t.id.match(/-(\d+)$/);
+    if (m) max = Math.max(max, Number(m[1]));
+  }
+  return `${sanitizeKey(key)}-${String(max + 1).padStart(3, "0")}`;
+}
+
+async function appendTaskEvent(workspace: string | undefined, event: Record<string, unknown>) {
+  const p = await ensureStateDirs(workspace);
+  await appendFile(p.taskEvents, JSON.stringify({ at: now(), ...event }) + "\n", "utf8");
+}
+
+export async function createTask(input: {
+  workspace?: string;
+  id?: string;
+  title: string;
+  goal: string;
+  repo?: string;
+  status?: TaskStatus;
+  acceptanceCriteria?: string[];
+}) {
+  const sprint = await loadSprint(input.workspace);
+  if (!sprint) throw new Error("No active sprint. Call ensure_sprint first.");
+  const id = input.id || await nextTaskId(input.workspace, sprint.projectKey);
+  const task: TaskState = {
+    id,
+    title: input.title,
+    goal: input.goal,
+    repo: input.repo ? path.resolve(input.repo) : null,
+    status: input.status || "planned",
+    acceptanceCriteria: input.acceptanceCriteria || [],
+    createdAt: now(),
+    updatedAt: now(),
+    workerSessions: [],
+    latestResult: null,
+    latestCredits: null,
+    blockedReason: null,
+  };
+  const p = await ensureStateDirs(input.workspace);
+  await writeJson(path.join(p.tasks, `${id}.json`), task);
+  await appendTaskEvent(input.workspace, { type: "task.created", taskId: id, status: task.status, title: task.title });
+  await refreshIndexes(input.workspace);
+  return task;
+}
+
+export async function loadTask(workspace: string | undefined, id: string) {
+  const p = statePaths(workspace);
+  const file = path.join(p.tasks, `${id}.json`);
+  if (!(await exists(file))) return null;
+  return readJson<TaskState>(file);
+}
+
+export async function updateTask(input: {
+  workspace?: string;
+  id: string;
+  status?: TaskStatus;
+  latestResult?: string | null;
+  latestCredits?: number | null;
+  blockedReason?: string | null;
+  workerSessionId?: string;
+}) {
+  const task = await loadTask(input.workspace, input.id);
+  if (!task) throw new Error(`Unknown task ${input.id}`);
+  if (input.status !== undefined) task.status = input.status;
+  if (input.latestResult !== undefined) task.latestResult = input.latestResult;
+  if (input.latestCredits !== undefined) task.latestCredits = input.latestCredits;
+  if (input.blockedReason !== undefined) task.blockedReason = input.blockedReason;
+  if (input.workerSessionId && !task.workerSessions.includes(input.workerSessionId)) task.workerSessions.push(input.workerSessionId);
+  task.updatedAt = now();
+  const p = statePaths(input.workspace);
+  await writeJson(path.join(p.tasks, `${task.id}.json`), task);
+  await appendTaskEvent(input.workspace, { type: "task.updated", taskId: task.id, status: task.status, workerSessionId: input.workerSessionId ?? null });
+  await refreshIndexes(input.workspace);
+  return task;
+}
+
+export async function upsertWorker(workspace: string | undefined, worker: WorkerState) {
+  const p = await ensureStateDirs(workspace);
+  const file = await readJson<WorkersFile>(p.workers);
+  const index = file.workers.findIndex((w) => w.sessionId === worker.sessionId);
+  if (index >= 0) file.workers[index] = worker;
+  else file.workers.push(worker);
+  await writeJson(p.workers, file);
+  return worker;
+}
+
+export async function listWorkers(workspace?: string) {
+  const p = await ensureStateDirs(workspace);
+  return (await readJson<WorkersFile>(p.workers)).workers;
+}
+
+export async function saveRun(workspace: string | undefined, value: Record<string, unknown>) {
+  const p = await ensureStateDirs(workspace);
+  const runId = String(value.runId || `run-${randomUUID()}`);
+  await writeJson(path.join(p.runs, `${runId}.json`), { ...value, runId });
+  return runId;
+}
+
+export async function sprintContext(workspace?: string) {
+  const sprint = await loadSprint(workspace);
+  if (!sprint) return null;
+  const tasks = await listTasks(workspace);
+  const active = tasks.filter((t) => t.status === "active" || t.status === "planned");
+  const blocked = tasks.filter((t) => t.status === "blocked");
+  const completed = tasks.filter((t) => t.status === "completed").slice(-12);
+  return {
+    sprint: {
+      id: sprint.id,
+      title: sprint.title,
+      projectKey: sprint.projectKey,
+      goal: sprint.goal,
+      currentFocus: sprint.currentFocus,
+      createdAt: sprint.createdAt,
+      updatedAt: sprint.updatedAt,
+    },
+    decisions: sprint.decisions.slice(-20),
+    active: active.map((t) => ({ id: t.id, title: t.title, goal: t.goal, repo: t.repo, status: t.status, acceptanceCriteria: t.acceptanceCriteria, latestResult: t.latestResult })),
+    blocked: blocked.map((t) => ({ id: t.id, title: t.title, reason: t.blockedReason })),
+    recentlyCompleted: completed.map((t) => ({ id: t.id, title: t.title, latestResult: t.latestResult, latestCredits: t.latestCredits })),
+    supervisorBindings: sprint.supervisorBindings.slice(-8),
+  };
+}

@@ -1,0 +1,191 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+VERSION="0.3.2"
+SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+INSTALL_DIR="${ORCH_HOME:-$HOME/.local/share/copilot-orchestrator-v3}"
+DEFAULT_SPRINT="${DEFAULT_SPRINT:-$HOME/ai-sprints/default}"
+MODELS_CONFIG="${ORCHESTRATOR_MODELS_CONFIG:-$HOME/.config/copilot-orchestrator/models.json}"
+BIN_DIR="${BIN_DIR:-$HOME/.local/bin}"
+MCP_BIN="$BIN_DIR/copilot-workers-mcp"
+ORCH_BIN="$BIN_DIR/copilot-orchestrator"
+CODEX_BIN="$BIN_DIR/codex-orchestrator"
+STAMP="$(date +%Y%m%d-%H%M%S)"
+BACKUP_ROOT="$HOME/.config/copilot-orchestrator/backups/$STAMP"
+
+log(){ printf '\033[1;36m==>\033[0m %s\n' "$*"; }
+ok(){ printf '\033[1;32m[OK]\033[0m %s\n' "$*"; }
+warn(){ printf '\033[1;33m[WARN]\033[0m %s\n' "$*" >&2; }
+die(){ printf '\033[1;31m[ERROR]\033[0m %s\n' "$*" >&2; exit 1; }
+backup(){ local p="$1"; [[ -e "$p" ]] || return 0; local rel="${p#$HOME/}"; mkdir -p "$BACKUP_ROOT/$(dirname "$rel")"; cp -a "$p" "$BACKUP_ROOT/$rel"; }
+
+command -v node >/dev/null || die "Node.js is required (22+)."
+command -v npm >/dev/null || die "npm is required."
+command -v python3 >/dev/null || die "python3 is required for safe config merging."
+NODE_MAJOR="$(node -p 'Number(process.versions.node.split(".")[0])')"
+(( NODE_MAJOR >= 22 )) || die "Node 22+ required; found $(node -v)."
+mkdir -p "$BACKUP_ROOT" "$BIN_DIR" "$DEFAULT_SPRINT" "$(dirname "$MODELS_CONFIG")"
+
+log "1/9 Installing Copilot Orchestrator V3"
+if [[ "$SRC_DIR" != "$INSTALL_DIR" ]]; then
+  mkdir -p "$INSTALL_DIR"
+  tar -C "$SRC_DIR" --exclude='./node_modules' --exclude='./dist' --exclude='./.git' -cf - . | tar -C "$INSTALL_DIR" -xf -
+fi
+(
+  cd "$INSTALL_DIR"
+  npm install
+  npm run build
+  npm run check >/dev/null
+)
+ok "Installed and compiled at $INSTALL_DIR"
+
+log "2/9 Installing stable launchers"
+backup "$MCP_BIN"; backup "$ORCH_BIN"; backup "$CODEX_BIN"
+cat > "$MCP_BIN" <<EOM
+#!/usr/bin/env bash
+set -Eeuo pipefail
+exec node "$INSTALL_DIR/bin/mcp-launcher.mjs"
+EOM
+cat > "$ORCH_BIN" <<EOM
+#!/usr/bin/env bash
+set -Eeuo pipefail
+exec node "$INSTALL_DIR/bin/orchestrator-cli.mjs" "\$@"
+EOM
+cat > "$CODEX_BIN" <<'EOM'
+#!/usr/bin/env bash
+set -Eeuo pipefail
+exec codex --profile orchestrator "$@"
+EOM
+chmod +x "$MCP_BIN" "$ORCH_BIN" "$CODEX_BIN"
+ok "Launchers: copilot-workers-mcp, copilot-orchestrator, codex-orchestrator"
+
+log "3/9 Copilot CLI prerequisite"
+if ! command -v copilot >/dev/null; then
+  warn "GitHub Copilot CLI is not installed. Trying npm install -g @github/copilot@latest ..."
+  if npm install -g @github/copilot@latest; then ok "Copilot CLI installed"; else warn "Could not install it globally. Install manually, authenticate, then run: copilot-orchestrator configure-models"; fi
+else
+  ok "Copilot CLI found: $(command -v copilot)"
+fi
+
+log "4/9 Discovering Copilot worker model IDs"
+backup "$MODELS_CONFIG"
+if ORCHESTRATOR_MODELS_CONFIG="$MODELS_CONFIG" node "$INSTALL_DIR/scripts/configure-models.mjs"; then
+  ok "Model profiles configured"
+else
+  warn "Model profile auto-configuration failed. This can mean Copilot is not logged in, or the SDK catalog does not expose any compatible model for one of the logical profiles."
+  if [[ ! -f "$MODELS_CONFIG" ]]; then cp "$INSTALL_DIR/config/models.example.json" "$MODELS_CONFIG"; fi
+  warn "After `copilot` -> /login, run: copilot-orchestrator configure-models"
+fi
+
+log "5/9 Configuring Antigravity CLI"
+AG_MCP="$HOME/.gemini/config/mcp_config.json"
+AG_AGENT="$HOME/.gemini/config/agents/copilot-orchestrator/agent.md"
+AG_SKILL="$HOME/.gemini/antigravity-cli/skills/orchestrate/SKILL.md"
+AG_SETTINGS="$HOME/.gemini/antigravity-cli/settings.json"
+mkdir -p "$(dirname "$AG_MCP")" "$(dirname "$AG_AGENT")" "$(dirname "$AG_SKILL")" "$(dirname "$AG_SETTINGS")"
+backup "$AG_MCP"; backup "$AG_AGENT"; backup "$AG_SKILL"; backup "$AG_SETTINGS"
+python3 - "$AG_MCP" "$MCP_BIN" "$DEFAULT_SPRINT" "$MODELS_CONFIG" <<'PY'
+import json, os, sys
+p, command, workspace, models = sys.argv[1:]
+try:
+    data=json.load(open(p,encoding='utf-8')) if os.path.exists(p) else {}
+except Exception as e:
+    raise SystemExit(f"Invalid Antigravity mcp_config.json; not modified: {e}")
+data.setdefault('mcpServers', {})['copilot-workers']={
+  'command':command,
+  'args':[],
+  'env':{'ORCHESTRATOR_WORKSPACE':workspace,'ORCHESTRATOR_MODELS_CONFIG':models},
+  'disabled':False
+}
+os.makedirs(os.path.dirname(p),exist_ok=True)
+json.dump(data,open(p,'w',encoding='utf-8'),indent=2,ensure_ascii=False); open(p,'a').write('\n')
+PY
+cp "$INSTALL_DIR/integrations/antigravity/agent.md" "$AG_AGENT"
+cp "$INSTALL_DIR/integrations/antigravity/SKILL.md" "$AG_SKILL"
+python3 - "$AG_SETTINGS" <<'PY'
+import json, os, sys
+p=sys.argv[1]
+try: data=json.load(open(p,encoding='utf-8')) if os.path.exists(p) else {}
+except Exception as e: raise SystemExit(f"Invalid Antigravity settings.json; not modified: {e}")
+perms=data.setdefault('permissions',{})
+allow=perms.setdefault('allow',[])
+rule='mcp(copilot-workers/*)'
+if rule not in allow: allow.append(rule)
+os.makedirs(os.path.dirname(p),exist_ok=True)
+with open(p,'w',encoding='utf-8') as f: json.dump(data,f,indent=2,ensure_ascii=False); f.write('\n')
+if 'mcp(*)' in perms.get('ask',[]):
+    print('WARNING: settings contains ask rule mcp(*); Ask has precedence over Allow, so MCP may still prompt.', file=sys.stderr)
+PY
+# Generated MCP schemas are only a cache; delete this server's old cache so V3 is rediscovered.
+rm -rf "$HOME/.gemini/antigravity-cli/mcp/copilot-workers" 2>/dev/null || true
+ok "Antigravity MCP + agent + /orchestrate skill configured"
+
+log "6/9 Configuring Codex profile-only mode"
+CODEX_HOME_DIR="${CODEX_HOME:-$HOME/.codex}"
+CODEX_MAIN="$CODEX_HOME_DIR/config.toml"
+CODEX_PROFILE="$CODEX_HOME_DIR/orchestrator.config.toml"
+CODEX_SKILL="$CODEX_HOME_DIR/skills/orchestrate/SKILL.md"
+mkdir -p "$(dirname "$CODEX_PROFILE")" "$(dirname "$CODEX_SKILL")"
+backup "$CODEX_MAIN"; backup "$CODEX_PROFILE"; backup "$CODEX_SKILL"
+# Remove only a legacy global copilot-workers definition so `codex` is normal and
+# `codex-orchestrator` is the explicit toggle.
+if [[ -f "$CODEX_MAIN" ]]; then
+python3 - "$CODEX_MAIN" <<'PY'
+import re,sys
+p=sys.argv[1]; lines=open(p,encoding='utf-8').read().splitlines(keepends=True)
+out=[]; skip=False; section_re=re.compile(r'^\s*\[([^]]+)\]\s*(?:#.*)?$')
+for line in lines:
+    m=section_re.match(line.rstrip('\n'))
+    if m:
+        sec=m.group(1).strip(); skip=(sec=='mcp_servers.copilot-workers' or sec.startswith('mcp_servers.copilot-workers.'))
+        if skip: continue
+    if not skip: out.append(line)
+open(p,'w',encoding='utf-8').writelines(out)
+PY
+fi
+cat > "$CODEX_PROFILE" <<EOM
+[mcp_servers.copilot-workers]
+command = "$MCP_BIN"
+enabled = true
+startup_timeout_sec = 20
+tool_timeout_sec = 21600
+
+[mcp_servers.copilot-workers.env]
+ORCHESTRATOR_WORKSPACE = "$DEFAULT_SPRINT"
+ORCHESTRATOR_MODELS_CONFIG = "$MODELS_CONFIG"
+EOM
+cp "$INSTALL_DIR/integrations/codex/SKILL.md" "$CODEX_SKILL"
+ok "Codex profile + \$orchestrate skill configured"
+
+log "7/9 Cleaning old live MCP workers"
+# Do not kill Antigravity/Codex themselves; only old orchestrator children.
+pkill -KILL -f 'copilot-orchestrator-demo-v2.*src/index\.ts' 2>/dev/null || true
+pkill -KILL -f 'copilot-orchestrator-v3.*bin/mcp-launcher\.mjs' 2>/dev/null || true
+pkill -KILL -f 'copilot-orchestrator-v3.*dist/index\.js' 2>/dev/null || true
+rm -rf "$HOME/.gemini/antigravity-cli/mcp/copilot-workers" 2>/dev/null || true
+ok "Killed stale orchestrator MCP processes and cleared only the copilot-workers Antigravity schema cache"
+
+log "8/9 Local smoke checks"
+python3 -m json.tool "$AG_MCP" >/dev/null
+python3 -m json.tool "$AG_SETTINGS" >/dev/null
+(
+ cd "$INSTALL_DIR"
+ npm run smoke:compact >/dev/null
+)
+ok "JSON configs and compact-run are valid"
+
+log "9/9 Finished"
+printf '\nCopilot Orchestrator V3 %s installed.\n' "$VERSION"
+printf '  Code:           %s\n' "$INSTALL_DIR"
+printf '  MCP:            %s\n' "$MCP_BIN"
+printf '  Profiles:       %s\n' "$MODELS_CONFIG"
+printf '  Default sprint: %s\n' "$DEFAULT_SPRINT"
+printf '  Backups:        %s\n' "$BACKUP_ROOT"
+printf '\nNext steps on a NEW laptop:\n'
+printf '  1) If Copilot is not logged in: run `copilot`, then `/login`.\n'
+printf '  2) Run: copilot-orchestrator configure-models\n'
+printf '  3) Run: copilot-orchestrator doctor\n'
+printf '  4) Fully restart `agy` and Codex sessions.\n'
+printf '\nAntigravity: /mcp, then /agents -> copilot-orchestrator (or /orchestrate for one task).\n'
+printf 'Codex:       launch `codex-orchestrator`, verify /mcp, then use $orchestrate for explicit delegation.\n'
+printf '\nIf Antigravity had the old exit-status-143 reload bug, V3 uses a signal-aware launcher and clears only the copilot-workers MCP schema cache.\n'

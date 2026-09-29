@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "SPR-20260928-4f12ab90",
+  "title": "Zombiebox MVP stabilization",
+  "projectKey": "ZB",
+  "goal": "Stabilize playback and casting MVP",
+  "status": "active",
+  "currentFocus": "YouTube playback/audio",
+  "createdAt": "2026-09-28T16:40:00.000Z",
+  "updatedAt": "2026-09-28T16:40:00.000Z",
+  "active": ["ZB-004"],
+  "blocked": ["ZB-006"],
+  "completed": ["ZB-001", "ZB-002", "ZB-003"],
+  "decisions": [
+    "Prefer minimal protocol fixes over architectural refactors",
+    "Workers own local reproduction and shell execution"
+  ],
+  "supervisorBindings": [
+    {
+      "client": "antigravity",
+      "externalSessionId": null,
+      "boundAt": "2026-09-28T16:40:00.000Z"
+    }
+  ]
+}

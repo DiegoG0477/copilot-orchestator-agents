@@ -1,0 +1,31 @@
+#!/usr/bin/env node
+import { spawn } from "node:child_process";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { readFile } from "node:fs/promises";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, "..");
+const cmd = process.argv[2] || "help";
+const args = process.argv.slice(3);
+
+function run(script, extra = []) {
+  const child = spawn(process.execPath, [path.join(root, script), ...extra], { cwd: root, stdio: "inherit", env: process.env });
+  child.on("exit", (code) => process.exit(code ?? 1));
+}
+
+switch (cmd) {
+  case "configure-models": run("scripts/configure-models.mjs", args); break;
+  case "doctor": run("scripts/doctor.mjs", args); break;
+  case "serve": run("bin/mcp-launcher.mjs", args); break;
+  case "repair-antigravity": run("scripts/repair-antigravity.mjs", args); break;
+  case "models": {
+    const p = process.env.ORCHESTRATOR_MODELS_CONFIG || path.join(process.env.HOME || "", ".config", "copilot-orchestrator", "models.json");
+    try { process.stdout.write(await readFile(p, "utf8")); }
+    catch { console.error(`No model config at ${p}. Run: copilot-orchestrator configure-models`); process.exit(2); }
+    break;
+  }
+  case "version": console.log("copilot-orchestrator 0.3.2"); break;
+  default:
+    console.log(`copilot-orchestrator 0.3.2\n\nCommands:\n  configure-models   Discover live Copilot model IDs and write logical profiles\n  doctor             Validate installation, profiles and Copilot quota\n  models             Print logical model profiles\n  serve              Run the MCP server on stdio\n  repair-antigravity Kill stale MCP processes/cache before restarting agy\n  version             Print version`);
+}

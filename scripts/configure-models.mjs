@@ -1,0 +1,126 @@
+#!/usr/bin/env node
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { CopilotClient } from "@github/copilot-sdk";
+
+const configPath = path.resolve(
+  process.env.ORCHESTRATOR_MODELS_CONFIG ||
+  path.join(os.homedir(), ".config", "copilot-orchestrator", "models.json")
+);
+
+const client = new CopilotClient();
+await client.start();
+
+function canon(s) {
+  return String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+}
+
+function unique(ids) {
+  return [...new Set(ids.filter(Boolean))];
+}
+
+function exact(ids, wanted) {
+  const cw = canon(wanted);
+  return ids.find((id) => canon(id) === cw) || null;
+}
+
+function choose(ids, profile, candidates, overrideEnv) {
+  const override = process.env[overrideEnv]?.trim();
+  if (override) {
+    const hit = exact(ids, override);
+    if (!hit) {
+      throw new Error(`${profile}: ${overrideEnv}=${override} is not available in the Copilot SDK catalog`);
+    }
+    return { model: hit, reason: `override ${overrideEnv}` };
+  }
+
+  for (const candidate of candidates) {
+    const hit = exact(ids, candidate.id);
+    if (hit) return { model: hit, reason: candidate.label };
+  }
+
+  throw new Error(
+    `${profile}: none of the compatible candidates are available: ${candidates.map((x) => x.id).join(", ")}`
+  );
+}
+
+const candidates = {
+  cheap: [
+    { id: "gemini-3.8-flash", label: "preferred Gemini 3.8 Flash" },
+    { id: "mai-code-1.1-flash", label: "fallback MAI-Code-1.1-Flash" },
+    { id: "claude-haiku-4.5", label: "fallback Claude Haiku 4.5" },
+    { id: "gpt-6-luna", label: "fallback GPT-6 Luna" },
+    { id: "gpt-5.6-luna", label: "fallback GPT-5.6 Luna" },
+  ],
+  default: [
+    { id: "claude-sonnet-5", label: "preferred Claude Sonnet 5" },
+    { id: "claude-sonnet-5.5", label: "fallback Claude Sonnet 5.5" },
+    { id: "gpt-5.6-terra", label: "fallback GPT-5.6 Terra" },
+    { id: "gpt-5.4", label: "fallback GPT-5.4" },
+    { id: "gpt-5.3-codex", label: "fallback GPT-5.3-Codex" },
+  ],
+  deep: [
+    { id: "claude-sonnet-5.5", label: "preferred Claude Sonnet 5.5" },
+    { id: "claude-sonnet-5", label: "fallback Claude Sonnet 5" },
+    { id: "gpt-5.6-terra", label: "fallback GPT-5.6 Terra" },
+    { id: "gpt-5.4", label: "fallback GPT-5.4" },
+  ],
+  fallback: [
+    { id: "gpt-5.6-terra", label: "preferred GPT-5.6 Terra" },
+    { id: "gpt-5.4", label: "fallback GPT-5.4" },
+    { id: "gpt-5.3-codex", label: "fallback GPT-5.3-Codex" },
+    { id: "grok-4.7", label: "fallback Grok 4.7" },
+    { id: "kimi-k3", label: "fallback Kimi K3" },
+  ],
+};
+
+try {
+  const live = await client.rpc.models.list({});
+  const ids = unique(live.models.map((m) => m.id));
+
+  const cheap = choose(ids, "cheap", candidates.cheap, "ORCHESTRATOR_CHEAP_MODEL");
+  const def = choose(ids, "default", candidates.default, "ORCHESTRATOR_DEFAULT_MODEL");
+  const deep = choose(ids, "deep", candidates.deep, "ORCHESTRATOR_DEEP_MODEL");
+  const fallback = choose(ids, "fallback", candidates.fallback, "ORCHESTRATOR_FALLBACK_MODEL");
+
+  let previous = {};
+  try { previous = JSON.parse(await readFile(configPath, "utf8")); } catch {}
+  const oldProfiles = previous?.profiles || {};
+  const budget = (name) => Number(oldProfiles?.[name]?.maxAiCredits) >= 30
+    ? Number(oldProfiles[name].maxAiCredits)
+    : 30;
+
+  const out = {
+    profiles: {
+      cheap: { model: cheap.model, maxAiCredits: budget("cheap") },
+      default: { model: def.model, maxAiCredits: budget("default") },
+      deep: { model: deep.model, maxAiCredits: budget("deep") },
+      fallback: { model: fallback.model, maxAiCredits: budget("fallback") },
+    },
+  };
+
+  await mkdir(path.dirname(configPath), { recursive: true });
+  await writeFile(configPath, JSON.stringify(out, null, 2) + "\n", "utf8");
+
+  console.log(`Configured ${configPath}`);
+  console.log(`  cheap    -> ${cheap.model} (${cheap.reason})`);
+  console.log(`  default  -> ${def.model} (${def.reason})`);
+  console.log(`  deep     -> ${deep.model} (${deep.reason})`);
+  console.log(`  fallback -> ${fallback.model} (${fallback.reason})`);
+  console.log(JSON.stringify(out, null, 2));
+
+  if (!exact(ids, "gemini-3.8-flash")) {
+    console.warn("[INFO] Gemini 3.8 Flash is not exposed by this Copilot SDK catalog, even if another Copilot surface may show it. The cheap profile used the first compatible SDK-visible fallback.");
+  }
+} catch (error) {
+  console.error(`Could not auto-configure model profiles: ${error instanceof Error ? error.message : String(error)}`);
+  try {
+    const live = await client.rpc.models.list({});
+    console.error("Available unique model IDs:");
+    for (const id of unique(live.models.map((m) => m.id))) console.error(`  ${id}`);
+  } catch {}
+  process.exitCode = 2;
+} finally {
+  try { await client.stop?.(); } catch {}
+}
