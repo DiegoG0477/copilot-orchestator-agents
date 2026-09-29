@@ -2364,7 +2364,7 @@ ${message}`);
       const filtered = allRuns.filter((run) => {
         if (resolvedTaskId && run.taskId !== resolvedTaskId) return false;
         if (sessionId && run.sessionId !== sessionId) return false;
-        return run.kind === "worker.spawn" || run.kind === "worker.continue" || run.kind === "worker.rollover" || run.kind === "worker.scout" || run.kind === "worker.scout.continue" || run.kind === "worker.scout.rollover" || run.kind === "worker.writer" || run.kind === "worker.writer.continue" || run.kind === "worker.writer.rollover";
+        return run.kind === "worker.spawn" || run.kind === "worker.continue" || run.kind === "worker.rollover" || run.kind === "worker.scout" || run.kind === "worker.scout.continue" || run.kind === "worker.scout.rollover" || run.kind === "worker.validator" || run.kind === "worker.validator.continue" || run.kind === "worker.validator.rollover" || run.kind === "worker.writer" || run.kind === "worker.writer.continue" || run.kind === "worker.writer.rollover";
       }).slice(-limit);
 
       const summary = aggregateRunTelemetry(filtered);
@@ -2382,7 +2382,7 @@ ${message}`);
         recommendationSessionId,
         recommendationWorker ? Math.max(30, recommendationWorker.maxAiCredits ?? 30) : null,
         {
-          role: recommendationWorker?.role || (recommendationWorker?.profile === "scout" ? "scout" : "implementation"),
+          role: recommendationWorker?.role || (recommendationWorker?.profile === "scout" ? "scout" : recommendationWorker?.profile === "validator" ? "validator" : recommendationWorker?.profile === "writer" ? "writer" : "implementation"),
           targetAiCredits: recommendationWorker?.targetAiCredits ?? null,
         },
       );
@@ -2413,6 +2413,24 @@ ${message}`);
       if (!evidence && taskId) evidence = await latestEvidencePackForTask(workspace, taskId);
       if (!evidence) return textResult({ found: false, taskId: taskId ?? null, evidenceId: evidenceId ?? null });
       return textResult({ found: true, evidence });
+    },
+  );
+
+  server.registerTool(
+    "validation_pack",
+    {
+      description: "Read the latest persisted validator pack for a durable task, or a specific validation-pack id. Local state only; no AI call.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        taskId: z.string().optional(),
+        validationId: z.string().optional(),
+      }),
+    },
+    async ({ workspace, taskId, validationId }) => {
+      let validation = validationId ? await loadValidationPack(workspace, validationId) : null;
+      if (!validation && taskId) validation = await latestValidationPackForTask(workspace, taskId);
+      if (!validation) return textResult({ found: false, taskId: taskId ?? null, validationId: validationId ?? null });
+      return textResult({ found: true, validation });
     },
   );
 
