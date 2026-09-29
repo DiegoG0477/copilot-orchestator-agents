@@ -1830,3 +1830,21 @@ deep      initial 30 → approved extension 50
 ```
 
 If the context is still healthy, the budget decision recommends extending that exact cached session rather than automatically rolling over. Rollover remains preferable when context/caching is deteriorating.
+
+
+## V4.4.1 / 1.4.1 — multi-service + live-correction hardening
+
+This patch is based on a real multi-microservice run where the supervisor launched from a plain Linux parent directory and a Sonnet worker consumed ~30 credits before a user correction could be incorporated.
+
+Changes:
+- `project_context(repo=...)` now binds an explicitly named service repo.
+- A non-Git parent directory is treated as a context root, never as a fake repo.
+- `project_context()` returns `requiresRepoSelection=true` plus candidate repos when explicit selection is needed; candidates are never auto-selected.
+- New `revise_task_requirements` replaces stale acceptance criteria and versions requirement history.
+- New `steer_worker` uses Copilot SDK immediate steering to inject an authoritative user correction into the currently running turn.
+- Initial Claude/default/deep hard cap remains 30 as a safety fuse.
+- Approved same-session extension ceilings are configurable: cheap 40, default 45, deep 50.
+- When an expensive implementation session reaches 30 but context is still healthy, the budget decision prefers extending that exact cached session instead of automatically forcing rollover.
+- Rollover remains preferred when cache/context efficiency is actually deteriorating.
+
+This keeps the worst-case first-turn exposure bounded while reducing the repeated 30-credit rollover pattern seen in long Claude tasks.
