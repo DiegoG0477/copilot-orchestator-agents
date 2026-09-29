@@ -306,3 +306,132 @@ export function aggregateRunTelemetry(runs: Array<Record<string, any>>) {
     })),
   };
 }
+
+
+export type RolloverRecommendation = {
+  recommendation: "continue" | "rollover" | "ask";
+  score: number;
+  sessionAiCreditsTotal: number | null;
+  currentCap: number | null;
+  recentCacheReadShare: number | null;
+  recentInputTokens: number;
+  recentModelCalls: number;
+  recentToolCalls: number;
+  maxContextUtilizationPct: number;
+  compactions: number;
+  reasons: string[];
+};
+
+export function recommendRollover(
+  runs: Array<Record<string, any>>,
+  sessionId: string | null | undefined,
+  currentCap?: number | null,
+): RolloverRecommendation {
+  const observed = runs
+    .filter((run) => run?.telemetry && (!sessionId || run.sessionId === sessionId))
+    .slice(-3);
+
+  if (!observed.length) {
+    return {
+      recommendation: "ask",
+      score: 0,
+      sessionAiCreditsTotal: null,
+      currentCap: currentCap ?? null,
+      recentCacheReadShare: null,
+      recentInputTokens: 0,
+      recentModelCalls: 0,
+      recentToolCalls: 0,
+      maxContextUtilizationPct: 0,
+      compactions: 0,
+      reasons: ["No observed telemetry is available for this worker session yet."],
+    };
+  }
+
+  const last = observed.at(-1)!;
+  const sessionAiCreditsTotal = typeof last.telemetry?.usage?.sessionAiCreditsTotal === "number"
+    ? last.telemetry.usage.sessionAiCreditsTotal
+    : null;
+
+  let inputTokens = 0;
+  let cacheReadTokens = 0;
+  let modelCalls = 0;
+  let toolCalls = 0;
+  let maxContext = 0;
+  let compactions = 0;
+  for (const run of observed) {
+    inputTokens += n(run.telemetry?.usage?.inputTokens);
+    cacheReadTokens += n(run.telemetry?.usage?.cacheReadTokens);
+    modelCalls += n(run.telemetry?.usage?.modelCalls);
+    toolCalls += n(run.telemetry?.tools?.total);
+    maxContext = Math.max(maxContext, n(run.telemetry?.context?.maxUtilizationPct));
+    compactions += n(run.telemetry?.context?.compactions);
+  }
+
+  const cacheDenominator = inputTokens + cacheReadTokens;
+  const cacheReadShare = cacheDenominator > 0 ? cacheReadTokens / cacheDenominator : null;
+  const inputPerCall = modelCalls > 0 ? inputTokens / modelCalls : 0;
+  const toolsPerCall = modelCalls > 0 ? toolCalls / modelCalls : 0;
+  const cap = currentCap ?? null;
+
+  let score = 0;
+  const reasons: string[] = [];
+
+  if (sessionAiCreditsTotal != null && cap != null && sessionAiCreditsTotal >= cap * 0.75) {
+    score += 2;
+    reasons.push(`Session has consumed ${sessionAiCreditsTotal.toFixed(2)} / ${cap.toFixed(2)} credits (>=75% of cap).`);
+  } else if (sessionAiCreditsTotal != null && sessionAiCreditsTotal >= 25) {
+    score += 1;
+    reasons.push(`Session is already expensive at ${sessionAiCreditsTotal.toFixed(2)} cumulative credits.`);
+  }
+
+  if (cacheReadShare != null && cacheReadShare < 0.60) {
+    score += 1;
+    reasons.push(`Recent prompt cache share is only ${(cacheReadShare * 100).toFixed(1)}% (<60%).`);
+  }
+
+  if (inputPerCall >= 25_000) {
+    score += 1;
+    reasons.push(`Recent model calls average ${Math.round(inputPerCall).toLocaleString()} fresh input tokens each.`);
+  }
+
+  if (inputTokens >= 150_000) {
+    score += 1;
+    reasons.push(`Last ${observed.length} observed turns processed ${Math.round(inputTokens).toLocaleString()} fresh input tokens.`);
+  }
+
+  if (maxContext >= 70) {
+    score += 2;
+    reasons.push(`Context utilization reached ${maxContext.toFixed(1)}%.`);
+  }
+
+  if (compactions > 0) {
+    score += 2;
+    reasons.push(`Session compacted context ${compactions} time(s).`);
+  }
+
+  if (modelCalls >= 4 && toolsPerCall < 0.75) {
+    score += 1;
+    reasons.push(`Context-heavy behavior: ${modelCalls} model calls vs ${toolCalls} tool calls in recent turns.`);
+  }
+
+  let recommendation: RolloverRecommendation["recommendation"];
+  if (score >= 3) recommendation = "rollover";
+  else if (score <= 1 && (sessionAiCreditsTotal ?? 0) < (cap != null ? cap * 0.55 : 15)) recommendation = "continue";
+  else recommendation = "ask";
+
+  if (!reasons.length) reasons.push("No strong context-efficiency signal was detected.");
+
+  return {
+    recommendation,
+    score,
+    sessionAiCreditsTotal,
+    currentCap: cap,
+    recentCacheReadShare: cacheReadShare,
+    recentInputTokens: inputTokens,
+    recentModelCalls: modelCalls,
+    recentToolCalls: toolCalls,
+    maxContextUtilizationPct: maxContext,
+    compactions,
+    reasons,
+  };
+}
