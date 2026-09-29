@@ -356,3 +356,49 @@ Writer is GPT-Luna-first, documentation-scoped, and uses a 6-credit soft target.
 For a mixed request like "investigate this and create a handoff", prefer:
 spawn_scout -> EVIDENCE_PACK -> spawn_writer.
 Only invoke an implementation worker if the evidence separately justifies code changes.
+
+
+# V4.3 — validator lane
+
+The cost stack now has a separate deterministic validation stage:
+
+```text
+Scout Luna
+  → EVIDENCE_PACK
+  → validator?
+      → Validator Luna
+      → VALIDATION_PACK
+      → stop / writer / default / deep / user decision
+```
+
+Use `spawn_validator` when the next step is local command/test evidence, not code modification:
+- focused tests;
+- Docker/image/container provenance;
+- source/file comparison against a local image;
+- checks that need process execution but not edits.
+
+Validator does not receive generic bash or edit. It uses `validator_exec` with explicit capabilities:
+- `readonly`;
+- `focused_tests`;
+- `docker_readonly`.
+
+Do not invoke Sonnet simply because a scout cannot execute commands.
+
+Scout routing:
+- stop → stop
+- writer → spawn_writer
+- validator → spawn_validator
+- default → implementation/default
+- deep → deep only when justified
+- user_decision → ask first
+
+Validator routing is authoritative after it exists. Implementation workers receive both the evidence and validation packs and must not repeat deterministic validation.
+
+Validator default economics:
+- preferred GPT-6 Luna;
+- SDK cap 30;
+- soft target 8.
+
+If validator reaches its soft target, `continue_worker` should make zero additional model calls until the user authorizes `continue_validator`.
+
+If scout did not recommend validator but the user explicitly asks for local validation, persist a user decision with `resolutionCode="route_validator"` and pass that decision id to `spawn_validator`.
