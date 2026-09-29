@@ -533,7 +533,7 @@ function buildServer() {
       instructions: `
 Technology-agnostic control plane. The supervisor manages sprint memory and delegates implementation to Copilot worker sessions.
 Do not inspect/implement the target repo from the supervisor when a worker can do it.
-At the beginning of a supervisor conversation call project_context first. It returns the exact repo path, branch, and auto-derived repo/branch sprint workspace. Then call sprint_context using that workspace; if absent, call ensure_sprint.
+At the beginning of a supervisor conversation call project_context first. If the launch cwd is inside a Git repo, it returns the exact repo/branch workspace. If the launch cwd is a non-Git multi-service directory, it returns requiresRepoSelection=true and repo candidates; use the specific service named by the user and call project_context(repo=...) again. Never create a sprint against the parent Linux directory or auto-select among sibling repos. Then call sprint_context using the selected repo workspace; if absent, call ensure_sprint.
 Checkpoint stable goals/decisions/focus and enforceable constraints with checkpoint_sprint after meaningful changes and before ending/compacting a long supervisor conversation.
 Workers own repo inspection, file edits, shell commands, and allowed validation/reproduction. Reuse continue_worker for the same task lane.
 Do not launch multiple audit/implementation workers for the same task. spawn_worker will reject duplicate lanes unless an explicit newLaneReason is supplied.
