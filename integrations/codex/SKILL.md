@@ -52,3 +52,7 @@ Actúa como supervisor, no como implementador.
 34. If scout evidence says no implementation is justified, stop instead of spawning Sonnet to repeat the conclusion.
 35. Use `evidence_pack(taskId=...)` to recover scout findings after restart without another model call.
 36. The supervisor may itself be GPT Luna; that does not replace the scout. Supervisor Luna coordinates MCP state/decisions, while scout Luna is a separate Copilot session with repo evidence tools and a read-only contract.
+
+
+37. Copilot SDK requires a minimum session cap of 30 AI credits. The scout's cost control is a separate soft target (default 12), not `maxAiCredits=12`.
+38. Normally call `spawn_scout` without `maxAiCredits`. If it returns `softTargetExceeded=true`, do not auto-continue; use the evidence pack or ask before another scout pass.
