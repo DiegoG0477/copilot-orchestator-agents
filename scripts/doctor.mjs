@@ -30,6 +30,7 @@ try {
 console.log(`Worker turn timeout: ${process.env.ORCHESTRATOR_WORKER_TURN_TIMEOUT_MS || "3600000"} ms`);
 console.log(`Budget reserve: ${process.env.ORCHESTRATOR_BUDGET_RESERVE_CREDITS || "2"} credits`);
 console.log(`Code-profile target: ${process.env.ORCHESTRATOR_CODE_PROFILE_TARGET_AI_CREDITS || "6"} credits`);
+console.log(`Expensive no-edit watchdog: warn after ${process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_CALLS || "4"} calls / ${process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_MS || "20000"} ms; abort after ${process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_CALLS || "7"} calls / ${process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_MS || "55000"} ms`);
 for (const [label, p] of checks) {
   try { await access(p); console.log(`[OK] ${label}: ${p}`); }
   catch { console.log(`[MISSING] ${label}: ${p}`); }
@@ -43,7 +44,7 @@ try {
   const ids = new Set(models.models.map((m) => m.id));
   if (profiles?.profiles) {
     for (const [name, p] of Object.entries(profiles.profiles)) {
-      console.log(`${ids.has(p.model) ? "[OK]" : "[BAD]"} profile ${name}: ${p.model} (cap ${p.maxAiCredits}${p.targetAiCredits ? `, target ${p.targetAiCredits}` : ""})`);
+      console.log(`${ids.has(p.model) ? "[OK]" : "[BAD]"} profile ${name}: ${p.model} (cap ${p.maxAiCredits}${p.targetAiCredits ? `, target ${p.targetAiCredits}` : ""}${p.extensionAiCredits ? `, extension ${p.extensionAiCredits}` : ""})`);
     }
   }
   try {
