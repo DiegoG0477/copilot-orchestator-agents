@@ -65,7 +65,7 @@ The control-plane MCP now exposes 22 tools; CodeGraph is exposed separately as a
 Unzip and run:
 
 ```bash
-cd copilot-orchestrator-v3
+cd copilot-orchestator-agents
 chmod +x install.sh
 ./install.sh
 ```
@@ -73,7 +73,7 @@ chmod +x install.sh
 The installer writes the runtime to:
 
 ```text
-~/.local/share/copilot-orchestrator-v3
+~/.local/share/copilot-orchestrator-v4
 ```
 
 and creates:
