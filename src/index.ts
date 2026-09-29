@@ -1826,7 +1826,10 @@ ${message}`;
         const usageAfter = await safeUsageSnapshot(session);
         const telemetry = telemetryCollector.finish(usageBefore, usageAfter);
         const aiCredits = telemetry.usage.aiCredits;
-        const answer = clip(response?.data?.content ?? null, workerRole === "scout" ? SCOUT_OUTPUT_MAX_CHARS : 12000);
+        const answer = clip(
+          response?.data?.content ?? null,
+          workerRole === "scout" ? SCOUT_OUTPUT_MAX_CHARS : workerRole === "validator" ? 14000 : 12000,
+        );
         const scoutEvidence = workerRole === "scout"
           ? await saveEvidencePack(workspace, {
               taskId,
@@ -1836,6 +1839,17 @@ ${message}`;
               content: answer,
               usage: compactTelemetry(telemetry),
               recommendedAction: parseScoutRoutingDecision(answer),
+            })
+          : null;
+        const validationPack = workerRole === "validator"
+          ? await saveValidationPack(workspace, {
+              taskId,
+              sessionId: newSessionId,
+              model: resolvedModel,
+              profile: resolvedProfileName,
+              content: answer,
+              usage: compactTelemetry(telemetry),
+              recommendedAction: parseValidationDecision(answer),
             })
           : null;
         const needsApproval = /\bNEEDS_APPROVAL\b/.test(answer);
@@ -1853,6 +1867,7 @@ ${message}`;
           maxAiCredits: resolvedMaxAiCredits,
           targetAiCredits: resolvedTargetAiCredits,
           allowedPaths: prior.allowedPaths || [],
+          validatorCapabilities: prior.validatorCapabilities || [],
           status: "completed",
           createdAt,
           updatedAt: new Date().toISOString(),
@@ -1867,20 +1882,25 @@ ${message}`;
           id: taskId,
           status: needsApproval
           ? "blocked"
-          : workerRole === "scout"
+          : workerRole === "scout" || workerRole === "validator"
             ? "active"
             : workerRole === "writer" && task.workKind !== "documentation"
               ? "active"
               : "completed",
           blockedReason: needsApproval ? "Worker requested explicit scope approval. Review its NEEDS_APPROVAL report with the user." : null,
-          latestResult: workerRole === "scout" && scoutEvidence ? `Scout evidence pack ${scoutEvidence.id} ready.` : answer,
+          latestResult: workerRole === "scout" && scoutEvidence
+            ? `Scout evidence pack ${scoutEvidence.id} ready.`
+            : workerRole === "validator" && validationPack
+              ? `Validation pack ${validationPack.id} ready.`
+              : answer,
           latestCredits: aiCredits,
           workerSessionId: newSessionId,
           latestEvidencePackId: scoutEvidence?.id,
+          latestValidationPackId: validationPack?.id,
         });
         await saveRun(workspace, {
           runId,
-          kind: workerRole === "scout" ? "worker.scout.rollover" : workerRole === "writer" ? "worker.writer.rollover" : "worker.rollover",
+          kind: workerRole === "scout" ? "worker.scout.rollover" : workerRole === "validator" ? "worker.validator.rollover" : workerRole === "writer" ? "worker.writer.rollover" : "worker.rollover",
           taskId,
           sessionId: newSessionId,
           rolloverFromSessionId: previousSessionId,
@@ -1906,6 +1926,7 @@ ${message}`;
           profile: resolvedProfileName,
           model: resolvedModel,
           maxAiCredits: resolvedMaxAiCredits,
+          validationPackId: validationPack?.id || null,
           aiCredits,
           usage: compactTelemetry(telemetry),
           rolloverRecommendation: recommendation,
@@ -1927,6 +1948,7 @@ ${message}`;
           maxAiCredits: resolvedMaxAiCredits,
           targetAiCredits: resolvedTargetAiCredits,
           allowedPaths: prior.allowedPaths || [],
+          validatorCapabilities: prior.validatorCapabilities || [],
           status: "failed",
           createdAt,
           updatedAt: new Date().toISOString(),
@@ -1946,7 +1968,7 @@ ${message}`;
         });
         await saveRun(workspace, {
           runId,
-          kind: workerRole === "scout" ? "worker.scout.rollover" : "worker.rollover",
+          kind: workerRole === "scout" ? "worker.scout.rollover" : workerRole === "validator" ? "worker.validator.rollover" : workerRole === "writer" ? "worker.writer.rollover" : "worker.rollover",
           taskId,
           sessionId: newSessionId,
           rolloverFromSessionId: previousSessionId,
