@@ -197,8 +197,12 @@ async function sendWorkerTurn(session: any, prompt: string) {
 async function persistBudgetDecision(workspace: string | undefined, taskId: string, sessionId: string, used: number, cap: number) {
   const suggested = Math.max(cap + 10, Math.ceil((used + 10) / 5) * 5);
   const taskRuns = (await listRuns(workspace)).filter((run) => run.taskId === taskId);
-  const rollover = recommendRollover(taskRuns, sessionId, cap);
   const worker = (await listWorkers(workspace)).find((w) => w.sessionId === sessionId);
+  const workerRole = worker?.role || (worker?.profile === "scout" ? "scout" : "implementation");
+  const rollover = recommendRollover(taskRuns, sessionId, Math.max(30, cap), {
+    role: workerRole,
+    targetAiCredits: worker?.targetAiCredits ?? null,
+  });
   let rolloverCap = 30;
   if (worker?.profile && worker.profile !== "explicit") {
     try { rolloverCap = (await resolveModelProfile(worker.profile)).maxAiCredits ?? 30; } catch {}
@@ -235,6 +239,51 @@ async function persistBudgetDecision(workspace: string | undefined, taskId: stri
     sourceWorkerSessionId: sessionId,
     persistHint: "none",
   });
+}
+
+async function persistScoutTargetDecision(
+  workspace: string | undefined,
+  taskId: string,
+  sessionId: string,
+  used: number,
+  target: number,
+) {
+  const sprint = await loadSprint(workspace);
+  const existing = sprint?.pendingDecisions?.find((d) =>
+    d.status === "pending" &&
+    d.taskId === taskId &&
+    d.sourceWorkerSessionId === sessionId &&
+    d.category === "budget" &&
+    d.question.includes("scout soft target")
+  );
+  if (existing) return existing;
+
+  return requestDecision({
+    workspace,
+    taskId,
+    category: "budget",
+    question: `Scout soft target reached (${used.toFixed(2)} / ${target.toFixed(2)} AI credits). Use the current evidence, authorize one more read-only scout turn, or stop?`,
+    options: [
+      "USE_EVIDENCE: Do not spend more; continue from the existing evidence pack",
+      "CONTINUE_SCOUT: Authorize one additional read-only scout turn",
+      "STOP: Stop this task for now",
+    ],
+    recommendation: "Prefer the existing evidence pack unless a concrete unresolved evidence gap still matters.",
+    context: `This is a soft cost guard, not the Copilot SDK hard cap. No model call was made for this decision.`,
+    sourceWorkerSessionId: sessionId,
+    persistHint: "none",
+  });
+}
+
+function hasFreshScoutContinuationApproval(sprint: any, sessionId: string, workerUpdatedAt: string) {
+  const workerUpdated = Date.parse(workerUpdatedAt || "") || 0;
+  return Boolean(sprint?.pendingDecisions?.some((d: any) =>
+    d.status === "resolved" &&
+    d.sourceWorkerSessionId === sessionId &&
+    d.category === "budget" &&
+    d.resolutionCode === "continue_scout" &&
+    (Date.parse(d.resolvedAt || "") || 0) > workerUpdated
+  ));
 }
 
 async function persistApprovalDecision(workspace: string | undefined, taskId: string, sessionId: string, workerReport: string) {
@@ -981,7 +1030,10 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
 
       const resolvedRepo = resolveRepoPath(prior.repo || task.repo || undefined);
       const taskRuns = (await listRuns(workspace)).filter((run) => run.taskId === taskId);
-      const recommendation = recommendRollover(taskRuns, previousSessionId, prior.maxAiCredits ?? null);
+      const recommendation = recommendRollover(taskRuns, previousSessionId, Math.max(30, prior.maxAiCredits ?? 30), {
+        role: workerRole,
+        targetAiCredits: prior.targetAiCredits ?? null,
+      });
       const usageSummary = aggregateRunTelemetry(taskRuns.slice(-6));
 
       const sprintConstraints = sprint?.constraints || [];
@@ -990,7 +1042,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       const approvedScopeChanges = task.approvedScopeChanges || [];
       const baseline = task.baselineSnapshotId || null;
 
-      const newSessionId = `worker-${randomUUID()}`;
+      const newSessionId = `${workerRole === "scout" ? "scout" : "worker"}-${randomUUID()}`;
       const runId = `run-${randomUUID()}`;
       const createdAt = new Date().toISOString();
 
@@ -1294,7 +1346,7 @@ ${message}`;
         }
 
         recoveredFromSessionId = resolvedSessionId;
-        activeSessionId = `worker-${randomUUID()}`;
+        activeSessionId = `${workerRole === "scout" ? "scout" : "worker"}-${randomUUID()}`;
         const recoveryCapability = workerSessionTools(workerRole, resolvedRepo);
         session = await copilot.createSession({
           sessionId: activeSessionId,
@@ -1471,7 +1523,11 @@ ${message}`);
         rolloverRecommendation: recommendRollover(
           (await listRuns(workspace)).filter((run) => run.taskId === worker.taskId),
           worker.sessionId,
-          worker.maxAiCredits ?? null,
+          Math.max(30, worker.maxAiCredits ?? 30),
+          {
+            role: worker.role || (worker.profile === "scout" ? "scout" : "implementation"),
+            targetAiCredits: worker.targetAiCredits ?? null,
+          },
         ),
         guidance: worker.status === "running" && worker.ownerInstanceId === MCP_INSTANCE_ID
           ? "Still running in this MCP instance. Wait/check again; do not spawn a replacement lane because of a timeout."
@@ -1532,7 +1588,11 @@ ${message}`);
       const rolloverRecommendation = recommendRollover(
         allRuns.filter((run) => run.taskId === resolvedTaskId),
         recommendationSessionId,
-        recommendationWorker?.maxAiCredits ?? null,
+        recommendationWorker ? Math.max(30, recommendationWorker.maxAiCredits ?? 30) : null,
+        {
+          role: recommendationWorker?.role || (recommendationWorker?.profile === "scout" ? "scout" : "implementation"),
+          targetAiCredits: recommendationWorker?.targetAiCredits ?? null,
+        },
       );
       return textResult({
         workspace: resolveWorkspace(workspace),
