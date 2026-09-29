@@ -32,6 +32,7 @@ export type DecisionRequest = {
   persistHint?: "decision" | "constraint" | "preference" | "scope_approval" | "none";
   status: "pending" | "resolved" | "cancelled";
   answer?: string | null;
+  resolutionCode?: string | null;
   createdAt: string;
   resolvedAt?: string | null;
 };
@@ -87,6 +88,8 @@ export type WorkerState = {
   lastCredits?: number | null;
   lastRunId?: string | null;
   ownerInstanceId?: string | null;
+  rolloverFromSessionId?: string | null;
+  rolloverReason?: string | null;
 };
 
 export type WorkersFile = { workers: WorkerState[] };
@@ -520,6 +523,7 @@ export async function resolveDecision(input: {
   answer: string;
   persistAs?: "decision" | "constraint" | "preference" | "scope_approval" | "none";
   persistedText?: string;
+  resolutionCode?: string;
 }) {
   const sprint = await loadSprint(input.workspace);
   if (!sprint) throw new Error("No active sprint. Call ensure_sprint first.");
@@ -533,6 +537,7 @@ export async function resolveDecision(input: {
 
   decision.status = "resolved";
   decision.answer = input.answer.trim();
+  decision.resolutionCode = input.resolutionCode?.trim() || null;
   decision.resolvedAt = now();
 
   const persistAs = input.persistAs || decision.persistHint || "none";
