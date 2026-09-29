@@ -64,6 +64,7 @@ exec agy --agent copilot-orchestrator --dangerously-skip-permissions "$@"
 EOM
 chmod +x "$MCP_BIN" "$ORCH_BIN" "$CODEX_BIN" "$AGY_BIN"
 ok "Launchers: copilot-workers-mcp, copilot-orchestrator, codex-orchestrator (Full Access), agy-orchestrator (copilot-orchestrator agent + skip permissions)"
+warn "codex-orchestrator and agy-orchestrator intentionally disable normal permission prompts. Use them only in repositories/environments you trust."
 
 log "3/9 Copilot CLI prerequisite"
 if ! command -v copilot >/dev/null; then
@@ -117,7 +118,8 @@ server.update({
     'ORCHESTRATOR_CODEGRAPH':'auto',
     'ORCHESTRATOR_CODEGRAPH_MAX_OUTPUT_CHARS':'24000',
     'ORCHESTRATOR_WORKER_TURN_TIMEOUT_MS':'3600000',
-    'ORCHESTRATOR_BUDGET_RESERVE_CREDITS':'2'
+    'ORCHESTRATOR_BUDGET_RESERVE_CREDITS':'2',
+    'ORCHESTRATOR_CODE_PROFILE_TARGET_AI_CREDITS':'6'
   },
   'disabled':False
 })
@@ -184,6 +186,7 @@ ORCHESTRATOR_CODEGRAPH = "auto"
 ORCHESTRATOR_CODEGRAPH_MAX_OUTPUT_CHARS = "24000"
 ORCHESTRATOR_WORKER_TURN_TIMEOUT_MS = "3600000"
 ORCHESTRATOR_BUDGET_RESERVE_CREDITS = "2"
+ORCHESTRATOR_CODE_PROFILE_TARGET_AI_CREDITS = "6"
 EOM
 cp "$INSTALL_DIR/integrations/codex/SKILL.md" "$CODEX_SKILL"
 ok "Codex profile + \$orchestrate skill configured"
