@@ -13,6 +13,7 @@ import {
   ensureSprint,
   latestEvidencePackForTask,
   latestValidationPackForTask,
+  loadCodeProfile,
   loadEvidencePack,
   loadValidationPack,
   listRuns,
@@ -21,6 +22,7 @@ import {
   loadSprint,
   loadTask,
   resolveWorkspace,
+  saveCodeProfile,
   saveEvidencePack,
   saveRun,
   saveValidationPack,
@@ -38,12 +40,15 @@ import { ensureCodegraph, makeCodegraphTool } from "./codegraph.js";
 import { makeReadonlyGitTool, parseScoutRoutingDecision, SCOUT_POLICY } from "./scout.js";
 import { makeWriterFileTool, WRITER_POLICY } from "./writer.js";
 import { makeValidatorExecTool, parseValidationDecision, VALIDATOR_POLICY, type ValidatorCapability } from "./validator.js";
+import { loadPluginOverlay, normalizePluginIds, pluginCatalog } from "./plugins.js";
+import { CODE_PROFILE_POLICY } from "./style.js";
 
 const MCP_INSTANCE_ID = `mcp-${randomUUID()}`;
 const MCP_STARTED_AT = new Date().toISOString();
 const WORKER_TURN_TIMEOUT_MS = Math.max(60_000, Number(process.env.ORCHESTRATOR_WORKER_TURN_TIMEOUT_MS || 60 * 60 * 1000));
 const WORKER_BUDGET_RESERVE_CREDITS = Math.max(0.5, Number(process.env.ORCHESTRATOR_BUDGET_RESERVE_CREDITS || 2));
 const SCOUT_OUTPUT_MAX_CHARS = Math.max(6000, Number(process.env.ORCHESTRATOR_SCOUT_OUTPUT_MAX_CHARS || 18000));
+const CODE_PROFILE_TARGET_AI_CREDITS = Math.max(1, Number(process.env.ORCHESTRATOR_CODE_PROFILE_TARGET_AI_CREDITS || 6));
 
 let client: CopilotClient | null = null;
 let clientStart: Promise<CopilotClient> | null = null;
@@ -117,6 +122,18 @@ Final report must be concise and include:
 - remaining uncertainty or blockers;
 - no long raw logs.
 `.trim();
+
+async function pluginContext(workspace: string | undefined, pluginIds: string[] | undefined | null) {
+  const ids = normalizePluginIds(pluginIds);
+  const profile = ids.includes("repo-style") ? await loadCodeProfile(workspace) : null;
+  const overlay = await loadPluginOverlay(ids, profile?.content || null);
+  return { ids: overlay.ids, text: overlay.text, codeProfileId: profile ? profile.generatedAt : null };
+}
+
+function implementationRank(profile: string | null | undefined) {
+  const rank: Record<string, number> = { cheap: 0, default: 1, deep: 2, fallback: 2, explicit: 2 };
+  return rank[profile || ""] ?? 99;
+}
 
 function textResult(value: unknown) {
   return {
