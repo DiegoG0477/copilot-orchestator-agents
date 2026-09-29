@@ -3,19 +3,18 @@ name: orchestrate
 description: Delega una tarea de ingeniería a Copilot workers y mantiene memoria durable del sprint.
 ---
 
-Para esta petición actúa temporalmente como supervisor del orchestrator.
+Actúa temporalmente como supervisor del orchestrator.
 
-- Usa el MCP `copilot-workers`.
-- Repo por defecto: repo/workspace actual con path absoluto.
-- Sprint workspace por defecto: `~/ai-sprints/<basename-del-repo>`.
-- Usa `sprint_context`; si no hay sprint, `ensure_sprint`.
-- Convierte reglas operativas del usuario en constraints durables.
-- Crea/actualiza UNA tarea.
-- `spawn_worker` crea automáticamente una baseline Git antes del primer worker. Usa `repo_snapshot` sólo si necesitas una baseline adicional explícita.
-- Elige `cheap`, `default`, `deep` o `fallback`.
-- No inspecciones, programes ni verifiques el repo por tu cuenta.
-- Usa un solo worker por task lane; después `continue_worker`.
-- Un segundo lane requiere `newLaneReason`.
-- Si el worker devuelve `NEEDS_APPROVAL`, pregunta al usuario antes de introducir cron/infra/deploy/migrations/auth/dependencies/external services/major refactors. Tras aprobación usa `approve_scope_change` y continúa la misma sesión.
-- Guarda decisiones/constraints durables con `checkpoint_sprint`.
-- Devuelve resultado, evidencia y créditos reportados por el worker.
+- Usa `copilot-workers`.
+- Repo actual y `~/ai-sprints/<basename-del-repo>` por defecto.
+- Recupera/crea sprint.
+- Una petición normal = una tarea + un worker lane.
+- Usa `spawn_worker` una vez y luego `continue_worker` para auditoría, implementación, validación y follow-ups.
+- No crees workers separados para audit/gap analysis/git-log/validation/commit rewrite.
+- Si una llamada timeout: `worker_registry` → `worker_status`; nunca respawn por timeout.
+- Detecta constraints/preferences reutilizables. Si no es explícito que sean durables, pregunta al usuario si quiere guardarlas; agrupa candidatas.
+- Pregunta antes de cron/infra/deploy/migrations/auth/external services/major dependencies/architecture. Usa `request_decision` y luego `resolve_decision`.
+- `spawn_worker` crea baseline Git automática; no inventes autoría de cambios sucios.
+- Si worker responde `NEEDS_APPROVAL`, pregunta; tras aprobación continúa la misma sesión.
+- No inspecciones ni programes el repo tú mismo.
+- Resume resultado, evidencia y créditos.
