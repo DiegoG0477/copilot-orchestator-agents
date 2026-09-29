@@ -11,6 +11,7 @@ import {
   checkpointSprint,
   createTask,
   ensureSprint,
+  listRuns,
   listTasks,
   listWorkers,
   loadSprint,
@@ -25,6 +26,7 @@ import {
 } from "./state.js";
 import { loadModelProfiles, modelProfilesPath, resolveModelProfile } from "./models.js";
 import { snapshotRepo } from "./git.js";
+import { aggregateRunTelemetry, attachTurnTelemetry, safeUsageSnapshot } from "./telemetry.js";
 
 const MCP_INSTANCE_ID = `mcp-${randomUUID()}`;
 const MCP_STARTED_AT = new Date().toISOString();
@@ -148,7 +150,7 @@ async function persistApprovalDecision(workspace: string | undefined, taskId: st
 
 function buildServer() {
   const server = new McpServer(
-    { name: "copilot-workers", version: "0.3.5" },
+    { name: "copilot-workers", version: "0.3.6" },
     {
       instructions: `
 Technology-agnostic control plane. The supervisor manages sprint memory and delegates implementation to Copilot worker sessions.
