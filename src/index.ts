@@ -1113,11 +1113,13 @@ COST TARGET
           const taskWorkers = durableTask.workerSessions
             .map((id) => existingWorkers.find((w) => w.sessionId === id))
             .filter(Boolean) as Array<any>;
-          const hasImplementation = taskWorkers.some((w) => w.role !== "scout");
-          const allScoutCompleted = taskWorkers.length > 0 && taskWorkers.every((w) => w.role === "scout" && w.status === "completed");
-          if (hasImplementation || !allScoutCompleted) {
+          const hasImplementation = taskWorkers.some((w) => w.role !== "scout" && w.role !== "writer");
+          const allPrepCompleted = taskWorkers.length > 0 && taskWorkers.every((w) =>
+            (w.role === "scout" || w.role === "writer") && w.status === "completed"
+          );
+          if (hasImplementation || !allPrepCompleted) {
             const previous = durableTask.workerSessions[durableTask.workerSessions.length - 1];
-            throw new Error(`Task ${durableTask.id} already has worker session ${previous}. Use continue_worker for an existing implementation lane. A completed scout may hand off once to the first implementation worker automatically; otherwise pass newLaneReason only for a genuine escalation/review lane.`);
+            throw new Error(`Task ${durableTask.id} already has worker session ${previous}. Use continue_worker for an existing implementation lane. Completed scout/writer preparation may hand off once to the first implementation worker automatically; otherwise pass newLaneReason only for a genuine escalation/review lane.`);
           }
         }
         await updateTask({ workspace, id: durableTask.id, status: "active" });
