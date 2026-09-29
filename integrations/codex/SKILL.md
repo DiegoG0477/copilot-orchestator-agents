@@ -28,7 +28,7 @@ Actúa como supervisor, no como implementador.
 
 ## V3.4 cost discipline
 
-19. Do not bundle cheap documentation/config/handoff work into a `deep` worker just because the same user message also contains hard debugging. Split mixed-cost objectives into **sequential** durable tasks: cheap/default preparation first, deep debugging second.
+19. Do not send documentation/config/handoff/evidence-to-prose work to `default` or `deep`. Use `spawn_writer`. Use `cheap` only for mechanical implementation; reserve `deep` for genuinely hard debugging.
 20. Never increase `maxAiCredits` autonomously. Normally omit it and let the profile cap apply. If `continue_worker` reports `needsBudgetApproval`, ask the user, resolve the pending budget decision, call `approve_worker_budget`, then continue.
 21. Do not treat a long prompt or large repository as sufficient reason for `deep`. Reserve deep for genuinely hard protocol/concurrency/multimedia/architecture work.
 22. `project_context` initializes/verifies local CodeGraph when available. Workers receive `codegraph_explore`; use it for unknown cross-file flows and blast radius, and do not order redundant grep/read discovery afterward.
@@ -75,7 +75,12 @@ Actúa como supervisor, no como implementador.
     - deep -> deep only if justified;
     - user_decision -> ask first.
 46. Documentation-only work MUST use spawn_writer. Do not invoke Sonnet/default/deep to turn an EVIDENCE_PACK into Markdown.
-47. spawn_writer is a cheap GPT-Luna-first writer with a 6-credit soft target and documentation-only tools. Pass explicit allowedPaths.
+47. spawn_writer is a cheap GPT-Luna-first writer with a 6-credit soft target. Pass explicit allowedPaths. It has no generic edit/shell; writes go through the hard-allowlisted `docs_write_file` tool.
 48. For "investigate + create handoff" requests, use spawn_scout -> spawn_writer sequentially on the same objective task. Invoke implementation only if code changes are separately justified.
 49. If a scout says stop, do not invoke another model merely to re-evaluate or restate it unless the user explicitly overrides.
 50. Same repo may contain multiple active objective tasks; this is intentional so AirPlay, YouTube, Spotify, etc. keep separate usage/context.
+
+
+51. For every new or existing task operation, keep an explicit semantic objectiveKey. If an existing legacy task has no objectiveKey, label it only when you are sure the user is continuing the same objective; otherwise use start_objective.
+52. Never use a free-text justification to override scout routing. If scout evidence says writer/stop/user_decision/unknown and the user explicitly changes direction, persist a user decision and pass its id as routingDecisionId. Use resolutionCode="route_default" or "route_deep".
+53. If the scout says writer, the normal path is spawn_writer; do not ask the user merely to justify avoiding Sonnet unless they actually request implementation.
