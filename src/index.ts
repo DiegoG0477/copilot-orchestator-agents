@@ -924,7 +924,98 @@ When the user changes to a materially different technical objective (for example
         workKind: z.enum(["investigation","validation","documentation","implementation","mixed"]).optional(),
       }),
     },
-    async (input) => textResult(await updateTask(input)),
+    async (input) => {
+      if (input.status === "completed") {
+        const task = await loadTask(input.workspace, input.id);
+        if (!task) throw new Error(`Unknown task ${input.id}`);
+        if (task.workKind !== "documentation") {
+          throw new Error("Engineering/investigation/validation tasks cannot be marked completed with update_task. Use finalize_task so the latest post-change validation gate is checked.");
+        }
+      }
+      return textResult(await updateTask(input));
+    },
+  );
+
+  server.registerTool(
+    "finalize_task",
+    {
+      description: "Mark an engineering task completed only after a post-change validation pack is green. Prevents worker completion from being mistaken for task acceptance.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        taskId: z.string().min(1),
+        validationId: z.string().optional().describe("Optional exact VALID-* id. Defaults to the task's latest validation pack."),
+        summary: z.string().optional(),
+      }),
+    },
+    async ({ workspace, taskId, validationId, summary }) => {
+      const task = await loadTask(workspace, taskId);
+      if (!task) throw new Error(`Unknown task ${taskId}`);
+      if (task.workKind === "documentation") {
+        const completed = await updateTask({
+          workspace,
+          id: taskId,
+          status: "completed",
+          blockedReason: null,
+          latestResult: summary || task.latestResult || "Documentation task completed.",
+        });
+        return textResult({ task: completed, validationRequired: false });
+      }
+
+      const validation = validationId
+        ? await loadValidationPack(workspace, validationId)
+        : await latestValidationPackForTask(workspace, taskId);
+      if (!validation) {
+        throw new Error("Cannot finalize engineering task without a validation pack. Run Validator after the latest implementation changes.");
+      }
+      if (validation.taskId !== taskId) {
+        throw new Error(`Validation pack ${validation.id} belongs to ${validation.taskId}, not ${taskId}.`);
+      }
+      if (validation.recommendedAction !== "stop") {
+        throw new Error(`Validation ${validation.id} recommends '${validation.recommendedAction}', not stop. Task remains active.`);
+      }
+
+      const workers = await listWorkers(workspace);
+      const running = task.workerSessions
+        .map((id) => workers.find((w) => w.sessionId === id))
+        .filter((w) => w?.status === "running");
+      if (running.length) {
+        throw new Error(`Cannot finalize while workers are still running: ${running.map((w) => w!.sessionId).join(", ")}`);
+      }
+
+      const taskRuns = (await listRuns(workspace)).filter((run) => run.taskId === taskId);
+      const lastImplementation = [...taskRuns]
+        .filter((run) => run.role === "implementation" || String(run.kind || "").startsWith("worker.spawn") || String(run.kind || "") === "worker.continue" || String(run.kind || "") === "worker.rollover")
+        .sort((a, b) => Date.parse(String(b.finishedAt || b.createdAt || "")) - Date.parse(String(a.finishedAt || a.createdAt || "")))[0];
+      if (lastImplementation) {
+        const validationAt = Date.parse(String(validation.createdAt || ""));
+        const implementationAt = Date.parse(String(lastImplementation.finishedAt || lastImplementation.createdAt || ""));
+        if (Number.isFinite(validationAt) && Number.isFinite(implementationAt) && validationAt < implementationAt) {
+          throw new Error(`Validation ${validation.id} predates the latest implementation run ${lastImplementation.runId}. Revalidate current code before finalizing.`);
+        }
+      }
+
+      const sprint = await loadSprint(workspace);
+      const pending = (sprint?.pendingDecisions || []).filter((d) => d.taskId === taskId && d.status === "pending");
+      if (pending.length) {
+        throw new Error(`Cannot finalize with pending task decisions: ${pending.map((d) => d.id).join(", ")}`);
+      }
+
+      const completed = await updateTask({
+        workspace,
+        id: taskId,
+        status: "completed",
+        blockedReason: null,
+        latestResult: summary || `Accepted by ${validation.id}: ${clip(validation.content || "", 4000)}`,
+        latestValidationPackId: validation.id,
+      });
+      return textResult({
+        task: completed,
+        validationRequired: true,
+        validationId: validation.id,
+        validationCreatedAt: validation.createdAt,
+        guidance: "Task finalized only after a green post-change validation pack.",
+      });
+    },
   );
 
   server.registerTool(
