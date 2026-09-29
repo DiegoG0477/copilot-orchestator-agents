@@ -900,7 +900,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       inputSchema: z.object({
         workspace: workspaceField,
         taskId: z.string().min(1),
-        newMaxAiCredits: z.number().min(5).max(500),
+        newMaxAiCredits: z.number().min(30).max(500),
         decisionId: z.string().min(1).describe("Resolved budget decision id proving that the user approved the increase."),
       }),
     },
@@ -974,7 +974,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         }
         const resolved = await resolveModelProfile(targetProfile);
         resolvedModel = resolved.model;
-        resolvedMaxAiCredits = resolved.maxAiCredits ?? 30;
+        resolvedMaxAiCredits = Math.max(30, resolved.maxAiCredits ?? 30);
       }
 
       const resolvedRepo = resolveRepoPath(prior.repo || task.repo || undefined);
@@ -1221,7 +1221,7 @@ ${message}`;
         repo: z.string().optional().describe("Omit to reuse the persisted worker repo/current launch repo. '~/' is expanded safely."),
         taskId: z.string().optional().describe("Task id. Can be used instead of sessionId."),
         message: z.string().min(1),
-        maxAiCredits: z.number().min(5).max(500).optional().describe("Optional lower/equal cap only. Cannot increase the persisted worker cap; scout sessions may have caps below 30."),
+        maxAiCredits: z.number().min(30).max(500).optional().describe("Optional lower/equal SDK cap only. Copilot sessions require >=30; scout soft targets are stored separately."),
       }),
     },
     async ({ workspace, sessionId, repo, taskId, message, maxAiCredits }) => {
@@ -1247,7 +1247,7 @@ ${message}`;
       const workerRole: "scout" | "implementation" | "reviewer" = prior.role || (prior.profile === "scout" ? "scout" : "implementation");
       const durableTaskId = taskId || prior.taskId || undefined;
       const resolvedRepo = resolveRepoPath(repo || prior.repo);
-      const persistedBudget = prior.maxAiCredits ?? 30;
+      const persistedBudget = Math.max(30, prior.maxAiCredits ?? 30);
       if (maxAiCredits !== undefined && maxAiCredits > persistedBudget) {
         throw new Error(`Cannot increase worker budget from ${persistedBudget} to ${maxAiCredits} inside continue_worker. Ask the user first, resolve the budget decision, then call approve_worker_budget.`);
       }
