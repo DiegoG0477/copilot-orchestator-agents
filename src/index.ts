@@ -1158,8 +1158,8 @@ COST TARGET
       if (durableTask.workKind === "documentation") {
         throw new Error(`Task ${durableTask.id} is documentation-only. Use spawn_writer; default/deep implementation workers are blocked for this work kind.`);
       }
-      if (evidenceAction === "writer") {
-        throw new Error(`Scout evidence ${scoutEvidence?.id} recommends documentation-only follow-up. Use spawn_writer instead of an implementation worker.`);
+      if (evidenceAction === "writer" && !routingOverrideReason?.trim()) {
+        throw new Error(`Scout evidence ${scoutEvidence?.id} recommends documentation-only follow-up. Use spawn_writer instead of an implementation worker. Only bypass after the user explicitly changes the requested deliverable, using routingOverrideReason.`);
       }
       if ((evidenceAction === "stop" || evidenceAction === "user_decision") && !routingOverrideReason?.trim()) {
         throw new Error(`Scout evidence ${scoutEvidence?.id} recommends '${evidenceAction}'. Do not invoke an implementation model until the user explicitly overrides/resolves that routing decision; pass routingOverrideReason only after explicit authorization.`);
