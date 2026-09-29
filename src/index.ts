@@ -560,14 +560,75 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       const baseline = durableTask?.baselineSnapshotId || null;
 
       const copilot = await getClient();
-      const session = await copilot.resumeSession(resolvedSessionId, {
-        workingDirectory: resolvedRepo,
-        streaming: true,
-        availableTools: ["bash", "edit", "view", "grep", "glob"],
-        sessionLimits: { maxAiCredits: resolvedContinueCredits },
-        onPermissionRequest: async () => ({ kind: "approve-once" }),
-      });
+      let activeSessionId = resolvedSessionId;
+      let recoveredFromSessionId: string | null = null;
+      let session;
+      try {
+        session = await copilot.resumeSession(resolvedSessionId, {
+          workingDirectory: resolvedRepo,
+          streaming: true,
+          availableTools: ["bash", "edit", "view", "grep", "glob"],
+          sessionLimits: { maxAiCredits: resolvedContinueCredits },
+          onPermissionRequest: async () => ({ kind: "approve-once" }),
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        const looksMissing = /unknown|not found|missing|does not exist|no such session/i.test(message);
+        if (!looksMissing || !durableTaskId || !durableTask) throw error;
+
+        let recoveryModel = prior.model;
+        if (!recoveryModel || recoveryModel === "unknown") {
+          if (prior.profile && prior.profile !== "explicit") {
+            recoveryModel = (await resolveModelProfile(prior.profile)).model;
+          } else {
+            recoveryModel = (await resolveModelProfile("default")).model;
+          }
+        }
+
+        recoveredFromSessionId = resolvedSessionId;
+        activeSessionId = `worker-${randomUUID()}`;
+        session = await copilot.createSession({
+          sessionId: activeSessionId,
+          model: recoveryModel,
+          workingDirectory: resolvedRepo,
+          streaming: true,
+          availableTools: ["bash", "edit", "view", "grep", "glob"],
+          sessionLimits: { maxAiCredits: resolvedContinueCredits },
+          onPermissionRequest: async () => ({ kind: "approve-once" }),
+        });
+
+        await upsertWorker(workspace, {
+          ...prior,
+          status: "paused",
+          updatedAt: new Date().toISOString(),
+          lastRunId: runId,
+        });
+        await upsertWorker(workspace, {
+          sessionId: activeSessionId,
+          taskId: durableTaskId,
+          repo: resolvedRepo,
+          profile: prior.profile ?? null,
+          model: recoveryModel,
+          maxAiCredits: resolvedContinueCredits,
+          status: "running",
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          lastCredits: 0,
+          lastRunId: runId,
+        });
+        await updateTask({ workspace, id: durableTaskId, workerSessionId: activeSessionId, status: "active", blockedReason: null });
+      }
+
       if (durableTaskId) await updateTask({ workspace, id: durableTaskId, status: "active", blockedReason: null });
+      const recoveryHandoff = recoveredFromSessionId
+        ? `RECOVERY HANDOFF
+The previous Copilot session ${recoveredFromSessionId} became unavailable after a runtime/MCP restart. This is a replacement session for the SAME durable task lane, not a new objective.
+Task goal: ${durableTask?.goal || "(unknown)"}
+Previous worker result: ${clip(durableTask?.latestResult || "(none)", 4000)}
+Continue from the repository's current state and the follow-up below. Do not redo broad discovery unless needed.
+
+`
+        : "";
       const response = await session.sendAndWait({ prompt: `${WORKER_POLICY}
 
 SPRINT CONSTRAINTS
@@ -585,7 +646,7 @@ ${approvedScopeChanges.length ? approvedScopeChanges.map((x) => `- ${x}`).join("
 REPOSITORY BASELINE
 ${baseline ? `Baseline snapshot: ${baseline}.` : "No baseline snapshot is attached."}
 
-FOLLOW-UP
+${recoveryHandoff}FOLLOW-UP
 ${message}` });
       const metrics = await session.rpc.usage.getMetrics();
       const aiCredits = (metrics.totalNanoAiu ?? 0) / 1e9;
@@ -593,9 +654,9 @@ ${message}` });
       const createdAt = prior?.createdAt || new Date().toISOString();
       const needsApproval = /\bNEEDS_APPROVAL\b/.test(answer);
       const pendingDecision = needsApproval && durableTaskId
-        ? await persistApprovalDecision(workspace, durableTaskId, resolvedSessionId, answer)
+        ? await persistApprovalDecision(workspace, durableTaskId, activeSessionId, answer)
         : null;
-      await upsertWorker(workspace, { sessionId: resolvedSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId });
+      await upsertWorker(workspace, { sessionId: activeSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId });
       if (durableTaskId) await updateTask({
         workspace,
         id: durableTaskId,
@@ -603,10 +664,10 @@ ${message}` });
         blockedReason: needsApproval ? "Worker requested explicit scope approval. Review its NEEDS_APPROVAL report with the user." : null,
         latestResult: answer,
         latestCredits: aiCredits,
-        workerSessionId: resolvedSessionId,
+        workerSessionId: activeSessionId,
       });
-      await saveRun(workspace, { runId, kind: "worker.continue", sessionId: resolvedSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, aiCredits, needsApproval, pendingDecisionId: pendingDecision?.id || null, answer, finishedAt: new Date().toISOString() });
-      return textResult({ taskId: durableTaskId ?? null, sessionId: resolvedSessionId, runId, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, aiCredits, needsApproval, pendingDecision, result: answer });
+      await saveRun(workspace, { runId, kind: "worker.continue", sessionId: activeSessionId, recoveredFromSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, aiCredits, needsApproval, pendingDecisionId: pendingDecision?.id || null, answer, finishedAt: new Date().toISOString() });
+      return textResult({ taskId: durableTaskId ?? null, sessionId: activeSessionId, recoveredFromSessionId, runId, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, aiCredits, needsApproval, pendingDecision, result: answer });
     },
   );
 
