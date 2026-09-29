@@ -31,6 +31,7 @@ export type DecisionRequest = {
   recommendation?: string | null;
   context?: string | null;
   sourceWorkerSessionId?: string | null;
+  requiresFreshUserReply?: boolean;
   persistHint?: "decision" | "constraint" | "preference" | "scope_approval" | "none";
   status: "pending" | "resolved" | "cancelled";
   answer?: string | null;
@@ -717,6 +718,7 @@ export async function requestDecision(input: {
   recommendation?: string;
   context?: string;
   sourceWorkerSessionId?: string;
+  requiresFreshUserReply?: boolean;
   persistHint?: DecisionRequest["persistHint"];
 }) {
   const sprint = await loadSprint(input.workspace);
@@ -738,6 +740,7 @@ export async function requestDecision(input: {
     recommendation: input.recommendation?.trim() || null,
     context: input.context?.trim() || null,
     sourceWorkerSessionId: input.sourceWorkerSessionId || null,
+    requiresFreshUserReply: Boolean(input.requiresFreshUserReply),
     persistHint: input.persistHint || "none",
     status: "pending",
     answer: null,
@@ -756,6 +759,7 @@ export async function resolveDecision(input: {
   persistAs?: "decision" | "constraint" | "preference" | "scope_approval" | "none";
   persistedText?: string;
   resolutionCode?: string;
+  freshUserReply?: boolean;
 }) {
   const sprint = await loadSprint(input.workspace);
   if (!sprint) throw new Error("No active sprint. Call ensure_sprint first.");
@@ -766,6 +770,9 @@ export async function resolveDecision(input: {
   const decision = sprint.pendingDecisions.find((d) => d.id === input.decisionId);
   if (!decision) throw new Error(`Unknown decision ${input.decisionId}`);
   if (decision.status !== "pending") throw new Error(`Decision ${decision.id} is already ${decision.status}`);
+  if (decision.requiresFreshUserReply && input.freshUserReply !== true) {
+    throw new Error(`Decision ${decision.id} requires a fresh user reply. Do not self-resolve from an earlier/general authorization. Present the decision to the user, wait for a new user message, then call resolve_decision with freshUserReply=true and the user's answer.`);
+  }
 
   decision.status = "resolved";
   decision.answer = input.answer.trim();
