@@ -1839,7 +1839,13 @@ ${message}`);
       if (durableTaskId) await updateTask({
         workspace,
         id: durableTaskId,
-        status: needsApproval ? "blocked" : (workerRole === "scout" ? "active" : "completed"),
+        status: needsApproval
+          ? "blocked"
+          : workerRole === "scout"
+            ? "active"
+            : workerRole === "writer" && durableTask?.workKind !== "documentation"
+              ? "active"
+              : "completed",
         blockedReason: needsApproval ? "Worker requested explicit scope approval. Review its NEEDS_APPROVAL report with the user." : null,
         latestResult: workerRole === "scout" && scoutEvidence ? `Scout evidence pack ${scoutEvidence.id} ready.` : answer,
         latestCredits: aiCredits,
