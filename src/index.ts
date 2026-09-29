@@ -179,6 +179,33 @@ function resolveRepoPath(repo?: string | null) {
   return path.resolve(base, expanded);
 }
 
+function requireObjectiveMatch(
+  task: { id: string; objectiveKey?: string | null },
+  objectiveKey: string | undefined,
+  operation: string,
+) {
+  const taskKey = (task.objectiveKey || "").trim().toLowerCase();
+  const requestedKey = (objectiveKey || "").trim().toLowerCase();
+  if (!taskKey) {
+    throw new Error(`${operation}: task ${task.id} is legacy/unclassified. If this is the same objective, label it once with update_task(objectiveKey=...). If the focus changed, use start_objective.`);
+  }
+  if (!requestedKey) {
+    throw new Error(`${operation}: objectiveKey is required for existing task ${task.id} ('${taskKey}'). This prevents accidental cross-objective reuse.`);
+  }
+  if (taskKey !== requestedKey) {
+    throw new Error(`${operation}: objective mismatch. Task ${task.id} is '${taskKey}', requested '${requestedKey}'. Use start_objective instead of reusing this task.`);
+  }
+  return taskKey;
+}
+
+function requireObjectiveForNewTask(objectiveKey: string | undefined, operation: string) {
+  const key = (objectiveKey || "").trim().toLowerCase();
+  if (!key) {
+    throw new Error(`${operation}: objectiveKey is required when creating a new engineering task. Prefer start_objective for semantic isolation.`);
+  }
+  return key;
+}
+
 function currentProjectContext() {
   return {
     launchCwd: process.env.ORCHESTRATOR_LAUNCH_CWD || process.cwd(),
