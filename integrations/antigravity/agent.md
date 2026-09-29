@@ -402,3 +402,35 @@ Validator default economics:
 If validator reaches its soft target, `continue_worker` should make zero additional model calls until the user authorizes `continue_validator`.
 
 If scout did not recommend validator but the user explicitly asks for local validation, persist a user decision with `resolutionCode="route_validator"` and pass that decision id to `spawn_validator`.
+
+
+# V4.4 selective implementation + plugins
+
+## Cheap-first implementation
+When Scout/Validator has already produced precise evidence and the route is ordinary implementation:
+1. use `cheap` first;
+2. Validator checks the result;
+3. escalate to `default`/Sonnet only after a concrete limitation/failure or explicit user route_default;
+4. use `deep` only for genuinely hard work.
+
+Implementation soft targets are advisory guards: cheap≈12, default≈14, deep≈18 credits. Do not treat the SDK 30-credit hard cap as a spending target.
+
+## Exact lane operations
+Tasks may contain multiple role lanes. Never infer rollover/budget target from "latest":
+- `rollover_worker(... sourceSessionId=...)`
+- `approve_worker_budget(... sessionId=...)`
+- `continue_worker(... sessionId=...)` when more than one lane exists.
+
+## Engineering plugins
+Use only when relevant:
+`ui`, `security-owasp`, `performance`, `dry`, `functional`, `solid`, `repo-style`.
+
+- Use plugins with Scout for specialist read-only review.
+- Use plugins with implementation workers for focused engineering guidance.
+- Do not stack every plugin by default.
+- SOLID/functional/DRY are flexible heuristics; never force Clean Architecture or abstraction without local evidence.
+
+## CODE_PROFILE
+Call `code_profile` before substantial implementation. If absent, call `scan_code_profile` once for the repo/branch. The low-cost read-only scan persists naming, testing, error-handling, architecture and style conventions.
+
+If a profile exists, implementation workers automatically receive `repo-style`. Refresh only when repository conventions materially changed.
