@@ -32,7 +32,7 @@ V3.3 is based on real usage with dirty repositories and partially implemented fe
 
 V3.3 also tightens the Antigravity/Codex supervisor contracts so supervisors do not re-open the target repository to independently re-solve worker conclusions.
 
-The control-plane MCP now exposes 21 tools; CodeGraph is exposed separately as a local custom tool inside Copilot worker sessions.n addition to the V3.3 control-plane tools, later hardening adds `project_context` and `task_usage`.
+The control-plane MCP now exposes 22 tools; CodeGraph is exposed separately as a local custom tool inside Copilot worker sessions. Later hardening adds `project_context`, `task_usage`, `approve_worker_budget`, and `rollover_worker`.
 
 ## V3 changes
 
@@ -841,3 +841,114 @@ npm run build
 ```
 
 Then fully restart `agy` and `codex-orchestrator`.
+
+
+## V3.4 context rollover
+
+V3.4 can rotate the **physical Copilot session** without discarding the durable task.
+
+This addresses long-running lanes where the task is still valid but the model context has become expensive:
+
+```text
+TASK ZB-001
+├── worker session A  ← old, large context
+└── worker session B  ← fresh rollover, same durable task
+```
+
+### Telemetry-based recommendation
+
+`task_usage` and `worker_status` now include `rolloverRecommendation`.
+
+The recommendation scores observed signals such as:
+
+- cumulative session credits relative to its cap;
+- recent prompt cache-read share;
+- fresh input tokens per model call;
+- total recent fresh input;
+- context-window utilization;
+- compactions;
+- context-heavy model/tool-call ratio.
+
+The recommendation is one of:
+
+```text
+continue
+rollover
+ask
+```
+
+It does **not** automatically spend more credits. It is advisory until the user approves.
+
+### Budget-boundary decision
+
+When `continue_worker` reaches the configured budget reserve, it makes **no model call**. It creates a durable decision with:
+
+```text
+ROLLOVER
+  Start a fresh worker session for the SAME task
+  using the normal profile cap.
+
+INCREASE
+  Keep the existing session/context and raise its cap.
+
+STOP
+  Stop here.
+```
+
+If telemetry indicates context inefficiency, ROLLOVER is presented first and recommended.
+
+### Rollover approval flow
+
+```text
+needsBudgetApproval
+        ↓
+user chooses ROLLOVER
+        ↓
+resolve_decision(
+  resolutionCode="rollover"
+)
+        ↓
+rollover_worker(
+  taskId=...,
+  decisionId=...,
+  message="focused remaining work"
+)
+```
+
+The new session receives a compact handoff containing:
+
+- durable task goal;
+- acceptance criteria;
+- sprint/task constraints;
+- sprint preferences;
+- approved scope changes;
+- Git baseline id;
+- previous worker result;
+- compact recent usage/rollover signal;
+- focused remaining work.
+
+It explicitly tells the new worker not to redo broad discovery and to use CodeGraph first for unknown structural questions.
+
+### Cost safety
+
+A rollover requires explicit user approval because a fresh Copilot session gets a fresh normal profile cap. This prevents rollover from silently bypassing the budget controls.
+
+The target profile defaults to the previous profile. A rollover may move to the same or a cheaper logical profile (for example `deep → default`), but it may not silently escalate to a more expensive one.
+
+### Why rollover can be cheaper than increasing the old cap
+
+Continuing an old session can repeatedly process a large prompt/context even when prompt caching is partial. A fresh session trades that historical context for a compact durable handoff.
+
+The expected optimization is:
+
+```text
+old session:
+large context × many model calls
+
+vs.
+
+rollover:
+small handoff + CodeGraph-targeted rediscovery
+```
+
+The actual savings are measured with `task_usage`, not assumed.
