@@ -124,8 +124,9 @@ Final report must be concise and include:
 `.trim();
 
 async function pluginContext(workspace: string | undefined, pluginIds: string[] | undefined | null) {
+  const effectiveWorkspace = workspace || currentProjectContext().workspace;
   const ids = normalizePluginIds(pluginIds);
-  const profile = ids.includes("repo-style") ? await loadCodeProfile(workspace) : null;
+  const profile = ids.includes("repo-style") ? await loadCodeProfile(effectiveWorkspace) : null;
   const overlay = await loadPluginOverlay(ids, profile?.content || null);
   return { ids: overlay.ids, text: overlay.text, codeProfileId: profile ? profile.generatedAt : null };
 }
@@ -450,7 +451,8 @@ When the user changes to a materially different technical objective (for example
       inputSchema: z.object({ workspace: workspaceField }),
     },
     async ({ workspace }) => {
-      const profile = await loadCodeProfile(workspace);
+      const effectiveWorkspace = workspace || currentProjectContext().workspace;
+      const profile = await loadCodeProfile(effectiveWorkspace);
       return textResult({ found: Boolean(profile), profile });
     },
   );
@@ -467,7 +469,8 @@ When the user changes to a materially different technical objective (for example
     },
     async ({ workspace, repo, force }) => {
       const resolvedRepo = resolveRepoPath(repo);
-      const existing = await loadCodeProfile(workspace);
+      const effectiveWorkspace = workspace || currentProjectContext().workspace;
+      const existing = await loadCodeProfile(effectiveWorkspace);
       if (existing && !force) {
         return textResult({
           reused: true,
@@ -501,7 +504,7 @@ When the user changes to a materially different technical objective (for example
         const telemetry = telemetryCollector.finish(usageBefore, usageAfter);
         const content = clip(response?.data?.content ?? null, 18000);
         const project = currentProjectContext();
-        const saved = await saveCodeProfile(workspace, {
+        const saved = await saveCodeProfile(effectiveWorkspace, {
           schemaVersion: 1,
           repo: resolvedRepo,
           branch: project.branch || null,
@@ -511,7 +514,7 @@ When the user changes to a materially different technical objective (for example
           content,
           usage: compactTelemetry(telemetry),
         });
-        await saveRun(workspace, {
+        await saveRun(effectiveWorkspace, {
           runId,
           kind: "worker.style-profile",
           sessionId,
