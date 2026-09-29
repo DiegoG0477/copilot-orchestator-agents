@@ -641,6 +641,273 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
   );
 
   server.registerTool(
+    "rollover_worker",
+    {
+      description: "Retire the current Copilot session context and continue the SAME durable task in a fresh session with a compact handoff. Requires an explicitly resolved budget decision with resolutionCode='rollover'. Use when telemetry shows context/caching inefficiency or the user chooses fresh context instead of increasing the old session cap.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        taskId: z.string().min(1),
+        decisionId: z.string().min(1),
+        message: z.string().min(1).describe("The focused work to continue after rollover. Do not repeat the entire old prompt."),
+        profile: z.string().optional().describe("Optional same-or-cheaper profile for the fresh session. Defaults to the prior worker profile/model."),
+        reason: z.string().optional().describe("Short human-readable reason for the rollover."),
+      }),
+    },
+    async ({ workspace, taskId, decisionId, message, profile, reason }) => {
+      const sprint = await loadSprint(workspace);
+      const decision = sprint?.pendingDecisions?.find((d) => d.id === decisionId);
+      if (!decision || decision.status !== "resolved" || decision.category !== "budget" || decision.taskId !== taskId || decision.resolutionCode !== "rollover") {
+        throw new Error("rollover_worker requires a resolved budget decision for this task with resolutionCode='rollover'.");
+      }
+
+      const task = await loadTask(workspace, taskId);
+      if (!task) throw new Error(`Unknown task ${taskId}`);
+      const previousSessionId = task.workerSessions.at(-1);
+      if (!previousSessionId) throw new Error(`Task ${taskId} has no worker session to roll over.`);
+
+      const workers = await listWorkers(workspace);
+      const prior = workers.find((w) => w.sessionId === previousSessionId);
+      if (!prior) throw new Error(`Worker ${previousSessionId} not found.`);
+      if (prior.status === "running" && prior.ownerInstanceId === MCP_INSTANCE_ID) {
+        throw new Error(`Worker ${previousSessionId} is still running in this MCP instance. Wait/abort that turn before rolling over context.`);
+      }
+
+      const rank: Record<string, number> = { cheap: 0, default: 1, deep: 2, fallback: 2, explicit: 2 };
+      const priorProfile = prior.profile || "explicit";
+      const targetProfile = profile || (priorProfile !== "explicit" ? priorProfile : "explicit");
+
+      let resolvedProfileName = targetProfile;
+      let resolvedModel: string;
+      let resolvedMaxAiCredits: number;
+      if (targetProfile === "explicit") {
+        resolvedModel = prior.model;
+        resolvedMaxAiCredits = 30;
+      } else {
+        if ((rank[targetProfile] ?? 99) > (rank[priorProfile] ?? 99)) {
+          throw new Error(`rollover_worker only allows the same or a cheaper profile. Requested ${targetProfile} from ${priorProfile}; use a separate explicit escalation decision for a more expensive model.`);
+        }
+        const resolved = await resolveModelProfile(targetProfile);
+        resolvedModel = resolved.model;
+        resolvedMaxAiCredits = resolved.maxAiCredits ?? 30;
+      }
+
+      const resolvedRepo = resolveRepoPath(prior.repo || task.repo || undefined);
+      const taskRuns = (await listRuns(workspace)).filter((run) => run.taskId === taskId);
+      const recommendation = recommendRollover(taskRuns, previousSessionId, prior.maxAiCredits ?? null);
+      const usageSummary = aggregateRunTelemetry(taskRuns.slice(-6));
+
+      const sprintConstraints = sprint?.constraints || [];
+      const sprintPreferences = sprint?.preferences || [];
+      const taskConstraints = task.constraints || [];
+      const approvedScopeChanges = task.approvedScopeChanges || [];
+      const baseline = task.baselineSnapshotId || null;
+
+      const newSessionId = `worker-${randomUUID()}`;
+      const runId = `run-${randomUUID()}`;
+      const createdAt = new Date().toISOString();
+
+      const copilot = await getClient();
+      const session = await copilot.createSession({
+        sessionId: newSessionId,
+        model: resolvedModel,
+        workingDirectory: resolvedRepo,
+        streaming: true,
+        tools: [makeCodegraphTool(resolvedRepo)],
+        availableTools: ["bash", "edit", "view", "grep", "glob", "codegraph_explore"],
+        sessionLimits: { maxAiCredits: resolvedMaxAiCredits },
+        onPermissionRequest: async () => ({ kind: "approve-once" }),
+      });
+
+      await upsertWorker(workspace, {
+        sessionId: newSessionId,
+        taskId,
+        repo: resolvedRepo,
+        profile: resolvedProfileName,
+        model: resolvedModel,
+        maxAiCredits: resolvedMaxAiCredits,
+        status: "running",
+        createdAt,
+        updatedAt: createdAt,
+        lastCredits: 0,
+        lastRunId: runId,
+        ownerInstanceId: MCP_INSTANCE_ID,
+        rolloverFromSessionId: previousSessionId,
+        rolloverReason: reason?.trim() || recommendation.reasons.join(" "),
+      });
+      await updateTask({ workspace, id: taskId, workerSessionId: newSessionId, status: "active", blockedReason: null });
+
+      const usageBefore = await safeUsageSnapshot(session);
+      const telemetryCollector = attachTurnTelemetry(session);
+
+      const prompt = `${WORKER_POLICY}
+
+ROLLOVER HANDOFF
+This is a FRESH Copilot session for the SAME durable task. Do not redo broad onboarding or repeat completed documentation/research unless the repository state contradicts the handoff.
+
+TASK ID: ${task.id}
+TASK GOAL:
+${task.goal}
+
+ACCEPTANCE CRITERIA:
+${task.acceptanceCriteria.length ? task.acceptanceCriteria.map((x) => `- ${x}`).join("\n") : "- Complete the durable task goal."}
+
+SPRINT CONSTRAINTS:
+${sprintConstraints.length ? sprintConstraints.map((x) => `- ${x}`).join("\n") : "- None."}
+
+TASK CONSTRAINTS:
+${taskConstraints.length ? taskConstraints.map((x) => `- ${x}`).join("\n") : "- None."}
+
+SPRINT PREFERENCES:
+${sprintPreferences.length ? sprintPreferences.map((x) => `- ${x}`).join("\n") : "- None."}
+
+APPROVED SCOPE CHANGES:
+${approvedScopeChanges.length ? approvedScopeChanges.map((x) => `- ${x}`).join("\n") : "- None."}
+
+REPOSITORY BASELINE:
+${baseline ? baseline : "None recorded."}
+
+PREVIOUS SESSION:
+${previousSessionId}
+Previous result:
+${clip(task.latestResult || "(no previous result)", 4500)}
+
+RECENT USAGE / ROLLOVER SIGNAL:
+${clip(JSON.stringify({
+  recommendation,
+  recentTaskTotals: usageSummary.totals,
+}, null, 2), 3500)}
+
+ROLLOVER RULES:
+- Continue from the repository's CURRENT state.
+- Use CodeGraph first for unknown structural discovery.
+- Do not re-read everything from the previous session.
+- Re-check only evidence needed for the focused follow-up.
+- Preserve the same durable task scope and constraints.
+
+FOCUSED FOLLOW-UP:
+${message}`;
+
+      try {
+        const response = await sendWorkerTurn(session, prompt);
+        const usageAfter = await safeUsageSnapshot(session);
+        const telemetry = telemetryCollector.finish(usageBefore, usageAfter);
+        const aiCredits = telemetry.usage.aiCredits;
+        const answer = clip(response?.data?.content ?? null);
+        const needsApproval = /\bNEEDS_APPROVAL\b/.test(answer);
+        const pendingDecision = needsApproval
+          ? await persistApprovalDecision(workspace, taskId, newSessionId, answer)
+          : null;
+
+        await upsertWorker(workspace, {
+          sessionId: newSessionId,
+          taskId,
+          repo: resolvedRepo,
+          profile: resolvedProfileName,
+          model: resolvedModel,
+          maxAiCredits: resolvedMaxAiCredits,
+          status: "completed",
+          createdAt,
+          updatedAt: new Date().toISOString(),
+          lastCredits: aiCredits,
+          lastRunId: runId,
+          ownerInstanceId: MCP_INSTANCE_ID,
+          rolloverFromSessionId: previousSessionId,
+          rolloverReason: reason?.trim() || recommendation.reasons.join(" "),
+        });
+        await updateTask({
+          workspace,
+          id: taskId,
+          status: needsApproval ? "blocked" : "completed",
+          blockedReason: needsApproval ? "Worker requested explicit scope approval. Review its NEEDS_APPROVAL report with the user." : null,
+          latestResult: answer,
+          latestCredits: aiCredits,
+          workerSessionId: newSessionId,
+        });
+        await saveRun(workspace, {
+          runId,
+          kind: "worker.rollover",
+          taskId,
+          sessionId: newSessionId,
+          rolloverFromSessionId: previousSessionId,
+          decisionId,
+          repo: resolvedRepo,
+          profile: resolvedProfileName,
+          model: resolvedModel,
+          aiCredits,
+          telemetry,
+          rolloverRecommendation: recommendation,
+          needsApproval,
+          pendingDecisionId: pendingDecision?.id || null,
+          answer,
+          createdAt,
+          finishedAt: new Date().toISOString(),
+        });
+        return textResult({
+          taskId,
+          sessionId: newSessionId,
+          rolloverFromSessionId: previousSessionId,
+          runId,
+          profile: resolvedProfileName,
+          model: resolvedModel,
+          maxAiCredits: resolvedMaxAiCredits,
+          aiCredits,
+          usage: compactTelemetry(telemetry),
+          rolloverRecommendation: recommendation,
+          needsApproval,
+          pendingDecision,
+          result: answer,
+        });
+      } catch (error) {
+        const messageText = error instanceof Error ? error.message : String(error);
+        const usageAfter = await safeUsageSnapshot(session);
+        const telemetry = telemetryCollector.finish(usageBefore, usageAfter);
+        await upsertWorker(workspace, {
+          sessionId: newSessionId,
+          taskId,
+          repo: resolvedRepo,
+          profile: resolvedProfileName,
+          model: resolvedModel,
+          maxAiCredits: resolvedMaxAiCredits,
+          status: "failed",
+          createdAt,
+          updatedAt: new Date().toISOString(),
+          lastCredits: telemetry.usage.aiCredits,
+          lastRunId: runId,
+          ownerInstanceId: MCP_INSTANCE_ID,
+          rolloverFromSessionId: previousSessionId,
+          rolloverReason: reason?.trim() || recommendation.reasons.join(" "),
+        });
+        await updateTask({
+          workspace,
+          id: taskId,
+          status: "active",
+          latestResult: `Rollover worker failed: ${messageText}`,
+          latestCredits: telemetry.usage.aiCredits,
+          workerSessionId: newSessionId,
+        });
+        await saveRun(workspace, {
+          runId,
+          kind: "worker.rollover",
+          taskId,
+          sessionId: newSessionId,
+          rolloverFromSessionId: previousSessionId,
+          decisionId,
+          repo: resolvedRepo,
+          profile: resolvedProfileName,
+          model: resolvedModel,
+          aiCredits: telemetry.usage.aiCredits,
+          telemetry,
+          rolloverRecommendation: recommendation,
+          error: messageText,
+          createdAt,
+          finishedAt: new Date().toISOString(),
+        });
+        throw error;
+      }
+    },
+  );
+
+  server.registerTool(
     "continue_worker",
     {
       description: "Resume the same Copilot worker/session for the same task lane. Prefer this after a test failure, new log/evidence, or a targeted correction instead of spawning a fresh worker.",
