@@ -896,6 +896,260 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
   );
 
   server.registerTool(
+    "spawn_validator",
+    {
+      description: "Run bounded deterministic validation with a cheap validator model after scout evidence: focused tests, read-only runtime/image provenance checks, and local command verification. Validator cannot edit source and has no generic shell.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        repo: z.string().optional(),
+        taskId: z.string().optional(),
+        taskTitle: z.string().optional(),
+        objectiveKey: z.string().optional(),
+        instruction: z.string().min(1).describe("Focused validation only; no implementation request."),
+        capabilities: z.array(z.enum(["readonly", "focused_tests", "docker_readonly"])).min(1).default(["readonly"]),
+        acceptanceCriteria: z.array(z.string()).default([]),
+        allowWithoutEvidenceReason: z.string().optional().describe("Required only when deliberately validating a precisely known target without a prior scout pack."),
+      }),
+    },
+    async ({ workspace, repo, taskId, taskTitle, objectiveKey, instruction, capabilities, acceptanceCriteria, allowWithoutEvidenceReason }) => {
+      const resolvedRepo = resolveRepoPath(repo);
+      const validatorProfile = await resolveModelProfile("validator");
+      const resolvedMaxAiCredits = Math.max(30, validatorProfile.maxAiCredits ?? 30);
+      const validatorTargetAiCredits = Math.max(1, validatorProfile.targetAiCredits ?? 8);
+
+      let durableTask = taskId ? await loadTask(workspace, taskId) : null;
+      if (taskId && !durableTask) throw new Error(`Unknown task ${taskId}`);
+      if (durableTask) {
+        requireObjectiveMatch(durableTask, objectiveKey, "spawn_validator");
+      } else {
+        requireObjectiveForNewTask(objectiveKey, "spawn_validator");
+        durableTask = await createTask({
+          workspace,
+          title: taskTitle || instruction.split("\n")[0].slice(0, 90),
+          goal: instruction,
+          objectiveKey,
+          workKind: "investigation",
+          repo: resolvedRepo,
+          status: "active",
+          acceptanceCriteria,
+        });
+      }
+
+      const scoutEvidence = await latestEvidencePackForTask(workspace, durableTask.id);
+      if (!scoutEvidence && !allowWithoutEvidenceReason?.trim()) {
+        throw new Error("spawn_validator requires a scout EVIDENCE_PACK unless allowWithoutEvidenceReason explicitly explains why the validation target is already precise.");
+      }
+
+      const workers = await listWorkers(workspace);
+      const liveValidator = durableTask.workerSessions
+        .map((id) => workers.find((w) => w.sessionId === id))
+        .find((w) => w?.role === "validator" && w.status === "running");
+      if (liveValidator) throw new Error(`Validator ${liveValidator.sessionId} is already running for task ${durableTask.id}.`);
+
+      let baseline = durableTask.baselineSnapshotId || null;
+      if (!baseline) {
+        const snapshot = await snapshotRepo(workspace, resolvedRepo);
+        baseline = snapshot.snapshotId;
+        await updateTask({ workspace, id: durableTask.id, baselineSnapshotId: baseline });
+        durableTask = (await loadTask(workspace, durableTask.id)) || durableTask;
+      }
+
+      const sprint = await loadSprint(workspace);
+      const sessionId = `validator-${randomUUID()}`;
+      const runId = `run-${randomUUID()}`;
+      const createdAt = new Date().toISOString();
+      const validatorCaps = [...new Set(capabilities)] as ValidatorCapability[];
+
+      await upsertWorker(workspace, {
+        sessionId,
+        taskId: durableTask.id,
+        repo: resolvedRepo,
+        role: "validator",
+        profile: "validator",
+        model: validatorProfile.model,
+        maxAiCredits: resolvedMaxAiCredits,
+        targetAiCredits: validatorTargetAiCredits,
+        validatorCapabilities: validatorCaps,
+        status: "running",
+        createdAt,
+        updatedAt: createdAt,
+        lastCredits: 0,
+        lastRunId: runId,
+        ownerInstanceId: MCP_INSTANCE_ID,
+      });
+      await updateTask({ workspace, id: durableTask.id, workerSessionId: sessionId, status: "active" });
+
+      const copilot = await getClient();
+      const capability = workerSessionTools("validator", resolvedRepo, [], validatorCaps);
+      const session = await copilot.createSession({
+        sessionId,
+        model: validatorProfile.model,
+        workingDirectory: resolvedRepo,
+        streaming: true,
+        tools: capability.tools,
+        availableTools: capability.availableTools,
+        sessionLimits: { maxAiCredits: resolvedMaxAiCredits },
+        onPermissionRequest: async () => ({ kind: "approve-once" }),
+      });
+
+      const usageBefore = await safeUsageSnapshot(session);
+      const telemetryCollector = attachTurnTelemetry(session);
+      const prompt = `${VALIDATOR_POLICY}
+
+TASK ID: ${durableTask.id}
+OBJECTIVE: ${durableTask.objectiveKey || "(legacy/unset)"}
+
+GRANTED CAPABILITIES
+${validatorCaps.map((x) => `- ${x}`).join("\n")}
+
+SPRINT CONSTRAINTS
+${(sprint?.constraints || []).map((x) => `- ${x}`).join("\n") || "- None."}
+
+TASK CONSTRAINTS
+${(durableTask.constraints || []).map((x) => `- ${x}`).join("\n") || "- None."}
+
+REPOSITORY BASELINE
+${baseline || "None."}
+
+SCOUT EVIDENCE PACK
+${scoutEvidence ? clip(scoutEvidence.content, 10000) : `- None. Direct-validation reason: ${allowWithoutEvidenceReason}`}
+
+VALIDATION INSTRUCTION
+${instruction}
+
+ACCEPTANCE CRITERIA
+${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n") : "- Produce bounded deterministic validation evidence only."}
+
+COST TARGET
+- SDK hard cap: ${resolvedMaxAiCredits}
+- Soft validator target: ${validatorTargetAiCredits}
+- Stop as soon as the requested deterministic evidence is established.
+`;
+
+      try {
+        const response = await sendWorkerTurn(session, prompt);
+        const usageAfter = await safeUsageSnapshot(session);
+        const telemetry = telemetryCollector.finish(usageBefore, usageAfter);
+        const answer = clip(response?.data?.content ?? null, 14000);
+        const validation = await saveValidationPack(workspace, {
+          taskId: durableTask.id,
+          sessionId,
+          model: validatorProfile.model,
+          profile: "validator",
+          content: answer,
+          usage: compactTelemetry(telemetry),
+          recommendedAction: parseValidationDecision(answer),
+        });
+
+        await upsertWorker(workspace, {
+          sessionId,
+          taskId: durableTask.id,
+          repo: resolvedRepo,
+          role: "validator",
+          profile: "validator",
+          model: validatorProfile.model,
+          maxAiCredits: resolvedMaxAiCredits,
+          targetAiCredits: validatorTargetAiCredits,
+          validatorCapabilities: validatorCaps,
+          status: "completed",
+          createdAt,
+          updatedAt: new Date().toISOString(),
+          lastCredits: telemetry.usage.aiCredits,
+          lastRunId: runId,
+          ownerInstanceId: MCP_INSTANCE_ID,
+        });
+        await updateTask({
+          workspace,
+          id: durableTask.id,
+          status: "active",
+          latestResult: `Validation pack ${validation.id} ready. Route from its recommendedAction before implementation.`,
+          latestCredits: telemetry.usage.aiCredits,
+          workerSessionId: sessionId,
+          latestValidationPackId: validation.id,
+        });
+        await saveRun(workspace, {
+          runId,
+          kind: "worker.validator",
+          taskId: durableTask.id,
+          sessionId,
+          repo: resolvedRepo,
+          role: "validator",
+          profile: "validator",
+          model: validatorProfile.model,
+          aiCredits: telemetry.usage.aiCredits,
+          telemetry,
+          evidencePackId: scoutEvidence?.id || null,
+          validationPackId: validation.id,
+          answer,
+          createdAt,
+          finishedAt: new Date().toISOString(),
+        });
+        return textResult({
+          taskId: durableTask.id,
+          sessionId,
+          runId,
+          role: "validator",
+          profile: "validator",
+          model: validatorProfile.model,
+          maxAiCredits: resolvedMaxAiCredits,
+          targetAiCredits: validatorTargetAiCredits,
+          softTargetExceeded: telemetry.usage.aiCredits >= validatorTargetAiCredits,
+          aiCredits: telemetry.usage.aiCredits,
+          usage: compactTelemetry(telemetry),
+          evidencePackId: scoutEvidence?.id || null,
+          validationPackId: validation.id,
+          recommendedAction: validation.recommendedAction,
+          result: answer,
+          guidance: validation.recommendedAction === "writer"
+            ? "Use spawn_writer; do not spend Sonnet to restate validation."
+            : validation.recommendedAction === "stop"
+              ? "Stop unless the user explicitly changes direction."
+              : validation.recommendedAction === "user_decision"
+                ? "Ask/resolve the user before implementation."
+                : "If implementation is justified, route from this validation pack; do not repeat the deterministic validation in Sonnet.",
+        });
+      } catch (error) {
+        const usageAfter = await safeUsageSnapshot(session);
+        const telemetry = telemetryCollector.finish(usageBefore, usageAfter);
+        const message = error instanceof Error ? error.message : String(error);
+        await upsertWorker(workspace, {
+          sessionId,
+          taskId: durableTask.id,
+          repo: resolvedRepo,
+          role: "validator",
+          profile: "validator",
+          model: validatorProfile.model,
+          maxAiCredits: resolvedMaxAiCredits,
+          targetAiCredits: validatorTargetAiCredits,
+          validatorCapabilities: validatorCaps,
+          status: "failed",
+          createdAt,
+          updatedAt: new Date().toISOString(),
+          lastCredits: telemetry.usage.aiCredits,
+          lastRunId: runId,
+          ownerInstanceId: MCP_INSTANCE_ID,
+        });
+        await saveRun(workspace, {
+          runId,
+          kind: "worker.validator",
+          taskId: durableTask.id,
+          sessionId,
+          repo: resolvedRepo,
+          role: "validator",
+          profile: "validator",
+          model: validatorProfile.model,
+          aiCredits: telemetry.usage.aiCredits,
+          telemetry,
+          error: message,
+          createdAt,
+          finishedAt: new Date().toISOString(),
+        });
+        throw error;
+      }
+    },
+  );
+
+  server.registerTool(
     "spawn_writer",
     {
       description: "Create/update documentation from durable task context and the latest scout evidence using the cheap writer profile. Use for Markdown handoffs, status reports, AGENTS/docs cleanup, or evidence-to-document work instead of default/deep Sonnet.",
