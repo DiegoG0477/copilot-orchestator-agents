@@ -355,3 +355,44 @@ Scout Luna:
 - does not coordinate workers.
 
 The same inexpensive model can be effective in both roles because the tool contract and output objective are different.
+
+
+# V4.2 routing contract
+
+## Semantic objective isolation
+
+Durable task identity follows the technical objective, not merely the repository or conversation.
+
+Example:
+- ZB-001 / airplay-audio
+- ZB-002 / youtube-playback
+- ZB-003 / spotify-playback
+
+Use start_objective whenever focus changes materially. Different objectives may remain active/deferred simultaneously. This keeps worker sessions, evidence packs, task_usage telemetry, budget decisions and rollovers semantically separated.
+
+approve_scope_change is only for expansion inside the same objective.
+
+## Evidence-driven routing
+
+Every V4.2 scout persists one routing action:
+stop | writer | default | deep | user_decision
+
+The control plane enforces important boundaries:
+- documentation-only task -> no generic implementation worker;
+- evidence says writer -> generic implementation worker rejected;
+- evidence says stop or user_decision -> implementation rejected unless the user explicitly overrides/resolves it.
+
+## Writer lane
+
+spawn_writer is the dedicated cheap lane for transforming known evidence into durable prose.
+
+Scout Luna -> EVIDENCE_PACK -> Writer Luna -> Markdown
+
+The writer should not redo engineering discovery. It receives only view/grep/glob/edit and an explicit allowlist of documentation paths in its prompt.
+
+Default writer economics:
+- GPT-6 Luna preferred;
+- SDK hard cap 30;
+- soft target 6.
+
+Use default/deep Sonnet only for actual code implementation/debugging, not evidence-to-document conversion.
