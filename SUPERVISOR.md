@@ -472,3 +472,44 @@ Validator output is stored under:
 Use `validation_pack` to recover it without inference.
 
 Once a validation pack exists, implementation routing uses its `recommendedAction` ahead of the earlier scout route. Sonnet should receive the evidence+validation packs and perform only the actual code change/debugging work that remains.
+
+
+# V4.4 selective intelligence contract
+
+## Expensive implementation is escalation, not default
+
+After evidence/validation has localized the problem:
+
+```text
+precise evidence
+  → cheap implementation
+  → validator
+  → stop if green
+
+cheap cannot complete safely / reveals real complexity
+  → default (Sonnet)
+
+hard protocol/concurrency/architecture
+  → deep
+```
+
+A Scout/Validator `default` recommendation means "normal implementation is justified"; V4.4 still attempts the cheap tier first unless the user explicitly authorizes direct default/Sonnet.
+
+Soft targets:
+- cheap: 12
+- default: 14
+- deep: 18
+
+## Lane identity
+A task is a container of role lanes, not one ambiguous "latest worker". Rollover, continuation, and budget mutations must target an exact session whenever multiple lanes exist.
+
+## Plugins
+Bundled engineering overlays:
+UI, OWASP/security, performance, DRY, functional programming, SOLID, repository style.
+
+These overlays modify review/implementation criteria only. They do not create extra workers by themselves.
+
+## Repository CODE_PROFILE
+A low-cost Scout-derived CODE_PROFILE is persisted in the orchestrator workspace. It records local naming, error handling, testing, state/dependency, UI, abstraction and style patterns. When present, implementation automatically receives the repo-style plugin so generated code follows local practice.
+
+Do not treat legacy/buggy code as a convention merely because it exists; the style profiler must distinguish representative patterns from legacy exceptions.
