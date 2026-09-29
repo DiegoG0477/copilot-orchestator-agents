@@ -241,6 +241,7 @@ A long or mixed request is not automatically a deep task. Keep documentation/con
     },
     async () => {
       const project = currentProjectContext();
+      const codegraph = await ensureCodegraph(project.repo);
       const sprint = await loadSprint(project.workspace);
       const tasks = sprint ? await listTasks(project.workspace) : [];
       const workers = sprint ? await listWorkers(project.workspace) : [];
@@ -260,6 +261,7 @@ A long or mixed request is not automatically a deep task. Keep documentation/con
         });
       return textResult({
         ...project,
+        codegraph,
         sprint: sprint ? {
           id: sprint.id,
           title: sprint.title,
