@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-VERSION="0.4.0"
+VERSION="1.3.0"
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-INSTALL_DIR="${ORCH_HOME:-$HOME/.local/share/copilot-orchestrator-v3}"
+INSTALL_DIR="${ORCH_HOME:-$HOME/.local/share/copilot-orchestrator-v4}"
 SPRINTS_ROOT="${ORCHESTRATOR_SPRINTS_ROOT:-$HOME/ai-sprints}"
 MODELS_CONFIG="${ORCHESTRATOR_MODELS_CONFIG:-$HOME/.config/copilot-orchestrator/models.json}"
 BIN_DIR="${BIN_DIR:-$HOME/.local/bin}"
@@ -26,7 +26,7 @@ NODE_MAJOR="$(node -p 'Number(process.versions.node.split(".")[0])')"
 (( NODE_MAJOR >= 22 )) || die "Node 22+ required; found $(node -v)."
 mkdir -p "$BACKUP_ROOT" "$BIN_DIR" "$SPRINTS_ROOT" "$(dirname "$MODELS_CONFIG")"
 
-log "1/9 Installing Copilot Orchestrator V3.4"
+log "1/9 Installing Copilot Orchestrator V4.3"
 if [[ "$SRC_DIR" != "$INSTALL_DIR" ]]; then
   mkdir -p "$INSTALL_DIR"
   tar -C "$SRC_DIR" --exclude='./node_modules' --exclude='./dist' --exclude='./.git' -cf - . | tar -C "$INSTALL_DIR" -xf -
@@ -187,6 +187,8 @@ log "7/9 Cleaning old live MCP workers"
 pkill -KILL -f 'copilot-orchestrator-demo-v2.*src/index\.ts' 2>/dev/null || true
 pkill -KILL -f 'copilot-orchestrator-v3.*bin/mcp-launcher\.mjs' 2>/dev/null || true
 pkill -KILL -f 'copilot-orchestrator-v3.*dist/index\.js' 2>/dev/null || true
+pkill -KILL -f 'copilot-orchestrator-v4.*bin/mcp-launcher\.mjs' 2>/dev/null || true
+pkill -KILL -f 'copilot-orchestrator-v4.*dist/index\.js' 2>/dev/null || true
 rm -rf "$HOME/.gemini/antigravity-cli/mcp/copilot-workers" 2>/dev/null || true
 ok "Killed stale orchestrator MCP processes and cleared only the copilot-workers Antigravity schema cache"
 
@@ -200,7 +202,7 @@ python3 -m json.tool "$AG_SETTINGS" >/dev/null
 ok "JSON configs and compact-run are valid"
 
 log "9/9 Finished"
-printf '\nCopilot Orchestrator V3.4 (%s) installed.\n' "$VERSION"
+printf '\nCopilot Orchestrator V4.2 (%s) installed.\n' "$VERSION"
 printf '  Code:           %s\n' "$INSTALL_DIR"
 printf '  MCP:            %s\n' "$MCP_BIN"
 printf '  Profiles:       %s\n' "$MODELS_CONFIG"

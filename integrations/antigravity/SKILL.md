@@ -36,3 +36,11 @@ Actúa temporalmente como supervisor del orchestrator.
 - For rollover: resolve_decision(resolutionCode="rollover") → rollover_worker on the SAME task with a focused follow-up.
 - For same-session continuation: resolve_decision(resolutionCode="increase_budget") → approve_worker_budget → continue_worker.
 - Rollover preserves the durable task but resets model context; do not create a second task or repeat broad onboarding.
+
+
+## V4 scout-first routing
+- If the user mainly asks to inspect, audit, trace, compare commits, inspect tests/logs, or determine whether a change is justified, call `spawn_scout` first.
+- Scout is read-only and should normally use GPT Luna via the logical `scout` profile.
+- If scout concludes no code change is justified, stop; do not spawn Sonnet just to restate the evidence.
+- If implementation is justified, call `spawn_worker` on the SAME durable task. The latest evidence pack is injected automatically.
+- For recovery use `evidence_pack(taskId=...)`; it is local and free.

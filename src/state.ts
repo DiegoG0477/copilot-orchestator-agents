@@ -3,6 +3,7 @@ import { mkdir, readFile, readdir, writeFile, appendFile, stat } from "node:fs/p
 import path from "node:path";
 
 export type TaskStatus = "planned" | "active" | "blocked" | "completed" | "cancelled";
+export type TaskWorkKind = "investigation" | "validation" | "documentation" | "implementation" | "mixed";
 
 export type SupervisorBinding = {
   client: string;
@@ -61,6 +62,8 @@ export type TaskState = {
   id: string;
   title: string;
   goal: string;
+  objectiveKey?: string | null;
+  workKind?: TaskWorkKind;
   repo?: string | null;
   status: TaskStatus;
   acceptanceCriteria: string[];
@@ -73,6 +76,8 @@ export type TaskState = {
   latestResult?: string | null;
   latestCredits?: number | null;
   blockedReason?: string | null;
+  latestEvidencePackId?: string | null;
+  latestValidationPackId?: string | null;
 };
 
 export type WorkerState = {
@@ -82,12 +87,16 @@ export type WorkerState = {
   profile?: string | null;
   model: string;
   maxAiCredits?: number | null;
+  targetAiCredits?: number | null;
   status: "running" | "completed" | "failed" | "paused";
   createdAt: string;
   updatedAt: string;
   lastCredits?: number | null;
   lastRunId?: string | null;
   ownerInstanceId?: string | null;
+  role?: "scout" | "validator" | "writer" | "implementation" | "reviewer";
+  allowedPaths?: string[];
+  validatorCapabilities?: Array<"readonly" | "focused_tests" | "docker_readonly">;
   rolloverFromSessionId?: string | null;
   rolloverReason?: string | null;
 };
@@ -120,6 +129,8 @@ export function statePaths(workspace?: string) {
     workers: path.join(root, "workers.json"),
     runs: path.join(root, "runs"),
     baselines: path.join(root, "baselines"),
+    evidence: path.join(root, "evidence"),
+    validations: path.join(root, "validations"),
   };
 }
 
@@ -145,6 +156,8 @@ export async function ensureStateDirs(workspace?: string) {
   await mkdir(p.tasks, { recursive: true });
   await mkdir(p.runs, { recursive: true });
   await mkdir(p.baselines, { recursive: true });
+  await mkdir(p.evidence, { recursive: true });
+  await mkdir(p.validations, { recursive: true });
   if (!(await exists(p.workers))) await writeJson(p.workers, { workers: [] });
   if (!(await exists(p.taskEvents))) await writeFile(p.taskEvents, "", "utf8");
   if (!(await exists(p.decisions))) await writeFile(p.decisions, "# Sprint decisions\n\n", "utf8");
@@ -319,6 +332,8 @@ export async function createTask(input: {
   acceptanceCriteria?: string[];
   constraints?: string[];
   approvedScopeChanges?: string[];
+  objectiveKey?: string;
+  workKind?: TaskWorkKind;
 }) {
   const sprint = await loadSprint(input.workspace);
   if (!sprint) throw new Error("No active sprint. Call ensure_sprint first.");
@@ -327,6 +342,8 @@ export async function createTask(input: {
     id,
     title: input.title,
     goal: input.goal,
+    objectiveKey: input.objectiveKey?.trim() || null,
+    workKind: input.workKind || "mixed",
     repo: input.repo ? path.resolve(input.repo) : null,
     status: input.status || "planned",
     acceptanceCriteria: input.acceptanceCriteria || [],
@@ -345,6 +362,60 @@ export async function createTask(input: {
   await appendTaskEvent(input.workspace, { type: "task.created", taskId: id, status: task.status, title: task.title });
   await refreshIndexes(input.workspace);
   return task;
+}
+
+export async function startObjective(input: {
+  workspace?: string;
+  objectiveKey: string;
+  title: string;
+  goal: string;
+  repo?: string;
+  workKind?: TaskWorkKind;
+  acceptanceCriteria?: string[];
+  constraints?: string[];
+}) {
+  const sprint = await loadSprint(input.workspace);
+  if (!sprint) throw new Error("No active sprint. Call ensure_sprint first.");
+  const key = input.objectiveKey.trim().toLowerCase();
+  if (!key) throw new Error("objectiveKey is required.");
+
+  const tasks = await listTasks(input.workspace);
+  const existing = tasks.find((t) =>
+    (t.objectiveKey || "").trim().toLowerCase() === key &&
+    t.status !== "cancelled"
+  );
+  if (existing) {
+    return {
+      created: false,
+      task: existing,
+      guidance: "Objective already has a durable task. Continue/reopen this task rather than mutating another objective.",
+    };
+  }
+
+  const task = await createTask({
+    workspace: input.workspace,
+    title: input.title,
+    goal: input.goal,
+    repo: input.repo,
+    status: "active",
+    acceptanceCriteria: input.acceptanceCriteria || [],
+    constraints: input.constraints || [],
+    objectiveKey: key,
+    workKind: input.workKind || "mixed",
+  });
+
+  const otherActive = tasks
+    .filter((t) => (t.status === "active" || t.status === "planned" || t.status === "blocked") && t.id !== task.id)
+    .map((t) => ({ id: t.id, objectiveKey: t.objectiveKey || null, title: t.title, status: t.status }));
+
+  return {
+    created: true,
+    task,
+    otherActiveObjectives: otherActive,
+    guidance: otherActive.length
+      ? "A new objective received a separate durable task. Existing objectives were preserved and not scope-mutated."
+      : "New objective task created.",
+  };
 }
 
 export async function loadTask(workspace: string | undefined, id: string) {
@@ -367,6 +438,10 @@ export async function updateTask(input: {
   approvedScopeChangesToAdd?: string[];
   approvedScopeChangesToRemove?: string[];
   baselineSnapshotId?: string | null;
+  latestEvidencePackId?: string | null;
+  latestValidationPackId?: string | null;
+  objectiveKey?: string | null;
+  workKind?: TaskWorkKind;
 }) {
   const task = await loadTask(input.workspace, input.id);
   if (!task) throw new Error(`Unknown task ${input.id}`);
@@ -389,6 +464,10 @@ export async function updateTask(input: {
   const removeApprovals = new Set((input.approvedScopeChangesToRemove || []).map((x) => x.trim()).filter(Boolean));
   if (removeApprovals.size) task.approvedScopeChanges = task.approvedScopeChanges.filter((x) => !removeApprovals.has(x));
   if (input.baselineSnapshotId !== undefined) task.baselineSnapshotId = input.baselineSnapshotId;
+  if (input.latestEvidencePackId !== undefined) task.latestEvidencePackId = input.latestEvidencePackId;
+  if (input.latestValidationPackId !== undefined) task.latestValidationPackId = input.latestValidationPackId;
+  if (input.objectiveKey !== undefined) task.objectiveKey = input.objectiveKey?.trim() || null;
+  if (input.workKind !== undefined) task.workKind = input.workKind;
   if (input.workerSessionId && !task.workerSessions.includes(input.workerSessionId)) task.workerSessions.push(input.workerSessionId);
   task.updatedAt = now();
   const p = statePaths(input.workspace);
@@ -411,6 +490,90 @@ export async function upsertWorker(workspace: string | undefined, worker: Worker
 export async function listWorkers(workspace?: string) {
   const p = await ensureStateDirs(workspace);
   return (await readJson<WorkersFile>(p.workers)).workers;
+}
+
+export async function saveEvidencePack(workspace: string | undefined, input: {
+  taskId: string;
+  sessionId: string;
+  model: string;
+  profile: string;
+  content: string;
+  usage?: Record<string, unknown> | null;
+  recommendedAction?: "stop" | "writer" | "validator" | "default" | "deep" | "user_decision" | "unknown";
+}) {
+  const p = await ensureStateDirs(workspace);
+  const evidenceId = `EVID-${randomUUID().slice(0, 8)}`;
+  const createdAt = now();
+  const value = {
+    schemaVersion: 1,
+    id: evidenceId,
+    taskId: input.taskId,
+    sessionId: input.sessionId,
+    model: input.model,
+    profile: input.profile,
+    createdAt,
+    content: input.content,
+    usage: input.usage ?? null,
+    recommendedAction: input.recommendedAction || "unknown",
+  };
+  await writeJson(path.join(p.evidence, `${evidenceId}.json`), value);
+  await updateTask({ workspace, id: input.taskId, latestEvidencePackId: evidenceId });
+  return value;
+}
+
+export async function loadEvidencePack(workspace: string | undefined, evidenceId: string) {
+  const p = await ensureStateDirs(workspace);
+  const file = path.join(p.evidence, `${evidenceId}.json`);
+  if (!(await exists(file))) return null;
+  return readJson<Record<string, any>>(file);
+}
+
+export async function latestEvidencePackForTask(workspace: string | undefined, taskId: string) {
+  const task = await loadTask(workspace, taskId);
+  if (!task?.latestEvidencePackId) return null;
+  return loadEvidencePack(workspace, task.latestEvidencePackId);
+}
+
+export async function saveValidationPack(workspace: string | undefined, input: {
+  taskId: string;
+  sessionId: string;
+  model: string;
+  profile: string;
+  content: string;
+  usage?: Record<string, unknown> | null;
+  recommendedAction?: "stop" | "writer" | "default" | "deep" | "user_decision" | "unknown";
+}) {
+  const p = await ensureStateDirs(workspace);
+  const validationId = `VALID-${randomUUID().slice(0, 8)}`;
+  const createdAt = now();
+  const value = {
+    schemaVersion: 1,
+    id: validationId,
+    taskId: input.taskId,
+    sessionId: input.sessionId,
+    model: input.model,
+    profile: input.profile,
+    createdAt,
+    content: input.content,
+    usage: input.usage ?? null,
+    recommendedAction: input.recommendedAction || "unknown",
+  };
+  await writeJson(path.join(p.validations, `${validationId}.json`), value);
+  await updateTask({ workspace, id: input.taskId, latestValidationPackId: validationId });
+  return value;
+}
+
+export async function loadValidationPack(workspace: string | undefined, validationId: string) {
+  const p = await ensureStateDirs(workspace);
+  const file = path.join(p.validations, `${validationId}.json`);
+  if (!(await exists(file))) return null;
+  return readJson<Record<string, any>>(file);
+}
+
+export async function latestValidationPackForTask(workspace: string | undefined, taskId: string) {
+  const task = await loadTask(workspace, taskId);
+  if (!task?.latestValidationPackId) return null;
+  return loadValidationPack(workspace, task.latestValidationPackId);
 }
 
 export async function saveRun(workspace: string | undefined, value: Record<string, unknown>) {
@@ -460,17 +623,21 @@ export async function sprintContext(workspace?: string) {
       id: t.id,
       title: t.title,
       goal: t.goal,
+      objectiveKey: t.objectiveKey || null,
+      workKind: t.workKind || "mixed",
       repo: t.repo,
       status: t.status,
       acceptanceCriteria: t.acceptanceCriteria,
       constraints: t.constraints || [],
       approvedScopeChanges: t.approvedScopeChanges || [],
       baselineSnapshotId: t.baselineSnapshotId || null,
+      latestEvidencePackId: t.latestEvidencePackId || null,
+      latestValidationPackId: t.latestValidationPackId || null,
       workerSessions: t.workerSessions,
       latestResult: t.latestResult,
     })),
-    blocked: blocked.map((t) => ({ id: t.id, title: t.title, reason: t.blockedReason })),
-    recentlyCompleted: completed.map((t) => ({ id: t.id, title: t.title, latestResult: t.latestResult, latestCredits: t.latestCredits })),
+    blocked: blocked.map((t) => ({ id: t.id, objectiveKey: t.objectiveKey || null, workKind: t.workKind || "mixed", title: t.title, reason: t.blockedReason })),
+    recentlyCompleted: completed.map((t) => ({ id: t.id, objectiveKey: t.objectiveKey || null, workKind: t.workKind || "mixed", title: t.title, latestResult: t.latestResult, latestCredits: t.latestCredits })),
     supervisorBindings: sprint.supervisorBindings.slice(-8),
   };
 }

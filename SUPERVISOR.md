@@ -1,4 +1,4 @@
-# Supervisor contract — V3.3
+# Supervisor contract — V4
 
 The supervisor coordinates work; Copilot workers perform engineering work.
 
@@ -159,10 +159,14 @@ Do not create another worker after approval.
 
 ## Routing
 
-- `cheap`: mechanical/small and low ambiguity.
-- `default`: normal implementation. Start here by default.
+- `scout`: read-only evidence gathering / archaeology.
+- `writer`: documentation, handoffs, reports, evidence-to-prose.
+- `cheap`: mechanical/small implementation and low ambiguity.
+- `default`: normal implementation.
 - `deep`: genuinely hard debugging/protocol/concurrency/architecture, or escalation after substantial failure.
 - `fallback`: independent model family when Claude is stuck or an independent second implementation is intentionally desired.
+
+Documentation-only work must not use `default` or `deep`.
 
 ## Sprint continuity
 
@@ -199,8 +203,12 @@ Do not interpret "one request → one lane" as "everything in the user's message
 When a request combines different cost classes, decompose **sequentially**:
 
 ```text
-docs / handoff / AGENTS / mechanical prep
-  → cheap/default
+docs / handoff / evidence-to-prose
+  → writer
+  → complete
+
+mechanical implementation/config edits
+  → cheap
   → complete
 
 ordinary implementation
@@ -286,3 +294,181 @@ This avoids both failure modes:
 
 - endlessly growing one expensive context;
 - discarding the durable task and rediscovering everything from scratch.
+
+
+# V4 scout architecture
+
+## Why scout exists
+
+Expensive coding models were spending large fractions of their budget just locating code, reading commits, and inspecting QA logs. V4 separates evidence acquisition from implementation.
+
+```text
+Supervisor (cheap/fast)
+      ↓
+Scout (GPT Luna, read-only)
+      ↓
+compact EVIDENCE_PACK
+      ↓
+Implementation worker only if justified
+```
+
+The scout is not an implementation lane. It is a preparatory evidence lane attached to the same durable task.
+
+## Routing
+
+Use scout for:
+- architecture/code-path discovery;
+- git commit/diff archaeology;
+- log/QA triage;
+- existing-test coverage inspection;
+- blast radius;
+- deciding whether a reported symptom has enough evidence for a code change.
+
+Skip scout when:
+- the exact file/change is already known;
+- the task is a tiny mechanical edit;
+- the user explicitly asks to implement a well-localized change.
+
+## Evidence-pack handoff
+
+Scout output is persisted under `.orchestrator/evidence/` and attached to the task. The first implementation worker receives it automatically.
+
+Implementation workers must treat the evidence pack as prior discovery and avoid replaying the same repo archaeology.
+
+## Read-only enforcement
+
+Scout sessions exclude `bash` and `edit`. They receive:
+- `codegraph_explore`;
+- `view`;
+- `grep`;
+- `glob`;
+- `git_inspect` (read-only git status/log/show/diff).
+
+Therefore a scout cannot silently modify the repository through the normal tool set.
+
+## Same model family, different role
+
+The supervisor may also be GPT Luna. This is intentional.
+
+Supervisor Luna:
+- routes work;
+- manages sprint/task memory;
+- asks user decisions;
+- does not inspect the repo.
+
+Scout Luna:
+- has repo evidence tools;
+- is read-only;
+- produces an evidence pack;
+- does not coordinate workers.
+
+The same inexpensive model can be effective in both roles because the tool contract and output objective are different.
+
+
+# V4.2 routing contract
+
+## Semantic objective isolation
+
+Durable task identity follows the technical objective, not merely the repository or conversation.
+
+Example:
+- ZB-001 / airplay-audio
+- ZB-002 / youtube-playback
+- ZB-003 / spotify-playback
+
+Use start_objective whenever focus changes materially. Different objectives may remain active/deferred simultaneously. This keeps worker sessions, evidence packs, task_usage telemetry, budget decisions and rollovers semantically separated.
+
+approve_scope_change is only for expansion inside the same objective.
+
+## Evidence-driven routing
+
+Every V4.2 scout persists one routing action:
+stop | writer | default | deep | user_decision
+
+The control plane enforces important boundaries:
+- documentation-only task -> no generic implementation worker;
+- evidence says writer -> generic implementation worker rejected;
+- evidence says stop or user_decision -> implementation rejected unless the user explicitly overrides/resolves it.
+
+## Writer lane
+
+spawn_writer is the dedicated cheap lane for transforming known evidence into durable prose.
+
+Scout Luna -> EVIDENCE_PACK -> Writer Luna -> Markdown
+
+The writer should not redo engineering discovery. It receives view/grep/glob plus a custom `docs_write_file` tool. `docs_write_file` hard-enforces the exact allowed path list; the writer does not receive generic edit or shell access.
+
+Default writer economics:
+- GPT-6 Luna preferred;
+- SDK hard cap 30;
+- soft target 6.
+
+Use default/deep Sonnet only for actual code implementation/debugging, not evidence-to-document conversion.
+
+
+# V4.3 selective validation layer
+
+V4.3 adds a validator between evidence gathering and implementation.
+
+```text
+Supervisor
+    ↓
+Scout (Luna, read-only source evidence)
+    ↓
+EVIDENCE_PACK
+    ↓
+    ├─ stop
+    ├─ writer
+    ├─ validator
+    ├─ default
+    ├─ deep
+    └─ user_decision
+
+validator route:
+Validator (Luna, bounded command execution)
+    ↓
+VALIDATION_PACK
+    ↓
+stop / writer / default / deep / user_decision
+```
+
+## Why validator exists
+
+A real YouTube run showed a Scout costing ~1.65 credits, followed by Sonnet 5 spending ~20.8 credits largely driving Docker inspection and focused tests. Those commands were useful, but they did not require an implementation model.
+
+Validator owns that deterministic phase.
+
+## Validator safety
+
+No generic shell or edit is exposed.
+
+`validator_exec` accepts argv, not a shell string, and enforces:
+- read-only Git/file commands;
+- focused test runners only when `focused_tests` is granted;
+- Docker inspection only when `docker_readonly` is granted;
+- Docker inspect requires a narrow --format selector;
+- Docker run requires --rm, --network none, --read-only, explicit entrypoint, and forbids mounts/devices/privilege/host namespaces.
+
+Validator may report a required prohibited mutation, but may not bypass the guard.
+
+## Validator economics
+
+Logical profile:
+```text
+validator → GPT-6 Luna preferred
+hard SDK cap = 30
+soft target = 8
+```
+
+Validator uses the same low-cost continuation/rollover policy family as scout/writer.
+
+## Durable validation pack
+
+Validator output is stored under:
+```text
+.orchestrator/validations/
+```
+
+Use `validation_pack` to recover it without inference.
+
+Once a validation pack exists, implementation routing uses its `recommendedAction` ahead of the earlier scout route. Sonnet should receive the evidence+validation packs and perform only the actual code change/debugging work that remains.

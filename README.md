@@ -1,4 +1,4 @@
-# Copilot Orchestrator V3.4
+# Copilot Orchestrator V4.2
 
 A technology-agnostic MCP control plane for delegating coding work from a lightweight supervisor (Antigravity or Codex) to autonomous GitHub Copilot workers.
 
@@ -952,3 +952,613 @@ small handoff + CodeGraph-targeted rediscovery
 ```
 
 The actual savings are measured with `task_usage`, not assumed.
+
+
+# V4 / 1.0.0 — Scout-first orchestration
+
+V4 separates **evidence acquisition** from **implementation** so expensive coding models do not spend most of their budget discovering where code lives.
+
+## New logical profile
+
+```text
+scout → GPT-6 Luna (preferred)
+```
+
+Fallbacks are GPT-5.6 Luna, MAI-Code-1.1-Flash, and Claude Haiku 4.5.
+
+Default scout cap:
+
+```text
+12 AI credits
+```
+
+This cap is intentionally much smaller than implementation profiles and can be changed in `~/.config/copilot-orchestrator/models.json`.
+
+## New workflow
+
+```text
+User request
+   ↓
+Is the next step mostly evidence gathering?
+   ├─ yes
+   │   ↓
+   │ spawn_scout
+   │   ↓
+   │ GPT Luna, read-only
+   │   ↓
+   │ EVIDENCE_PACK
+   │   ↓
+   │ Is implementation justified?
+   │      ├─ no → report / stop
+   │      ├─ yes, ordinary → default / Sonnet
+   │      └─ yes, genuinely hard → deep
+   │
+   └─ no → implementation worker directly
+```
+
+A scout is attached to the same durable task but is not considered a competing implementation lane.
+
+The first implementation worker after completed scout work automatically receives the latest evidence pack and is instructed not to repeat broad discovery.
+
+## Scout read-only enforcement
+
+Scout sessions deliberately do not receive `bash` or `edit`.
+
+Available tools:
+
+```text
+codegraph_explore
+view
+grep
+glob
+git_inspect
+```
+
+`git_inspect` is a V4 custom read-only Git tool supporting only:
+
+```text
+status
+log
+show
+diff
+```
+
+It cannot checkout, commit, reset, rebase, clean, push, or modify the working tree.
+
+If a scout discovers that the next useful step requires a build, test, reproduction, code edit, or external side effect, it reports that as the next action instead of performing it.
+
+## EVIDENCE_PACK
+
+Scout findings are persisted under:
+
+```text
+<workspace>/.orchestrator/evidence/
+```
+
+A pack contains:
+
+- scout task/session/model metadata;
+- compact source-grounded scout result;
+- scout usage summary.
+
+The scout output format asks for:
+
+1. scope answered;
+2. key findings;
+3. relevant files/symbols;
+4. Git/history evidence;
+5. existing test/log evidence by inspection;
+6. ranked hypotheses/conclusions;
+7. exact unresolved gaps;
+8. recommended next action;
+9. compact handoff.
+
+Use:
+
+```text
+evidence_pack(taskId=...)
+```
+
+to recover the latest scout evidence locally without another model call.
+
+## Implementation handoff
+
+When `spawn_worker` starts the first implementation worker for a task that only has completed scouts, V4 allows the handoff without requiring `newLaneReason`.
+
+The implementation prompt automatically contains:
+
+```text
+SCOUT EVIDENCE PACK
+...
+Treat this as prior evidence.
+Do not repeat broad discovery.
+Verify only exact details needed for implementation.
+```
+
+After a real implementation worker exists, normal anti-fanout rules apply again and follow-ups use `continue_worker`.
+
+## Scout continuation and rollover
+
+If a scout needs one more read-only pass, `continue_worker` preserves its scout role and therefore still has no edit/bash capability.
+
+A scout rollover also remains read-only.
+
+This prevents a cheap audit session from silently becoming an implementation session after restart or context rollover.
+
+## Why the supervisor can also be GPT Luna
+
+V4 intentionally allows the same inexpensive model family in two distinct roles.
+
+```text
+GPT Luna supervisor
+  → manages MCP state, routing, user decisions
+  → no repository engineering tools
+
+GPT Luna scout
+  → separate Copilot session
+  → read-only repository evidence tools
+  → outputs EVIDENCE_PACK
+```
+
+The model is the same family, but the tool surface and objective are completely different.
+
+## Recommended routing
+
+```text
+scout
+  read-only audit, archaeology, logs, commits, test coverage, blast radius
+
+cheap
+  mechanical low-risk implementation
+
+default
+  normal implementation / ordinary debugging
+
+deep
+  genuinely difficult protocol, concurrency, multimedia, architecture
+
+fallback
+  alternate model family when needed
+```
+
+Repo size or prompt length alone are not reasons to use `deep`.
+
+## V4 control-plane tools
+
+V4 exposes 24 supervisor/control-plane tools, including:
+
+```text
+spawn_scout
+evidence_pack
+spawn_worker
+continue_worker
+rollover_worker
+task_usage
+...
+```
+
+CodeGraph remains a worker-session custom tool rather than another supervisor tool.
+
+## Upgrade / validation
+
+```bash
+git checkout v4-scout-audit
+git pull
+npm install
+npm run check
+npm run build
+./install.sh
+```
+
+V4 installs its runtime under:
+
+```text
+~/.local/share/copilot-orchestrator-v4
+```
+
+The stable launchers remain:
+
+```text
+~/.local/bin/copilot-workers-mcp
+~/.local/bin/copilot-orchestrator
+~/.local/bin/codex-orchestrator
+```
+
+Fully restart Antigravity and Codex after installation so the new 24-tool MCP schema and updated skills are loaded.
+
+
+## V4 scout budget compatibility note
+
+Real Copilot runtime validation showed that `sessionLimits.maxAiCredits` has a minimum of **30 AI credits**. The original V4 draft incorrectly configured the scout hard cap as 12, causing:
+
+```text
+Minimum session limit is 30 AI credits
+```
+
+V4 now separates:
+
+```json
+"scout": {
+  "model": "gpt-6-luna",
+  "maxAiCredits": 30,
+  "targetAiCredits": 12
+}
+```
+
+- `maxAiCredits=30` is the SDK-compatible hard session ceiling.
+- `targetAiCredits=12` is the orchestrator's advisory cost target for the evidence pass.
+
+`spawn_scout` normalizes legacy/stale scout configs below 30 to the SDK minimum automatically, so an old `models.json` with `maxAiCredits: 12` no longer bricks scout startup.
+
+`configure-models` also migrates a legacy scout cap below 30 into `targetAiCredits` and writes a valid hard cap of 30.
+
+The scout prompt is told to stop when sufficient evidence is available rather than treating 30 credits as a spending goal. Its response reports `softTargetExceeded` when the observed turn crossed the advisory target.
+
+
+## V4 scout rollover refinement
+
+Scout/Luna sessions use different rollover economics from Sonnet implementation sessions.
+
+A single scout pass can legitimately read a lot of source while remaining extremely cheap. Therefore V4 no longer turns these signals into a rollover recommendation by themselves:
+
+```text
+low cache-read share
+high fresh input
+many tool calls
+```
+
+while the scout is still below its advisory `targetAiCredits` and context is healthy.
+
+For `role=scout`:
+
+```text
+below soft target + no compaction + context <75%
+  → continue
+
+at/above soft target
+  → ask/rollover depending on repeated pressure
+
+compaction or context >=75%
+  → strong rollover signal
+```
+
+Token/cache pressure only contributes to scout rollover after multiple observed turns.
+
+### Soft-target continuation gate
+
+If a scout session has already reached its soft target, a later `continue_worker` call performs a local preflight and makes **zero model calls** until the user decides.
+
+It returns:
+
+```text
+needsScoutContinuationApproval=true
+```
+
+Options should be:
+
+```text
+USE_EVIDENCE
+CONTINUE_SCOUT
+STOP
+```
+
+To permit one extra scout turn:
+
+```text
+resolve_decision(resolutionCode="continue_scout")
+→ continue_worker
+```
+
+After that turn the previous approval becomes stale automatically, so another above-target continuation needs a new decision.
+
+### Scout session ids
+
+Recovered/replacement Scout sessions now preserve the `scout-<uuid>` prefix. Implementation sessions continue to use `worker-<uuid>`.
+
+
+# V4.2 / 1.2.0 — objective isolation and cheap writer routing
+
+V4.2 addresses the next two cost leaks observed in real Zombiebox runs:
+
+1. a new YouTube objective was incorrectly attached to the existing AirPlay task, mixing telemetry/context;
+2. after a cheap Luna scout completed the technical research, a default Sonnet worker spent ~15 credits merely turning the evidence into Markdown.
+
+## Semantic objective tasks
+
+A durable task now carries:
+
+```text
+objectiveKey
+workKind
+```
+
+Recommended examples:
+
+```text
+airplay-audio
+youtube-playback
+spotify-playback
+```
+
+Use:
+
+```text
+start_objective(...)
+```
+
+when the user's technical focus changes materially.
+
+This allows one repo to keep multiple active/deferred objectives without mixing their:
+- workers;
+- evidence packs;
+- task_usage telemetry;
+- budgets;
+- rollovers;
+- results.
+
+`approve_scope_change` is now same-objective only and requires a matching objectiveKey. A legacy task with no objectiveKey cannot be silently scope-mutated into another feature/provider.
+
+## Machine-readable scout routing
+
+New scouts end with exactly one:
+
+```text
+ROUTING_DECISION: stop
+ROUTING_DECISION: writer
+ROUTING_DECISION: default
+ROUTING_DECISION: deep
+ROUTING_DECISION: user_decision
+```
+
+The value is persisted as `recommendedAction` in the EVIDENCE_PACK.
+
+The control plane enforces the important cases:
+
+- `writer` → generic spawn_worker is rejected; use spawn_writer;
+- `stop` → implementation is rejected unless the user explicitly overrides;
+- `user_decision` → implementation is rejected until the user resolves/overrides it;
+- documentation-only task → generic implementation workers are rejected.
+
+This prevents the supervisor from reflexively invoking Sonnet after a scout has already decided that no implementation is warranted.
+
+## Cheap writer lane
+
+New tool:
+
+```text
+spawn_writer
+```
+
+Writer is for:
+- Markdown handoffs;
+- evidence/status reports;
+- AGENTS/docs cleanup;
+- changelogs;
+- evidence-pack → durable document work.
+
+Default profile:
+
+```json
+"writer": {
+  "model": "gpt-6-luna",
+  "maxAiCredits": 30,
+  "targetAiCredits": 6
+}
+```
+
+The SDK cap remains 30 because Copilot requires that minimum, but the writer soft target is 6.
+
+Writer tools:
+
+```text
+view
+grep
+glob
+docs_write_file
+```
+
+No generic edit, shell, builds, tests, ADB, CodeGraph archaeology, commits or deployments.
+
+`docs_write_file` is a custom tool that rejects every path not present in the explicit `allowedPaths` list, so the documentation boundary is enforced by the tool layer rather than prompt text alone.
+
+The writer also receives the latest EVIDENCE_PACK. The writer is told to transform existing evidence rather than rediscover technical facts.
+
+Writer continuations are protected by the same low-cost soft-target gate used for scouts.
+
+## Expected mixed flow
+
+For:
+
+> investigate YouTube and write a durable status handoff
+
+V4.2 expects:
+
+```text
+start_objective("youtube-playback")
+        ↓
+spawn_scout (Luna)
+        ↓
+EVIDENCE_PACK
+        ↓
+recommendedAction=writer
+        ↓
+spawn_writer (Luna)
+        ↓
+Markdown
+```
+
+Not:
+
+```text
+AirPlay task
+  ↓ scope mutate to YouTube
+Luna scout
+  ↓
+Sonnet 5 documentation worker
+```
+
+Sonnet is reserved for actual implementation/debugging once evidence justifies code changes.
+
+## V4.2 control plane
+
+V4.2 exposes 26 MCP control-plane tools, including:
+
+```text
+start_objective
+spawn_scout
+spawn_writer
+spawn_worker
+evidence_pack
+task_usage
+rollover_worker
+...
+```
+
+## Validation before merge
+
+```bash
+git checkout v4.2-routing-hardening
+git pull
+npm install
+npm run check
+npm run build
+./install.sh
+```
+
+Fully restart Agy/Codex after installation so the 26-tool schema, model profiles and updated supervisor skills are reloaded.
+
+
+### V4.2 hard routing guarantees
+
+V4.2 makes the two observed failure modes difficult to reproduce accidentally:
+
+1. **Cross-objective reuse is rejected.** Existing task operations require a matching semantic `objectiveKey`. A legacy task must be explicitly classified before reuse. A different feature/provider uses `start_objective`.
+2. **Scout routing is enforceable.** `writer` routes to `spawn_writer`; `stop`, `user_decision`, and `unknown` cannot enter an implementation worker without a resolved user routing decision.
+3. **Deep escalation is gated.** If scout evidence does not recommend deep, a `route_deep` user decision is required.
+4. **Writer paths are hard-allowlisted.** The writer has no generic edit tool.
+5. **Documentation uses Luna by default.** Sonnet default/deep is reserved for actual implementation/debugging.
+
+If the user explicitly overrides scout routing, create/resolve a durable decision and pass `routingDecisionId`; free-text supervisor justifications are not accepted as authorization.
+
+
+# V4.3 / 1.3.0 — Low-cost deterministic Validator
+
+V4.3 addresses the next measured cost leak: a cheap Luna Scout correctly narrowed a YouTube problem, but a Claude Sonnet 5 worker then spent ~20.8 credits mostly performing Docker provenance checks and focused tests.
+
+Those checks were valuable, but they were **validation**, not implementation.
+
+## New profile
+
+```json
+"validator": {
+  "model": "gpt-6-luna",
+  "maxAiCredits": 30,
+  "targetAiCredits": 8
+}
+```
+
+Fallbacks: MAI-Code-1.1-Flash, GPT-5.6 Luna, Claude Haiku 4.5.
+
+## New flow
+
+```text
+Scout Luna
+  ↓
+EVIDENCE_PACK
+  ↓
+ROUTING_DECISION: validator
+  ↓
+Validator Luna
+  ↓
+VALIDATION_PACK
+  ↓
+stop | writer | default | deep | user_decision
+```
+
+Sonnet is reserved for actual implementation/debugging after deterministic evidence justifies it.
+
+## New MCP tools
+
+```text
+spawn_validator
+validation_pack
+```
+
+`spawn_validator` stays on the same objective task and consumes the latest scout evidence.
+
+## Validator capabilities
+
+Validator never receives generic `bash` or `edit`.
+
+It receives:
+```text
+view
+grep
+glob
+validator_exec
+```
+
+The supervisor grants explicit capability classes:
+```text
+readonly
+focused_tests
+docker_readonly
+```
+
+Supported test runners include focused Go, pytest, Cargo, dotnet, npm/pnpm/yarn test/check/lint/typecheck, Maven test and Gradle test/check invocations.
+
+Docker safety:
+- inspect requires `--format`/ `-f`;
+- disposable runs require `--rm --network none --read-only`;
+- explicit `--entrypoint` is required;
+- mounts, devices, privilege, host namespaces and cap additions are rejected.
+
+## Durable VALIDATION_PACK
+
+Validator output is persisted under:
+```text
+<workspace>/.orchestrator/validations/
+```
+
+It ends with exactly one:
+```text
+VALIDATION_DECISION: stop
+VALIDATION_DECISION: writer
+VALIDATION_DECISION: default
+VALIDATION_DECISION: deep
+VALIDATION_DECISION: user_decision
+```
+
+The latest validation route supersedes the earlier scout route for implementation routing.
+
+Implementation workers receive both EVIDENCE_PACK and VALIDATION_PACK and are told not to repeat broad discovery or deterministic validation.
+
+## Routing guards
+
+- scout says validator → `spawn_worker` is rejected until validator runs;
+- scout says something else → `spawn_validator` requires a resolved `route_validator` user decision;
+- validation says writer/stop/user_decision/unknown → implementation is rejected unless explicitly overridden by a resolved user routing decision;
+- deep still requires justification/approval when the latest preparatory pack does not recommend deep.
+
+## Cost controls
+
+Validator:
+- hard SDK cap 30;
+- soft target 8;
+- soft-target continuation gate;
+- low-cost rollover economics;
+- validator-prefixed recovery/rollover sessions;
+- per-turn telemetry included in `task_usage`.
+
+## Upgrade
+
+```bash
+git checkout v4.3-validator
+git pull
+npm install
+npm run check
+npm run build
+./install.sh
+```
+
+Fully restart Agy/Codex after installation.

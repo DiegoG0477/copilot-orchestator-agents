@@ -4,7 +4,10 @@ import path from "node:path";
 
 export type ModelProfile = {
   model: string;
+  /** SDK-enforced session ceiling. Copilot currently requires >=30. */
   maxAiCredits?: number;
+  /** Advisory orchestrator target; may be lower than the SDK hard minimum. */
+  targetAiCredits?: number;
 };
 
 export type ModelProfilesFile = {
@@ -37,7 +40,7 @@ export async function loadModelProfiles(): Promise<ModelProfilesFile> {
   return parsed;
 }
 
-export async function resolveModelProfile(profile: string): Promise<{ profile: string; model: string; maxAiCredits?: number }> {
+export async function resolveModelProfile(profile: string): Promise<{ profile: string; model: string; maxAiCredits?: number; targetAiCredits?: number }> {
   const config = await loadModelProfiles();
   const value = config.profiles[profile];
   if (!value) {
@@ -46,5 +49,5 @@ export async function resolveModelProfile(profile: string): Promise<{ profile: s
   if (!value.model || typeof value.model !== "string") {
     throw new Error(`Profile '${profile}' has no valid model id in ${modelProfilesPath()}`);
   }
-  return { profile, model: value.model, maxAiCredits: value.maxAiCredits };
+  return { profile, model: value.model, maxAiCredits: value.maxAiCredits, targetAiCredits: value.targetAiCredits };
 }

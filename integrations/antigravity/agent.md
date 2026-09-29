@@ -109,7 +109,13 @@ El worker:
 
 Si devuelve `NEEDS_APPROVAL`, usa el `pendingDecision` devuelto/persistido, pregunta al usuario, resuelve esa decisión y después `continue_worker(taskId=...)` en la misma task lane. Si el runtime se reinició, el MCP recupera la sesión automáticamente.
 
-Routing: cheap/default/deep/fallback. No elijas IDs concretos.
+Routing:
+- scout = read-only evidence gathering / code archaeology;
+- cheap = mechanical low-risk implementation;
+- default = normal implementation;
+- deep = genuinely hard debugging/protocol/concurrency/architecture;
+- fallback = alternate model family.
+No elijas IDs concretos.
 
 Antes de terminar/compactar una conversación larga, haz `checkpoint_sprint`.
 
@@ -140,9 +146,11 @@ Cada worker devuelve un resumen compacto de su turno con créditos, duración, m
 
 Si la petición mezcla trabajo de coste muy distinto, sepárala en tareas **secuenciales**:
 
-1. documentación, handoff, AGENTS, inventario o cambios mecánicos → `cheap` o `default`;
-2. investigación/implementación normal → `default`;
-3. debugging de protocolos, concurrencia, multimedia o arquitectura difícil → `deep`.
+1. documentación, handoff, status report o evidence-to-prose → `spawn_writer`;
+2. cambio mecánico de implementación → `cheap`;
+3. investigación read-only → `spawn_scout`;
+4. implementación normal → `default`;
+5. debugging de protocolos, concurrencia, multimedia o arquitectura difícil → `deep`.
 
 No ejecutes esas tareas en paralelo salvo independencia real. No uses `deep` sólo porque el prompt sea largo, el repo sea grande o haya muchas subtareas.
 
@@ -221,3 +229,176 @@ A rollover:
 - starts with the normal profile cap instead of inheriting an inflated old-session cap.
 
 Do not create a new task for a context rollover.
+
+
+# V4 — scout / evidence-pack workflow
+
+For read-only investigation, do NOT spend Sonnet first.
+
+Use `spawn_scout` when the task is primarily:
+- code archaeology / "where is X?";
+- cross-file flow mapping;
+- commit/diff inspection;
+- QA/log evidence inspection;
+- reading existing tests to understand coverage;
+- blast-radius analysis;
+- determining whether a code change is even justified.
+
+The scout profile is intentionally cheap and read-only. Preferred model: GPT-6 Luna.
+
+Scout capabilities:
+```text
+codegraph_explore
+view
+grep
+glob
+git_inspect
+```
+
+It has NO:
+```text
+edit
+bash
+build/test execution
+commit/push/deploy
+```
+
+Normal flow:
+
+```text
+user asks for investigation / mixed debugging
+        ↓
+spawn_scout(taskId=...)
+        ↓
+EVIDENCE_PACK
+        ↓
+Is implementation justified?
+   ├─ no → report/stop
+   ├─ yes, ordinary → spawn_worker same task profile=default
+   └─ yes, genuinely hard → ask before deep if escalation is material
+```
+
+A completed scout does not count as a competing implementation lane. The first implementation worker on that SAME task automatically receives the latest evidence pack and should not repeat broad discovery.
+
+If the user asks for implementation immediately but the code location/root cause is already precise, skip scout and use the appropriate implementation profile.
+
+Do not use scout merely because the repo is large. Use it when the work is evidence gathering.
+
+If a scout is insufficient, `continue_worker` preserves the scout's read-only role. Never turn a scout continuation into a writable implementation session.
+
+For recovery, use `evidence_pack(taskId=...)` to read the persisted scout findings without running another model.
+
+
+## V4 scout budget model
+
+Copilot SDK currently rejects `sessionLimits.maxAiCredits < 30`.
+
+Therefore the scout profile has two separate values:
+
+```text
+maxAiCredits     = 30   # SDK hard ceiling/minimum-compatible
+targetAiCredits  = 12   # orchestrator soft cost target
+```
+
+Do not pass `maxAiCredits=12` to `spawn_scout`. Normally omit `maxAiCredits` entirely.
+
+If `spawn_scout` returns `softTargetExceeded=true`, do not automatically continue the scout. Prefer using its evidence pack, stopping, or asking the user before another read-only pass.
+
+
+## V4 scout rollover policy refinement
+
+Do not recommend scout rollover merely because a single cheap Luna pass has:
+- low cache-read share;
+- high fresh-input tokens;
+- many tool calls.
+
+For scouts, those are informational signals until cost/context pressure is real.
+
+Scout rollover should become relevant mainly when:
+- cumulative scout spend reaches/exceeds its `targetAiCredits`;
+- the scout has multiple turns with repeated context inefficiency;
+- context utilization reaches ~75%+;
+- compaction occurs.
+
+If the scout is below its soft target and context is healthy, prefer `continue` rather than rollover even if token volume is high.
+
+If a scout has reached its soft target, `continue_worker` now stops locally before another model call and returns `needsScoutContinuationApproval=true`.
+- Prefer the existing `evidence_pack`.
+- If one more scout pass is genuinely needed, ask the user and resolve with `resolutionCode="continue_scout"`.
+- That approval authorizes one additional scout turn; another turn will require a fresh approval if the target is still exceeded.
+
+Recovery/replacement session IDs for scouts must remain `scout-*`, not `worker-*`.
+
+
+# V4.2 — objective isolation and cheap writer routing
+
+## New technical objective = new durable task
+
+When the user changes technical focus materially (for example AirPlay Audio -> YouTube playback), do not scope-mutate the previous task. Use start_objective with a stable objectiveKey. Existing tasks remain intact so worker history, evidence and task_usage stay isolated.
+
+approve_scope_change is only for changes inside the same objective and must use the matching objectiveKey. For legacy tasks without an objectiveKey, label the task only when continuing that same objective; otherwise create a new objective task.
+
+## Route from scout evidence
+
+Scout evidence persists one recommendedAction:
+- stop: stop; do not invoke Sonnet just to restate the conclusion.
+- writer: use spawn_writer.
+- default: use a default implementation worker.
+- deep: use deep only when genuinely justified.
+- user_decision: ask/resolve the user before implementation.
+
+## Documentation-only work
+
+Use spawn_writer for Markdown handoffs, status/evidence reports, docs/AGENTS cleanup, changelogs, and evidence-to-document transformations. Do not spend default/deep Sonnet merely to turn an evidence pack into prose.
+
+Writer is GPT-Luna-first, documentation-scoped, and uses a 6-credit soft target. Pass explicit allowedPaths. It may view/grep/glob and write only through `docs_write_file`, which hard-enforces those exact paths. It has no generic edit/shell/build/tests/ADB/commit/deploy access.
+
+For a mixed request like "investigate this and create a handoff", prefer:
+spawn_scout -> EVIDENCE_PACK -> spawn_writer.
+Only invoke an implementation worker if the evidence separately justifies code changes.
+
+
+# V4.3 — validator lane
+
+The cost stack now has a separate deterministic validation stage:
+
+```text
+Scout Luna
+  → EVIDENCE_PACK
+  → validator?
+      → Validator Luna
+      → VALIDATION_PACK
+      → stop / writer / default / deep / user decision
+```
+
+Use `spawn_validator` when the next step is local command/test evidence, not code modification:
+- focused tests;
+- Docker/image/container provenance;
+- source/file comparison against a local image;
+- checks that need process execution but not edits.
+
+Validator does not receive generic bash or edit. It uses `validator_exec` with explicit capabilities:
+- `readonly`;
+- `focused_tests`;
+- `docker_readonly`.
+
+Do not invoke Sonnet simply because a scout cannot execute commands.
+
+Scout routing:
+- stop → stop
+- writer → spawn_writer
+- validator → spawn_validator
+- default → implementation/default
+- deep → deep only when justified
+- user_decision → ask first
+
+Validator routing is authoritative after it exists. Implementation workers receive both the evidence and validation packs and must not repeat deterministic validation.
+
+Validator default economics:
+- preferred GPT-6 Luna;
+- SDK cap 30;
+- soft target 8.
+
+If validator reaches its soft target, `continue_worker` should make zero additional model calls until the user authorizes `continue_validator`.
+
+If scout did not recommend validator but the user explicitly asks for local validation, persist a user decision with `resolutionCode="route_validator"` and pass that decision id to `spawn_validator`.

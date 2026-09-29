@@ -1,6 +1,6 @@
 {
-  "name": "copilot-orchestrator-v3",
-  "version": "0.4.0",
+  "name": "copilot-orchestrator-v4",
+  "version": "1.3.0",
   "private": true,
   "type": "module",
   "scripts": {

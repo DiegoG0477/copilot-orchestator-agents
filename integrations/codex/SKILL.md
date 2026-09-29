@@ -28,7 +28,7 @@ Actúa como supervisor, no como implementador.
 
 ## V3.4 cost discipline
 
-19. Do not bundle cheap documentation/config/handoff work into a `deep` worker just because the same user message also contains hard debugging. Split mixed-cost objectives into **sequential** durable tasks: cheap/default preparation first, deep debugging second.
+19. Do not send documentation/config/handoff/evidence-to-prose work to `default` or `deep`. Use `spawn_writer`. Use `cheap` only for mechanical implementation; reserve `deep` for genuinely hard debugging.
 20. Never increase `maxAiCredits` autonomously. Normally omit it and let the profile cap apply. If `continue_worker` reports `needsBudgetApproval`, ask the user, resolve the pending budget decision, call `approve_worker_budget`, then continue.
 21. Do not treat a long prompt or large repository as sufficient reason for `deep`. Reserve deep for genuinely hard protocol/concurrency/multimedia/architecture work.
 22. `project_context` initializes/verifies local CodeGraph when available. Workers receive `codegraph_explore`; use it for unknown cross-file flows and blast radius, and do not order redundant grep/read discovery afterward.
@@ -40,3 +40,63 @@ Actúa como supervisor, no como implementador.
 26. ROLLOVER path: `resolve_decision(resolutionCode="rollover")` → `rollover_worker` on the SAME durable task. Send only the focused remaining work; the MCP builds the compact handoff.
 27. INCREASE path: `resolve_decision(resolutionCode="increase_budget")` → `approve_worker_budget` → `continue_worker`.
 28. Prefer rollover over same-session budget growth when cache share is poor, fresh input/model call is high, context is compacting/saturated, or the session is already expensive. Never create a new durable task just to reset context.
+
+
+# V4 scout / audit pipeline
+
+29. For read-only investigation, code archaeology, git-history inspection, QA/log triage, existing-test coverage inspection, and "is a code change justified?" work, use `spawn_scout` before Sonnet.
+30. The `scout` logical profile is preferred GPT-6 Luna with a smaller cap. Do not send read-only archaeology straight to `default`/Sonnet unless the evidence location is already precise and tiny.
+31. Scout cannot edit or use shell/build/test commands. It has CodeGraph, view/grep/glob and read-only `git_inspect`.
+32. A completed scout produces a persistent `EVIDENCE_PACK`. If implementation is needed, call `spawn_worker` on the SAME durable task; the MCP injects the latest evidence pack automatically.
+33. Do not re-run broad discovery in the implementation worker. Verify only exact details needed for the edit.
+34. If scout evidence says no implementation is justified, stop instead of spawning Sonnet to repeat the conclusion.
+35. Use `evidence_pack(taskId=...)` to recover scout findings after restart without another model call.
+36. The supervisor may itself be GPT Luna; that does not replace the scout. Supervisor Luna coordinates MCP state/decisions, while scout Luna is a separate Copilot session with repo evidence tools and a read-only contract.
+
+
+37. Copilot SDK requires a minimum session cap of 30 AI credits. The scout's cost control is a separate soft target (default 12), not `maxAiCredits=12`.
+38. Normally call `spawn_scout` without `maxAiCredits`. If it returns `softTargetExceeded=true`, do not auto-continue; use the evidence pack or ask before another scout pass.
+
+
+39. Do not recommend rollover for a cheap scout merely because one turn has poor cache share or high token volume. Below `targetAiCredits`, prefer `continue` unless context is ~75%+ or compaction occurred.
+40. If `continue_worker` returns `needsScoutContinuationApproval=true`, no model call was made. Prefer `evidence_pack`; otherwise ask the user and resolve with `resolutionCode="continue_scout"` before exactly one additional scout turn.
+41. Scout recovery and scout rollover sessions must remain role=scout and use `scout-*` session ids.
+
+
+# V4.2 objective and writer routing
+
+42. A materially different technical objective MUST use start_objective. Example: AirPlay -> YouTube is a new task even in the same repo. Never use approve_scope_change to convert one provider/feature task into another.
+43. Give objectives stable semantic keys such as airplay-audio, youtube-playback, spotify-playback.
+44. approve_scope_change is same-objective only and must use the task's exact objectiveKey.
+45. After a scout, obey its persisted recommendedAction:
+    - stop -> stop;
+    - writer -> spawn_writer;
+    - default -> default implementation;
+    - deep -> deep only if justified;
+    - user_decision -> ask first.
+46. Documentation-only work MUST use spawn_writer. Do not invoke Sonnet/default/deep to turn an EVIDENCE_PACK into Markdown.
+47. spawn_writer is a cheap GPT-Luna-first writer with a 6-credit soft target. Pass explicit allowedPaths. It has no generic edit/shell; writes go through the hard-allowlisted `docs_write_file` tool.
+48. For "investigate + create handoff" requests, use spawn_scout -> spawn_writer sequentially on the same objective task. Invoke implementation only if code changes are separately justified.
+49. If a scout says stop, do not invoke another model merely to re-evaluate or restate it unless the user explicitly overrides.
+50. Same repo may contain multiple active objective tasks; this is intentional so AirPlay, YouTube, Spotify, etc. keep separate usage/context.
+
+
+51. For every new or existing task operation, keep an explicit semantic objectiveKey. If an existing legacy task has no objectiveKey, label it only when you are sure the user is continuing the same objective; otherwise use start_objective.
+52. Never use a free-text justification to override scout routing. If scout evidence says writer/stop/user_decision/unknown and the user explicitly changes direction, persist a user decision and pass its id as routingDecisionId. Use resolutionCode="route_default" or "route_deep".
+53. If the scout says writer, the normal path is spawn_writer; do not ask the user merely to justify avoiding Sonnet unless they actually request implementation.
+
+
+# V4.3 validator lane
+
+54. If scout evidence recommends `validator`, use `spawn_validator` on the SAME objective task. Do not jump to `default`/Sonnet merely because shell commands or focused tests are needed.
+55. Validator is GPT-Luna-first with an 8-credit soft target and no generic shell/edit. It receives `validator_exec`, which only permits explicitly granted capabilities:
+    - readonly
+    - focused_tests
+    - docker_readonly
+56. Typical Scout → Validator work: Docker/image provenance, byte/source comparison, focused unit/integration tests, deterministic local checks. Validator does not implement fixes.
+57. Validator output is persisted as a VALIDATION_PACK with one route: stop | writer | default | deep | user_decision.
+58. After validation, route from VALIDATION_PACK before scout evidence. Do not repeat runtime/test work in Sonnet.
+59. If validator says writer, use spawn_writer. If validator says stop, stop. If validator says default/deep, only then use an implementation worker.
+60. To override a scout route that did not recommend validator, ask the user and resolve with resolutionCode="route_validator"; pass routingDecisionId to spawn_validator.
+61. Validator continuation/recovery/rollover must remain role=validator and retain the exact capability allowlist. If soft target is reached, another turn requires resolutionCode="continue_validator".
+62. Use validation_pack(taskId=...) to recover validation evidence locally after restart; it costs no AI credits.
