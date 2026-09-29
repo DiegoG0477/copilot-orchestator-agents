@@ -1713,40 +1713,44 @@ ${message}`;
       const usageBefore = await safeUsageSnapshot(session);
       const usedBeforeCredits = usageBefore.totalNanoAiu / 1e9;
 
-      if (workerRole === "scout" && durableTaskId) {
-        const scoutTargetAiCredits = Math.max(1, prior.targetAiCredits ?? 12);
-        const approvedExtraScoutTurn = hasFreshScoutContinuationApproval(
+      if ((workerRole === "scout" || workerRole === "writer") && durableTaskId) {
+        const targetAiCredits = Math.max(1, prior.targetAiCredits ?? (workerRole === "scout" ? 12 : 6));
+        const approvedExtraTurn = hasFreshLowCostContinuationApproval(
           sprint,
           activeSessionId,
           prior.updatedAt,
+          workerRole,
         );
-        if (usedBeforeCredits >= scoutTargetAiCredits && !approvedExtraScoutTurn) {
-          const pendingDecision = await persistScoutTargetDecision(
+        if (usedBeforeCredits >= targetAiCredits && !approvedExtraTurn) {
+          const pendingDecision = await persistLowCostTargetDecision(
             workspace,
             durableTaskId,
             activeSessionId,
+            workerRole,
             usedBeforeCredits,
-            scoutTargetAiCredits,
+            targetAiCredits,
           );
           await updateTask({
             workspace,
             id: durableTaskId,
             status: "blocked",
-            blockedReason: `Scout soft target reached: ${usedBeforeCredits.toFixed(2)} / ${scoutTargetAiCredits.toFixed(2)} credits. Existing evidence remains available without another model call.`,
+            blockedReason: `${workerRole === "scout" ? "Scout" : "Writer"} soft target reached: ${usedBeforeCredits.toFixed(2)} / ${targetAiCredits.toFixed(2)} credits. Existing result remains available without another model call.`,
           });
           return textResult({
             taskId: durableTaskId,
             sessionId: activeSessionId,
-            role: "scout",
-            profile: prior.profile ?? "scout",
+            role: workerRole,
+            profile: prior.profile ?? workerRole,
             model: prior.model,
             aiCredits: 0,
             sessionAiCreditsTotal: usedBeforeCredits,
-            targetAiCredits: scoutTargetAiCredits,
+            targetAiCredits,
             softTargetExceeded: true,
-            needsScoutContinuationApproval: true,
+            needsLowCostContinuationApproval: true,
             pendingDecision,
-            guidance: "No model call was made. Prefer evidence_pack(taskId=...) or STOP. To authorize exactly one additional scout turn, resolve this decision with resolutionCode='continue_scout' and call continue_worker again.",
+            guidance: workerRole === "scout"
+              ? "No model call was made. Prefer evidence_pack(taskId=...) or STOP. To authorize exactly one additional scout turn, resolve this decision with resolutionCode='continue_scout' and call continue_worker again."
+              : "No model call was made. Prefer the current documentation/result or STOP. To authorize exactly one additional writer turn, resolve this decision with resolutionCode='continue_writer' and call continue_worker again.",
           });
         }
       }
