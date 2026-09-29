@@ -378,7 +378,7 @@ async function persistApprovalDecision(workspace: string | undefined, taskId: st
 
 function buildServer() {
   const server = new McpServer(
-    { name: "copilot-workers", version: "1.2.0" },
+    { name: "copilot-workers", version: "1.3.0" },
     {
       instructions: `
 Technology-agnostic control plane. The supervisor manages sprint memory and delegates implementation to Copilot worker sessions.
@@ -2509,4 +2509,4 @@ process.once("SIGINT", () => shutdown("SIGINT"));
 process.once("SIGHUP", () => shutdown("SIGHUP"));
 
 void serveStdio(buildServer);
-console.error(`copilot-workers MCP v1.2.0 ready; instance=${MCP_INSTANCE_ID}; repo=${resolveRepoPath()}; workspace=${resolveWorkspace()}; models=${modelProfilesPath()}`);
+console.error(`copilot-workers MCP v1.3.0 ready; instance=${MCP_INSTANCE_ID}; repo=${resolveRepoPath()}; workspace=${resolveWorkspace()}; models=${modelProfilesPath()}`);
