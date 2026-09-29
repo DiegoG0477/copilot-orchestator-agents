@@ -97,6 +97,7 @@ export type WorkerState = {
   role?: "scout" | "validator" | "writer" | "implementation" | "reviewer";
   allowedPaths?: string[];
   validatorCapabilities?: Array<"readonly" | "focused_tests" | "docker_readonly">;
+  plugins?: string[];
   rolloverFromSessionId?: string | null;
   rolloverReason?: string | null;
 };
@@ -131,6 +132,7 @@ export function statePaths(workspace?: string) {
     baselines: path.join(root, "baselines"),
     evidence: path.join(root, "evidence"),
     validations: path.join(root, "validations"),
+    codeProfile: path.join(root, "code-profile.json"),
   };
 }
 
@@ -162,6 +164,29 @@ export async function ensureStateDirs(workspace?: string) {
   if (!(await exists(p.taskEvents))) await writeFile(p.taskEvents, "", "utf8");
   if (!(await exists(p.decisions))) await writeFile(p.decisions, "# Sprint decisions\n\n", "utf8");
   return p;
+}
+
+export type CodeProfileState = {
+  schemaVersion: 1;
+  repo: string;
+  branch?: string | null;
+  generatedAt: string;
+  model: string;
+  profile: string;
+  content: string;
+  usage?: Record<string, unknown> | null;
+};
+
+export async function saveCodeProfile(workspace: string | undefined, value: CodeProfileState) {
+  const p = await ensureStateDirs(workspace);
+  await writeJson(p.codeProfile, value);
+  return value;
+}
+
+export async function loadCodeProfile(workspace?: string): Promise<CodeProfileState | null> {
+  const p = statePaths(workspace);
+  if (!(await exists(p.codeProfile))) return null;
+  return readJson<CodeProfileState>(p.codeProfile);
 }
 
 export async function loadSprint(workspace?: string): Promise<SprintState | null> {
