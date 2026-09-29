@@ -601,13 +601,14 @@ When the user changes to a materially different technical objective (for example
         repo: z.string().optional().describe("Repo/worktree path. Omit to use current project repo."),
         taskId: z.string().optional().describe("Existing durable task id. If omitted, a task is created."),
         taskTitle: z.string().optional(),
+        objectiveKey: z.string().optional().describe("Semantic objective key when creating a task directly. Prefer start_objective when focus changes."),
         question: z.string().min(1).describe("Focused read-only investigation question. Do not ask for implementation."),
         acceptanceCriteria: z.array(z.string()).default([]),
         maxAiCredits: z.number().min(30).max(500).optional().describe("Optional SDK session cap. Copilot SDK currently requires >=30. Scout cost control uses a separate soft target."),
         newLaneReason: z.string().optional().describe("Required only when this task already has a non-scout worker and a new read-only review lane is intentionally requested."),
       }),
     },
-    async ({ workspace, repo, taskId, taskTitle, question, acceptanceCriteria, maxAiCredits, newLaneReason }) => {
+    async ({ workspace, repo, taskId, taskTitle, objectiveKey, question, acceptanceCriteria, maxAiCredits, newLaneReason }) => {
       const resolvedRepo = resolveRepoPath(repo);
       const resolvedScout = await resolveModelProfile("scout");
       // Copilot SDK rejects sessionLimits.maxAiCredits below 30. Keep the
@@ -630,6 +631,7 @@ When the user changes to a materially different technical objective (for example
           workspace,
           title: taskTitle || question.split("\n")[0].slice(0, 90),
           goal: question,
+          objectiveKey,
           repo: resolvedRepo,
           status: "active",
           acceptanceCriteria,
