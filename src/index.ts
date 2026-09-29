@@ -1502,7 +1502,7 @@ ${message}`;
           ? "blocked"
           : workerRole === "scout"
             ? "active"
-            : workerRole === "writer" && durableTask?.workKind !== "documentation"
+            : workerRole === "writer" && task.workKind !== "documentation"
               ? "active"
               : "completed",
           blockedReason: needsApproval ? "Worker requested explicit scope approval. Review its NEEDS_APPROVAL report with the user." : null,
