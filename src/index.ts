@@ -2722,12 +2722,17 @@ ${message}`;
 
       if (durableTaskId && prior.targetAiCredits && prior.targetAiCredits > 0) {
         const targetAiCredits = Math.max(1, prior.targetAiCredits);
-        const approvedExtraTurn = hasFreshLowCostContinuationApproval(
-          sprint,
-          activeSessionId,
-          prior.updatedAt,
-          workerRole,
-        );
+        const validatorAuthorization = workerRole === "validator" && durableTask
+          ? await validationAuthorizationStatus(workspace, durableTask, prior.validatorCapabilities || [])
+          : null;
+        const approvedExtraTurn =
+          Boolean(validatorAuthorization?.allowed) ||
+          hasFreshLowCostContinuationApproval(
+            sprint,
+            activeSessionId,
+            prior.updatedAt,
+            workerRole,
+          );
         if (usedBeforeCredits >= targetAiCredits && !approvedExtraTurn) {
           const pendingDecision = await persistLowCostTargetDecision(
             workspace,
