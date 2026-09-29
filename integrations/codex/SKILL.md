@@ -179,3 +179,57 @@ When a healthy implementation context reaches 30:
 - rollover is preferred only when context/cache efficiency is actually deteriorating.
 
 This preserves prompt cache/session state without exposing the first Sonnet turn to an automatic 45–50 credit runaway.
+
+
+# V4.4.2 — expensive-lane governance from measured runs
+
+## Fresh human confirmation for expensive inference
+Every NEW `default`, `deep`, `fallback`, or explicit-model implementation lane requires a newly-created escalation decision after the latest implementation result.
+
+Required flow:
+```text
+request_decision(
+  category="escalation",
+  requiresFreshUserReply=true,
+  sourceWorkerSessionId=<latest relevant implementation>
+)
+→ present the exact question/options to the user
+→ WAIT FOR A NEW USER MESSAGE
+→ resolve_decision(... freshUserReply=true ...)
+→ spawn_worker / rollover_worker / approve_worker_budget
+```
+
+Never self-resolve an escalation from an earlier/general instruction such as "finish the task" or "use Sonnet if needed". Every NEW expensive lane, every expensive rollover, and every expensive budget extension needs a fresh reply.
+
+## Expensive implementation contract
+Default/deep/fallback/explicit workers must receive `escalationContract` containing:
+- the current `EVID-*` or `VALID-*` pack;
+- exact target symbols;
+- exact owned paths;
+- intended semantic change;
+- concrete cheap-worker limitation.
+
+If these are not known, route to Scout/cheap rather than paying Sonnet for open-ended archaeology.
+
+Expensive workers have shell disabled by default. Validator owns deterministic tests/builds/reproduction. Only enable expensive-worker shell with an explicit reason when it is genuinely necessary.
+
+## No-edit watchdog
+Expensive implementation turns are monitored. A turn that spends several model calls/time without an edit is immediately steered to either make the already-justified bounded edit or produce a concise handoff. Prolonged no-edit exploration is aborted.
+
+After a watchdog abort, do not auto-spawn or auto-rollover another expensive lane.
+
+## Validation is the completion gate
+Implementation worker completion does NOT complete the durable engineering task.
+- keep the task active;
+- run post-change Validator evidence;
+- call `finalize_task` only when the latest current-code validation pack recommends `stop`.
+- do not use `update_task(status="completed")` for engineering tasks.
+
+## Durable focused-validation authorization
+When the user explicitly authorizes a bounded family of repeated host checks, persist it once with `set_validation_authorization` (for example 15 task credits, readonly+focused_tests, no ADB). Within that exact capability/budget envelope, Validator can run/continue without asking after every tiny turn.
+
+## Requirement corrections during a live worker
+When the user corrects behavior while a worker is still running:
+1. `revise_task_requirements` with the COMPLETE authoritative acceptance criteria;
+2. `steer_worker` the exact live session immediately;
+3. do not wait for stale expensive work to finish and then pay another cleanup lane.
