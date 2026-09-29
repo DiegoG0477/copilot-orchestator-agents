@@ -373,7 +373,7 @@ A long or mixed request is not automatically a deep task. Keep documentation/con
       inputSchema: z.object({
         workspace: workspaceField,
         taskId: z.string().optional(),
-        category: z.enum(["scope", "workflow", "architecture", "validation", "git", "deployment", "other"]),
+        category: z.enum(["scope", "workflow", "architecture", "validation", "git", "deployment", "budget", "other"]),
         question: z.string().min(1),
         options: z.array(z.string()).default([]),
         recommendation: z.string().optional(),
@@ -586,6 +586,38 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
   );
 
   server.registerTool(
+    "approve_worker_budget",
+    {
+      description: "Increase the persisted AI-credit cap for the latest worker in a task. Call only after an explicit user budget decision has been resolved.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        taskId: z.string().min(1),
+        newMaxAiCredits: z.number().min(30).max(500),
+        decisionId: z.string().min(1).describe("Resolved budget decision id proving that the user approved the increase."),
+      }),
+    },
+    async ({ workspace, taskId, newMaxAiCredits, decisionId }) => {
+      const sprint = await loadSprint(workspace);
+      const decision = sprint?.pendingDecisions?.find((d) => d.id === decisionId);
+      if (!decision || decision.status !== "resolved" || decision.category !== "budget" || decision.taskId !== taskId) {
+        throw new Error("approve_worker_budget requires a resolved budget decision for this task.");
+      }
+      const task = await loadTask(workspace, taskId);
+      const sessionId = task?.workerSessions.at(-1);
+      if (!task || !sessionId) throw new Error(`Task ${taskId} has no worker session to update.`);
+      const workers = await listWorkers(workspace);
+      const worker = workers.find((w) => w.sessionId === sessionId);
+      if (!worker) throw new Error(`Worker ${sessionId} not found.`);
+      const current = worker.maxAiCredits ?? 30;
+      if (newMaxAiCredits <= current) throw new Error(`New budget must be greater than current cap ${current}.`);
+      const updated = { ...worker, maxAiCredits: newMaxAiCredits, updatedAt: new Date().toISOString() };
+      await upsertWorker(workspace, updated);
+      await updateTask({ workspace, id: taskId, status: "active", blockedReason: null });
+      return textResult({ taskId, sessionId, previousMaxAiCredits: current, maxAiCredits: newMaxAiCredits });
+    },
+  );
+
+  server.registerTool(
     "continue_worker",
     {
       description: "Resume the same Copilot worker/session for the same task lane. Prefer this after a test failure, new log/evidence, or a targeted correction instead of spawning a fresh worker.",
@@ -620,10 +652,11 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       const staleRunningWorker = prior.status === "running" && prior.ownerInstanceId !== MCP_INSTANCE_ID;
       const durableTaskId = taskId || prior.taskId || undefined;
       const resolvedRepo = resolveRepoPath(repo || prior.repo);
-      let resolvedContinueCredits = maxAiCredits ?? prior?.maxAiCredits ?? 30;
-      if (maxAiCredits === undefined && prior?.profile && prior.profile !== "explicit") {
-        try { resolvedContinueCredits = (await resolveModelProfile(prior.profile)).maxAiCredits ?? resolvedContinueCredits; } catch { /* preserve persisted budget if config changed/missing */ }
+      const persistedBudget = prior.maxAiCredits ?? 30;
+      if (maxAiCredits !== undefined && maxAiCredits > persistedBudget) {
+        throw new Error(`Cannot increase worker budget from ${persistedBudget} to ${maxAiCredits} inside continue_worker. Ask the user first, resolve the budget decision, then call approve_worker_budget.`);
       }
+      const resolvedContinueCredits = maxAiCredits ?? persistedBudget;
       const durableTask = durableTaskId ? await loadTask(workspace, durableTaskId) : null;
       const sprint = await loadSprint(workspace);
       const sprintConstraints = sprint?.constraints || [];
@@ -696,8 +729,36 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       }
 
       if (durableTaskId) await updateTask({ workspace, id: durableTaskId, status: "active", blockedReason: null });
-      const turnTelemetry = attachTurnTelemetry(session);
       const usageBefore = await safeUsageSnapshot(session);
+      const usedBeforeCredits = usageBefore.totalNanoAiu / 1e9;
+      const remainingCredits = Math.max(0, resolvedContinueCredits - usedBeforeCredits);
+      if (remainingCredits <= WORKER_BUDGET_RESERVE_CREDITS) {
+        const pendingDecision = durableTaskId
+          ? await persistBudgetDecision(workspace, durableTaskId, activeSessionId, usedBeforeCredits, resolvedContinueCredits)
+          : null;
+        if (durableTaskId) {
+          await updateTask({
+            workspace,
+            id: durableTaskId,
+            status: "blocked",
+            blockedReason: `Worker budget nearly exhausted: ${usedBeforeCredits.toFixed(2)} / ${resolvedContinueCredits.toFixed(2)} credits. User approval required before increasing the cap.`,
+          });
+        }
+        return textResult({
+          taskId: durableTaskId ?? null,
+          sessionId: activeSessionId,
+          model: prior.model,
+          profile: prior.profile ?? null,
+          aiCredits: 0,
+          sessionAiCreditsTotal: usedBeforeCredits,
+          remainingCredits,
+          needsBudgetApproval: true,
+          pendingDecision,
+          guidance: "No model call was made. Ask the user whether to increase the budget; after approval call resolve_decision and approve_worker_budget, then continue_worker.",
+        });
+      }
+
+      const turnTelemetry = attachTurnTelemetry(session);
       const staleRecoveryNote = staleRunningWorker
         ? `The persisted worker was marked running by an older MCP instance (${prior.ownerInstanceId || "unknown"}). Treat that status as stale after restart and recover/resume this same task lane.\n`
         : "";
