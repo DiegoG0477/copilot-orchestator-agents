@@ -1044,7 +1044,7 @@ ${message}`;
           remainingCredits,
           needsBudgetApproval: true,
           pendingDecision,
-          guidance: "No model call was made. Ask the user whether to increase the budget; after approval call resolve_decision and approve_worker_budget, then continue_worker.",
+          guidance: "No model call was made. Ask the user to choose INCREASE, ROLLOVER, or STOP. Resolve the decision with resolutionCode='increase_budget' or 'rollover'. For INCREASE call approve_worker_budget then continue_worker; for ROLLOVER call rollover_worker on the same durable task.",
         });
       }
 
