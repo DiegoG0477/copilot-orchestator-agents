@@ -248,3 +248,41 @@ Do not use it blindly for:
 - broad "show me the whole repo" queries.
 
 The graph tool is local and deterministic; its main savings come from reducing model/tool round-trips and irrelevant file reads, not from making model tokens free.
+
+
+## Context rollover
+
+A durable task and a Copilot session are not the same thing.
+
+When a session becomes context-expensive, keep the task and rotate only the physical model session:
+
+```text
+TASK ZB-001
+├─ session A (old / expensive context)
+└─ session B (fresh rollover)
+```
+
+The MCP's telemetry-based rollover recommendation considers:
+
+- cumulative session credits vs cap;
+- recent cache-read share;
+- fresh input tokens per model call;
+- recent total fresh input;
+- context utilization;
+- context compactions;
+- context-heavy model-call/tool-call ratio.
+
+At budget boundary the user chooses:
+
+```text
+ROLLOVER
+INCREASE SAME SESSION
+STOP
+```
+
+Rollover requires an explicitly resolved decision with `resolutionCode="rollover"`. The new session receives a compact handoff and normal profile cap. It may keep the same profile or move to a cheaper profile, but it may not silently escalate to a more expensive one.
+
+This avoids both failure modes:
+
+- endlessly growing one expensive context;
+- discarding the durable task and rediscovering everything from scratch.
