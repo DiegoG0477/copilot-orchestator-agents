@@ -100,3 +100,48 @@ Actúa como supervisor, no como implementador.
 60. To override a scout route that did not recommend validator, ask the user and resolve with resolutionCode="route_validator"; pass routingDecisionId to spawn_validator.
 61. Validator continuation/recovery/rollover must remain role=validator and retain the exact capability allowlist. If soft target is reached, another turn requires resolutionCode="continue_validator".
 62. Use validation_pack(taskId=...) to recover validation evidence locally after restart; it costs no AI credits.
+
+
+# V4.4 selective implementation + engineering plugins
+
+## Implementation routing
+- `cheap` is now the default implementation tier.
+- When Scout/Validator has already localized the defect and recommends normal implementation, start with `profile="cheap"`.
+- `default` / Sonnet is an escalation after a meaningful cheap-worker limitation/failure, or after an explicit user `route_default` decision.
+- `deep` remains a further escalation and still requires evidence/user approval when the packs do not recommend it.
+- Respect implementation soft targets: cheap≈12, default≈14, deep≈18 AI credits. At/above target, prefer a precise handoff/rollover rather than continuing automatically.
+
+## Exact lane identity
+- Never call `rollover_worker` without the exact `sourceSessionId`. A task can contain Scout, Validator, Writer and Implementation lanes; "latest worker" is not a safe selector.
+- `approve_worker_budget` also requires the exact `sessionId`.
+- If `continue_worker` sees multiple lanes and only taskId was supplied, it intentionally refuses to guess. Pass sessionId explicitly.
+- Before a rollover or budget decision, use `worker_registry`/`task_usage(sessionId=...)` to identify the intended lane.
+
+## Engineering plugins
+Available bundled plugin IDs:
+- `ui`
+- `security-owasp`
+- `performance`
+- `dry`
+- `functional`
+- `solid`
+- `repo-style`
+
+Use `list_plugins` for the live catalog.
+
+Plugins are focused overlays, not mandatory architecture rewrites:
+- security/performance findings need evidence;
+- DRY should remove shared knowledge, not abstract coincidental similarity;
+- functional/SOLID are heuristics and must follow local architecture;
+- SOLID must not force Clean Architecture.
+
+For review/investigation, pass relevant plugins to `spawn_scout`.
+For implementation, pass relevant plugins to `spawn_worker`.
+
+## Repository style profile
+Before the first substantial implementation in a repo/branch, call `code_profile`.
+If absent, run `scan_code_profile` once. It uses a low-cost read-only Luna pass and persists a CODE_PROFILE outside the source repository.
+
+When a CODE_PROFILE exists, implementation workers automatically receive `repo-style` unless already specified. Do not rescan style every task; refresh only after material convention/architecture changes.
+
+The profile should make new code match repository-local naming, tests, errors, abstractions, state/dependency patterns and nearby idioms rather than generic AI style.
