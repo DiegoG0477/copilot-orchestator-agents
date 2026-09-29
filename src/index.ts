@@ -827,6 +827,226 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
   );
 
   server.registerTool(
+    "spawn_writer",
+    {
+      description: "Create/update documentation from durable task context and the latest scout evidence using the cheap writer profile. Use for Markdown handoffs, status reports, AGENTS/docs cleanup, or evidence-to-document work instead of default/deep Sonnet.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        repo: z.string().optional(),
+        taskId: z.string().optional(),
+        taskTitle: z.string().optional(),
+        objectiveKey: z.string().optional(),
+        instruction: z.string().min(1).describe("Documentation deliverable only. Do not request product-code implementation."),
+        allowedPaths: z.array(z.string().min(1)).min(1).describe("Only these repo-relative documentation/config paths may be edited."),
+        acceptanceCriteria: z.array(z.string()).default([]),
+      }),
+    },
+    async ({ workspace, repo, taskId, taskTitle, objectiveKey, instruction, allowedPaths, acceptanceCriteria }) => {
+      const resolvedRepo = resolveRepoPath(repo);
+      const writerProfile = await resolveModelProfile("writer");
+      const resolvedMaxAiCredits = Math.max(30, writerProfile.maxAiCredits ?? 30);
+      const writerTargetAiCredits = Math.max(1, writerProfile.targetAiCredits ?? 6);
+
+      let durableTask = taskId ? await loadTask(workspace, taskId) : null;
+      if (taskId && !durableTask) throw new Error(`Unknown task ${taskId}`);
+      if (!durableTask) {
+        durableTask = await createTask({
+          workspace,
+          title: taskTitle || instruction.split("\n")[0].slice(0, 90),
+          goal: instruction,
+          objectiveKey,
+          workKind: "documentation",
+          repo: resolvedRepo,
+          status: "active",
+          acceptanceCriteria,
+        });
+      }
+
+      const workers = await listWorkers(workspace);
+      const liveWriter = durableTask.workerSessions
+        .map((id) => workers.find((w) => w.sessionId === id))
+        .find((w) => w?.role === "writer" && w.status === "running");
+      if (liveWriter) throw new Error(`Writer ${liveWriter.sessionId} is already running for task ${durableTask.id}.`);
+
+      let baseline = durableTask.baselineSnapshotId || null;
+      if (!baseline) {
+        const snapshot = await snapshotRepo(workspace, resolvedRepo);
+        baseline = snapshot.snapshotId;
+        await updateTask({ workspace, id: durableTask.id, baselineSnapshotId: baseline });
+        durableTask = (await loadTask(workspace, durableTask.id)) || durableTask;
+      }
+
+      const sprint = await loadSprint(workspace);
+      const scoutEvidence = await latestEvidencePackForTask(workspace, durableTask.id);
+      const sessionId = `writer-${randomUUID()}`;
+      const runId = `run-${randomUUID()}`;
+      const createdAt = new Date().toISOString();
+
+      await upsertWorker(workspace, {
+        sessionId,
+        taskId: durableTask.id,
+        repo: resolvedRepo,
+        role: "writer",
+        profile: "writer",
+        model: writerProfile.model,
+        maxAiCredits: resolvedMaxAiCredits,
+        targetAiCredits: writerTargetAiCredits,
+        status: "running",
+        createdAt,
+        updatedAt: createdAt,
+        lastCredits: 0,
+        lastRunId: runId,
+        ownerInstanceId: MCP_INSTANCE_ID,
+      });
+      await updateTask({ workspace, id: durableTask.id, workerSessionId: sessionId, status: "active" });
+
+      const copilot = await getClient();
+      const capability = workerSessionTools("writer", resolvedRepo);
+      const session = await copilot.createSession({
+        sessionId,
+        model: writerProfile.model,
+        workingDirectory: resolvedRepo,
+        streaming: true,
+        tools: capability.tools,
+        availableTools: capability.availableTools,
+        sessionLimits: { maxAiCredits: resolvedMaxAiCredits },
+        onPermissionRequest: async () => ({ kind: "approve-once" }),
+      });
+
+      const usageBefore = await safeUsageSnapshot(session);
+      const telemetryCollector = attachTurnTelemetry(session);
+      const prompt = `${WRITER_POLICY}
+
+TASK ID: ${durableTask.id}
+OBJECTIVE: ${durableTask.objectiveKey || "(legacy/unset)"}
+WORK KIND: ${durableTask.workKind || "mixed"}
+
+ALLOWED PATHS
+${allowedPaths.map((p) => `- ${p}`).join("\n")}
+
+SPRINT CONSTRAINTS
+${(sprint?.constraints || []).map((x) => `- ${x}`).join("\n") || "- None."}
+
+TASK CONSTRAINTS
+${(durableTask.constraints || []).map((x) => `- ${x}`).join("\n") || "- None."}
+
+EVIDENCE PACK
+${scoutEvidence ? clip(scoutEvidence.content, 9000) : "- No scout evidence pack. Do not invent technical facts; use only durable task context and tiny exact-file reads."}
+
+DOCUMENTATION INSTRUCTION
+${instruction}
+
+ACCEPTANCE CRITERIA
+${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n") : "- Produce only the requested documentation changes."}
+
+COST TARGET
+- SDK hard cap: ${resolvedMaxAiCredits}
+- Soft writer target: ${writerTargetAiCredits}
+- Finish as soon as the requested docs are complete; do not use the remaining hard cap as a goal.
+`;
+
+      try {
+        const response = await sendWorkerTurn(session, prompt);
+        const usageAfter = await safeUsageSnapshot(session);
+        const telemetry = telemetryCollector.finish(usageBefore, usageAfter);
+        const answer = clip(response?.data?.content ?? null, 10000);
+
+        await upsertWorker(workspace, {
+          sessionId,
+          taskId: durableTask.id,
+          repo: resolvedRepo,
+          role: "writer",
+          profile: "writer",
+          model: writerProfile.model,
+          maxAiCredits: resolvedMaxAiCredits,
+          targetAiCredits: writerTargetAiCredits,
+          status: "completed",
+          createdAt,
+          updatedAt: new Date().toISOString(),
+          lastCredits: telemetry.usage.aiCredits,
+          lastRunId: runId,
+          ownerInstanceId: MCP_INSTANCE_ID,
+        });
+        await updateTask({
+          workspace,
+          id: durableTask.id,
+          status: durableTask.workKind === "documentation" ? "completed" : "active",
+          latestResult: answer,
+          latestCredits: telemetry.usage.aiCredits,
+          workerSessionId: sessionId,
+        });
+        await saveRun(workspace, {
+          runId,
+          kind: "worker.writer",
+          taskId: durableTask.id,
+          sessionId,
+          repo: resolvedRepo,
+          role: "writer",
+          profile: "writer",
+          model: writerProfile.model,
+          aiCredits: telemetry.usage.aiCredits,
+          telemetry,
+          evidencePackId: scoutEvidence?.id || null,
+          answer,
+          createdAt,
+          finishedAt: new Date().toISOString(),
+        });
+        return textResult({
+          taskId: durableTask.id,
+          sessionId,
+          runId,
+          role: "writer",
+          profile: "writer",
+          model: writerProfile.model,
+          maxAiCredits: resolvedMaxAiCredits,
+          targetAiCredits: writerTargetAiCredits,
+          softTargetExceeded: telemetry.usage.aiCredits >= writerTargetAiCredits,
+          aiCredits: telemetry.usage.aiCredits,
+          usage: compactTelemetry(telemetry),
+          evidencePackId: scoutEvidence?.id || null,
+          result: answer,
+        });
+      } catch (error) {
+        const usageAfter = await safeUsageSnapshot(session);
+        const telemetry = telemetryCollector.finish(usageBefore, usageAfter);
+        const message = error instanceof Error ? error.message : String(error);
+        await upsertWorker(workspace, {
+          sessionId,
+          taskId: durableTask.id,
+          repo: resolvedRepo,
+          role: "writer",
+          profile: "writer",
+          model: writerProfile.model,
+          maxAiCredits: resolvedMaxAiCredits,
+          targetAiCredits: writerTargetAiCredits,
+          status: "failed",
+          createdAt,
+          updatedAt: new Date().toISOString(),
+          lastCredits: telemetry.usage.aiCredits,
+          lastRunId: runId,
+          ownerInstanceId: MCP_INSTANCE_ID,
+        });
+        await saveRun(workspace, {
+          runId,
+          kind: "worker.writer",
+          taskId: durableTask.id,
+          sessionId,
+          repo: resolvedRepo,
+          role: "writer",
+          profile: "writer",
+          model: writerProfile.model,
+          aiCredits: telemetry.usage.aiCredits,
+          telemetry,
+          error: message,
+          createdAt,
+          finishedAt: new Date().toISOString(),
+        });
+        throw error;
+      }
+    },
+  );
+
+  server.registerTool(
     "spawn_worker",
     {
       description: "Start one autonomous Copilot worker in a repository/worktree and wait for its concise result. The worker owns repo inspection, edits, shell commands, builds/tests, logs, and local reproduction.",
