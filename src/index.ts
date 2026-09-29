@@ -1430,10 +1430,11 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       }
 
       const scoutEvidence = await latestEvidencePackForTask(workspace, durableTask.id);
-      if (!scoutEvidence && !allowWithoutEvidenceReason?.trim()) {
-        throw new Error("spawn_validator requires a scout EVIDENCE_PACK unless allowWithoutEvidenceReason explicitly explains why the validation target is already precise.");
+      const validationAuthorization = await validationAuthorizationStatus(workspace, durableTask, capabilities);
+      if (!scoutEvidence && !allowWithoutEvidenceReason?.trim() && !validationAuthorization.allowed) {
+        throw new Error("spawn_validator requires a scout EVIDENCE_PACK, a precise allowWithoutEvidenceReason, or an active task-level validation authorization.");
       }
-      if (scoutEvidence && scoutEvidence.recommendedAction !== "validator") {
+      if (scoutEvidence && scoutEvidence.recommendedAction !== "validator" && !validationAuthorization.allowed) {
         const sprintForRoute = await loadSprint(workspace);
         const decision = routingDecisionId ? sprintForRoute?.pendingDecisions?.find((d) => d.id === routingDecisionId) : null;
         if (!decision || decision.status !== "resolved" || decision.taskId !== durableTask.id || decision.resolutionCode !== "route_validator") {
@@ -1604,6 +1605,11 @@ COST TARGET
           evidencePackId: scoutEvidence?.id || null,
           validationPackId: validation.id,
           recommendedAction: validation.recommendedAction,
+          validationAuthorization: validationAuthorization.auth ? {
+            enabled: true,
+            spentBeforeTurn: validationAuthorization.spent,
+            remainingBeforeTurn: validationAuthorization.remaining,
+          } : null,
           result: answer,
           guidance: validation.recommendedAction === "writer"
             ? "Use spawn_writer; do not spend Sonnet to restate validation."
