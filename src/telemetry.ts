@@ -308,9 +308,13 @@ export function aggregateRunTelemetry(runs: Array<Record<string, any>>) {
 }
 
 
+export type WorkerRole = "scout" | "implementation" | "reviewer";
+
 export type RolloverRecommendation = {
   recommendation: "continue" | "rollover" | "ask";
   score: number;
+  role: WorkerRole;
+  targetAiCredits: number | null;
   sessionAiCreditsTotal: number | null;
   currentCap: number | null;
   recentCacheReadShare: number | null;
@@ -326,15 +330,26 @@ export function recommendRollover(
   runs: Array<Record<string, any>>,
   sessionId: string | null | undefined,
   currentCap?: number | null,
+  options: {
+    role?: WorkerRole | null;
+    targetAiCredits?: number | null;
+  } = {},
 ): RolloverRecommendation {
+  const role: WorkerRole = options.role || "implementation";
+  const targetAiCredits = typeof options.targetAiCredits === "number" && options.targetAiCredits > 0
+    ? options.targetAiCredits
+    : null;
+
   const observed = runs
     .filter((run) => run?.telemetry && (!sessionId || run.sessionId === sessionId))
     .slice(-3);
 
   if (!observed.length) {
     return {
-      recommendation: "ask",
+      recommendation: role === "scout" ? "continue" : "ask",
       score: 0,
+      role,
+      targetAiCredits,
       sessionAiCreditsTotal: null,
       currentCap: currentCap ?? null,
       recentCacheReadShare: null,
@@ -343,7 +358,9 @@ export function recommendRollover(
       recentToolCalls: 0,
       maxContextUtilizationPct: 0,
       compactions: 0,
-      reasons: ["No observed telemetry is available for this worker session yet."],
+      reasons: [role === "scout"
+        ? "No observed scout telemetry yet; do not rotate context preemptively."
+        : "No observed telemetry is available for this worker session yet."],
     };
   }
 
@@ -376,6 +393,88 @@ export function recommendRollover(
   let score = 0;
   const reasons: string[] = [];
 
+  // Scouts are intentionally cheap evidence gatherers. Token volume/cache
+  // quality alone must not trigger rollover while the scout is still well
+  // below its advisory cost target. Otherwise a successful 1-credit Luna pass
+  // gets treated like an expensive Sonnet session.
+  if (role === "scout") {
+    const target = targetAiCredits ?? 12;
+    const spent = sessionAiCreditsTotal ?? 0;
+
+    if (compactions > 0) {
+      score += 3;
+      reasons.push(`Scout compacted context ${compactions} time(s).`);
+    }
+    if (maxContext >= 75) {
+      score += 3;
+      reasons.push(`Scout context utilization reached ${maxContext.toFixed(1)}% (>=75%).`);
+    }
+
+    if (spent >= target * 1.5) {
+      score += 3;
+      reasons.push(`Scout spent ${spent.toFixed(2)} credits, >=150% of soft target ${target.toFixed(2)}.`);
+    } else if (spent >= target) {
+      score += 2;
+      reasons.push(`Scout reached/exceeded soft target: ${spent.toFixed(2)} / ${target.toFixed(2)} credits.`);
+    } else {
+      reasons.push(`Scout remains below soft target: ${spent.toFixed(2)} / ${target.toFixed(2)} credits.`);
+    }
+
+    // Context-efficiency signals only matter for scouts after multiple turns.
+    // A single cheap read-heavy pass is expected and should not be rolled over
+    // merely because cache share is low or fresh input is large.
+    if (observed.length >= 2) {
+      if (cacheReadShare != null && cacheReadShare < 0.40) {
+        score += 1;
+        reasons.push(`Across ${observed.length} scout turns, prompt cache share is only ${(cacheReadShare * 100).toFixed(1)}% (<40%).`);
+      }
+      if (inputTokens >= 300_000) {
+        score += 1;
+        reasons.push(`Across ${observed.length} scout turns, fresh input reached ${Math.round(inputTokens).toLocaleString()} tokens.`);
+      }
+      if (inputPerCall >= 35_000) {
+        score += 1;
+        reasons.push(`Scout model calls average ${Math.round(inputPerCall).toLocaleString()} fresh input tokens each.`);
+      }
+      if (modelCalls >= 6 && toolsPerCall < 0.5) {
+        score += 1;
+        reasons.push(`Scout became context-heavy: ${modelCalls} model calls vs ${toolCalls} tool calls.`);
+      }
+    } else if ((cacheReadShare != null && cacheReadShare < 0.60) || inputTokens >= 150_000) {
+      reasons.push("Single-turn token/cache pressure is informational for a cheap scout and does not by itself justify rollover.");
+    }
+
+    let recommendation: RolloverRecommendation["recommendation"];
+    if (spent < target && compactions === 0 && maxContext < 75) {
+      recommendation = "continue";
+      score = Math.min(score, 1);
+    } else if (score >= 3) {
+      recommendation = "rollover";
+    } else if (score >= 2) {
+      recommendation = "ask";
+    } else {
+      recommendation = "continue";
+    }
+
+    return {
+      recommendation,
+      score,
+      role,
+      targetAiCredits: target,
+      sessionAiCreditsTotal,
+      currentCap: cap,
+      recentCacheReadShare: cacheReadShare,
+      recentInputTokens: inputTokens,
+      recentModelCalls: modelCalls,
+      recentToolCalls: toolCalls,
+      maxContextUtilizationPct: maxContext,
+      compactions,
+      reasons,
+    };
+  }
+
+  // Implementation/reviewer sessions are materially more expensive, so token
+  // and cache pressure are useful rollover signals even before the hard cap.
   if (sessionAiCreditsTotal != null && cap != null && sessionAiCreditsTotal >= cap * 0.75) {
     score += 2;
     reasons.push(`Session has consumed ${sessionAiCreditsTotal.toFixed(2)} / ${cap.toFixed(2)} credits (>=75% of cap).`);
@@ -388,27 +487,22 @@ export function recommendRollover(
     score += 1;
     reasons.push(`Recent prompt cache share is only ${(cacheReadShare * 100).toFixed(1)}% (<60%).`);
   }
-
   if (inputPerCall >= 25_000) {
     score += 1;
     reasons.push(`Recent model calls average ${Math.round(inputPerCall).toLocaleString()} fresh input tokens each.`);
   }
-
   if (inputTokens >= 150_000) {
     score += 1;
     reasons.push(`Last ${observed.length} observed turns processed ${Math.round(inputTokens).toLocaleString()} fresh input tokens.`);
   }
-
   if (maxContext >= 70) {
     score += 2;
     reasons.push(`Context utilization reached ${maxContext.toFixed(1)}%.`);
   }
-
   if (compactions > 0) {
     score += 2;
     reasons.push(`Session compacted context ${compactions} time(s).`);
   }
-
   if (modelCalls >= 4 && toolsPerCall < 0.75) {
     score += 1;
     reasons.push(`Context-heavy behavior: ${modelCalls} model calls vs ${toolCalls} tool calls in recent turns.`);
@@ -424,6 +518,8 @@ export function recommendRollover(
   return {
     recommendation,
     score,
+    role,
+    targetAiCredits,
     sessionAiCreditsTotal,
     currentCap: cap,
     recentCacheReadShare: cacheReadShare,
