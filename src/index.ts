@@ -374,6 +374,8 @@ When the user changes to a materially different technical objective (for example
           return {
             id: t.id,
             title: t.title,
+            objectiveKey: t.objectiveKey || null,
+            workKind: t.workKind || "mixed",
             status: t.status,
             latestWorkerSessionId: sessionId,
             latestWorkerStatus: worker?.status || null,
