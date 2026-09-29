@@ -32,7 +32,7 @@ V3.3 is based on real usage with dirty repositories and partially implemented fe
 
 V3.3 also tightens the Antigravity/Codex supervisor contracts so supervisors do not re-open the target repository to independently re-solve worker conclusions.
 
-The MCP now exposes 19 tools (V3.2 exposed 13). In addition to the V3.3 control-plane tools, 0.3.4 adds `project_context` so supervisors never need to guess the repository path.
+The MCP now exposes 20 tools (V3.2 exposed 13). In addition to the V3.3 control-plane tools, later hardening adds `project_context` and `task_usage`.
 
 ## V3 changes
 
@@ -516,3 +516,149 @@ pendingDecisions?
 ```
 
 Never trust stale task/session identifiers from the chat without reconciling them against the current repo/branch workspace first.
+
+
+## 0.3.6 — per-turn usage observability
+
+0.3.6 adds first-class telemetry so AI-credit optimization can be based on evidence instead of the GitHub dashboard alone.
+
+GitHub Copilot SDK emits `assistant.usage` once per model API call and exposes prompt-cache, reasoning, latency, and token fields. It also emits tool lifecycle events and exposes cumulative session usage through `session.usage.getMetrics`.
+
+The orchestrator now records those signals for each worker **turn**.
+
+### Important accounting fix: turn delta vs session total
+
+`session.usage.getMetrics` is cumulative for the entire Copilot session. Reusing a session therefore cannot use the raw cumulative number as the cost of the latest follow-up.
+
+For every spawn/continue turn, 0.3.6 takes:
+
+```text
+usageBefore
+  ↓
+worker turn
+  ↓
+usageAfter
+  ↓
+delta = usageAfter - usageBefore
+```
+
+Persisted `telemetry.usage.aiCredits` is the **turn delta**.
+
+`telemetry.usage.sessionAiCreditsTotal` is retained separately as the cumulative session total.
+
+### Signals collected
+
+Full telemetry is persisted only in:
+
+```text
+<workspace>/.orchestrator/runs/<runId>.json
+```
+
+It includes:
+
+```text
+durationMs
+
+usage:
+  aiCredits                  # this turn only
+  sessionAiCreditsTotal      # cumulative session total
+  modelCalls
+  inputTokens
+  outputTokens
+  reasoningTokens
+  cacheReadTokens
+  cacheWriteTokens
+  cacheReadShare
+  premiumRequestCostSignal
+  apiDurationMs
+  averageTimeToFirstTokenMs
+  modelCallsByModel
+  modelMetrics
+
+tools:
+  total
+  successes
+  failures
+  byName
+  failuresByName
+  durationMsByName
+
+context:
+  maxTokens
+  tokenLimit
+  maxUtilizationPct
+  maxMessagesLength
+  compactions
+  compactionTokensRemoved
+
+subagents:
+  started
+  completed
+  failed
+```
+
+Tool arguments and raw command output are **not** duplicated into telemetry.
+
+### Compact worker response
+
+The supervisor does not receive the full telemetry payload after every worker turn. It gets a compact `usage` object with the main diagnostics:
+
+```text
+aiCredits
+sessionAiCreditsTotal
+durationMs
+modelCalls
+input/output/reasoning tokens
+cacheRead/cacheWrite tokens
+cacheReadShare
+toolCalls/toolFailures
+maxContextUtilizationPct
+compactions
+```
+
+This preserves supervisor context while keeping the full evidence on disk.
+
+### task_usage
+
+New MCP tool:
+
+```text
+task_usage(taskId=...)
+```
+
+It aggregates all observed runs in the task without launching another AI worker.
+
+Example use cases:
+
+```text
+"How much did this task cost?"
+"How many model calls did it make?"
+"Did the prompt cache actually help?"
+"Which tools caused the most round-trips?"
+"Did the task compact its context?"
+```
+
+It returns:
+
+- total observed AI-credit deltas;
+- run/model-call/token totals;
+- cache-read/write totals;
+- per-model breakdown;
+- tool-call/failure counts by tool;
+- per-run compact metrics.
+
+Historical runs created before telemetry are reported as `unobservedRuns` rather than guessed.
+
+### Why this matters
+
+The dashboard can show that a task moved the account from, for example, 96 to 106 credits. It cannot explain whether that was caused by:
+
+- many model API calls;
+- large fresh prompts;
+- poor cache reuse;
+- high output/reasoning volume;
+- many tool/model round-trips;
+- context compaction;
+- or an unnecessarily reused long session.
+
+0.3.6 makes those cases distinguishable.
