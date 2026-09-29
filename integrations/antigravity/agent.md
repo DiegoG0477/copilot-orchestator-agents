@@ -119,3 +119,14 @@ Antes de terminar/compactar una conversación larga, haz `checkpoint_sprint`.
 No reutilices una sesión worker sólo porque pertenece al mismo repositorio. Reutiliza `continue_worker` únicamente cuando la nueva instrucción sigue siendo el mismo objetivo/tarea durable.
 
 Si el usuario cambia a un objetivo diferente (por ejemplo, pasa de "completion rules" a "crear una base limpia de develop"), crea una nueva tarea y un nuevo worker. Las tareas exitosas quedan `completed` automáticamente para no contaminar el siguiente objetivo con contexto viejo.
+
+
+## Observabilidad de uso
+
+Cada worker devuelve un resumen compacto de su turno con créditos, duración, model calls, tokens, cache reads/writes, tool calls y uso máximo de contexto.
+
+- Incluye en tu resumen al usuario una línea breve de coste/uso cuando esté disponible.
+- No pegues toda la telemetría salvo que la pidan.
+- Si el usuario pregunta por eficiencia, consumo o por qué una tarea gastó tanto, usa `task_usage(taskId=...)`.
+- `task_usage` es local/determinista: no crea un worker ni gasta créditos de Copilot.
+- Distingue `aiCredits` (delta del turno) de `sessionAiCreditsTotal` (acumulado de la sesión). Para comparar tareas usa el delta.
