@@ -1446,6 +1446,7 @@ ${message}`;
               profile: resolvedProfileName,
               content: answer,
               usage: compactTelemetry(telemetry),
+              recommendedAction: parseScoutRoutingDecision(answer),
             })
           : null;
         const needsApproval = /\bNEEDS_APPROVAL\b/.test(answer);
@@ -1805,6 +1806,7 @@ ${message}`);
             profile: prior.profile || "scout",
             content: answer,
             usage: compactTelemetry(telemetry),
+            recommendedAction: parseScoutRoutingDecision(answer),
           })
         : null;
       const createdAt = prior?.createdAt || new Date().toISOString();
