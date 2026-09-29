@@ -1613,4 +1613,4 @@ process.once("SIGINT", () => shutdown("SIGINT"));
 process.once("SIGHUP", () => shutdown("SIGHUP"));
 
 void serveStdio(buildServer);
-console.error(`copilot-workers MCP v0.4.0 ready; instance=${MCP_INSTANCE_ID}; repo=${resolveRepoPath()}; workspace=${resolveWorkspace()}; models=${modelProfilesPath()}`);
+console.error(`copilot-workers MCP v1.0.0 ready; instance=${MCP_INSTANCE_ID}; repo=${resolveRepoPath()}; workspace=${resolveWorkspace()}; models=${modelProfilesPath()}`);
