@@ -550,14 +550,27 @@ When the user changes to a materially different technical objective (for example
   server.registerTool(
     "approve_scope_change",
     {
-      description: "Persist an explicit user-approved scope expansion for a task. Use only after the user has approved the specific expansion; workers receive it automatically.",
+      description: "Persist an explicit user-approved scope expansion INSIDE the same semantic objective. Do not use this to switch objectives/providers/features; use start_objective instead.",
       inputSchema: z.object({
         workspace: workspaceField,
         taskId: z.string().min(1),
+        objectiveKey: z.string().min(1).describe("Must match the task objectiveKey. If the new request has a different key, create/reuse another task with start_objective."),
         approval: z.string().min(1),
       }),
     },
-    async ({ workspace, taskId, approval }) => textResult(await updateTask({ workspace, id: taskId, approvedScopeChangesToAdd: [approval] })),
+    async ({ workspace, taskId, objectiveKey, approval }) => {
+      const task = await loadTask(workspace, taskId);
+      if (!task) throw new Error(`Unknown task ${taskId}`);
+      const taskKey = (task.objectiveKey || "").trim().toLowerCase();
+      const requestedKey = objectiveKey.trim().toLowerCase();
+      if (taskKey && taskKey !== requestedKey) {
+        throw new Error(`Objective mismatch: task ${taskId} is '${taskKey}', requested scope is '${requestedKey}'. Use start_objective to keep telemetry/context isolated.`);
+      }
+      if (!taskKey) {
+        await updateTask({ workspace, id: taskId, objectiveKey: requestedKey });
+      }
+      return textResult(await updateTask({ workspace, id: taskId, approvedScopeChangesToAdd: [approval] }));
+    },
   );
 
   server.registerTool(
