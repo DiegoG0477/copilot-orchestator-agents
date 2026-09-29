@@ -73,6 +73,7 @@ export type TaskState = {
   latestResult?: string | null;
   latestCredits?: number | null;
   blockedReason?: string | null;
+  latestEvidencePackId?: string | null;
 };
 
 export type WorkerState = {
@@ -88,6 +89,7 @@ export type WorkerState = {
   lastCredits?: number | null;
   lastRunId?: string | null;
   ownerInstanceId?: string | null;
+  role?: "scout" | "implementation" | "reviewer";
   rolloverFromSessionId?: string | null;
   rolloverReason?: string | null;
 };
@@ -120,6 +122,7 @@ export function statePaths(workspace?: string) {
     workers: path.join(root, "workers.json"),
     runs: path.join(root, "runs"),
     baselines: path.join(root, "baselines"),
+    evidence: path.join(root, "evidence"),
   };
 }
 
@@ -145,6 +148,7 @@ export async function ensureStateDirs(workspace?: string) {
   await mkdir(p.tasks, { recursive: true });
   await mkdir(p.runs, { recursive: true });
   await mkdir(p.baselines, { recursive: true });
+  await mkdir(p.evidence, { recursive: true });
   if (!(await exists(p.workers))) await writeJson(p.workers, { workers: [] });
   if (!(await exists(p.taskEvents))) await writeFile(p.taskEvents, "", "utf8");
   if (!(await exists(p.decisions))) await writeFile(p.decisions, "# Sprint decisions\n\n", "utf8");
@@ -367,6 +371,7 @@ export async function updateTask(input: {
   approvedScopeChangesToAdd?: string[];
   approvedScopeChangesToRemove?: string[];
   baselineSnapshotId?: string | null;
+  latestEvidencePackId?: string | null;
 }) {
   const task = await loadTask(input.workspace, input.id);
   if (!task) throw new Error(`Unknown task ${input.id}`);
@@ -389,6 +394,7 @@ export async function updateTask(input: {
   const removeApprovals = new Set((input.approvedScopeChangesToRemove || []).map((x) => x.trim()).filter(Boolean));
   if (removeApprovals.size) task.approvedScopeChanges = task.approvedScopeChanges.filter((x) => !removeApprovals.has(x));
   if (input.baselineSnapshotId !== undefined) task.baselineSnapshotId = input.baselineSnapshotId;
+  if (input.latestEvidencePackId !== undefined) task.latestEvidencePackId = input.latestEvidencePackId;
   if (input.workerSessionId && !task.workerSessions.includes(input.workerSessionId)) task.workerSessions.push(input.workerSessionId);
   task.updatedAt = now();
   const p = statePaths(input.workspace);
@@ -411,6 +417,46 @@ export async function upsertWorker(workspace: string | undefined, worker: Worker
 export async function listWorkers(workspace?: string) {
   const p = await ensureStateDirs(workspace);
   return (await readJson<WorkersFile>(p.workers)).workers;
+}
+
+export async function saveEvidencePack(workspace: string | undefined, input: {
+  taskId: string;
+  sessionId: string;
+  model: string;
+  profile: string;
+  content: string;
+  usage?: Record<string, unknown> | null;
+}) {
+  const p = await ensureStateDirs(workspace);
+  const evidenceId = `EVID-${randomUUID().slice(0, 8)}`;
+  const createdAt = now();
+  const value = {
+    schemaVersion: 1,
+    id: evidenceId,
+    taskId: input.taskId,
+    sessionId: input.sessionId,
+    model: input.model,
+    profile: input.profile,
+    createdAt,
+    content: input.content,
+    usage: input.usage ?? null,
+  };
+  await writeJson(path.join(p.evidence, `${evidenceId}.json`), value);
+  await updateTask({ workspace, id: input.taskId, latestEvidencePackId: evidenceId });
+  return value;
+}
+
+export async function loadEvidencePack(workspace: string | undefined, evidenceId: string) {
+  const p = await ensureStateDirs(workspace);
+  const file = path.join(p.evidence, `${evidenceId}.json`);
+  if (!(await exists(file))) return null;
+  return readJson<Record<string, any>>(file);
+}
+
+export async function latestEvidencePackForTask(workspace: string | undefined, taskId: string) {
+  const task = await loadTask(workspace, taskId);
+  if (!task?.latestEvidencePackId) return null;
+  return loadEvidencePack(workspace, task.latestEvidencePackId);
 }
 
 export async function saveRun(workspace: string | undefined, value: Record<string, unknown>) {
@@ -466,6 +512,7 @@ export async function sprintContext(workspace?: string) {
       constraints: t.constraints || [],
       approvedScopeChanges: t.approvedScopeChanges || [],
       baselineSnapshotId: t.baselineSnapshotId || null,
+      latestEvidencePackId: t.latestEvidencePackId || null,
       workerSessions: t.workerSessions,
       latestResult: t.latestResult,
     })),
