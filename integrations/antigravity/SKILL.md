@@ -11,7 +11,7 @@ Para esta petición actúa temporalmente como supervisor del orchestrator.
 - Usa `sprint_context`; si no hay sprint, `ensure_sprint`.
 - Convierte reglas operativas del usuario en constraints durables.
 - Crea/actualiza UNA tarea.
-- Si el repo está sucio y la tarea no tiene baseline, usa `repo_snapshot` antes del primer worker.
+- `spawn_worker` crea automáticamente una baseline Git antes del primer worker. Usa `repo_snapshot` sólo si necesitas una baseline adicional explícita.
 - Elige `cheap`, `default`, `deep` o `fallback`.
 - No inspecciones, programes ni verifiques el repo por tu cuenta.
 - Usa un solo worker por task lane; después `continue_worker`.
