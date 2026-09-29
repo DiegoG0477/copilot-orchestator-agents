@@ -714,7 +714,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         taskTitle: z.string().optional(),
         task: z.string().min(1).describe("Goal, constraints, symptoms and acceptance criteria. Do not pre-solve it for the worker."),
         acceptanceCriteria: z.array(z.string()).default([]),
-        profile: z.string().default("default").describe("Logical worker profile from ~/.config/copilot-orchestrator/models.json, e.g. cheap/default/deep/fallback"),
+        profile: z.string().default("default").describe("Implementation profile from ~/.config/copilot-orchestrator/models.json, e.g. cheap/default/deep/fallback. Use spawn_scout for the scout profile."),
         model: z.string().optional().describe("Explicit Copilot model id. Overrides profile mapping; useful for diagnostics/backward compatibility."),
         maxAiCredits: z.number().min(30).max(500).optional().describe("Optional lower/equal cap override. Cannot raise the configured profile cap; budget increases require explicit user approval."),
         newLaneReason: z.string().optional().describe("Required to create an additional worker lane when this task already has a worker session, e.g. explicit model escalation or independent review."),
@@ -722,8 +722,11 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
     },
     async ({ workspace, repo, taskId, taskTitle, task, acceptanceCriteria, profile, model, maxAiCredits, newLaneReason }) => {
       const resolvedRepo = resolveRepoPath(repo);
-      const resolvedProfile = model ? null : await resolveModelProfile(profile);
-      const resolvedModel = model || resolvedProfile!.model;
+      if (profile === "scout") throw new Error("Use spawn_scout for read-only scout work; spawn_worker is for implementation/review lanes.");
+      const mappedProfile = await resolveModelProfile(profile);
+      const modelMatchesProfile = !model || model === mappedProfile.model;
+      const resolvedProfile = modelMatchesProfile ? mappedProfile : null;
+      const resolvedModel = model || mappedProfile.model;
       const profileCap = resolvedProfile?.maxAiCredits ?? 30;
       if (maxAiCredits !== undefined && maxAiCredits > profileCap) {
         throw new Error(`Cannot start a worker above profile cap ${profileCap} without first running at the normal cap. Budget increases are user decisions, not supervisor routing decisions.`);
@@ -732,15 +735,23 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       if (resolvedMaxAiCredits < 30 || resolvedMaxAiCredits > 500) {
         throw new Error(`Resolved maxAiCredits must be between 30 and 500; got ${resolvedMaxAiCredits}`);
       }
-      const resolvedProfileName = model ? "explicit" : profile;
+      const resolvedProfileName = modelMatchesProfile ? profile : "explicit";
       let durableTask = taskId ? await loadTask(workspace, taskId) : null;
       if (taskId && !durableTask) throw new Error(`Unknown task ${taskId}`);
       if (!durableTask) {
         durableTask = await createTask({ workspace, title: taskTitle || task.split("\n")[0].slice(0, 90), goal: task, repo: resolvedRepo, status: "active", acceptanceCriteria });
       } else {
         if (durableTask.workerSessions.length > 0 && !newLaneReason?.trim()) {
-          const previous = durableTask.workerSessions[durableTask.workerSessions.length - 1];
-          throw new Error(`Task ${durableTask.id} already has worker session ${previous}. Use continue_worker for the same task lane. To intentionally create a separate escalation/review lane, pass newLaneReason explaining why.`);
+          const existingWorkers = await listWorkers(workspace);
+          const taskWorkers = durableTask.workerSessions
+            .map((id) => existingWorkers.find((w) => w.sessionId === id))
+            .filter(Boolean) as Array<any>;
+          const hasImplementation = taskWorkers.some((w) => w.role !== "scout");
+          const allScoutCompleted = taskWorkers.length > 0 && taskWorkers.every((w) => w.role === "scout" && w.status === "completed");
+          if (hasImplementation || !allScoutCompleted) {
+            const previous = durableTask.workerSessions[durableTask.workerSessions.length - 1];
+            throw new Error(`Task ${durableTask.id} already has worker session ${previous}. Use continue_worker for an existing implementation lane. A completed scout may hand off once to the first implementation worker automatically; otherwise pass newLaneReason only for a genuine escalation/review lane.`);
+          }
         }
         await updateTask({ workspace, id: durableTask.id, status: "active" });
       }
@@ -769,6 +780,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       const sprintPreferences = sprint?.preferences || [];
       const taskConstraints = durableTask.constraints || [];
       const approvedScopeChanges = durableTask.approvedScopeChanges || [];
+      const scoutEvidence = await latestEvidencePackForTask(workspace, durableTask.id);
 
       // Baseline is deterministic/local and costs no AI credits. Create it
       // automatically before the first worker so dirty pre-existing work is
@@ -785,17 +797,18 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       const runId = `run-${randomUUID()}`;
       const createdAt = new Date().toISOString();
 
-      await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, status: "running", createdAt, updatedAt: createdAt, lastCredits: 0, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
+      await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, status: "running", createdAt, updatedAt: createdAt, lastCredits: 0, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
       await updateTask({ workspace, id: durableTask.id, workerSessionId: sessionId, status: "active" });
 
       const copilot = await getClient();
+      const capability = workerSessionTools("implementation", resolvedRepo);
       const session = await copilot.createSession({
         sessionId,
         model: resolvedModel,
         workingDirectory: resolvedRepo,
         streaming: true,
-        tools: [makeCodegraphTool(resolvedRepo)],
-        availableTools: ["bash", "edit", "view", "grep", "glob", "codegraph_explore"],
+        tools: capability.tools,
+        availableTools: capability.availableTools,
         sessionLimits: { maxAiCredits: resolvedMaxAiCredits },
         onPermissionRequest: async () => ({ kind: "approve-once" }),
       });
@@ -820,6 +833,10 @@ ${sprintPreferences.length ? sprintPreferences.map((x) => `- ${x}`).join("\n") :
 APPROVED SCOPE CHANGES
 ${approvedScopeChanges.length ? approvedScopeChanges.map((x) => `- ${x}`).join("\n") : "- None."}
 
+SCOUT EVIDENCE PACK
+${scoutEvidence ? clip(scoutEvidence.content, 8000) : "- None. If discovery is needed, use CodeGraph first and keep it targeted."}
+${scoutEvidence ? "Treat this as prior evidence. Do not repeat broad discovery; verify only exact details needed for implementation." : ""}
+
 REPOSITORY BASELINE
 ${baseline ? `A baseline snapshot exists: ${baseline}. Treat pre-existing dirty work as user/pre-sprint work unless your own tool calls changed it.` : "No baseline snapshot is attached. Do not make unsupported claims about authorship of pre-existing uncommitted changes."}
 
@@ -837,7 +854,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         const pendingDecision = needsApproval
           ? await persistApprovalDecision(workspace, durableTask.id, sessionId, answer)
           : null;
-        await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
+        await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
         await updateTask({
           workspace,
           id: durableTask.id,
@@ -853,7 +870,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         const message = error instanceof Error ? error.message : String(error);
         const usageAfter = await safeUsageSnapshot(session);
         const telemetry = turnTelemetry.finish(usageBefore, usageAfter);
-        await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, status: "failed", createdAt, updatedAt: new Date().toISOString(), lastCredits: telemetry.usage.aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
+        await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, status: "failed", createdAt, updatedAt: new Date().toISOString(), lastCredits: telemetry.usage.aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
         await updateTask({ workspace, id: durableTask.id, latestResult: `Worker failed: ${message}`, latestCredits: telemetry.usage.aiCredits, workerSessionId: sessionId });
         await saveRun(workspace, { runId, kind: "worker.spawn", sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, aiCredits: telemetry.usage.aiCredits, telemetry, error: message, createdAt, finishedAt: new Date().toISOString() });
         throw error;
