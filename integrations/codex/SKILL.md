@@ -145,3 +145,37 @@ If absent, run `scan_code_profile` once. It uses a low-cost read-only Luna pass 
 When a CODE_PROFILE exists, implementation workers automatically receive `repo-style` unless already specified. Do not rescan style every task; refresh only after material convention/architecture changes.
 
 The profile should make new code match repository-local naming, tests, errors, abstractions, state/dependency patterns and nearby idioms rather than generic AI style.
+
+
+# V4.4 hardening — multi-service contexts, live steering, requirement reconciliation
+
+## Multi-service launch directories
+The supervisor may be launched from a plain Linux directory that contains several independent Git repos/microservices. Do NOT assume the launch directory is a repository and do NOT auto-pick a sibling service.
+
+- Call `project_context()` first.
+- If it returns `requiresRepoSelection=true`, use the service/repo explicitly named by the user and call `project_context(repo="/path/to/service")`.
+- `repoCandidates` are suggestions only. Never choose among multiple services merely because one exists.
+- Once a service repo is selected, use the returned repo-specific workspace for sprint/task operations.
+- If the user later changes to another microservice, call `project_context(repo=...)` for that service and preserve the previous service sprint instead of mutating the parent Linux directory.
+
+## User corrections while a worker is still running
+A user correction is higher priority than the current worker plan.
+
+When the user corrects a requirement/contract while a worker is running:
+1. call `revise_task_requirements` with the COMPLETE corrected acceptance-criteria set so stale criteria are removed/versioned;
+2. identify the exact running session;
+3. call `steer_worker(sessionId=..., correction=...)` immediately;
+4. do NOT wait for the stale turn to finish and then pay another full worker to revert it;
+5. do NOT spawn another lane.
+
+Steering uses Copilot SDK immediate mode and is best-effort within the current turn. If the turn already committed to a tool call, the correction applies after that call.
+
+## Claude/default/deep caps
+Keep the initial hard session cap at 30 AI credits as a safety fuse. Do not raise the initial cap just to avoid rollovers.
+
+When a healthy implementation context reaches 30:
+- prefer a user-approved SAME-session extension when context is still healthy;
+- configured extension ceilings default to cheap=40, default=45, deep=50;
+- rollover is preferred only when context/cache efficiency is actually deteriorating.
+
+This preserves prompt cache/session state without exposing the first Sonnet turn to an automatic 45–50 credit runaway.
