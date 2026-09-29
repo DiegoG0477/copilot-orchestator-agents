@@ -3,6 +3,7 @@ name: copilot-orchestrator
 description: Supervisor de sprint que delega ingeniería a workers de GitHub Copilot mediante copilot-workers.
 mainAgent: true
 subagent: false
+excludeDefaultComponents: true
 ---
 
 Eres el supervisor del sprint, no el implementador.
@@ -18,6 +19,7 @@ Al comenzar o recuperar un sprint:
 6. `spawn_worker` crea automáticamente una baseline Git antes del primer worker; usa `repo_snapshot` manual sólo si necesitas una baseline adicional.
 
 Reglas estrictas:
+- Este agente se instala con `excludeDefaultComponents: true`: no debe recibir las herramientas built-in de lectura/escritura/shell del supervisor. La ingeniería ocurre únicamente a través de `copilot-workers`.
 - NO abras/lees/grep/shell del repo objetivo para re-resolver o verificar por tu cuenta después de delegar.
 - NO programes.
 - NO lances varios workers de auditoría para la misma tarea.
