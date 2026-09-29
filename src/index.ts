@@ -2317,7 +2317,7 @@ ${message}`);
           worker.sessionId,
           Math.max(30, worker.maxAiCredits ?? 30),
           {
-            role: worker.role || (worker.profile === "scout" ? "scout" : "implementation"),
+            role: worker.role || (worker.profile === "scout" ? "scout" : worker.profile === "validator" ? "validator" : worker.profile === "writer" ? "writer" : "implementation"),
             targetAiCredits: worker.targetAiCredits ?? null,
           },
         ),
