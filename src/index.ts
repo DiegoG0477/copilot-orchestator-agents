@@ -849,6 +849,8 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
             ? "Scout soft target was reached/exceeded. Do not auto-continue this scout. Use the evidence pack, stop, or ask the user before another read-only pass."
             : evidence.recommendedAction === "writer"
               ? "Use spawn_writer on the SAME durable task. Do not spend default/deep just to turn evidence into Markdown."
+              : evidence.recommendedAction === "validator"
+                ? "Use spawn_validator on the SAME durable task for deterministic runtime/image checks or focused tests. Do not spend Sonnet just to drive commands."
               : evidence.recommendedAction === "stop"
                 ? "Stop unless the user explicitly changes the objective or requests another deliverable. Do not invoke Sonnet to restate this conclusion."
                 : evidence.recommendedAction === "user_decision"
