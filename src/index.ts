@@ -1302,15 +1302,19 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         throw new Error(`Worker ${previousSessionId} is still running in this MCP instance. Wait/abort that turn before rolling over context.`);
       }
 
-      const workerRole: "scout" | "implementation" | "reviewer" = prior.role || (prior.profile === "scout" ? "scout" : "implementation");
-      const rank: Record<string, number> = { scout: -1, cheap: 0, default: 1, deep: 2, fallback: 2, explicit: 2 };
+      const workerRole: "scout" | "writer" | "implementation" | "reviewer" = prior.role || (prior.profile === "scout" ? "scout" : prior.profile === "writer" ? "writer" : "implementation");
+      const rank: Record<string, number> = { scout: -1, writer: -1, cheap: 0, default: 1, deep: 2, fallback: 2, explicit: 2 };
       const priorProfile = prior.profile || "explicit";
       const targetProfile = profile || (priorProfile !== "explicit" ? priorProfile : "explicit");
 
       let resolvedProfileName = targetProfile;
       let resolvedModel: string;
       let resolvedMaxAiCredits: number;
-      let resolvedTargetAiCredits: number | null = workerRole === "scout" ? Math.max(1, prior.targetAiCredits ?? 12) : null;
+      let resolvedTargetAiCredits: number | null = workerRole === "scout"
+        ? Math.max(1, prior.targetAiCredits ?? 12)
+        : workerRole === "writer"
+          ? Math.max(1, prior.targetAiCredits ?? 6)
+          : null;
       if (targetProfile === "explicit") {
         resolvedModel = prior.model;
         resolvedMaxAiCredits = 30;
@@ -1322,6 +1326,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         resolvedModel = resolved.model;
         resolvedMaxAiCredits = Math.max(30, resolved.maxAiCredits ?? 30);
         if (workerRole === "scout") resolvedTargetAiCredits = Math.max(1, resolved.targetAiCredits ?? prior.targetAiCredits ?? 12);
+        if (workerRole === "writer") resolvedTargetAiCredits = Math.max(1, resolved.targetAiCredits ?? prior.targetAiCredits ?? 6);
       }
 
       const resolvedRepo = resolveRepoPath(prior.repo || task.repo || undefined);
@@ -1338,7 +1343,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       const approvedScopeChanges = task.approvedScopeChanges || [];
       const baseline = task.baselineSnapshotId || null;
 
-      const newSessionId = `${workerRole === "scout" ? "scout" : "worker"}-${randomUUID()}`;
+      const newSessionId = `${workerRole === "scout" ? "scout" : workerRole === "writer" ? "writer" : "worker"}-${randomUUID()}`;
       const runId = `run-${randomUUID()}`;
       const createdAt = new Date().toISOString();
 
@@ -1378,7 +1383,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       const usageBefore = await safeUsageSnapshot(session);
       const telemetryCollector = attachTurnTelemetry(session);
 
-      const rolloverPolicy = workerRole === "scout" ? SCOUT_POLICY : WORKER_POLICY;
+      const rolloverPolicy = workerRole === "scout" ? SCOUT_POLICY : workerRole === "writer" ? WRITER_POLICY : WORKER_POLICY;
       const prompt = `${rolloverPolicy}
 
 ROLLOVER HANDOFF
@@ -1469,7 +1474,13 @@ ${message}`;
         await updateTask({
           workspace,
           id: taskId,
-          status: needsApproval ? "blocked" : (workerRole === "scout" ? "active" : "completed"),
+          status: needsApproval
+          ? "blocked"
+          : workerRole === "scout"
+            ? "active"
+            : workerRole === "writer" && durableTask?.workKind !== "documentation"
+              ? "active"
+              : "completed",
           blockedReason: needsApproval ? "Worker requested explicit scope approval. Review its NEEDS_APPROVAL report with the user." : null,
           latestResult: workerRole === "scout" && scoutEvidence ? `Scout evidence pack ${scoutEvidence.id} ready.` : answer,
           latestCredits: aiCredits,
@@ -1597,7 +1608,7 @@ ${message}`;
         throw new Error(`Worker ${resolvedSessionId} is still running in the current MCP instance. Do not start or continue another worker because of a client timeout. Use worker_status/worker_registry and wait for this lane to finish.`);
       }
       const staleRunningWorker = prior.status === "running" && prior.ownerInstanceId !== MCP_INSTANCE_ID;
-      const workerRole: "scout" | "implementation" | "reviewer" = prior.role || (prior.profile === "scout" ? "scout" : "implementation");
+      const workerRole: "scout" | "writer" | "implementation" | "reviewer" = prior.role || (prior.profile === "scout" ? "scout" : prior.profile === "writer" ? "writer" : "implementation");
       const durableTaskId = taskId || prior.taskId || undefined;
       const resolvedRepo = resolveRepoPath(repo || prior.repo);
       const persistedBudget = Math.max(30, prior.maxAiCredits ?? 30);
@@ -1642,7 +1653,7 @@ ${message}`;
         }
 
         recoveredFromSessionId = resolvedSessionId;
-        activeSessionId = `${workerRole === "scout" ? "scout" : "worker"}-${randomUUID()}`;
+        activeSessionId = `${workerRole === "scout" ? "scout" : workerRole === "writer" ? "writer" : "worker"}-${randomUUID()}`;
         const recoveryCapability = workerSessionTools(workerRole, resolvedRepo);
         session = await copilot.createSession({
           sessionId: activeSessionId,
@@ -1762,7 +1773,7 @@ Continue from the repository's current state and the follow-up below. Do not red
 
 `
         : "";
-      const activePolicy = workerRole === "scout" ? SCOUT_POLICY : WORKER_POLICY;
+      const activePolicy = workerRole === "scout" ? SCOUT_POLICY : workerRole === "writer" ? WRITER_POLICY : WORKER_POLICY;
       const response = await sendWorkerTurn(session, `${activePolicy}
 
 SPRINT CONSTRAINTS
@@ -1812,7 +1823,7 @@ ${message}`);
         workerSessionId: activeSessionId,
         latestEvidencePackId: scoutEvidence?.id,
       });
-      await saveRun(workspace, { runId, kind: workerRole === "scout" ? "worker.scout.continue" : "worker.continue", sessionId: activeSessionId, recoveredFromSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, profile: prior?.profile ?? null, model: prior?.model || "unknown", aiCredits, telemetry, needsApproval, pendingDecisionId: pendingDecision?.id || null, answer, finishedAt: new Date().toISOString() });
+      await saveRun(workspace, { runId, kind: workerRole === "scout" ? "worker.scout.continue" : workerRole === "writer" ? "worker.writer.continue" : "worker.continue", sessionId: activeSessionId, recoveredFromSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, profile: prior?.profile ?? null, model: prior?.model || "unknown", aiCredits, telemetry, needsApproval, pendingDecisionId: pendingDecision?.id || null, answer, finishedAt: new Date().toISOString() });
       return textResult({ taskId: durableTaskId ?? null, sessionId: activeSessionId, recoveredFromSessionId, runId, role: workerRole, evidencePackId: scoutEvidence?.id || null, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, aiCredits, usage: compactTelemetry(telemetry), needsApproval, pendingDecision, result: answer });
     },
   );
