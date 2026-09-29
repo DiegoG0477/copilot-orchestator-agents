@@ -1,4 +1,4 @@
-# Copilot Orchestrator V3.3
+# Copilot Orchestrator V3.4
 
 A technology-agnostic MCP control plane for delegating coding work from a lightweight supervisor (Antigravity or Codex) to autonomous GitHub Copilot workers.
 
@@ -32,7 +32,7 @@ V3.3 is based on real usage with dirty repositories and partially implemented fe
 
 V3.3 also tightens the Antigravity/Codex supervisor contracts so supervisors do not re-open the target repository to independently re-solve worker conclusions.
 
-The MCP now exposes 20 tools (V3.2 exposed 13). In addition to the V3.3 control-plane tools, later hardening adds `project_context` and `task_usage`.
+The control-plane MCP now exposes 21 tools; CodeGraph is exposed separately as a local custom tool inside Copilot worker sessions.n addition to the V3.3 control-plane tools, later hardening adds `project_context` and `task_usage`.
 
 ## V3 changes
 
@@ -662,3 +662,182 @@ The dashboard can show that a task moved the account from, for example, 96 to 10
 - or an unnecessarily reused long session.
 
 0.3.6 makes those cases distinguishable.
+
+
+# V3.4 / 0.4.0 — cost control and CodeGraph-first workers
+
+V3.4 consolidates the fixes learned from real Antigravity and Codex runs.
+
+## What changed
+
+### Real worker-turn timeout
+
+Copilot SDK `sendAndWait` defaults to a short wait if no timeout is supplied. V3.4 explicitly uses:
+
+```text
+ORCHESTRATOR_WORKER_TURN_TIMEOUT_MS=3600000
+```
+
+(default 60 minutes).
+
+If that real timeout is reached, the orchestrator calls `session.abort()` before recording failure. A client timeout can no longer silently leave the worker burning credits in the background.
+
+### Budget increases require the user
+
+Supervisors cannot raise the profile/session credit cap in `spawn_worker` or `continue_worker`.
+
+When a continuation approaches its cap, the MCP returns locally:
+
+```text
+needsBudgetApproval: true
+pendingDecision: ...
+```
+
+without making another model call.
+
+After the user explicitly approves:
+
+```text
+resolve_decision
+→ approve_worker_budget
+→ continue_worker
+```
+
+This prevents a supervisor from autonomously changing 30 → 35 → 40 credits.
+
+### Cost-aware task decomposition
+
+"One lane per objective" is retained, but mixed-cost work is no longer supposed to be bundled into one expensive worker.
+
+Example:
+
+```text
+AGENTS/docs/handoff cleanup
+  → cheap/default
+  → complete
+
+AirPlay protocol debugging
+  → deep
+```
+
+These lanes are sequential unless truly independent. A long prompt or large repo alone is not a reason to select `deep`.
+
+## CodeGraph under the hood
+
+When `codegraph` is on PATH and `ORCHESTRATOR_CODEGRAPH` is not disabled, `project_context` verifies/initializes the graph once for the repo.
+
+Before initialization, the orchestrator writes these rules to the repository-local Git exclude file resolved by:
+
+```bash
+git rev-parse --git-path info/exclude
+```
+
+Rules:
+
+```text
+.codegraph/
+.codegraph-cache/
+```
+
+The tracked project `.gitignore` is not intentionally modified by the orchestrator.
+
+If the graph does not exist:
+
+```text
+codegraph init <repo>
+```
+
+If it exists:
+
+```text
+codegraph sync <repo>
+```
+
+Initialization/sync are local deterministic work and use no Copilot AI credits.
+
+### Worker tool
+
+Every Copilot worker gets one additional custom tool:
+
+```text
+codegraph_explore
+```
+
+It shells out to the local CodeGraph CLI, syncs incrementally, runs a focused `codegraph explore` query, and bounds the returned output.
+
+Workers are instructed to use it first for:
+
+- unknown code locations;
+- cross-file flows;
+- callers/callees;
+- callbacks/dynamic dispatch;
+- architecture/relationship questions;
+- blast radius.
+
+They should **not** re-run grep/view over the same source immediately after CodeGraph already returned that source.
+
+For exact known-file edits or precise post-edit verification, normal view/grep remains appropriate.
+
+If CodeGraph is unavailable, workers fall back to built-in tools instead of retrying repeatedly.
+
+### Why CodeGraph can reduce token use
+
+CodeGraph itself does not make model tokens free. The intended saving is:
+
+```text
+one targeted graph query
+vs.
+grep → read → grep → read → callers search → more reads
+```
+
+Fewer model/tool round-trips and fewer irrelevant file bodies mean less repeated fresh input.
+
+Broad CodeGraph queries can still return too much context, so the worker policy explicitly requires focused queries.
+
+## V3.4 runtime environment
+
+Installer configures:
+
+```text
+ORCHESTRATOR_CODEGRAPH=auto
+ORCHESTRATOR_CODEGRAPH_MAX_OUTPUT_CHARS=24000
+ORCHESTRATOR_WORKER_TURN_TIMEOUT_MS=3600000
+ORCHESTRATOR_BUDGET_RESERVE_CREDITS=2
+```
+
+Set `ORCHESTRATOR_CODEGRAPH=off` to disable graph bootstrap/tool usage.
+
+CodeGraph is optional. If it is missing, install it separately:
+
+```bash
+npm i -g @colbymchenry/codegraph
+```
+
+The installer warns but does not install it silently.
+
+## Other token-saving behavior already retained
+
+V3.4 keeps the previous hardening:
+
+- same objective → same persistent worker session;
+- new objective → new session, avoiding stale-context baggage;
+- one worker lane instead of audit/gap/implementation fan-out;
+- compact command output through `compact-run`;
+- repo/branch-isolated sprint workspaces;
+- stable model/tool configuration within a lane for better prompt-cache reuse;
+- durable constraints/preferences instead of re-explaining them every turn;
+- CodeGraph-first discovery instead of repeated filesystem exploration;
+- per-turn telemetry and `task_usage` for measured optimization.
+
+## Recommended validation before merging
+
+```bash
+git checkout v3.3.1-context-fixes
+git pull
+npm install
+npm run check
+npm run build
+./install.sh
+```
+
+Then fully restart `agy` and `codex-orchestrator`.
