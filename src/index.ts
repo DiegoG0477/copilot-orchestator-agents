@@ -26,6 +26,9 @@ import {
 import { loadModelProfiles, modelProfilesPath, resolveModelProfile } from "./models.js";
 import { snapshotRepo } from "./git.js";
 
+const MCP_INSTANCE_ID = `mcp-${randomUUID()}`;
+const MCP_STARTED_AT = new Date().toISOString();
+
 let client: CopilotClient | null = null;
 let clientStart: Promise<CopilotClient> | null = null;
 
@@ -125,6 +128,8 @@ function currentProjectContext() {
     repo: resolveRepoPath(),
     branch: process.env.ORCHESTRATOR_BRANCH || null,
     workspace: resolveWorkspace(),
+    mcpInstanceId: MCP_INSTANCE_ID,
+    mcpStartedAt: MCP_STARTED_AT,
   };
 }
 
@@ -143,7 +148,7 @@ async function persistApprovalDecision(workspace: string | undefined, taskId: st
 
 function buildServer() {
   const server = new McpServer(
-    { name: "copilot-workers", version: "0.3.4" },
+    { name: "copilot-workers", version: "0.3.5" },
     {
       instructions: `
 Technology-agnostic control plane. The supervisor manages sprint memory and delegates implementation to Copilot worker sessions.
@@ -439,7 +444,7 @@ When a technical choice materially changes architecture, infrastructure, data mo
       const createdAt = new Date().toISOString();
       let liveCost = 0;
 
-      await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, status: "running", createdAt, updatedAt: createdAt, lastCredits: 0, lastRunId: runId });
+      await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, status: "running", createdAt, updatedAt: createdAt, lastCredits: 0, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
       await updateTask({ workspace, id: durableTask.id, workerSessionId: sessionId, status: "active" });
 
       const copilot = await getClient();
@@ -491,7 +496,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         const pendingDecision = needsApproval
           ? await persistApprovalDecision(workspace, durableTask.id, sessionId, answer)
           : null;
-        await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId });
+        await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
         await updateTask({
           workspace,
           id: durableTask.id,
@@ -505,7 +510,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         return textResult({ taskId: durableTask.id, sessionId, runId, profile: resolvedProfileName, model: resolvedModel, repo: resolvedRepo, aiCredits, observedUsageCost: liveCost, needsApproval, pendingDecision, baselineSnapshotId: baseline, result: answer });
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, status: "failed", createdAt, updatedAt: new Date().toISOString(), lastCredits: null, lastRunId: runId });
+        await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, status: "failed", createdAt, updatedAt: new Date().toISOString(), lastCredits: null, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
         await updateTask({ workspace, id: durableTask.id, latestResult: `Worker failed: ${message}`, workerSessionId: sessionId });
         await saveRun(workspace, { runId, kind: "worker.spawn", sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, error: message, createdAt, finishedAt: new Date().toISOString() });
         throw error;
@@ -542,9 +547,10 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       if (!resolvedSessionId) throw new Error("continue_worker requires sessionId or taskId unless exactly one worker exists for the current repo. Use sprint_context/worker_registry rather than guessing.");
       const prior = workers.find((w) => w.sessionId === resolvedSessionId);
       if (!prior) throw new Error(`Unknown worker session ${resolvedSessionId}`);
-      if (prior.status === "running") {
-        throw new Error(`Worker ${resolvedSessionId} is still running. Do not start or continue another worker because of an MCP/client timeout. Use worker_status/worker_registry and wait for this lane to finish.`);
+      if (prior.status === "running" && prior.ownerInstanceId === MCP_INSTANCE_ID) {
+        throw new Error(`Worker ${resolvedSessionId} is still running in the current MCP instance. Do not start or continue another worker because of a client timeout. Use worker_status/worker_registry and wait for this lane to finish.`);
       }
+      const staleRunningWorker = prior.status === "running" && prior.ownerInstanceId !== MCP_INSTANCE_ID;
       const durableTaskId = taskId || prior.taskId || undefined;
       const resolvedRepo = resolveRepoPath(repo || prior.repo);
       let resolvedContinueCredits = maxAiCredits ?? prior?.maxAiCredits ?? 30;
@@ -615,13 +621,17 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
           updatedAt: new Date().toISOString(),
           lastCredits: 0,
           lastRunId: runId,
+          ownerInstanceId: MCP_INSTANCE_ID,
         });
         await updateTask({ workspace, id: durableTaskId, workerSessionId: activeSessionId, status: "active", blockedReason: null });
       }
 
       if (durableTaskId) await updateTask({ workspace, id: durableTaskId, status: "active", blockedReason: null });
+      const staleRecoveryNote = staleRunningWorker
+        ? `The persisted worker was marked running by an older MCP instance (${prior.ownerInstanceId || "unknown"}). Treat that status as stale after restart and recover/resume this same task lane.\n`
+        : "";
       const recoveryHandoff = recoveredFromSessionId
-        ? `RECOVERY HANDOFF
+        ? `${staleRecoveryNote}RECOVERY HANDOFF
 The previous Copilot session ${recoveredFromSessionId} became unavailable after a runtime/MCP restart. This is a replacement session for the SAME durable task lane, not a new objective.
 Task goal: ${durableTask?.goal || "(unknown)"}
 Previous worker result: ${clip(durableTask?.latestResult || "(none)", 4000)}
@@ -656,7 +666,7 @@ ${message}` });
       const pendingDecision = needsApproval && durableTaskId
         ? await persistApprovalDecision(workspace, durableTaskId, activeSessionId, answer)
         : null;
-      await upsertWorker(workspace, { sessionId: activeSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId });
+      await upsertWorker(workspace, { sessionId: activeSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
       if (durableTaskId) await updateTask({
         workspace,
         id: durableTaskId,
@@ -708,9 +718,13 @@ ${message}` });
           latestCredits: task.latestCredits,
           blockedReason: task.blockedReason,
         } : null,
-        guidance: worker.status === "running"
-          ? "Still running. Wait/check again; do not spawn a replacement lane because of a timeout."
-          : "Worker turn is no longer running. Continue the same session for follow-up on the same task.",
+        staleRunning: worker.status === "running" && worker.ownerInstanceId !== MCP_INSTANCE_ID,
+        currentMcpInstanceId: MCP_INSTANCE_ID,
+        guidance: worker.status === "running" && worker.ownerInstanceId === MCP_INSTANCE_ID
+          ? "Still running in this MCP instance. Wait/check again; do not spawn a replacement lane because of a timeout."
+          : worker.status === "running"
+            ? "Persisted as running by an older MCP instance. The old turn is stale after restart; continue_worker may safely attempt resume/recovery for the same task lane."
+            : "Worker turn is no longer running. Continue the same session for follow-up on the same task.",
       });
     },
   );
@@ -791,4 +805,4 @@ process.once("SIGINT", () => shutdown("SIGINT"));
 process.once("SIGHUP", () => shutdown("SIGHUP"));
 
 void serveStdio(buildServer);
-console.error(`copilot-workers MCP v0.3.4 ready; repo=${resolveRepoPath()}; workspace=${resolveWorkspace()}; models=${modelProfilesPath()}`);
+console.error(`copilot-workers MCP v0.3.5 ready; instance=${MCP_INSTANCE_ID}; repo=${resolveRepoPath()}; workspace=${resolveWorkspace()}; models=${modelProfilesPath()}`);
