@@ -2598,7 +2598,14 @@ ${message}`);
       let recommendationSessionId = sessionId;
       if (!recommendationSessionId && resolvedTaskId) {
         const task = await loadTask(workspace, resolvedTaskId);
-        recommendationSessionId = task?.workerSessions.at(-1);
+        const taskWorkers = (task?.workerSessions || [])
+          .map((id) => workers.find((w) => w.sessionId === id))
+          .filter(Boolean) as Array<any>;
+        // V4.4: task-level cost guidance should not accidentally switch to the
+        // most recent Scout/Validator/Writer when the expensive lane we care
+        // about is implementation. Prefer the newest implementation lane.
+        recommendationSessionId = [...taskWorkers].reverse().find((w) => (w.role || "implementation") === "implementation")?.sessionId
+          || task?.workerSessions.at(-1);
       }
       const recommendationWorker = recommendationSessionId
         ? workers.find((w) => w.sessionId === recommendationSessionId)
