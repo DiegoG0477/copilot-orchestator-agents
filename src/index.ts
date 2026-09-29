@@ -11,6 +11,7 @@ import {
   createTask,
   ensureSprint,
   listWorkers,
+  loadSprint,
   loadTask,
   resolveWorkspace,
   saveRun,
@@ -19,6 +20,7 @@ import {
   upsertWorker,
 } from "./state.js";
 import { loadModelProfiles, modelProfilesPath, resolveModelProfile } from "./models.js";
+import { snapshotRepo } from "./git.js";
 
 let client: CopilotClient | null = null;
 let clientStart: Promise<CopilotClient> | null = null;
@@ -55,9 +57,14 @@ Autonomy:
 Engineering behavior:
 - Prefer the smallest change that proves or fixes the requested behavior.
 - Do not redesign architecture or refactor unrelated code unless strictly necessary for the acceptance criteria.
-- Run the relevant build/tests/lint/reproduction yourself.
+- Obey SPRINT CONSTRAINTS and TASK CONSTRAINTS exactly. They override generic validation guidance.
+- Choose validation that is allowed by the constraints. If builds are forbidden, do not run builds; use allowed typechecks, linters, tests, or reproduction steps instead.
 - If an experiment fails, inspect concrete evidence, form the next hypothesis, make a targeted change, and retry in this same session.
 - Stop when acceptance criteria are met; avoid speculative cleanup.
+
+Scope expansion gate:
+- Do not introduce new schedulers/crons, infrastructure, deployment configuration, external services, major dependencies, database migrations, auth/security model changes, or broad architectural refactors unless they are explicitly required by the task or listed under APPROVED SCOPE CHANGES.
+- If one of those changes appears necessary but is not approved, STOP before making it and report NEEDS_APPROVAL with: what you found, why the expansion seems necessary, the smallest options, and the trade-offs. Do not implement the expansion speculatively.
 
 Shell/token discipline:
 - Shell commands themselves are local execution; do not artificially split one investigation into many model round-trips.
@@ -69,8 +76,9 @@ Shell/token discipline:
   It stores complete stdout/stderr under the sprint workspace and returns a compact head/tail summary. If more detail is needed, inspect the stored log selectively with grep/sed/tail rather than injecting the entire file into context.
 
 Safety/scope:
-- Do not git push, publish packages/images, or modify remote infrastructure unless the task explicitly requires and authorizes it.
+- Do not git commit, git push, publish packages/images, deploy, or modify remote infrastructure unless the task explicitly requires and authorizes it.
 - Avoid destructive operations outside the assigned repository/worktree.
+- Do not claim authorship of pre-existing uncommitted changes. Use the supplied repository baseline when distinguishing pre-existing work from worker changes.
 
 Final report must be concise and include:
 - status/result;
@@ -94,14 +102,17 @@ function clip(text: unknown, max = 12000) {
 
 function buildServer() {
   const server = new McpServer(
-    { name: "copilot-workers", version: "0.3.2" },
+    { name: "copilot-workers", version: "0.3.3" },
     {
       instructions: `
 Technology-agnostic control plane. The supervisor manages sprint memory and delegates implementation to Copilot worker sessions.
 Do not inspect/implement the target repo from the supervisor when a worker can do it.
 At the beginning of a supervisor conversation call sprint_context; if absent, call ensure_sprint using the goal/project inferred from the user's conversation.
-Checkpoint stable goals/decisions/focus with checkpoint_sprint after meaningful changes and before ending/compacting a long supervisor conversation.
-Workers own repo inspection, file edits, shell commands, builds/tests/reproduction. Reuse continue_worker for the same task lane.
+Checkpoint stable goals/decisions/focus and enforceable constraints with checkpoint_sprint after meaningful changes and before ending/compacting a long supervisor conversation.
+Workers own repo inspection, file edits, shell commands, and allowed validation/reproduction. Reuse continue_worker for the same task lane.
+Do not launch multiple audit/implementation workers for the same task. spawn_worker will reject duplicate lanes unless an explicit newLaneReason is supplied.
+Use repo_snapshot before the first worker on a dirty repository so pre-existing uncommitted work is distinguishable from worker changes.
+Do not expand scope into infrastructure/deploy/migrations/auth/architecture without explicit user approval; record approvals on the task before continuing.
 `.trim(),
     },
   );
@@ -142,6 +153,8 @@ Workers own repo inspection, file edits, shell commands, builds/tests/reproducti
         goal: z.string().optional(),
         currentFocus: z.string().nullable().optional(),
         decisionsToAdd: z.array(z.string()).default([]),
+        constraintsToAdd: z.array(z.string()).default([]).describe("Enforceable rules for all workers in this sprint, e.g. no builds, no commits, lint/typecheck only."),
+        constraintsToRemove: z.array(z.string()).default([]),
         supervisorClient: z.string().optional(),
         externalSessionId: z.string().optional(),
       }),
@@ -170,6 +183,8 @@ Workers own repo inspection, file edits, shell commands, builds/tests/reproducti
         repo: z.string().optional(),
         status: z.enum(["planned", "active", "blocked", "completed", "cancelled"]).default("planned"),
         acceptanceCriteria: z.array(z.string()).default([]),
+        constraints: z.array(z.string()).default([]).describe("Task-specific enforceable worker constraints."),
+        approvedScopeChanges: z.array(z.string()).default([]).describe("Scope expansions explicitly approved by the user."),
       }),
     },
     async (input) => textResult(await createTask(input)),
@@ -185,9 +200,43 @@ Workers own repo inspection, file edits, shell commands, builds/tests/reproducti
         status: z.enum(["planned", "active", "blocked", "completed", "cancelled"]).optional(),
         latestResult: z.string().nullable().optional(),
         blockedReason: z.string().nullable().optional(),
+        constraintsToAdd: z.array(z.string()).default([]),
+        constraintsToRemove: z.array(z.string()).default([]),
+        approvedScopeChangesToAdd: z.array(z.string()).default([]).describe("Only add after explicit user approval."),
+        approvedScopeChangesToRemove: z.array(z.string()).default([]),
       }),
     },
     async (input) => textResult(await updateTask(input)),
+  );
+
+  server.registerTool(
+    "repo_snapshot",
+    {
+      description: "Create a deterministic Git baseline before workers modify a dirty repo. Stores HEAD/branch/status, a binary patch for tracked changes, and hashes for untracked files. Does not modify the repo.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        repo: z.string().min(1),
+        taskId: z.string().optional().describe("If provided, attach the snapshot id to this durable task."),
+      }),
+    },
+    async ({ workspace, repo, taskId }) => {
+      const snapshot = await snapshotRepo(workspace, repo);
+      if (taskId) await updateTask({ workspace, id: taskId, baselineSnapshotId: snapshot.snapshotId });
+      return textResult(snapshot);
+    },
+  );
+
+  server.registerTool(
+    "approve_scope_change",
+    {
+      description: "Persist an explicit user-approved scope expansion for a task. Use only after the user has approved the specific expansion; workers receive it automatically.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        taskId: z.string().min(1),
+        approval: z.string().min(1),
+      }),
+    },
+    async ({ workspace, taskId, approval }) => textResult(await updateTask({ workspace, id: taskId, approvedScopeChangesToAdd: [approval] })),
   );
 
   server.registerTool(
@@ -204,9 +253,10 @@ Workers own repo inspection, file edits, shell commands, builds/tests/reproducti
         profile: z.string().default("default").describe("Logical worker profile from ~/.config/copilot-orchestrator/models.json, e.g. cheap/default/deep/fallback"),
         model: z.string().optional().describe("Explicit Copilot model id. Overrides profile mapping; useful for diagnostics/backward compatibility."),
         maxAiCredits: z.number().min(30).max(500).optional().describe("Optional override. Otherwise the profile value is used, then 30."),
+        newLaneReason: z.string().optional().describe("Required to create an additional worker lane when this task already has a worker session, e.g. explicit model escalation or independent review."),
       }),
     },
-    async ({ workspace, repo, taskId, taskTitle, task, acceptanceCriteria, profile, model, maxAiCredits }) => {
+    async ({ workspace, repo, taskId, taskTitle, task, acceptanceCriteria, profile, model, maxAiCredits, newLaneReason }) => {
       const resolvedProfile = model ? null : await resolveModelProfile(profile);
       const resolvedModel = model || resolvedProfile!.model;
       const resolvedMaxAiCredits = maxAiCredits ?? resolvedProfile?.maxAiCredits ?? 30;
@@ -219,8 +269,18 @@ Workers own repo inspection, file edits, shell commands, builds/tests/reproducti
       if (!durableTask) {
         durableTask = await createTask({ workspace, title: taskTitle || task.split("\n")[0].slice(0, 90), goal: task, repo, status: "active", acceptanceCriteria });
       } else {
+        if (durableTask.workerSessions.length > 0 && !newLaneReason?.trim()) {
+          const previous = durableTask.workerSessions[durableTask.workerSessions.length - 1];
+          throw new Error(`Task ${durableTask.id} already has worker session ${previous}. Use continue_worker for the same task lane. To intentionally create a separate escalation/review lane, pass newLaneReason explaining why.`);
+        }
         await updateTask({ workspace, id: durableTask.id, status: "active" });
       }
+
+      const sprint = await loadSprint(workspace);
+      const sprintConstraints = sprint?.constraints || [];
+      const taskConstraints = durableTask.constraints || [];
+      const approvedScopeChanges = durableTask.approvedScopeChanges || [];
+      const baseline = durableTask.baselineSnapshotId || null;
 
       const sessionId = `worker-${randomUUID()}`;
       const runId = `run-${randomUUID()}`;
@@ -247,7 +307,27 @@ Workers own repo inspection, file edits, shell commands, builds/tests/reproducti
       });
 
       try {
-        const prompt = `${WORKER_POLICY}\n\nTASK ID: ${durableTask.id}\nTASK\n${task}\n\nACCEPTANCE CRITERIA\n${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n") : "- Satisfy the requested behavior and validate it concretely."}`;
+        const prompt = `${WORKER_POLICY}
+
+TASK ID: ${durableTask.id}
+
+SPRINT CONSTRAINTS
+${sprintConstraints.length ? sprintConstraints.map((x) => `- ${x}`).join("\n") : "- None."}
+
+TASK CONSTRAINTS
+${taskConstraints.length ? taskConstraints.map((x) => `- ${x}`).join("\n") : "- None."}
+
+APPROVED SCOPE CHANGES
+${approvedScopeChanges.length ? approvedScopeChanges.map((x) => `- ${x}`).join("\n") : "- None."}
+
+REPOSITORY BASELINE
+${baseline ? `A baseline snapshot exists: ${baseline}. Treat pre-existing dirty work as user/pre-sprint work unless your own tool calls changed it.` : "No baseline snapshot is attached. Do not make unsupported claims about authorship of pre-existing uncommitted changes."}
+
+TASK
+${task}
+
+ACCEPTANCE CRITERIA
+${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n") : "- Satisfy the requested behavior and validate it concretely."}`;
         const response = await session.sendAndWait({ prompt });
         const metrics = await session.rpc.usage.getMetrics();
         const aiCredits = (metrics.totalNanoAiu ?? 0) / 1e9;
@@ -288,6 +368,13 @@ Workers own repo inspection, file edits, shell commands, builds/tests/reproducti
       if (maxAiCredits === undefined && prior?.profile && prior.profile !== "explicit") {
         try { resolvedContinueCredits = (await resolveModelProfile(prior.profile)).maxAiCredits ?? resolvedContinueCredits; } catch { /* preserve persisted budget if config changed/missing */ }
       }
+      const durableTask = durableTaskId ? await loadTask(workspace, durableTaskId) : null;
+      const sprint = await loadSprint(workspace);
+      const sprintConstraints = sprint?.constraints || [];
+      const taskConstraints = durableTask?.constraints || [];
+      const approvedScopeChanges = durableTask?.approvedScopeChanges || [];
+      const baseline = durableTask?.baselineSnapshotId || null;
+
       const copilot = await getClient();
       const session = await copilot.resumeSession(sessionId, {
         workingDirectory: repo,
@@ -296,7 +383,22 @@ Workers own repo inspection, file edits, shell commands, builds/tests/reproducti
         sessionLimits: { maxAiCredits: resolvedContinueCredits },
         onPermissionRequest: async () => ({ kind: "approve-once" }),
       });
-      const response = await session.sendAndWait({ prompt: `${WORKER_POLICY}\n\nFOLLOW-UP\n${message}` });
+      const response = await session.sendAndWait({ prompt: `${WORKER_POLICY}
+
+SPRINT CONSTRAINTS
+${sprintConstraints.length ? sprintConstraints.map((x) => `- ${x}`).join("\n") : "- None."}
+
+TASK CONSTRAINTS
+${taskConstraints.length ? taskConstraints.map((x) => `- ${x}`).join("\n") : "- None."}
+
+APPROVED SCOPE CHANGES
+${approvedScopeChanges.length ? approvedScopeChanges.map((x) => `- ${x}`).join("\n") : "- None."}
+
+REPOSITORY BASELINE
+${baseline ? `Baseline snapshot: ${baseline}.` : "No baseline snapshot is attached."}
+
+FOLLOW-UP
+${message}` });
       const metrics = await session.rpc.usage.getMetrics();
       const aiCredits = (metrics.totalNanoAiu ?? 0) / 1e9;
       const answer = clip(response?.data?.content ?? null);
@@ -384,4 +486,4 @@ process.once("SIGINT", () => shutdown("SIGINT"));
 process.once("SIGHUP", () => shutdown("SIGHUP"));
 
 void serveStdio(buildServer);
-console.error(`copilot-workers MCP v0.3.2 ready; workspace=${resolveWorkspace()}; models=${modelProfilesPath()}`);
+console.error(`copilot-workers MCP v0.3.3 ready; workspace=${resolveWorkspace()}; models=${modelProfilesPath()}`);
