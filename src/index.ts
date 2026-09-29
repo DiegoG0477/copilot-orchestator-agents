@@ -244,9 +244,9 @@ function discoverGitRepos(root: string, maxDepth = 2, maxResults = 40) {
   const ignored = new Set([".git", "node_modules", "target", "build", "dist", ".next", ".gradle", ".idea", ".vscode", "vendor"]);
   const visit = (dir: string, depth: number) => {
     if (out.size >= maxResults || depth > maxDepth) return;
-    let entries: Array<ReturnType<typeof readdirSync>[number]> = [];
-    try { entries = readdirSync(dir, { withFileTypes: true }) as any; } catch { return; }
-    for (const entry of entries as any[]) {
+    let entries: any[] = [];
+    try { entries = readdirSync(dir, { withFileTypes: true }) as any[]; } catch { return; }
+    for (const entry of entries) {
       if (out.size >= maxResults) break;
       if (!entry.isDirectory() || ignored.has(entry.name) || entry.name.startsWith(".")) continue;
       const child = path.join(dir, entry.name);
