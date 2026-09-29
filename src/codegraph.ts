@@ -53,7 +53,7 @@ async function gitPath(repo: string, relative: string) {
     timeout: 10000,
     maxBuffer: 1024 * 1024,
   });
-  const raw = stdout.trim();
+  const raw = String(stdout).trim();
   return path.isAbsolute(raw) ? raw : path.resolve(repo, raw);
 }
 
