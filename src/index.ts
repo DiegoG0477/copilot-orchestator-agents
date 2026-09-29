@@ -10,11 +10,14 @@ import {
   checkpointSprint,
   createTask,
   ensureSprint,
+  listTasks,
   listWorkers,
   loadSprint,
   loadTask,
   resolveWorkspace,
   saveRun,
+  requestDecision,
+  resolveDecision,
   sprintContext,
   updateTask,
   upsertWorker,
@@ -113,6 +116,10 @@ Workers own repo inspection, file edits, shell commands, and allowed validation/
 Do not launch multiple audit/implementation workers for the same task. spawn_worker will reject duplicate lanes unless an explicit newLaneReason is supplied.
 Use repo_snapshot before the first worker on a dirty repository so pre-existing uncommitted work is distinguishable from worker changes.
 Do not expand scope into infrastructure/deploy/migrations/auth/architecture without explicit user approval; record approvals on the task before continuing.
+If a spawn_worker call times out at the MCP client, NEVER infer that the worker failed and NEVER spawn a replacement. The worker may still be running. Query worker_status/worker_registry; a duplicate lane will be rejected.
+One user-requested engineering objective should normally map to ONE durable task and ONE worker lane. Auditing, gap analysis, implementation, validation, git-log inspection, and follow-up corrections belong in the same worker session unless the user explicitly requests independent parallel review.
+Identify reusable workflow choices (build policy, push/commit policy, validation commands, commit-message style, package manager, deployment conventions). If the user has not clearly made them durable, ask once—preferably batching related choices—and persist accepted hard rules as constraints and style conventions as preferences.
+When a technical choice materially changes architecture, infrastructure, data model, deployment, security, external dependencies/services, or operational behavior, ask the user before implementation. Use request_decision to preserve the question when useful.
 `.trim(),
     },
   );
@@ -155,6 +162,8 @@ Do not expand scope into infrastructure/deploy/migrations/auth/architecture with
         decisionsToAdd: z.array(z.string()).default([]),
         constraintsToAdd: z.array(z.string()).default([]).describe("Enforceable rules for all workers in this sprint, e.g. no builds, no commits, lint/typecheck only."),
         constraintsToRemove: z.array(z.string()).default([]),
+        preferencesToAdd: z.array(z.string()).default([]).describe("Reusable non-safety conventions, e.g. commit style 'type: description', preferred package manager, naming conventions."),
+        preferencesToRemove: z.array(z.string()).default([]),
         supervisorClient: z.string().optional(),
         externalSessionId: z.string().optional(),
       }),
@@ -207,6 +216,38 @@ Do not expand scope into infrastructure/deploy/migrations/auth/architecture with
       }),
     },
     async (input) => textResult(await updateTask(input)),
+  );
+
+  server.registerTool(
+    "request_decision",
+    {
+      description: "Persist an important question that requires the user's choice before continuing. Use for material technical/scope decisions and for reusable workflow/config candidates that should be confirmed with the user.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        taskId: z.string().optional(),
+        category: z.enum(["scope", "workflow", "architecture", "validation", "git", "deployment", "other"]),
+        question: z.string().min(1),
+        options: z.array(z.string()).default([]),
+        recommendation: z.string().optional(),
+        persistHint: z.enum(["decision", "constraint", "preference", "scope_approval", "none"]).default("none"),
+      }),
+    },
+    async (input) => textResult(await requestDecision(input)),
+  );
+
+  server.registerTool(
+    "resolve_decision",
+    {
+      description: "Resolve a previously asked user decision and optionally persist the answer as a sprint decision, hard constraint, reusable preference, or task scope approval. Call only after the user has answered.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        decisionId: z.string().min(1),
+        answer: z.string().min(1),
+        persistAs: z.enum(["decision", "constraint", "preference", "scope_approval", "none"]).optional(),
+        persistedText: z.string().optional().describe("Normalized durable text to store, e.g. 'Do not run builds; validation is tsc --noEmit + lint + unit tests.'"),
+      }),
+    },
+    async (input) => textResult(await resolveDecision(input)),
   );
 
   server.registerTool(
@@ -276,8 +317,28 @@ Do not expand scope into infrastructure/deploy/migrations/auth/architecture with
         await updateTask({ workspace, id: durableTask.id, status: "active" });
       }
 
+      // Repository-level lane guard: while an earlier task in this repo remains
+      // active/planned with a worker session, do not create a new micro-task
+      // worker merely for auditing, git-log inspection, verification, or a
+      // follow-up. Finish/continue the existing lane or explicitly justify a
+      // true parallel/escalation lane.
+      const repoPath = path.resolve(repo);
+      const repoTasks = await listTasks(workspace);
+      const blockingTask = repoTasks.find((candidate) =>
+        candidate.id !== durableTask!.id &&
+        (candidate.status === "active" || candidate.status === "planned") &&
+        candidate.workerSessions.length > 0 &&
+        candidate.repo &&
+        path.resolve(candidate.repo) === repoPath
+      );
+      if (blockingTask && !newLaneReason?.trim()) {
+        const previous = blockingTask.workerSessions[blockingTask.workerSessions.length - 1];
+        throw new Error(`Repo already has active task ${blockingTask.id} with worker ${previous}. Do not create a micro-task/new worker for the same ongoing objective. Use continue_worker on that lane or complete/block the previous task. For a genuinely independent parallel/escalation lane, pass newLaneReason.`);
+      }
+
       const sprint = await loadSprint(workspace);
       const sprintConstraints = sprint?.constraints || [];
+      const sprintPreferences = sprint?.preferences || [];
       const taskConstraints = durableTask.constraints || [];
       const approvedScopeChanges = durableTask.approvedScopeChanges || [];
 
@@ -326,6 +387,9 @@ ${sprintConstraints.length ? sprintConstraints.map((x) => `- ${x}`).join("\n") :
 
 TASK CONSTRAINTS
 ${taskConstraints.length ? taskConstraints.map((x) => `- ${x}`).join("\n") : "- None."}
+
+SPRINT PREFERENCES
+${sprintPreferences.length ? sprintPreferences.map((x) => `- ${x}`).join("\n") : "- None."}
 
 APPROVED SCOPE CHANGES
 ${approvedScopeChanges.length ? approvedScopeChanges.map((x) => `- ${x}`).join("\n") : "- None."}
@@ -382,6 +446,10 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       const runId = `run-${randomUUID()}`;
       const workers = await listWorkers(workspace);
       const prior = workers.find((w) => w.sessionId === sessionId);
+      if (!prior) throw new Error(`Unknown worker session ${sessionId}`);
+      if (prior.status === "running") {
+        throw new Error(`Worker ${sessionId} is still running. Do not start or continue another worker because of an MCP/client timeout. Use worker_status/worker_registry and wait for this lane to finish.`);
+      }
       const durableTaskId = taskId || prior?.taskId || undefined;
       let resolvedContinueCredits = maxAiCredits ?? prior?.maxAiCredits ?? 30;
       if (maxAiCredits === undefined && prior?.profile && prior.profile !== "explicit") {
@@ -390,6 +458,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       const durableTask = durableTaskId ? await loadTask(workspace, durableTaskId) : null;
       const sprint = await loadSprint(workspace);
       const sprintConstraints = sprint?.constraints || [];
+      const sprintPreferences = sprint?.preferences || [];
       const taskConstraints = durableTask?.constraints || [];
       const approvedScopeChanges = durableTask?.approvedScopeChanges || [];
       const baseline = durableTask?.baselineSnapshotId || null;
@@ -410,6 +479,9 @@ ${sprintConstraints.length ? sprintConstraints.map((x) => `- ${x}`).join("\n") :
 
 TASK CONSTRAINTS
 ${taskConstraints.length ? taskConstraints.map((x) => `- ${x}`).join("\n") : "- None."}
+
+SPRINT PREFERENCES
+${sprintPreferences.length ? sprintPreferences.map((x) => `- ${x}`).join("\n") : "- None."}
 
 APPROVED SCOPE CHANGES
 ${approvedScopeChanges.length ? approvedScopeChanges.map((x) => `- ${x}`).join("\n") : "- None."}
@@ -436,6 +508,38 @@ ${message}` });
       });
       await saveRun(workspace, { runId, kind: "worker.continue", sessionId, taskId: durableTaskId ?? null, repo: path.resolve(repo), aiCredits, needsApproval, answer, finishedAt: new Date().toISOString() });
       return textResult({ taskId: durableTaskId ?? null, sessionId, runId, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, aiCredits, needsApproval, result: answer });
+    },
+  );
+
+  server.registerTool(
+    "worker_status",
+    {
+      description: "Inspect one persisted worker/session after a long-running call or client timeout. Never respawn merely because spawn_worker timed out; check this first.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        sessionId: z.string().min(1),
+      }),
+    },
+    async ({ workspace, sessionId }) => {
+      const workers = await listWorkers(workspace);
+      const worker = workers.find((w) => w.sessionId === sessionId);
+      if (!worker) return textResult({ found: false, sessionId });
+      const task = worker.taskId ? await loadTask(workspace, worker.taskId) : null;
+      return textResult({
+        found: true,
+        worker,
+        task: task ? {
+          id: task.id,
+          title: task.title,
+          status: task.status,
+          latestResult: task.latestResult,
+          latestCredits: task.latestCredits,
+          blockedReason: task.blockedReason,
+        } : null,
+        guidance: worker.status === "running"
+          ? "Still running. Wait/check again; do not spawn a replacement lane because of a timeout."
+          : "Worker turn is no longer running. Continue the same session for follow-up on the same task.",
+      });
     },
   );
 
