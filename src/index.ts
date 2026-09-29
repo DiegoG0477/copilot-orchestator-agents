@@ -1190,7 +1190,11 @@ ACCEPTANCE CRITERIA
 ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n") : "- Produce the minimum source-grounded evidence needed to decide the next action."}`;
 
       try {
-        const response = await sendWorkerTurn(session, prompt);
+        const response = await sendWorkerTurn(session, prompt, {
+          telemetry: turnTelemetry,
+          expensiveImplementation: ["default", "deep", "fallback", "explicit"].includes(resolvedProfileName),
+          profile: resolvedProfileName,
+        });
         const usageAfter = await safeUsageSnapshot(session);
         const telemetry = turnTelemetry.finish(usageBefore, usageAfter);
         const answer = clip(response?.data?.content ?? null, SCOUT_OUTPUT_MAX_CHARS);
@@ -1454,7 +1458,11 @@ COST TARGET
 `;
 
       try {
-        const response = await sendWorkerTurn(session, prompt);
+        const response = await sendWorkerTurn(session, prompt, {
+          telemetry: telemetryCollector,
+          expensiveImplementation: (workerRole === "implementation" || workerRole === "reviewer") && ["default", "deep", "fallback", "explicit"].includes(resolvedProfileName),
+          profile: resolvedProfileName,
+        });
         const usageAfter = await safeUsageSnapshot(session);
         const telemetry = telemetryCollector.finish(usageBefore, usageAfter);
         const answer = clip(response?.data?.content ?? null, 14000);
@@ -2707,7 +2715,11 @@ REPOSITORY BASELINE
 ${baseline ? `Baseline snapshot: ${baseline}.` : "No baseline snapshot is attached."}
 
 ${recoveryHandoff}FOLLOW-UP
-${message}`);
+${message}`, {
+        telemetry: turnTelemetry,
+        expensiveImplementation: (workerRole === "implementation" || workerRole === "reviewer") && ["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"),
+        profile: prior.profile || "explicit",
+      });
       const usageAfter = await safeUsageSnapshot(session);
       const telemetry = turnTelemetry.finish(usageBefore, usageAfter);
       const aiCredits = telemetry.usage.aiCredits;
