@@ -46,6 +46,12 @@ function choose(ids, profile, candidates, overrideEnv) {
 }
 
 const candidates = {
+  validator: [
+    { id: "gpt-6-luna", label: "preferred GPT-6 Luna for bounded validation" },
+    { id: "mai-code-1.1-flash", label: "fallback MAI-Code-1.1-Flash" },
+    { id: "gpt-5.6-luna", label: "fallback GPT-5.6 Luna" },
+    { id: "claude-haiku-4.5", label: "fallback Claude Haiku 4.5" },
+  ],
   writer: [
     { id: "gpt-6-luna", label: "preferred GPT-6 Luna for evidence-grounded writing" },
     { id: "mai-code-1.1-flash", label: "fallback MAI-Code-1.1-Flash" },
@@ -91,6 +97,7 @@ try {
   const live = await client.rpc.models.list({});
   const ids = unique(live.models.map((m) => m.id));
 
+  const validator = choose(ids, "validator", candidates.validator, "ORCHESTRATOR_VALIDATOR_MODEL");
   const writer = choose(ids, "writer", candidates.writer, "ORCHESTRATOR_WRITER_MODEL");
   const scout = choose(ids, "scout", candidates.scout, "ORCHESTRATOR_SCOUT_MODEL");
   const cheap = choose(ids, "cheap", candidates.cheap, "ORCHESTRATOR_CHEAP_MODEL");
@@ -123,6 +130,7 @@ try {
 
   const out = {
     profiles: {
+      validator: { model: validator.model, maxAiCredits: budget("validator"), targetAiCredits: softTarget("validator", 8) },
       writer: { model: writer.model, maxAiCredits: budget("writer"), targetAiCredits: softTarget("writer", 6) },
       scout: { model: scout.model, maxAiCredits: budget("scout"), targetAiCredits: scoutTarget },
       cheap: { model: cheap.model, maxAiCredits: budget("cheap") },
@@ -136,6 +144,7 @@ try {
   await writeFile(configPath, JSON.stringify(out, null, 2) + "\n", "utf8");
 
   console.log(`Configured ${configPath}`);
+  console.log(`  validator-> ${validator.model} (${validator.reason}); SDK cap=${out.profiles.validator.maxAiCredits}, soft target=${out.profiles.validator.targetAiCredits}`);
   console.log(`  writer   -> ${writer.model} (${writer.reason}); SDK cap=${out.profiles.writer.maxAiCredits}, soft target=${out.profiles.writer.targetAiCredits}`);
   console.log(`  scout    -> ${scout.model} (${scout.reason}); SDK cap=${out.profiles.scout.maxAiCredits}, soft target=${out.profiles.scout.targetAiCredits}`);
   console.log(`  cheap    -> ${cheap.model} (${cheap.reason})`);
