@@ -1143,6 +1143,11 @@ ${message}`);
         } : null,
         staleRunning: worker.status === "running" && worker.ownerInstanceId !== MCP_INSTANCE_ID,
         currentMcpInstanceId: MCP_INSTANCE_ID,
+        rolloverRecommendation: recommendRollover(
+          (await listRuns(workspace)).filter((run) => run.taskId === worker.taskId),
+          worker.sessionId,
+          worker.maxAiCredits ?? null,
+        ),
         guidance: worker.status === "running" && worker.ownerInstanceId === MCP_INSTANCE_ID
           ? "Still running in this MCP instance. Wait/check again; do not spawn a replacement lane because of a timeout."
           : worker.status === "running"
@@ -1186,15 +1191,31 @@ ${message}`);
       const filtered = allRuns.filter((run) => {
         if (resolvedTaskId && run.taskId !== resolvedTaskId) return false;
         if (sessionId && run.sessionId !== sessionId) return false;
-        return run.kind === "worker.spawn" || run.kind === "worker.continue";
+        return run.kind === "worker.spawn" || run.kind === "worker.continue" || run.kind === "worker.rollover";
       }).slice(-limit);
 
       const summary = aggregateRunTelemetry(filtered);
+      const workers = await listWorkers(workspace);
+      let recommendationSessionId = sessionId;
+      if (!recommendationSessionId && resolvedTaskId) {
+        const task = await loadTask(workspace, resolvedTaskId);
+        recommendationSessionId = task?.workerSessions.at(-1);
+      }
+      const recommendationWorker = recommendationSessionId
+        ? workers.find((w) => w.sessionId === recommendationSessionId)
+        : null;
+      const rolloverRecommendation = recommendRollover(
+        allRuns.filter((run) => run.taskId === resolvedTaskId),
+        recommendationSessionId,
+        recommendationWorker?.maxAiCredits ?? null,
+      );
       return textResult({
         workspace: resolveWorkspace(workspace),
         taskId: resolvedTaskId ?? null,
         sessionId: sessionId ?? null,
+        recommendationSessionId: recommendationSessionId ?? null,
         note: "Telemetry is per observed turn. aiCredits is a delta for that turn; sessionAiCreditsTotal is the cumulative session total after the turn. Older pre-telemetry runs are reported as unobserved and are not guessed.",
+        rolloverRecommendation,
         ...summary,
       });
     },
