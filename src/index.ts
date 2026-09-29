@@ -626,7 +626,7 @@ When the user changes to a materially different technical objective (for example
         const usageAfter = await safeUsageSnapshot(session);
         const telemetry = telemetryCollector.finish(usageBefore, usageAfter);
         const content = clip(response?.data?.content ?? null, 18000);
-        const project = currentProjectContext();
+        const project = currentProjectContext(resolvedRepo);
         const saved = await saveCodeProfile(effectiveWorkspace, {
           schemaVersion: 1,
           repo: resolvedRepo,
