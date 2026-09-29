@@ -32,7 +32,7 @@ V3.3 is based on real usage with dirty repositories and partially implemented fe
 
 V3.3 also tightens the Antigravity/Codex supervisor contracts so supervisors do not re-open the target repository to independently re-solve worker conclusions.
 
-The MCP now exposes 18 tools (V3.2 exposed 13), adding `repo_snapshot`, `approve_scope_change`, `worker_status`, `request_decision`, and `resolve_decision`.
+The MCP now exposes 19 tools (V3.2 exposed 13). In addition to the V3.3 control-plane tools, 0.3.4 adds `project_context` so supervisors never need to guess the repository path.
 
 ## V3 changes
 
@@ -167,7 +167,7 @@ For one delegated task while staying on the normal agent:
 
 Unix status `143` is `128 + SIGTERM(15)`. A stdio MCP host normally terminates its child on reload. Older V2 launchers used `exec tsx ...`, so Antigravity 1.2.x could report the normal SIGTERM shutdown as a reload failure.
 
-V3 runs a small signal-aware launcher that forwards the signal to the MCP server and exits `0` after an expected stop. The installer also clears only Antigravity's generated cache for `copilot-workers` so the 15-tool schema is rediscovered.
+V3 runs a small signal-aware launcher that forwards the signal to the MCP server and exits `0` after an expected stop. The installer also clears only Antigravity's generated cache for `copilot-workers` so the current MCP schema is rediscovered.
 
 If an old live session still owns the V2 process, fully exit `agy` and relaunch it after installation.
 
@@ -441,3 +441,78 @@ This is important for token/credit efficiency: resuming an old session for an un
 The custom supervisor remains isolated from general repo editing with `excludeDefaultComponents: true`, but explicitly enables the built-in `ask_question` tool so important choices and sprint-configuration candidates can be asked interactively.
 
 The supervisor should never call nonexistent cwd/file helper tools. Use `project_context` for repo/workspace information and `ask_question` for user decisions.
+
+
+## 0.3.5 — durable approvals and restart-safe lane recovery
+
+A further real workload exposed two recovery gaps:
+
+1. A worker correctly returned `NEEDS_APPROVAL`, but the supervisor asked the user without persisting the pending choice first.
+2. After an MCP/runtime restart, a persisted Copilot session id may no longer be recognized by the new runtime even though the durable task should continue.
+
+0.3.5 fixes both.
+
+### Automatic pending decisions
+
+When a worker result contains `NEEDS_APPROVAL`, the MCP now automatically creates a durable pending decision attached to the task and source worker session.
+
+The worker result returned to the supervisor includes:
+
+```text
+needsApproval: true
+pendingDecision: {
+  id,
+  category,
+  question,
+  context,
+  sourceWorkerSessionId,
+  persistHint
+}
+```
+
+The supervisor should **not** call `request_decision` again. It should ask the user using that pending decision and then call `resolve_decision`.
+
+Because the decision lives in sprint state, a restarted/new Antigravity or Codex conversation can recover it through `project_context` / `sprint_context` before doing more work.
+
+### MCP-instance ownership and stale-running recovery
+
+Workers now record the MCP instance that launched their active turn.
+
+```text
+ownerInstanceId: mcp-...
+```
+
+`worker_status` distinguishes:
+
+- **running in the current MCP instance** → wait; do not respawn;
+- **persisted running from an older MCP instance** → `staleRunning=true`; the old turn is stale after restart and the same task lane can be recovered.
+
+### Lost Copilot session recovery
+
+`continue_worker` first tries `resumeSession`.
+
+If Copilot reports that the persisted session no longer exists after a runtime/MCP restart, the orchestrator automatically:
+
+1. keeps the same durable task lane;
+2. marks the old session paused;
+3. creates a replacement session using the same model/profile/repo/budget;
+4. injects a compact recovery handoff with task goal + previous result + current constraints/preferences;
+5. continues the requested follow-up.
+
+This is **not** treated as a new objective and does not create a second durable task.
+
+### Supervisor recovery rule
+
+After any restart/reconnect:
+
+```text
+project_context
+  ↓
+sprint_context
+  ↓
+pendingDecisions?
+  ├─ yes → ask/resolve user decision first
+  └─ no  → continue current task or create a new objective
+```
+
+Never trust stale task/session identifiers from the chat without reconciling them against the current repo/branch workspace first.
