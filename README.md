@@ -1439,3 +1439,126 @@ V4.2 makes the two observed failure modes difficult to reproduce accidentally:
 5. **Documentation uses Luna by default.** Sonnet default/deep is reserved for actual implementation/debugging.
 
 If the user explicitly overrides scout routing, create/resolve a durable decision and pass `routingDecisionId`; free-text supervisor justifications are not accepted as authorization.
+
+
+# V4.3 / 1.3.0 — Low-cost deterministic Validator
+
+V4.3 addresses the next measured cost leak: a cheap Luna Scout correctly narrowed a YouTube problem, but a Claude Sonnet 5 worker then spent ~20.8 credits mostly performing Docker provenance checks and focused tests.
+
+Those checks were valuable, but they were **validation**, not implementation.
+
+## New profile
+
+```json
+"validator": {
+  "model": "gpt-6-luna",
+  "maxAiCredits": 30,
+  "targetAiCredits": 8
+}
+```
+
+Fallbacks: MAI-Code-1.1-Flash, GPT-5.6 Luna, Claude Haiku 4.5.
+
+## New flow
+
+```text
+Scout Luna
+  ↓
+EVIDENCE_PACK
+  ↓
+ROUTING_DECISION: validator
+  ↓
+Validator Luna
+  ↓
+VALIDATION_PACK
+  ↓
+stop | writer | default | deep | user_decision
+```
+
+Sonnet is reserved for actual implementation/debugging after deterministic evidence justifies it.
+
+## New MCP tools
+
+```text
+spawn_validator
+validation_pack
+```
+
+`spawn_validator` stays on the same objective task and consumes the latest scout evidence.
+
+## Validator capabilities
+
+Validator never receives generic `bash` or `edit`.
+
+It receives:
+```text
+view
+grep
+glob
+validator_exec
+```
+
+The supervisor grants explicit capability classes:
+```text
+readonly
+focused_tests
+docker_readonly
+```
+
+Supported test runners include focused Go, pytest, Cargo, dotnet, npm/pnpm/yarn test/check/lint/typecheck, Maven test and Gradle test/check invocations.
+
+Docker safety:
+- inspect requires `--format`/ `-f`;
+- disposable runs require `--rm --network none --read-only`;
+- explicit `--entrypoint` is required;
+- mounts, devices, privilege, host namespaces and cap additions are rejected.
+
+## Durable VALIDATION_PACK
+
+Validator output is persisted under:
+```text
+<workspace>/.orchestrator/validations/
+```
+
+It ends with exactly one:
+```text
+VALIDATION_DECISION: stop
+VALIDATION_DECISION: writer
+VALIDATION_DECISION: default
+VALIDATION_DECISION: deep
+VALIDATION_DECISION: user_decision
+```
+
+The latest validation route supersedes the earlier scout route for implementation routing.
+
+Implementation workers receive both EVIDENCE_PACK and VALIDATION_PACK and are told not to repeat broad discovery or deterministic validation.
+
+## Routing guards
+
+- scout says validator → `spawn_worker` is rejected until validator runs;
+- scout says something else → `spawn_validator` requires a resolved `route_validator` user decision;
+- validation says writer/stop/user_decision/unknown → implementation is rejected unless explicitly overridden by a resolved user routing decision;
+- deep still requires justification/approval when the latest preparatory pack does not recommend deep.
+
+## Cost controls
+
+Validator:
+- hard SDK cap 30;
+- soft target 8;
+- soft-target continuation gate;
+- low-cost rollover economics;
+- validator-prefixed recovery/rollover sessions;
+- per-turn telemetry included in `task_usage`.
+
+## Upgrade
+
+```bash
+git checkout v4.3-validator
+git pull
+npm install
+npm run check
+npm run build
+./install.sh
+```
+
+Fully restart Agy/Codex after installation.
