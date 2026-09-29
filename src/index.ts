@@ -1686,8 +1686,8 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         throw new Error(`Worker ${previousSessionId} is still running in this MCP instance. Wait/abort that turn before rolling over context.`);
       }
 
-      const workerRole: "scout" | "writer" | "implementation" | "reviewer" = prior.role || (prior.profile === "scout" ? "scout" : prior.profile === "writer" ? "writer" : "implementation");
-      const rank: Record<string, number> = { scout: -1, writer: -1, cheap: 0, default: 1, deep: 2, fallback: 2, explicit: 2 };
+      const workerRole: "scout" | "validator" | "writer" | "implementation" | "reviewer" = prior.role || (prior.profile === "scout" ? "scout" : prior.profile === "validator" ? "validator" : prior.profile === "writer" ? "writer" : "implementation");
+      const rank: Record<string, number> = { scout: -1, validator: -1, writer: -1, cheap: 0, default: 1, deep: 2, fallback: 2, explicit: 2 };
       const priorProfile = prior.profile || "explicit";
       const targetProfile = profile || (priorProfile !== "explicit" ? priorProfile : "explicit");
 
@@ -1696,9 +1696,11 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       let resolvedMaxAiCredits: number;
       let resolvedTargetAiCredits: number | null = workerRole === "scout"
         ? Math.max(1, prior.targetAiCredits ?? 12)
-        : workerRole === "writer"
-          ? Math.max(1, prior.targetAiCredits ?? 6)
-          : null;
+        : workerRole === "validator"
+          ? Math.max(1, prior.targetAiCredits ?? 8)
+          : workerRole === "writer"
+            ? Math.max(1, prior.targetAiCredits ?? 6)
+            : null;
       if (targetProfile === "explicit") {
         resolvedModel = prior.model;
         resolvedMaxAiCredits = 30;
@@ -1710,6 +1712,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         resolvedModel = resolved.model;
         resolvedMaxAiCredits = Math.max(30, resolved.maxAiCredits ?? 30);
         if (workerRole === "scout") resolvedTargetAiCredits = Math.max(1, resolved.targetAiCredits ?? prior.targetAiCredits ?? 12);
+        if (workerRole === "validator") resolvedTargetAiCredits = Math.max(1, resolved.targetAiCredits ?? prior.targetAiCredits ?? 8);
         if (workerRole === "writer") resolvedTargetAiCredits = Math.max(1, resolved.targetAiCredits ?? prior.targetAiCredits ?? 6);
       }
 
@@ -1727,12 +1730,12 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       const approvedScopeChanges = task.approvedScopeChanges || [];
       const baseline = task.baselineSnapshotId || null;
 
-      const newSessionId = `${workerRole === "scout" ? "scout" : workerRole === "writer" ? "writer" : "worker"}-${randomUUID()}`;
+      const newSessionId = `${workerRole === "scout" ? "scout" : workerRole === "validator" ? "validator" : workerRole === "writer" ? "writer" : "worker"}-${randomUUID()}`;
       const runId = `run-${randomUUID()}`;
       const createdAt = new Date().toISOString();
 
       const copilot = await getClient();
-      const rolloverCapability = workerSessionTools(workerRole, resolvedRepo, prior.allowedPaths || []);
+      const rolloverCapability = workerSessionTools(workerRole, resolvedRepo, prior.allowedPaths || [], (prior.validatorCapabilities || []) as ValidatorCapability[]);
       const session = await copilot.createSession({
         sessionId: newSessionId,
         model: resolvedModel,
@@ -1754,6 +1757,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         maxAiCredits: resolvedMaxAiCredits,
         targetAiCredits: resolvedTargetAiCredits,
         allowedPaths: prior.allowedPaths || [],
+        validatorCapabilities: prior.validatorCapabilities || [],
         status: "running",
         createdAt,
         updatedAt: createdAt,
@@ -1768,7 +1772,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       const usageBefore = await safeUsageSnapshot(session);
       const telemetryCollector = attachTurnTelemetry(session);
 
-      const rolloverPolicy = workerRole === "scout" ? SCOUT_POLICY : workerRole === "writer" ? WRITER_POLICY : WORKER_POLICY;
+      const rolloverPolicy = workerRole === "scout" ? SCOUT_POLICY : workerRole === "validator" ? VALIDATOR_POLICY : workerRole === "writer" ? WRITER_POLICY : WORKER_POLICY;
       const prompt = `${rolloverPolicy}
 
 ROLLOVER HANDOFF
