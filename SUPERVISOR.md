@@ -404,3 +404,71 @@ Default writer economics:
 - soft target 6.
 
 Use default/deep Sonnet only for actual code implementation/debugging, not evidence-to-document conversion.
+
+
+# V4.3 selective validation layer
+
+V4.3 adds a validator between evidence gathering and implementation.
+
+```text
+Supervisor
+    ↓
+Scout (Luna, read-only source evidence)
+    ↓
+EVIDENCE_PACK
+    ↓
+    ├─ stop
+    ├─ writer
+    ├─ validator
+    ├─ default
+    ├─ deep
+    └─ user_decision
+
+validator route:
+Validator (Luna, bounded command execution)
+    ↓
+VALIDATION_PACK
+    ↓
+stop / writer / default / deep / user_decision
+```
+
+## Why validator exists
+
+A real YouTube run showed a Scout costing ~1.65 credits, followed by Sonnet 5 spending ~20.8 credits largely driving Docker inspection and focused tests. Those commands were useful, but they did not require an implementation model.
+
+Validator owns that deterministic phase.
+
+## Validator safety
+
+No generic shell or edit is exposed.
+
+`validator_exec` accepts argv, not a shell string, and enforces:
+- read-only Git/file commands;
+- focused test runners only when `focused_tests` is granted;
+- Docker inspection only when `docker_readonly` is granted;
+- Docker inspect requires a narrow --format selector;
+- Docker run requires --rm, --network none, --read-only, explicit entrypoint, and forbids mounts/devices/privilege/host namespaces.
+
+Validator may report a required prohibited mutation, but may not bypass the guard.
+
+## Validator economics
+
+Logical profile:
+```text
+validator → GPT-6 Luna preferred
+hard SDK cap = 30
+soft target = 8
+```
+
+Validator uses the same low-cost continuation/rollover policy family as scout/writer.
+
+## Durable validation pack
+
+Validator output is stored under:
+```text
+.orchestrator/validations/
+```
+
+Use `validation_pack` to recover it without inference.
+
+Once a validation pack exists, implementation routing uses its `recommendedAction` ahead of the earlier scout route. Sonnet should receive the evidence+validation packs and perform only the actual code change/debugging work that remains.
