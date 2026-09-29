@@ -1547,10 +1547,11 @@ COST TARGET
         model: z.string().optional().describe("Explicit Copilot model id. Overrides profile mapping; useful for diagnostics/backward compatibility."),
         maxAiCredits: z.number().min(30).max(500).optional().describe("Optional lower/equal cap override. Cannot raise the configured profile cap; budget increases require explicit user approval."),
         newLaneReason: z.string().optional().describe("Required to create an additional worker lane when this task already has a worker session, e.g. explicit model escalation or independent review."),
-        routingDecisionId: z.string().optional().describe("Resolved user routing decision id. Required to override scout writer/stop/user_decision/unknown routing or to escalate a scout default recommendation to deep."),
+        routingDecisionId: z.string().optional().describe("Resolved user routing decision id. Required to override scout writer/stop/user_decision/unknown routing or to escalate to a more expensive implementation tier."),
+        plugins: z.array(z.string()).default([]).describe("Optional V4.4 engineering plugins: ui, security-owasp, performance, dry, functional, solid, repo-style."),
       }),
     },
-    async ({ workspace, repo, taskId, taskTitle, objectiveKey, task, acceptanceCriteria, profile, model, maxAiCredits, newLaneReason, routingDecisionId }) => {
+    async ({ workspace, repo, taskId, taskTitle, objectiveKey, task, acceptanceCriteria, profile, model, maxAiCredits, newLaneReason, routingDecisionId, plugins }) => {
       const resolvedRepo = resolveRepoPath(repo);
       if (profile === "scout") throw new Error("Use spawn_scout for read-only scout work; spawn_worker is for implementation/review lanes.");
       if (profile === "validator") throw new Error("Use spawn_validator for deterministic runtime/test validation; do not spend an implementation worker just to drive commands.");
@@ -1568,6 +1569,7 @@ COST TARGET
         throw new Error(`Resolved maxAiCredits must be between 30 and 500; got ${resolvedMaxAiCredits}`);
       }
       const resolvedProfileName = modelMatchesProfile ? profile : "explicit";
+      const resolvedTargetAiCredits = Math.max(1, resolvedProfile?.targetAiCredits ?? (profile === "cheap" ? 12 : profile === "default" ? 14 : profile === "deep" ? 18 : 14));
       let durableTask = taskId ? await loadTask(workspace, taskId) : null;
       if (taskId && !durableTask) throw new Error(`Unknown task ${taskId}`);
       if (!durableTask) {
@@ -1662,6 +1664,27 @@ COST TARGET
         throw new Error("Routing decision authorizes default, not deep.");
       }
 
+      // V4.4 selective implementation: once Scout/Validator has produced a
+      // precise normal implementation route, try the cheap implementation
+      // tier first. Sonnet/default becomes an escalation, not the automatic
+      // first editor.
+      const implementationWorkers = (await listWorkers(workspace)).filter((w) =>
+        w.taskId === durableTask!.id && w.role === "implementation"
+      );
+      const hasCheapAttempt = implementationWorkers.some((w) => w.profile === "cheap");
+      if (profile === "default" && (scoutEvidence || validationPack) && routeAction === "default" && !hasCheapAttempt) {
+        if (!routingDecision || routingDecision.resolutionCode !== "route_default") {
+          throw new Error(`V4.4 cheap-first routing: ${routeSource} recommends a bounded normal implementation. Start with profile='cheap'. Escalate to default/Sonnet only after a material cheap-worker limitation/failure or an explicit user route_default decision.`);
+        }
+      }
+
+      let effectivePlugins = normalizePluginIds(plugins);
+      const existingCodeProfile = await loadCodeProfile(workspace);
+      if (existingCodeProfile && !effectivePlugins.includes("repo-style")) {
+        effectivePlugins = [...effectivePlugins, "repo-style"];
+      }
+      const pluginBundle = await pluginContext(workspace, effectivePlugins);
+
       // Baseline is deterministic/local and costs no AI credits. Create it
       // automatically before the first worker so dirty pre-existing work is
       // never attributed by guesswork.
@@ -1677,7 +1700,7 @@ COST TARGET
       const runId = `run-${randomUUID()}`;
       const createdAt = new Date().toISOString();
 
-      await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, status: "running", createdAt, updatedAt: createdAt, lastCredits: 0, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
+      await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, targetAiCredits: resolvedTargetAiCredits, plugins: pluginBundle.ids, status: "running", createdAt, updatedAt: createdAt, lastCredits: 0, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
       await updateTask({ workspace, id: durableTask.id, workerSessionId: sessionId, status: "active" });
 
       const copilot = await getClient();
@@ -1713,6 +1736,14 @@ ${sprintPreferences.length ? sprintPreferences.map((x) => `- ${x}`).join("\n") :
 APPROVED SCOPE CHANGES
 ${approvedScopeChanges.length ? approvedScopeChanges.map((x) => `- ${x}`).join("\n") : "- None."}
 
+ENGINEERING PLUGINS
+${pluginBundle.text || "- None."}
+
+IMPLEMENTATION COST TARGET
+- SDK hard cap: ${resolvedMaxAiCredits} AI credits.
+- Soft target for this implementation lane: ${resolvedTargetAiCredits} AI credits.
+- Keep the task bounded. If substantial work remains near the soft target, leave a precise handoff rather than broadening scope.
+
 SCOUT EVIDENCE PACK
 ${scoutEvidence ? clip(scoutEvidence.content, 6500) : "- None. If discovery is needed, use CodeGraph first and keep it targeted."}
 
@@ -1738,7 +1769,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         const pendingDecision = needsApproval
           ? await persistApprovalDecision(workspace, durableTask.id, sessionId, answer)
           : null;
-        await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
+        await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, targetAiCredits: resolvedTargetAiCredits, plugins: pluginBundle.ids, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
         await updateTask({
           workspace,
           id: durableTask.id,
@@ -1749,12 +1780,12 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
           workerSessionId: sessionId,
         });
         await saveRun(workspace, { runId, kind: "worker.spawn", sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, aiCredits, telemetry, needsApproval, pendingDecisionId: pendingDecision?.id || null, baselineSnapshotId: baseline, answer, createdAt, finishedAt: new Date().toISOString() });
-        return textResult({ taskId: durableTask.id, sessionId, runId, profile: resolvedProfileName, model: resolvedModel, repo: resolvedRepo, aiCredits, usage: compactTelemetry(telemetry), needsApproval, pendingDecision, baselineSnapshotId: baseline, result: answer });
+        return textResult({ taskId: durableTask.id, sessionId, runId, profile: resolvedProfileName, model: resolvedModel, repo: resolvedRepo, targetAiCredits: resolvedTargetAiCredits, plugins: pluginBundle.ids, aiCredits, usage: compactTelemetry(telemetry), needsApproval, pendingDecision, baselineSnapshotId: baseline, result: answer });
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         const usageAfter = await safeUsageSnapshot(session);
         const telemetry = turnTelemetry.finish(usageBefore, usageAfter);
-        await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, status: "failed", createdAt, updatedAt: new Date().toISOString(), lastCredits: telemetry.usage.aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
+        await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, targetAiCredits: resolvedTargetAiCredits, plugins: pluginBundle.ids, status: "failed", createdAt, updatedAt: new Date().toISOString(), lastCredits: telemetry.usage.aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
         await updateTask({ workspace, id: durableTask.id, latestResult: `Worker failed: ${message}`, latestCredits: telemetry.usage.aiCredits, workerSessionId: sessionId });
         await saveRun(workspace, { runId, kind: "worker.spawn", sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, aiCredits: telemetry.usage.aiCredits, telemetry, error: message, createdAt, finishedAt: new Date().toISOString() });
         throw error;
