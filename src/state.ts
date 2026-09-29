@@ -96,6 +96,7 @@ export type WorkerState = {
   ownerInstanceId?: string | null;
   role?: "scout" | "validator" | "writer" | "implementation" | "reviewer";
   allowedPaths?: string[];
+  validatorCapabilities?: Array<"readonly" | "focused_tests" | "docker_readonly">;
   rolloverFromSessionId?: string | null;
   rolloverReason?: string | null;
 };
