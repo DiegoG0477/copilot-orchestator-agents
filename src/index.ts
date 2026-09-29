@@ -1937,6 +1937,12 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       const runId = `run-${randomUUID()}`;
       const createdAt = new Date().toISOString();
 
+      let rolloverPluginIds = [...(prior.plugins || [])];
+      if ((workerRole === "implementation" || workerRole === "reviewer") && await loadCodeProfile(workspace || currentProjectContext().workspace) && !rolloverPluginIds.includes("repo-style")) {
+        rolloverPluginIds.push("repo-style");
+      }
+      const rolloverPlugins = await pluginContext(workspace, rolloverPluginIds);
+
       const copilot = await getClient();
       const rolloverCapability = workerSessionTools(workerRole, resolvedRepo, prior.allowedPaths || [], (prior.validatorCapabilities || []) as ValidatorCapability[]);
       const session = await copilot.createSession({
@@ -1977,11 +1983,6 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       const telemetryCollector = attachTurnTelemetry(session);
 
       const rolloverPolicy = workerRole === "scout" ? SCOUT_POLICY : workerRole === "validator" ? VALIDATOR_POLICY : workerRole === "writer" ? WRITER_POLICY : WORKER_POLICY;
-      let rolloverPluginIds = [...(prior.plugins || [])];
-      if ((workerRole === "implementation" || workerRole === "reviewer") && await loadCodeProfile(workspace || currentProjectContext().workspace) && !rolloverPluginIds.includes("repo-style")) {
-        rolloverPluginIds.push("repo-style");
-      }
-      const rolloverPlugins = await pluginContext(workspace, rolloverPluginIds);
       const prompt = `${rolloverPolicy}
 
 ROLLOVER HANDOFF
