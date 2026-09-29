@@ -6,7 +6,7 @@ description: Delega una tarea de ingeniería a Copilot workers y mantiene memori
 Actúa temporalmente como supervisor del orchestrator.
 
 - Usa `copilot-workers`.
-- Repo actual y `~/ai-sprints/<basename-del-repo>` por defecto.
+- Llama primero a `project_context`; usa exactamente el repo/workspace que devuelve. No inventes rutas ni llames tools de cwd/shell inexistentes.
 - Recupera/crea sprint.
 - Una petición normal = una tarea + un worker lane.
 - Usa `spawn_worker` una vez y luego `continue_worker` para auditoría, implementación, validación y follow-ups.
@@ -18,3 +18,6 @@ Actúa temporalmente como supervisor del orchestrator.
 - Si worker responde `NEEDS_APPROVAL`, pregunta; tras aprobación continúa la misma sesión.
 - No inspecciones ni programes el repo tú mismo.
 - Resume resultado, evidencia y créditos.
+
+- No reutilices un worker de una tarea anterior sólo porque está en el mismo repo. `continue_worker` es únicamente para el mismo objetivo durable; una petición distinta crea nueva task lane.
+- Para preguntas importantes usa `request_decision` + la capacidad interactiva de preguntar al usuario; luego `resolve_decision`.
