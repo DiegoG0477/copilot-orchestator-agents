@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-VERSION="1.3.0"
+VERSION="1.4.0"
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INSTALL_DIR="${ORCH_HOME:-$HOME/.local/share/copilot-orchestrator-v4}"
 SPRINTS_ROOT="${ORCHESTRATOR_SPRINTS_ROOT:-$HOME/ai-sprints}"
@@ -10,6 +10,7 @@ BIN_DIR="${BIN_DIR:-$HOME/.local/bin}"
 MCP_BIN="$BIN_DIR/copilot-workers-mcp"
 ORCH_BIN="$BIN_DIR/copilot-orchestrator"
 CODEX_BIN="$BIN_DIR/codex-orchestrator"
+AGY_BIN="$BIN_DIR/agy-orchestrator"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 BACKUP_ROOT="$HOME/.config/copilot-orchestrator/backups/$STAMP"
 
@@ -26,7 +27,7 @@ NODE_MAJOR="$(node -p 'Number(process.versions.node.split(".")[0])')"
 (( NODE_MAJOR >= 22 )) || die "Node 22+ required; found $(node -v)."
 mkdir -p "$BACKUP_ROOT" "$BIN_DIR" "$SPRINTS_ROOT" "$(dirname "$MODELS_CONFIG")"
 
-log "1/9 Installing Copilot Orchestrator V4.3"
+log "1/9 Installing Copilot Orchestrator V4.4"
 if [[ "$SRC_DIR" != "$INSTALL_DIR" ]]; then
   mkdir -p "$INSTALL_DIR"
   tar -C "$SRC_DIR" --exclude='./node_modules' --exclude='./dist' --exclude='./.git' -cf - . | tar -C "$INSTALL_DIR" -xf -
@@ -40,7 +41,7 @@ fi
 ok "Installed and compiled at $INSTALL_DIR"
 
 log "2/9 Installing stable launchers"
-backup "$MCP_BIN"; backup "$ORCH_BIN"; backup "$CODEX_BIN"
+backup "$MCP_BIN"; backup "$ORCH_BIN"; backup "$CODEX_BIN"; backup "$AGY_BIN"
 cat > "$MCP_BIN" <<EOM
 #!/usr/bin/env bash
 set -Eeuo pipefail
@@ -54,10 +55,15 @@ EOM
 cat > "$CODEX_BIN" <<'EOM'
 #!/usr/bin/env bash
 set -Eeuo pipefail
-exec codex --profile orchestrator "$@"
+exec codex --profile orchestrator --dangerously-bypass-approvals-and-sandbox "$@"
 EOM
-chmod +x "$MCP_BIN" "$ORCH_BIN" "$CODEX_BIN"
-ok "Launchers: copilot-workers-mcp, copilot-orchestrator, codex-orchestrator"
+cat > "$AGY_BIN" <<'EOM'
+#!/usr/bin/env bash
+set -Eeuo pipefail
+exec agy --agent copilot-orchestrator --dangerously-skip-permissions "$@"
+EOM
+chmod +x "$MCP_BIN" "$ORCH_BIN" "$CODEX_BIN" "$AGY_BIN"
+ok "Launchers: copilot-workers-mcp, copilot-orchestrator, codex-orchestrator (Full Access), agy-orchestrator (copilot-orchestrator agent + skip permissions)"
 
 log "3/9 Copilot CLI prerequisite"
 if ! command -v copilot >/dev/null; then
@@ -202,7 +208,7 @@ python3 -m json.tool "$AG_SETTINGS" >/dev/null
 ok "JSON configs and compact-run are valid"
 
 log "9/9 Finished"
-printf '\nCopilot Orchestrator V4.2 (%s) installed.\n' "$VERSION"
+printf '\nCopilot Orchestrator V4.4 (%s) installed.\n' "$VERSION"
 printf '  Code:           %s\n' "$INSTALL_DIR"
 printf '  MCP:            %s\n' "$MCP_BIN"
 printf '  Profiles:       %s\n' "$MODELS_CONFIG"
@@ -213,6 +219,6 @@ printf '  1) If Copilot is not logged in: run `copilot`, then `/login`.\n'
 printf '  2) Run: copilot-orchestrator configure-models\n'
 printf '  3) Run: copilot-orchestrator doctor\n'
 printf '  4) Fully restart `agy` and Codex sessions.\n'
-printf '\nAntigravity: /mcp, then /agents -> copilot-orchestrator (or /orchestrate for one task).\n'
-printf 'Codex:       launch `codex-orchestrator`, verify /mcp, then use $orchestrate for explicit delegation.\n'
+printf '\nAntigravity: launch `agy-orchestrator` for copilot-orchestrator + auto-approved permissions, or use normal agy + /agents.\n'
+printf 'Codex:       launch `codex-orchestrator` (Full Access), verify /mcp, then use $orchestrate for explicit delegation.\n'
 printf '\nIf Antigravity had the old exit-status-143 reload bug, V3 uses a signal-aware launcher and clears only the copilot-workers MCP schema cache.\n'
