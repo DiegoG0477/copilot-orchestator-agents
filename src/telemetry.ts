@@ -213,3 +213,96 @@ export function attachTurnTelemetry(session: any) {
     },
   };
 }
+
+
+export function aggregateRunTelemetry(runs: Array<Record<string, any>>) {
+  const observed = runs.filter((run) => run?.telemetry);
+  const unobservedRuns = runs.length - observed.length;
+  const totals = {
+    runs: runs.length,
+    observedRuns: observed.length,
+    unobservedRuns,
+    durationMs: 0,
+    aiCredits: 0,
+    modelCalls: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    reasoningTokens: 0,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    toolCalls: 0,
+    toolFailures: 0,
+    compactions: 0,
+  };
+  const toolsByName: Record<string, number> = {};
+  const models: Record<string, {
+    calls: number;
+    inputTokens: number;
+    outputTokens: number;
+    aiCredits: number;
+  }> = {};
+
+  for (const run of observed) {
+    const t = run.telemetry || {};
+    const usage = t.usage || {};
+    const tools = t.tools || {};
+    const context = t.context || {};
+
+    totals.durationMs += n(t.durationMs);
+    totals.aiCredits += n(usage.aiCredits);
+    totals.modelCalls += n(usage.modelCalls);
+    totals.inputTokens += n(usage.inputTokens);
+    totals.outputTokens += n(usage.outputTokens);
+    totals.reasoningTokens += n(usage.reasoningTokens);
+    totals.cacheReadTokens += n(usage.cacheReadTokens);
+    totals.cacheWriteTokens += n(usage.cacheWriteTokens);
+    totals.toolCalls += n(tools.total);
+    totals.toolFailures += n(tools.failures);
+    totals.compactions += n(context.compactions);
+
+    for (const [name, count] of Object.entries(tools.byName || {})) {
+      addRecord(toolsByName, name, n(count));
+    }
+    for (const [model, count] of Object.entries(usage.modelCallsByModel || {})) {
+      models[model] ||= { calls: 0, inputTokens: 0, outputTokens: 0, aiCredits: 0 };
+      models[model].calls += n(count);
+    }
+    for (const [model, metric] of Object.entries(usage.modelMetrics || {})) {
+      const m = metric as AnyRecord;
+      models[model] ||= { calls: 0, inputTokens: 0, outputTokens: 0, aiCredits: 0 };
+      models[model].inputTokens += n(m.inputTokens);
+      models[model].outputTokens += n(m.outputTokens);
+      models[model].aiCredits += n(m.aiCredits);
+    }
+  }
+
+  const cacheDenominator = totals.inputTokens + totals.cacheReadTokens;
+  return {
+    totals: {
+      ...totals,
+      cacheReadShare: cacheDenominator > 0 ? totals.cacheReadTokens / cacheDenominator : null,
+    },
+    models,
+    toolsByName,
+    runs: runs.map((run) => ({
+      runId: run.runId,
+      kind: run.kind,
+      taskId: run.taskId ?? null,
+      sessionId: run.sessionId ?? null,
+      model: run.model ?? null,
+      profile: run.profile ?? null,
+      finishedAt: run.finishedAt ?? null,
+      durationMs: run.telemetry?.durationMs ?? null,
+      aiCredits: run.telemetry?.usage?.aiCredits ?? null,
+      sessionAiCreditsTotal: run.telemetry?.usage?.sessionAiCreditsTotal ?? null,
+      modelCalls: run.telemetry?.usage?.modelCalls ?? null,
+      inputTokens: run.telemetry?.usage?.inputTokens ?? null,
+      outputTokens: run.telemetry?.usage?.outputTokens ?? null,
+      cacheReadTokens: run.telemetry?.usage?.cacheReadTokens ?? null,
+      cacheWriteTokens: run.telemetry?.usage?.cacheWriteTokens ?? null,
+      toolCalls: run.telemetry?.tools?.total ?? null,
+      toolFailures: run.telemetry?.tools?.failures ?? null,
+      recoveredFromSessionId: run.recoveredFromSessionId ?? null,
+    })),
+  };
+}
