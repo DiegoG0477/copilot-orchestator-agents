@@ -146,9 +146,11 @@ Cada worker devuelve un resumen compacto de su turno con créditos, duración, m
 
 Si la petición mezcla trabajo de coste muy distinto, sepárala en tareas **secuenciales**:
 
-1. documentación, handoff, AGENTS, inventario o cambios mecánicos → `cheap` o `default`;
-2. investigación/implementación normal → `default`;
-3. debugging de protocolos, concurrencia, multimedia o arquitectura difícil → `deep`.
+1. documentación, handoff, status report o evidence-to-prose → `spawn_writer`;
+2. cambio mecánico de implementación → `cheap`;
+3. investigación read-only → `spawn_scout`;
+4. implementación normal → `default`;
+5. debugging de protocolos, concurrencia, multimedia o arquitectura difícil → `deep`.
 
 No ejecutes esas tareas en paralelo salvo independencia real. No uses `deep` sólo porque el prompt sea largo, el repo sea grande o haya muchas subtareas.
 
@@ -349,7 +351,7 @@ Scout evidence persists one recommendedAction:
 
 Use spawn_writer for Markdown handoffs, status/evidence reports, docs/AGENTS cleanup, changelogs, and evidence-to-document transformations. Do not spend default/deep Sonnet merely to turn an evidence pack into prose.
 
-Writer is GPT-Luna-first, documentation-scoped, and uses a 6-credit soft target. Pass explicit allowedPaths. It may view/grep/glob/edit but must not run shell/build/tests/ADB/commit/deploy work.
+Writer is GPT-Luna-first, documentation-scoped, and uses a 6-credit soft target. Pass explicit allowedPaths. It may view/grep/glob and write only through `docs_write_file`, which hard-enforces those exact paths. It has no generic edit/shell/build/tests/ADB/commit/deploy access.
 
 For a mixed request like "investigate this and create a handoff", prefer:
 spawn_scout -> EVIDENCE_PACK -> spawn_writer.
