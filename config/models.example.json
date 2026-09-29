@@ -1,5 +1,10 @@
 {
   "profiles": {
+    "validator": {
+      "model": "gpt-6-luna",
+      "maxAiCredits": 30,
+      "targetAiCredits": 8
+    },
     "writer": {
       "model": "gpt-6-luna",
       "maxAiCredits": 30,
