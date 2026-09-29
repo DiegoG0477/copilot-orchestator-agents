@@ -1,5 +1,9 @@
 {
   "profiles": {
+    "scout": {
+      "model": "gpt-6-luna",
+      "maxAiCredits": 12
+    },
     "cheap": {
       "model": "mai-code-1.1-flash",
       "maxAiCredits": 30
