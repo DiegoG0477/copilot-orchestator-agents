@@ -413,6 +413,7 @@ A long or mixed request is not automatically a deep task. Keep documentation/con
         answer: z.string().min(1),
         persistAs: z.enum(["decision", "constraint", "preference", "scope_approval", "none"]).optional(),
         persistedText: z.string().optional().describe("Normalized durable text to store, e.g. 'Do not run builds; validation is tsc --noEmit + lint + unit tests.'"),
+        resolutionCode: z.string().optional().describe("Machine-readable action chosen by the user, e.g. rollover, increase_budget, stop, approve_scope."),
       }),
     },
     async (input) => textResult(await resolveDecision(input)),
@@ -621,8 +622,8 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
     async ({ workspace, taskId, newMaxAiCredits, decisionId }) => {
       const sprint = await loadSprint(workspace);
       const decision = sprint?.pendingDecisions?.find((d) => d.id === decisionId);
-      if (!decision || decision.status !== "resolved" || decision.category !== "budget" || decision.taskId !== taskId) {
-        throw new Error("approve_worker_budget requires a resolved budget decision for this task.");
+      if (!decision || decision.status !== "resolved" || decision.category !== "budget" || decision.taskId !== taskId || decision.resolutionCode !== "increase_budget") {
+        throw new Error("approve_worker_budget requires a resolved budget decision for this task with resolutionCode='increase_budget'.");
       }
       const task = await loadTask(workspace, taskId);
       const sessionId = task?.workerSessions.at(-1);
