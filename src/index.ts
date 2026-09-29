@@ -1809,19 +1809,23 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       inputSchema: z.object({
         workspace: workspaceField,
         taskId: z.string().min(1),
+        sessionId: z.string().min(1).describe("Exact worker session whose budget is being increased. V4.4 never guesses the latest lane."),
         newMaxAiCredits: z.number().min(30).max(500),
         decisionId: z.string().min(1).describe("Resolved budget decision id proving that the user approved the increase."),
       }),
     },
-    async ({ workspace, taskId, newMaxAiCredits, decisionId }) => {
+    async ({ workspace, taskId, sessionId, newMaxAiCredits, decisionId }) => {
       const sprint = await loadSprint(workspace);
       const decision = sprint?.pendingDecisions?.find((d) => d.id === decisionId);
       if (!decision || decision.status !== "resolved" || decision.category !== "budget" || decision.taskId !== taskId || decision.resolutionCode !== "increase_budget") {
         throw new Error("approve_worker_budget requires a resolved budget decision for this task with resolutionCode='increase_budget'.");
       }
       const task = await loadTask(workspace, taskId);
-      const sessionId = task?.workerSessions.at(-1);
-      if (!task || !sessionId) throw new Error(`Task ${taskId} has no worker session to update.`);
+      if (!task) throw new Error(`Unknown task ${taskId}`);
+      if (!task.workerSessions.includes(sessionId)) throw new Error(`Session ${sessionId} does not belong to task ${taskId}.`);
+      if (decision.sourceWorkerSessionId && decision.sourceWorkerSessionId !== sessionId) {
+        throw new Error(`Budget decision ${decisionId} belongs to ${decision.sourceWorkerSessionId}, not ${sessionId}.`);
+      }
       const workers = await listWorkers(workspace);
       const worker = workers.find((w) => w.sessionId === sessionId);
       if (!worker) throw new Error(`Worker ${sessionId} not found.`);
