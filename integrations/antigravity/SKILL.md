@@ -31,3 +31,8 @@ Actúa temporalmente como supervisor del orchestrator.
 - No aumentes maxAiCredits desde spawn/continue. Si aparece needsBudgetApproval, pregunta al usuario y usa resolve_decision → approve_worker_budget → continue_worker.
 - project_context bootstrappea CodeGraph cuando esté disponible. El worker tiene codegraph_explore; úsalo primero para navegación estructural y no repitas el mismo discovery con grep/view.
 - task_usage sirve para diagnosticar consumo sin lanzar IA.
+
+- At a budget boundary, present ROLLOVER / INCREASE / STOP. Prefer ROLLOVER when task_usage/worker_status recommends it.
+- For rollover: resolve_decision(resolutionCode="rollover") → rollover_worker on the SAME task with a focused follow-up.
+- For same-session continuation: resolve_decision(resolutionCode="increase_budget") → approve_worker_budget → continue_worker.
+- Rollover preserves the durable task but resets model context; do not create a second task or repeat broad onboarding.
