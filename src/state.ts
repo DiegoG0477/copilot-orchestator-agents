@@ -26,6 +26,8 @@ export type DecisionRequest = {
   question: string;
   options: string[];
   recommendation?: string | null;
+  context?: string | null;
+  sourceWorkerSessionId?: string | null;
   persistHint?: "decision" | "constraint" | "preference" | "scope_approval" | "none";
   status: "pending" | "resolved" | "cancelled";
   answer?: string | null;
@@ -461,6 +463,8 @@ export async function requestDecision(input: {
   question: string;
   options?: string[];
   recommendation?: string;
+  context?: string;
+  sourceWorkerSessionId?: string;
   persistHint?: DecisionRequest["persistHint"];
 }) {
   const sprint = await loadSprint(input.workspace);
@@ -480,6 +484,8 @@ export async function requestDecision(input: {
     question: normalizedQuestion,
     options: (input.options || []).map((x) => x.trim()).filter(Boolean),
     recommendation: input.recommendation?.trim() || null,
+    context: input.context?.trim() || null,
+    sourceWorkerSessionId: input.sourceWorkerSessionId || null,
     persistHint: input.persistHint || "none",
     status: "pending",
     answer: null,
