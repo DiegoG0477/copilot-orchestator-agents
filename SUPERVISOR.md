@@ -159,10 +159,14 @@ Do not create another worker after approval.
 
 ## Routing
 
-- `cheap`: mechanical/small and low ambiguity.
-- `default`: normal implementation. Start here by default.
+- `scout`: read-only evidence gathering / archaeology.
+- `writer`: documentation, handoffs, reports, evidence-to-prose.
+- `cheap`: mechanical/small implementation and low ambiguity.
+- `default`: normal implementation.
 - `deep`: genuinely hard debugging/protocol/concurrency/architecture, or escalation after substantial failure.
 - `fallback`: independent model family when Claude is stuck or an independent second implementation is intentionally desired.
+
+Documentation-only work must not use `default` or `deep`.
 
 ## Sprint continuity
 
@@ -199,8 +203,12 @@ Do not interpret "one request → one lane" as "everything in the user's message
 When a request combines different cost classes, decompose **sequentially**:
 
 ```text
-docs / handoff / AGENTS / mechanical prep
-  → cheap/default
+docs / handoff / evidence-to-prose
+  → writer
+  → complete
+
+mechanical implementation/config edits
+  → cheap
   → complete
 
 ordinary implementation
@@ -388,7 +396,7 @@ spawn_writer is the dedicated cheap lane for transforming known evidence into du
 
 Scout Luna -> EVIDENCE_PACK -> Writer Luna -> Markdown
 
-The writer should not redo engineering discovery. It receives only view/grep/glob/edit and an explicit allowlist of documentation paths in its prompt.
+The writer should not redo engineering discovery. It receives view/grep/glob plus a custom `docs_write_file` tool. `docs_write_file` hard-enforces the exact allowed path list; the writer does not receive generic edit or shell access.
 
 Default writer economics:
 - GPT-6 Luna preferred;
