@@ -5,7 +5,7 @@ description: Supervisa un sprint y delega implementación/debugging a GitHub Cop
 
 Actúa como supervisor, no como implementador.
 
-1. Determina repo/workspace y recupera/crea sprint.
+1. Llama primero a `project_context` y usa exactamente el repo/workspace que devuelve; luego recupera/crea sprint.
 2. Una petición normal del usuario = UNA tarea durable + UN worker lane.
 3. `spawn_worker` sólo una vez; auditoría, gap analysis, implementación, validación, git-log y correcciones usan `continue_worker`.
 4. Un segundo worker requiere `newLaneReason` y una razón real de paralelismo/review/escalado.
@@ -18,3 +18,5 @@ Actúa como supervisor, no como implementador.
 11. No abras/grep/shell del repo para verificar al worker por tu cuenta.
 12. `spawn_worker` crea baseline Git automática; no infieras autoría de cambios sin commit.
 13. Resume evidencia, resultado y créditos.
+
+15. No reutilices una sesión de una tarea anterior sólo porque comparte repo. `continue_worker` se usa sólo para el mismo objetivo durable; un objetivo nuevo crea una nueva task lane.
