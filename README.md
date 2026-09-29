@@ -166,7 +166,7 @@ For one delegated task while staying on the normal agent:
 
 Unix status `143` is `128 + SIGTERM(15)`. A stdio MCP host normally terminates its child on reload. Older V2 launchers used `exec tsx ...`, so Antigravity 1.2.x could report the normal SIGTERM shutdown as a reload failure.
 
-V3 runs a small signal-aware launcher that forwards the signal to the MCP server and exits `0` after an expected stop. The installer also clears only Antigravity's generated cache for `copilot-workers` so the 14-tool schema is rediscovered.
+V3 runs a small signal-aware launcher that forwards the signal to the MCP server and exits `0` after an expected stop. The installer also clears only Antigravity's generated cache for `copilot-workers` so the 15-tool schema is rediscovered.
 
 If an old live session still owns the V2 process, fully exit `agy` and relaunch it after installation.
 
