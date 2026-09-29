@@ -1193,3 +1193,64 @@ V4 now separates:
 `configure-models` also migrates a legacy scout cap below 30 into `targetAiCredits` and writes a valid hard cap of 30.
 
 The scout prompt is told to stop when sufficient evidence is available rather than treating 30 credits as a spending goal. Its response reports `softTargetExceeded` when the observed turn crossed the advisory target.
+
+
+## V4 scout rollover refinement
+
+Scout/Luna sessions use different rollover economics from Sonnet implementation sessions.
+
+A single scout pass can legitimately read a lot of source while remaining extremely cheap. Therefore V4 no longer turns these signals into a rollover recommendation by themselves:
+
+```text
+low cache-read share
+high fresh input
+many tool calls
+```
+
+while the scout is still below its advisory `targetAiCredits` and context is healthy.
+
+For `role=scout`:
+
+```text
+below soft target + no compaction + context <75%
+  → continue
+
+at/above soft target
+  → ask/rollover depending on repeated pressure
+
+compaction or context >=75%
+  → strong rollover signal
+```
+
+Token/cache pressure only contributes to scout rollover after multiple observed turns.
+
+### Soft-target continuation gate
+
+If a scout session has already reached its soft target, a later `continue_worker` call performs a local preflight and makes **zero model calls** until the user decides.
+
+It returns:
+
+```text
+needsScoutContinuationApproval=true
+```
+
+Options should be:
+
+```text
+USE_EVIDENCE
+CONTINUE_SCOUT
+STOP
+```
+
+To permit one extra scout turn:
+
+```text
+resolve_decision(resolutionCode="continue_scout")
+→ continue_worker
+```
+
+After that turn the previous approval becomes stale automatically, so another above-target continuation needs a new decision.
+
+### Scout session ids
+
+Recovered/replacement Scout sessions now preserve the `scout-<uuid>` prefix. Implementation sessions continue to use `worker-<uuid>`.
