@@ -285,3 +285,19 @@ Do not use scout merely because the repo is large. Use it when the work is evide
 If a scout is insufficient, `continue_worker` preserves the scout's read-only role. Never turn a scout continuation into a writable implementation session.
 
 For recovery, use `evidence_pack(taskId=...)` to read the persisted scout findings without running another model.
+
+
+## V4 scout budget model
+
+Copilot SDK currently rejects `sessionLimits.maxAiCredits < 30`.
+
+Therefore the scout profile has two separate values:
+
+```text
+maxAiCredits     = 30   # SDK hard ceiling/minimum-compatible
+targetAiCredits  = 12   # orchestrator soft cost target
+```
+
+Do not pass `maxAiCredits=12` to `spawn_scout`. Normally omit `maxAiCredits` entirely.
+
+If `spawn_scout` returns `softTargetExceeded=true`, do not automatically continue the scout. Prefer using its evidence pack, stopping, or asking the user before another read-only pass.
