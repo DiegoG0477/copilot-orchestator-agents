@@ -46,6 +46,12 @@ function choose(ids, profile, candidates, overrideEnv) {
 }
 
 const candidates = {
+  scout: [
+    { id: "gpt-6-luna", label: "preferred GPT-6 Luna for read-only scouting" },
+    { id: "gpt-5.6-luna", label: "fallback GPT-5.6 Luna" },
+    { id: "mai-code-1.1-flash", label: "fallback MAI-Code-1.1-Flash" },
+    { id: "claude-haiku-4.5", label: "fallback Claude Haiku 4.5" },
+  ],
   cheap: [
     { id: "gemini-3.8-flash", label: "preferred Gemini 3.8 Flash" },
     { id: "mai-code-1.1-flash", label: "fallback MAI-Code-1.1-Flash" },
@@ -79,6 +85,7 @@ try {
   const live = await client.rpc.models.list({});
   const ids = unique(live.models.map((m) => m.id));
 
+  const scout = choose(ids, "scout", candidates.scout, "ORCHESTRATOR_SCOUT_MODEL");
   const cheap = choose(ids, "cheap", candidates.cheap, "ORCHESTRATOR_CHEAP_MODEL");
   const def = choose(ids, "default", candidates.default, "ORCHESTRATOR_DEFAULT_MODEL");
   const deep = choose(ids, "deep", candidates.deep, "ORCHESTRATOR_DEEP_MODEL");
@@ -87,12 +94,14 @@ try {
   let previous = {};
   try { previous = JSON.parse(await readFile(configPath, "utf8")); } catch {}
   const oldProfiles = previous?.profiles || {};
-  const budget = (name) => Number(oldProfiles?.[name]?.maxAiCredits) >= 30
+  const defaultBudget = (name) => name === "scout" ? 12 : 30;
+  const budget = (name) => Number(oldProfiles?.[name]?.maxAiCredits) >= 5
     ? Number(oldProfiles[name].maxAiCredits)
-    : 30;
+    : defaultBudget(name);
 
   const out = {
     profiles: {
+      scout: { model: scout.model, maxAiCredits: budget("scout") },
       cheap: { model: cheap.model, maxAiCredits: budget("cheap") },
       default: { model: def.model, maxAiCredits: budget("default") },
       deep: { model: deep.model, maxAiCredits: budget("deep") },
@@ -104,6 +113,7 @@ try {
   await writeFile(configPath, JSON.stringify(out, null, 2) + "\n", "utf8");
 
   console.log(`Configured ${configPath}`);
+  console.log(`  scout    -> ${scout.model} (${scout.reason})`);
   console.log(`  cheap    -> ${cheap.model} (${cheap.reason})`);
   console.log(`  default  -> ${def.model} (${def.reason})`);
   console.log(`  deep     -> ${deep.model} (${deep.reason})`);
