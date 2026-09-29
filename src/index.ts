@@ -629,6 +629,8 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       }
 
       if (durableTaskId) await updateTask({ workspace, id: durableTaskId, status: "active", blockedReason: null });
+      const turnTelemetry = attachTurnTelemetry(session);
+      const usageBefore = await safeUsageSnapshot(session);
       const staleRecoveryNote = staleRunningWorker
         ? `The persisted worker was marked running by an older MCP instance (${prior.ownerInstanceId || "unknown"}). Treat that status as stale after restart and recover/resume this same task lane.\n`
         : "";
@@ -660,8 +662,9 @@ ${baseline ? `Baseline snapshot: ${baseline}.` : "No baseline snapshot is attach
 
 ${recoveryHandoff}FOLLOW-UP
 ${message}` });
-      const metrics = await session.rpc.usage.getMetrics();
-      const aiCredits = (metrics.totalNanoAiu ?? 0) / 1e9;
+      const usageAfter = await safeUsageSnapshot(session);
+      const telemetry = turnTelemetry.finish(usageBefore, usageAfter);
+      const aiCredits = telemetry.usage.aiCredits;
       const answer = clip(response?.data?.content ?? null);
       const createdAt = prior?.createdAt || new Date().toISOString();
       const needsApproval = /\bNEEDS_APPROVAL\b/.test(answer);
@@ -678,8 +681,8 @@ ${message}` });
         latestCredits: aiCredits,
         workerSessionId: activeSessionId,
       });
-      await saveRun(workspace, { runId, kind: "worker.continue", sessionId: activeSessionId, recoveredFromSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, aiCredits, needsApproval, pendingDecisionId: pendingDecision?.id || null, answer, finishedAt: new Date().toISOString() });
-      return textResult({ taskId: durableTaskId ?? null, sessionId: activeSessionId, recoveredFromSessionId, runId, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, aiCredits, needsApproval, pendingDecision, result: answer });
+      await saveRun(workspace, { runId, kind: "worker.continue", sessionId: activeSessionId, recoveredFromSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, profile: prior?.profile ?? null, model: prior?.model || "unknown", aiCredits, telemetry, needsApproval, pendingDecisionId: pendingDecision?.id || null, answer, finishedAt: new Date().toISOString() });
+      return textResult({ taskId: durableTaskId ?? null, sessionId: activeSessionId, recoveredFromSessionId, runId, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, aiCredits, telemetry, needsApproval, pendingDecision, result: answer });
     },
   );
 
