@@ -326,3 +326,31 @@ If a scout has reached its soft target, `continue_worker` now stops locally befo
 - That approval authorizes one additional scout turn; another turn will require a fresh approval if the target is still exceeded.
 
 Recovery/replacement session IDs for scouts must remain `scout-*`, not `worker-*`.
+
+
+# V4.2 — objective isolation and cheap writer routing
+
+## New technical objective = new durable task
+
+When the user changes technical focus materially (for example AirPlay Audio -> YouTube playback), do not scope-mutate the previous task. Use start_objective with a stable objectiveKey. Existing tasks remain intact so worker history, evidence and task_usage stay isolated.
+
+approve_scope_change is only for changes inside the same objective and must use the matching objectiveKey. For legacy tasks without an objectiveKey, label the task only when continuing that same objective; otherwise create a new objective task.
+
+## Route from scout evidence
+
+Scout evidence persists one recommendedAction:
+- stop: stop; do not invoke Sonnet just to restate the conclusion.
+- writer: use spawn_writer.
+- default: use a default implementation worker.
+- deep: use deep only when genuinely justified.
+- user_decision: ask/resolve the user before implementation.
+
+## Documentation-only work
+
+Use spawn_writer for Markdown handoffs, status/evidence reports, docs/AGENTS cleanup, changelogs, and evidence-to-document transformations. Do not spend default/deep Sonnet merely to turn an evidence pack into prose.
+
+Writer is GPT-Luna-first, documentation-scoped, and uses a 6-credit soft target. Pass explicit allowedPaths. It may view/grep/glob/edit but must not run shell/build/tests/ADB/commit/deploy work.
+
+For a mixed request like "investigate this and create a handoff", prefer:
+spawn_scout -> EVIDENCE_PACK -> spawn_writer.
+Only invoke an implementation worker if the evidence separately justifies code changes.
