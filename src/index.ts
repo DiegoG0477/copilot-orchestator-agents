@@ -51,10 +51,10 @@ const WORKER_TURN_TIMEOUT_MS = Math.max(60_000, Number(process.env.ORCHESTRATOR_
 const WORKER_BUDGET_RESERVE_CREDITS = Math.max(0.5, Number(process.env.ORCHESTRATOR_BUDGET_RESERVE_CREDITS || 2));
 const SCOUT_OUTPUT_MAX_CHARS = Math.max(6000, Number(process.env.ORCHESTRATOR_SCOUT_OUTPUT_MAX_CHARS || 18000));
 const CODE_PROFILE_TARGET_AI_CREDITS = Math.max(1, Number(process.env.ORCHESTRATOR_CODE_PROFILE_TARGET_AI_CREDITS || 6));
-const EXPENSIVE_NO_EDIT_WARN_CALLS = Math.max(3, Number(process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_CALLS || 5));
-const EXPENSIVE_NO_EDIT_ABORT_CALLS = Math.max(EXPENSIVE_NO_EDIT_WARN_CALLS + 1, Number(process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_CALLS || 8));
-const EXPENSIVE_NO_EDIT_WARN_MS = Math.max(15_000, Number(process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_MS || 30_000));
-const EXPENSIVE_NO_EDIT_ABORT_MS = Math.max(EXPENSIVE_NO_EDIT_WARN_MS + 15_000, Number(process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_MS || 75_000));
+const EXPENSIVE_NO_EDIT_WARN_CALLS = Math.max(3, Number(process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_CALLS || 4));
+const EXPENSIVE_NO_EDIT_ABORT_CALLS = Math.max(EXPENSIVE_NO_EDIT_WARN_CALLS + 1, Number(process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_CALLS || 7));
+const EXPENSIVE_NO_EDIT_WARN_MS = Math.max(15_000, Number(process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_MS || 20_000));
+const EXPENSIVE_NO_EDIT_ABORT_MS = Math.max(EXPENSIVE_NO_EDIT_WARN_MS + 15_000, Number(process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_MS || 55_000));
 
 let client: CopilotClient | null = null;
 let clientStart: Promise<CopilotClient> | null = null;
@@ -1357,11 +1357,7 @@ ACCEPTANCE CRITERIA
 ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n") : "- Produce the minimum source-grounded evidence needed to decide the next action."}`;
 
       try {
-        const response = await sendWorkerTurn(session, prompt, {
-          telemetry: turnTelemetry,
-          expensiveImplementation: ["default", "deep", "fallback", "explicit"].includes(resolvedProfileName),
-          profile: resolvedProfileName,
-        });
+        const response = await sendWorkerTurn(session, prompt);
         const usageAfter = await safeUsageSnapshot(session);
         const telemetry = turnTelemetry.finish(usageBefore, usageAfter);
         const answer = clip(response?.data?.content ?? null, SCOUT_OUTPUT_MAX_CHARS);
@@ -1629,11 +1625,7 @@ COST TARGET
 `;
 
       try {
-        const response = await sendWorkerTurn(session, prompt, {
-          telemetry: telemetryCollector,
-          expensiveImplementation: (workerRole === "implementation" || workerRole === "reviewer") && ["default", "deep", "fallback", "explicit"].includes(resolvedProfileName),
-          profile: resolvedProfileName,
-        });
+        const response = await sendWorkerTurn(session, prompt);
         const usageAfter = await safeUsageSnapshot(session);
         const telemetry = telemetryCollector.finish(usageBefore, usageAfter);
         const answer = clip(response?.data?.content ?? null, 14000);
@@ -2277,7 +2269,11 @@ ${task}
 
 ACCEPTANCE CRITERIA
 ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n") : "- Satisfy the requested behavior and validate it concretely."}`;
-        const response = await sendWorkerTurn(session, prompt);
+        const response = await sendWorkerTurn(session, prompt, {
+          telemetry: turnTelemetry,
+          expensiveImplementation: ["default", "deep", "fallback", "explicit"].includes(resolvedProfileName),
+          profile: resolvedProfileName,
+        });
         const usageAfter = await safeUsageSnapshot(session);
         const telemetry = turnTelemetry.finish(usageBefore, usageAfter);
         const aiCredits = telemetry.usage.aiCredits;
@@ -2562,7 +2558,12 @@ FOCUSED FOLLOW-UP:
 ${message}`;
 
       try {
-        const response = await sendWorkerTurn(session, prompt);
+        const response = await sendWorkerTurn(session, prompt, {
+          telemetry: telemetryCollector,
+          expensiveImplementation: (workerRole === "implementation" || workerRole === "reviewer") &&
+            ["default", "deep", "fallback", "explicit"].includes(resolvedProfileName),
+          profile: resolvedProfileName,
+        });
         const usageAfter = await safeUsageSnapshot(session);
         const telemetry = telemetryCollector.finish(usageBefore, usageAfter);
         const aiCredits = telemetry.usage.aiCredits;
