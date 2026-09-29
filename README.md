@@ -1,4 +1,4 @@
-# Copilot Orchestrator V3.4
+# Copilot Orchestrator V4
 
 A technology-agnostic MCP control plane for delegating coding work from a lightweight supervisor (Antigravity or Codex) to autonomous GitHub Copilot workers.
 
@@ -952,3 +952,216 @@ small handoff + CodeGraph-targeted rediscovery
 ```
 
 The actual savings are measured with `task_usage`, not assumed.
+
+
+# V4 / 1.0.0 — Scout-first orchestration
+
+V4 separates **evidence acquisition** from **implementation** so expensive coding models do not spend most of their budget discovering where code lives.
+
+## New logical profile
+
+```text
+scout → GPT-6 Luna (preferred)
+```
+
+Fallbacks are GPT-5.6 Luna, MAI-Code-1.1-Flash, and Claude Haiku 4.5.
+
+Default scout cap:
+
+```text
+12 AI credits
+```
+
+This cap is intentionally much smaller than implementation profiles and can be changed in `~/.config/copilot-orchestrator/models.json`.
+
+## New workflow
+
+```text
+User request
+   ↓
+Is the next step mostly evidence gathering?
+   ├─ yes
+   │   ↓
+   │ spawn_scout
+   │   ↓
+   │ GPT Luna, read-only
+   │   ↓
+   │ EVIDENCE_PACK
+   │   ↓
+   │ Is implementation justified?
+   │      ├─ no → report / stop
+   │      ├─ yes, ordinary → default / Sonnet
+   │      └─ yes, genuinely hard → deep
+   │
+   └─ no → implementation worker directly
+```
+
+A scout is attached to the same durable task but is not considered a competing implementation lane.
+
+The first implementation worker after completed scout work automatically receives the latest evidence pack and is instructed not to repeat broad discovery.
+
+## Scout read-only enforcement
+
+Scout sessions deliberately do not receive `bash` or `edit`.
+
+Available tools:
+
+```text
+codegraph_explore
+view
+grep
+glob
+git_inspect
+```
+
+`git_inspect` is a V4 custom read-only Git tool supporting only:
+
+```text
+status
+log
+show
+diff
+```
+
+It cannot checkout, commit, reset, rebase, clean, push, or modify the working tree.
+
+If a scout discovers that the next useful step requires a build, test, reproduction, code edit, or external side effect, it reports that as the next action instead of performing it.
+
+## EVIDENCE_PACK
+
+Scout findings are persisted under:
+
+```text
+<workspace>/.orchestrator/evidence/
+```
+
+A pack contains:
+
+- scout task/session/model metadata;
+- compact source-grounded scout result;
+- scout usage summary.
+
+The scout output format asks for:
+
+1. scope answered;
+2. key findings;
+3. relevant files/symbols;
+4. Git/history evidence;
+5. existing test/log evidence by inspection;
+6. ranked hypotheses/conclusions;
+7. exact unresolved gaps;
+8. recommended next action;
+9. compact handoff.
+
+Use:
+
+```text
+evidence_pack(taskId=...)
+```
+
+to recover the latest scout evidence locally without another model call.
+
+## Implementation handoff
+
+When `spawn_worker` starts the first implementation worker for a task that only has completed scouts, V4 allows the handoff without requiring `newLaneReason`.
+
+The implementation prompt automatically contains:
+
+```text
+SCOUT EVIDENCE PACK
+...
+Treat this as prior evidence.
+Do not repeat broad discovery.
+Verify only exact details needed for implementation.
+```
+
+After a real implementation worker exists, normal anti-fanout rules apply again and follow-ups use `continue_worker`.
+
+## Scout continuation and rollover
+
+If a scout needs one more read-only pass, `continue_worker` preserves its scout role and therefore still has no edit/bash capability.
+
+A scout rollover also remains read-only.
+
+This prevents a cheap audit session from silently becoming an implementation session after restart or context rollover.
+
+## Why the supervisor can also be GPT Luna
+
+V4 intentionally allows the same inexpensive model family in two distinct roles.
+
+```text
+GPT Luna supervisor
+  → manages MCP state, routing, user decisions
+  → no repository engineering tools
+
+GPT Luna scout
+  → separate Copilot session
+  → read-only repository evidence tools
+  → outputs EVIDENCE_PACK
+```
+
+The model is the same family, but the tool surface and objective are completely different.
+
+## Recommended routing
+
+```text
+scout
+  read-only audit, archaeology, logs, commits, test coverage, blast radius
+
+cheap
+  mechanical low-risk implementation
+
+default
+  normal implementation / ordinary debugging
+
+deep
+  genuinely difficult protocol, concurrency, multimedia, architecture
+
+fallback
+  alternate model family when needed
+```
+
+Repo size or prompt length alone are not reasons to use `deep`.
+
+## V4 control-plane tools
+
+V4 exposes 24 supervisor/control-plane tools, including:
+
+```text
+spawn_scout
+evidence_pack
+spawn_worker
+continue_worker
+rollover_worker
+task_usage
+...
+```
+
+CodeGraph remains a worker-session custom tool rather than another supervisor tool.
+
+## Upgrade / validation
+
+```bash
+git checkout v4-scout-audit
+git pull
+npm install
+npm run check
+npm run build
+./install.sh
+```
+
+V4 installs its runtime under:
+
+```text
+~/.local/share/copilot-orchestrator-v4
+```
+
+The stable launchers remain:
+
+```text
+~/.local/bin/copilot-workers-mcp
+~/.local/bin/copilot-orchestrator
+~/.local/bin/codex-orchestrator
+```
+
+Fully restart Antigravity and Codex after installation so the new 24-tool MCP schema and updated skills are loaded.
