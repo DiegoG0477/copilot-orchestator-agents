@@ -445,9 +445,32 @@ When the user changes to a materially different technical objective (for example
         acceptanceCriteria: z.array(z.string()).default([]),
         constraints: z.array(z.string()).default([]).describe("Task-specific enforceable worker constraints."),
         approvedScopeChanges: z.array(z.string()).default([]).describe("Scope expansions explicitly approved by the user."),
+        objectiveKey: z.string().optional().describe("Stable semantic objective key, e.g. airplay-audio or youtube-playback."),
+        workKind: z.enum(["investigation","documentation","implementation","mixed"]).default("mixed"),
       }),
     },
     async (input) => textResult(await createTask({ ...input, repo: input.repo ? resolveRepoPath(input.repo) : resolveRepoPath() })),
+  );
+
+  server.registerTool(
+    "start_objective",
+    {
+      description: "Create or reuse a durable task for a semantic objective. Use when the user changes technical focus (e.g. AirPlay -> YouTube) instead of scope-mutating the previous task. Keeps telemetry and worker history isolated by objective.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        objectiveKey: z.string().min(1).describe("Stable short semantic key such as airplay-audio, youtube-playback, auth-refresh."),
+        title: z.string().min(1),
+        goal: z.string().min(1),
+        repo: z.string().optional(),
+        workKind: z.enum(["investigation","documentation","implementation","mixed"]).default("mixed"),
+        acceptanceCriteria: z.array(z.string()).default([]),
+        constraints: z.array(z.string()).default([]),
+      }),
+    },
+    async (input) => textResult(await startObjective({
+      ...input,
+      repo: input.repo ? resolveRepoPath(input.repo) : resolveRepoPath(),
+    })),
   );
 
   server.registerTool(
@@ -464,6 +487,8 @@ When the user changes to a materially different technical objective (for example
         constraintsToRemove: z.array(z.string()).default([]),
         approvedScopeChangesToAdd: z.array(z.string()).default([]).describe("Only add after explicit user approval."),
         approvedScopeChangesToRemove: z.array(z.string()).default([]),
+        objectiveKey: z.string().nullable().optional(),
+        workKind: z.enum(["investigation","documentation","implementation","mixed"]).optional(),
       }),
     },
     async (input) => textResult(await updateTask(input)),
