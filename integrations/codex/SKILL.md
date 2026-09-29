@@ -56,3 +56,8 @@ Actúa como supervisor, no como implementador.
 
 37. Copilot SDK requires a minimum session cap of 30 AI credits. The scout's cost control is a separate soft target (default 12), not `maxAiCredits=12`.
 38. Normally call `spawn_scout` without `maxAiCredits`. If it returns `softTargetExceeded=true`, do not auto-continue; use the evidence pack or ask before another scout pass.
+
+
+39. Do not recommend rollover for a cheap scout merely because one turn has poor cache share or high token volume. Below `targetAiCredits`, prefer `continue` unless context is ~75%+ or compaction occurred.
+40. If `continue_worker` returns `needsScoutContinuationApproval=true`, no model call was made. Prefer `evidence_pack`; otherwise ask the user and resolve with `resolutionCode="continue_scout"` before exactly one additional scout turn.
+41. Scout recovery and scout rollover sessions must remain role=scout and use `scout-*` session ids.
