@@ -444,7 +444,6 @@ When a technical choice materially changes architecture, infrastructure, data mo
       const sessionId = `worker-${randomUUID()}`;
       const runId = `run-${randomUUID()}`;
       const createdAt = new Date().toISOString();
-      let liveCost = 0;
 
       await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, status: "running", createdAt, updatedAt: createdAt, lastCredits: 0, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
       await updateTask({ workspace, id: durableTask.id, workerSessionId: sessionId, status: "active" });
@@ -460,10 +459,8 @@ When a technical choice materially changes architecture, infrastructure, data mo
         onPermissionRequest: async () => ({ kind: "approve-once" }),
       });
 
-      session.on("assistant.usage", (event) => {
-        liveCost += event.data.cost ?? 0;
-        console.error(`[copilot:${sessionId}] ${event.data.model} in=${event.data.inputTokens ?? 0} out=${event.data.outputTokens ?? 0} cost=${event.data.cost ?? 0}`);
-      });
+      const turnTelemetry = attachTurnTelemetry(session);
+      const usageBefore = await safeUsageSnapshot(session);
 
       try {
         const prompt = `${WORKER_POLICY}
@@ -491,8 +488,9 @@ ${task}
 ACCEPTANCE CRITERIA
 ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n") : "- Satisfy the requested behavior and validate it concretely."}`;
         const response = await session.sendAndWait({ prompt });
-        const metrics = await session.rpc.usage.getMetrics();
-        const aiCredits = (metrics.totalNanoAiu ?? 0) / 1e9;
+        const usageAfter = await safeUsageSnapshot(session);
+        const telemetry = turnTelemetry.finish(usageBefore, usageAfter);
+        const aiCredits = telemetry.usage.aiCredits;
         const answer = clip(response?.data?.content ?? null);
         const needsApproval = /\bNEEDS_APPROVAL\b/.test(answer);
         const pendingDecision = needsApproval
@@ -508,13 +506,15 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
           latestCredits: aiCredits,
           workerSessionId: sessionId,
         });
-        await saveRun(workspace, { runId, kind: "worker.spawn", sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, aiCredits, observedUsageCost: liveCost, needsApproval, pendingDecisionId: pendingDecision?.id || null, baselineSnapshotId: baseline, answer, createdAt, finishedAt: new Date().toISOString() });
-        return textResult({ taskId: durableTask.id, sessionId, runId, profile: resolvedProfileName, model: resolvedModel, repo: resolvedRepo, aiCredits, observedUsageCost: liveCost, needsApproval, pendingDecision, baselineSnapshotId: baseline, result: answer });
+        await saveRun(workspace, { runId, kind: "worker.spawn", sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, aiCredits, telemetry, needsApproval, pendingDecisionId: pendingDecision?.id || null, baselineSnapshotId: baseline, answer, createdAt, finishedAt: new Date().toISOString() });
+        return textResult({ taskId: durableTask.id, sessionId, runId, profile: resolvedProfileName, model: resolvedModel, repo: resolvedRepo, aiCredits, telemetry, needsApproval, pendingDecision, baselineSnapshotId: baseline, result: answer });
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, status: "failed", createdAt, updatedAt: new Date().toISOString(), lastCredits: null, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
-        await updateTask({ workspace, id: durableTask.id, latestResult: `Worker failed: ${message}`, workerSessionId: sessionId });
-        await saveRun(workspace, { runId, kind: "worker.spawn", sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, error: message, createdAt, finishedAt: new Date().toISOString() });
+        const usageAfter = await safeUsageSnapshot(session);
+        const telemetry = turnTelemetry.finish(usageBefore, usageAfter);
+        await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, status: "failed", createdAt, updatedAt: new Date().toISOString(), lastCredits: telemetry.usage.aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
+        await updateTask({ workspace, id: durableTask.id, latestResult: `Worker failed: ${message}`, latestCredits: telemetry.usage.aiCredits, workerSessionId: sessionId });
+        await saveRun(workspace, { runId, kind: "worker.spawn", sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, aiCredits: telemetry.usage.aiCredits, telemetry, error: message, createdAt, finishedAt: new Date().toISOString() });
         throw error;
       }
     },
