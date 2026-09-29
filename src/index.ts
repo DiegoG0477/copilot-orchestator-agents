@@ -961,6 +961,41 @@ When the user changes to a materially different technical objective (for example
   );
 
   server.registerTool(
+    "set_validation_authorization",
+    {
+      description: "Persist task-level authorization for repeated bounded Validator checks so the supervisor does not ask again after every tiny test run. Call only after the user explicitly authorizes this validation scope/budget.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        taskId: z.string().min(1),
+        enabled: z.boolean().default(true),
+        maxTaskAiCredits: z.number().min(1).max(100).default(15),
+        capabilities: z.array(z.enum(["readonly", "focused_tests", "docker_readonly"])).min(1).default(["readonly", "focused_tests"]),
+        note: z.string().min(1).describe("Concise user-authorized validation scope, e.g. focused host tests for this objective; no ADB."),
+      }),
+    },
+    async ({ workspace, taskId, enabled, maxTaskAiCredits, capabilities, note }) => {
+      const task = await loadTask(workspace, taskId);
+      if (!task) throw new Error(`Unknown task ${taskId}`);
+      const validationAuthorization = enabled ? {
+        enabled: true,
+        maxTaskAiCredits,
+        capabilities: [...new Set(capabilities)] as Array<"readonly" | "focused_tests" | "docker_readonly">,
+        note: note.trim(),
+        grantedAt: new Date().toISOString(),
+      } : null;
+      const updated = await updateTask({ workspace, id: taskId, validationAuthorization, status: "active", blockedReason: null });
+      return textResult({
+        taskId,
+        validationAuthorization,
+        guidance: enabled
+          ? "Validator may now auto-continue/spawn within this exact capability scope until the task-level validation budget is exhausted. Device/destructive actions still require their own authorization."
+          : "Task-level validation authorization cleared.",
+        task: updated,
+      });
+    },
+  );
+
+  server.registerTool(
     "steer_worker",
     {
       description: "Inject a user correction into a currently running Copilot worker turn using SDK immediate steering. Use for scope/contract corrections instead of waiting for the expensive turn to finish. Requires exact sessionId.",
