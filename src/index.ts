@@ -850,17 +850,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         const usageAfter = await safeUsageSnapshot(session);
         const telemetry = turnTelemetry.finish(usageBefore, usageAfter);
         const aiCredits = telemetry.usage.aiCredits;
-        const answer = clip(response?.data?.content ?? null, workerRole === "scout" ? SCOUT_OUTPUT_MAX_CHARS : 12000);
-        const scoutEvidence = workerRole === "scout"
-          ? await saveEvidencePack(workspace, {
-              taskId,
-              sessionId: newSessionId,
-              model: resolvedModel,
-              profile: resolvedProfileName,
-              content: answer,
-              usage: compactTelemetry(telemetry),
-            })
-          : null;
+        const answer = clip(response?.data?.content ?? null, 12000);
         const needsApproval = /\bNEEDS_APPROVAL\b/.test(answer);
         const pendingDecision = needsApproval
           ? await persistApprovalDecision(workspace, durableTask.id, sessionId, answer)
@@ -1077,7 +1067,17 @@ ${message}`;
         const usageAfter = await safeUsageSnapshot(session);
         const telemetry = telemetryCollector.finish(usageBefore, usageAfter);
         const aiCredits = telemetry.usage.aiCredits;
-        const answer = clip(response?.data?.content ?? null);
+        const answer = clip(response?.data?.content ?? null, workerRole === "scout" ? SCOUT_OUTPUT_MAX_CHARS : 12000);
+        const scoutEvidence = workerRole === "scout"
+          ? await saveEvidencePack(workspace, {
+              taskId,
+              sessionId: newSessionId,
+              model: resolvedModel,
+              profile: resolvedProfileName,
+              content: answer,
+              usage: compactTelemetry(telemetry),
+            })
+          : null;
         const needsApproval = /\bNEEDS_APPROVAL\b/.test(answer);
         const pendingDecision = needsApproval
           ? await persistApprovalDecision(workspace, taskId, newSessionId, answer)
@@ -1087,7 +1087,6 @@ ${message}`;
           sessionId: newSessionId,
           taskId,
           repo: resolvedRepo,
-          role: workerRole,
           role: workerRole,
           profile: resolvedProfileName,
           model: resolvedModel,
