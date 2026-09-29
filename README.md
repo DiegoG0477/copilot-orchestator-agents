@@ -1,4 +1,4 @@
-# Copilot Orchestrator V4
+# Copilot Orchestrator V4.2
 
 A technology-agnostic MCP control plane for delegating coding work from a lightweight supervisor (Antigravity or Codex) to autonomous GitHub Copilot workers.
 
@@ -1254,3 +1254,173 @@ After that turn the previous approval becomes stale automatically, so another ab
 ### Scout session ids
 
 Recovered/replacement Scout sessions now preserve the `scout-<uuid>` prefix. Implementation sessions continue to use `worker-<uuid>`.
+
+
+# V4.2 / 1.2.0 — objective isolation and cheap writer routing
+
+V4.2 addresses the next two cost leaks observed in real Zombiebox runs:
+
+1. a new YouTube objective was incorrectly attached to the existing AirPlay task, mixing telemetry/context;
+2. after a cheap Luna scout completed the technical research, a default Sonnet worker spent ~15 credits merely turning the evidence into Markdown.
+
+## Semantic objective tasks
+
+A durable task now carries:
+
+```text
+objectiveKey
+workKind
+```
+
+Recommended examples:
+
+```text
+airplay-audio
+youtube-playback
+spotify-playback
+```
+
+Use:
+
+```text
+start_objective(...)
+```
+
+when the user's technical focus changes materially.
+
+This allows one repo to keep multiple active/deferred objectives without mixing their:
+- workers;
+- evidence packs;
+- task_usage telemetry;
+- budgets;
+- rollovers;
+- results.
+
+`approve_scope_change` is now same-objective only and requires a matching objectiveKey. A legacy task with no objectiveKey cannot be silently scope-mutated into another feature/provider.
+
+## Machine-readable scout routing
+
+New scouts end with exactly one:
+
+```text
+ROUTING_DECISION: stop
+ROUTING_DECISION: writer
+ROUTING_DECISION: default
+ROUTING_DECISION: deep
+ROUTING_DECISION: user_decision
+```
+
+The value is persisted as `recommendedAction` in the EVIDENCE_PACK.
+
+The control plane enforces the important cases:
+
+- `writer` → generic spawn_worker is rejected; use spawn_writer;
+- `stop` → implementation is rejected unless the user explicitly overrides;
+- `user_decision` → implementation is rejected until the user resolves/overrides it;
+- documentation-only task → generic implementation workers are rejected.
+
+This prevents the supervisor from reflexively invoking Sonnet after a scout has already decided that no implementation is warranted.
+
+## Cheap writer lane
+
+New tool:
+
+```text
+spawn_writer
+```
+
+Writer is for:
+- Markdown handoffs;
+- evidence/status reports;
+- AGENTS/docs cleanup;
+- changelogs;
+- evidence-pack → durable document work.
+
+Default profile:
+
+```json
+"writer": {
+  "model": "gpt-6-luna",
+  "maxAiCredits": 30,
+  "targetAiCredits": 6
+}
+```
+
+The SDK cap remains 30 because Copilot requires that minimum, but the writer soft target is 6.
+
+Writer tools:
+
+```text
+view
+grep
+glob
+edit
+```
+
+No shell, builds, tests, ADB, CodeGraph archaeology, commits or deployments.
+
+The task prompt includes explicit `allowedPaths` and the latest EVIDENCE_PACK. The writer is told to transform existing evidence rather than rediscover technical facts.
+
+Writer continuations are protected by the same low-cost soft-target gate used for scouts.
+
+## Expected mixed flow
+
+For:
+
+> investigate YouTube and write a durable status handoff
+
+V4.2 expects:
+
+```text
+start_objective("youtube-playback")
+        ↓
+spawn_scout (Luna)
+        ↓
+EVIDENCE_PACK
+        ↓
+recommendedAction=writer
+        ↓
+spawn_writer (Luna)
+        ↓
+Markdown
+```
+
+Not:
+
+```text
+AirPlay task
+  ↓ scope mutate to YouTube
+Luna scout
+  ↓
+Sonnet 5 documentation worker
+```
+
+Sonnet is reserved for actual implementation/debugging once evidence justifies code changes.
+
+## V4.2 control plane
+
+V4.2 exposes 26 MCP control-plane tools, including:
+
+```text
+start_objective
+spawn_scout
+spawn_writer
+spawn_worker
+evidence_pack
+task_usage
+rollover_worker
+...
+```
+
+## Validation before merge
+
+```bash
+git checkout v4.2-routing-hardening
+git pull
+npm install
+npm run check
+npm run build
+./install.sh
+```
+
+Fully restart Agy/Codex after installation so the 26-tool schema, model profiles and updated supervisor skills are reloaded.
