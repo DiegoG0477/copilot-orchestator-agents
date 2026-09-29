@@ -12,6 +12,7 @@ import {
   createTask,
   ensureSprint,
   latestEvidencePackForTask,
+  loadEvidencePack,
   listRuns,
   listTasks,
   listWorkers,
@@ -1524,6 +1525,24 @@ ${message}`);
         rolloverRecommendation,
         ...summary,
       });
+    },
+  );
+
+  server.registerTool(
+    "evidence_pack",
+    {
+      description: "Read the latest persisted scout evidence pack for a durable task, or a specific evidence-pack id. Local state only; no AI call.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        taskId: z.string().optional(),
+        evidenceId: z.string().optional(),
+      }),
+    },
+    async ({ workspace, taskId, evidenceId }) => {
+      let evidence = evidenceId ? await loadEvidencePack(workspace, evidenceId) : null;
+      if (!evidence && taskId) evidence = await latestEvidencePackForTask(workspace, taskId);
+      if (!evidence) return textResult({ found: false, taskId: taskId ?? null, evidenceId: evidenceId ?? null });
+      return textResult({ found: true, evidence });
     },
   );
 
