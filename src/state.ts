@@ -120,6 +120,13 @@ export type WorkerState = {
   validatorCapabilities?: Array<"readonly" | "focused_tests" | "docker_readonly">;
   plugins?: string[];
   allowShell?: boolean;
+  escalationContract?: {
+    sourcePackId: string;
+    targetSymbols: string[];
+    ownedPaths: string[];
+    intendedSemanticChange: string;
+    cheapLimitation: string;
+  } | null;
   rolloverFromSessionId?: string | null;
   rolloverReason?: string | null;
 };
