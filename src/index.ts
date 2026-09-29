@@ -744,6 +744,45 @@ ${message}` });
   );
 
   server.registerTool(
+    "task_usage",
+    {
+      description: "Summarize observed AI-credit, token, cache, model-call, tool-call, context, and duration telemetry for a task/session. If no task/session is supplied, use the most recently updated task for the current repo.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        taskId: z.string().optional(),
+        sessionId: z.string().optional(),
+        limit: z.number().int().min(1).max(100).default(20),
+      }),
+    },
+    async ({ workspace, taskId, sessionId, limit }) => {
+      let resolvedTaskId = taskId;
+      if (!resolvedTaskId && !sessionId) {
+        const repo = resolveRepoPath();
+        const tasks = (await listTasks(workspace))
+          .filter((task) => task.repo && path.normalize(task.repo) === repo)
+          .sort((a, b) => String(a.updatedAt).localeCompare(String(b.updatedAt)));
+        resolvedTaskId = tasks.at(-1)?.id;
+      }
+
+      const allRuns = await listRuns(workspace);
+      const filtered = allRuns.filter((run) => {
+        if (resolvedTaskId && run.taskId !== resolvedTaskId) return false;
+        if (sessionId && run.sessionId !== sessionId) return false;
+        return run.kind === "worker.spawn" || run.kind === "worker.continue";
+      }).slice(-limit);
+
+      const summary = aggregateRunTelemetry(filtered);
+      return textResult({
+        workspace: resolveWorkspace(workspace),
+        taskId: resolvedTaskId ?? null,
+        sessionId: sessionId ?? null,
+        note: "Telemetry is per observed turn. aiCredits is a delta for that turn; sessionAiCreditsTotal is the cumulative session total after the turn. Older pre-telemetry runs are reported as unobserved and are not guessed.",
+        ...summary,
+      });
+    },
+  );
+
+  server.registerTool(
     "model_profiles",
     { description: "Show logical worker profiles configured for the orchestrator and the config file path. Does not start a worker.", inputSchema: z.object({}) },
     async () => {
@@ -810,4 +849,4 @@ process.once("SIGINT", () => shutdown("SIGINT"));
 process.once("SIGHUP", () => shutdown("SIGHUP"));
 
 void serveStdio(buildServer);
-console.error(`copilot-workers MCP v0.3.5 ready; instance=${MCP_INSTANCE_ID}; repo=${resolveRepoPath()}; workspace=${resolveWorkspace()}; models=${modelProfilesPath()}`);
+console.error(`copilot-workers MCP v0.3.6 ready; instance=${MCP_INSTANCE_ID}; repo=${resolveRepoPath()}; workspace=${resolveWorkspace()}; models=${modelProfilesPath()}`);
