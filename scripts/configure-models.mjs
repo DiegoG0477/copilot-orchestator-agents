@@ -133,9 +133,9 @@ try {
       validator: { model: validator.model, maxAiCredits: budget("validator"), targetAiCredits: softTarget("validator", 8) },
       writer: { model: writer.model, maxAiCredits: budget("writer"), targetAiCredits: softTarget("writer", 6) },
       scout: { model: scout.model, maxAiCredits: budget("scout"), targetAiCredits: scoutTarget },
-      cheap: { model: cheap.model, maxAiCredits: budget("cheap") },
-      default: { model: def.model, maxAiCredits: budget("default") },
-      deep: { model: deep.model, maxAiCredits: budget("deep") },
+      cheap: { model: cheap.model, maxAiCredits: budget("cheap"), targetAiCredits: softTarget("cheap", 12) },
+      default: { model: def.model, maxAiCredits: budget("default"), targetAiCredits: softTarget("default", 14) },
+      deep: { model: deep.model, maxAiCredits: budget("deep"), targetAiCredits: softTarget("deep", 18) },
       fallback: { model: fallback.model, maxAiCredits: budget("fallback") },
     },
   };
@@ -147,9 +147,9 @@ try {
   console.log(`  validator-> ${validator.model} (${validator.reason}); SDK cap=${out.profiles.validator.maxAiCredits}, soft target=${out.profiles.validator.targetAiCredits}`);
   console.log(`  writer   -> ${writer.model} (${writer.reason}); SDK cap=${out.profiles.writer.maxAiCredits}, soft target=${out.profiles.writer.targetAiCredits}`);
   console.log(`  scout    -> ${scout.model} (${scout.reason}); SDK cap=${out.profiles.scout.maxAiCredits}, soft target=${out.profiles.scout.targetAiCredits}`);
-  console.log(`  cheap    -> ${cheap.model} (${cheap.reason})`);
-  console.log(`  default  -> ${def.model} (${def.reason})`);
-  console.log(`  deep     -> ${deep.model} (${deep.reason})`);
+  console.log(`  cheap    -> ${cheap.model} (${cheap.reason}); SDK cap=${out.profiles.cheap.maxAiCredits}, soft target=${out.profiles.cheap.targetAiCredits}`);
+  console.log(`  default  -> ${def.model} (${def.reason}); SDK cap=${out.profiles.default.maxAiCredits}, soft target=${out.profiles.default.targetAiCredits}`);
+  console.log(`  deep     -> ${deep.model} (${deep.reason}); SDK cap=${out.profiles.deep.maxAiCredits}, soft target=${out.profiles.deep.targetAiCredits}`);
   console.log(`  fallback -> ${fallback.model} (${fallback.reason})`);
   console.log(JSON.stringify(out, null, 2));
 
