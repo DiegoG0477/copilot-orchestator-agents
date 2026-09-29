@@ -2153,7 +2153,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         await updateTask({
           workspace,
           id: durableTask.id,
-          status: needsApproval ? "blocked" : "completed",
+          status: needsApproval ? "blocked" : "active",
           blockedReason: needsApproval ? "Worker requested explicit scope approval. Review its NEEDS_APPROVAL report with the user." : null,
           latestResult: answer,
           latestCredits: aiCredits,
@@ -2480,11 +2480,9 @@ ${message}`;
           id: taskId,
           status: needsApproval
           ? "blocked"
-          : workerRole === "scout" || workerRole === "validator"
-            ? "active"
-            : workerRole === "writer" && task.workKind !== "documentation"
-              ? "active"
-              : "completed",
+          : workerRole === "writer" && task.workKind === "documentation"
+            ? "completed"
+            : "active",
           blockedReason: needsApproval ? "Worker requested explicit scope approval. Review its NEEDS_APPROVAL report with the user." : null,
           latestResult: workerRole === "scout" && scoutEvidence
             ? `Scout evidence pack ${scoutEvidence.id} ready.`
@@ -2880,11 +2878,9 @@ ${message}`, {
         id: durableTaskId,
         status: needsApproval
           ? "blocked"
-          : workerRole === "scout" || workerRole === "validator"
-            ? "active"
-            : workerRole === "writer" && durableTask?.workKind !== "documentation"
-              ? "active"
-              : "completed",
+          : workerRole === "writer" && durableTask?.workKind === "documentation"
+            ? "completed"
+            : "active",
         blockedReason: needsApproval ? "Worker requested explicit scope approval. Review its NEEDS_APPROVAL report with the user." : null,
         latestResult: workerRole === "scout" && scoutEvidence
           ? `Scout evidence pack ${scoutEvidence.id} ready.`
