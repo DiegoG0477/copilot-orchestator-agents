@@ -395,7 +395,7 @@ async function persistApprovalDecision(workspace: string | undefined, taskId: st
 
 function buildServer() {
   const server = new McpServer(
-    { name: "copilot-workers", version: "1.3.0" },
+    { name: "copilot-workers", version: "1.4.0" },
     {
       instructions: `
 Technology-agnostic control plane. The supervisor manages sprint memory and delegates implementation to Copilot worker sessions.
@@ -416,12 +416,118 @@ For read-only investigation, code archaeology, commit/log inspection, test-cover
 A completed scout is not a competing implementation lane; a later implementation worker for the SAME task should consume the evidence pack instead of repeating discovery.
 For deterministic runtime/image inspection or focused tests that require local commands but no source edits, use spawn_validator. Do not spend Sonnet merely to drive shell/test commands after a scout.
 For documentation-only/report/handoff work, use spawn_writer. Do not use default/deep implementation workers merely to turn an evidence/validation pack into Markdown. The writer profile is cheap and documentation-scoped.
+For a precise evidence/validation-backed code change, prefer cheap implementation first. Default/Sonnet is an escalation after cheap is unsuitable or has materially failed; deep remains a further escalation.
+Use engineering plugins only when relevant. repo-style should normally be enabled for implementation after scan_code_profile has created a durable CODE_PROFILE; do not rescan style every task.
 When the user changes to a materially different technical objective (for example AirPlay → YouTube), create/reuse a separate objective task via start_objective instead of approve_scope_change on the old task. Keep task_usage semantically isolated by objective.
 `.trim(),
     },
   );
 
   const workspaceField = z.string().optional().describe("Sprint/control workspace. State is stored in <workspace>/.orchestrator. In normal use omit it and use the workspace returned by project_context.");
+
+  server.registerTool(
+    "list_plugins",
+    {
+      description: "List bundled V4.4 engineering prompt plugins. Local metadata only; no AI call.",
+      inputSchema: z.object({}),
+    },
+    async () => textResult({ plugins: pluginCatalog() }),
+  );
+
+  server.registerTool(
+    "code_profile",
+    {
+      description: "Read the persisted repository CODE_PROFILE for the current repo/branch workspace. Local state only; no AI call.",
+      inputSchema: z.object({ workspace: workspaceField }),
+    },
+    async ({ workspace }) => {
+      const profile = await loadCodeProfile(workspace);
+      return textResult({ found: Boolean(profile), profile });
+    },
+  );
+
+  server.registerTool(
+    "scan_code_profile",
+    {
+      description: "Run one low-cost read-only Luna style scan and persist a CODE_PROFILE for this repo/branch. Use once before substantial implementation or when repository conventions materially change; do not rescan every task.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        repo: z.string().optional(),
+        force: z.boolean().default(false),
+      }),
+    },
+    async ({ workspace, repo, force }) => {
+      const resolvedRepo = resolveRepoPath(repo);
+      const existing = await loadCodeProfile(workspace);
+      if (existing && !force) {
+        return textResult({
+          reused: true,
+          profile: existing,
+          guidance: "Existing CODE_PROFILE reused. Pass force=true only when repository conventions materially changed.",
+        });
+      }
+
+      const styleProfile = await resolveModelProfile("scout");
+      const maxAiCredits = Math.max(30, styleProfile.maxAiCredits ?? 30);
+      const sessionId = `style-${randomUUID()}`;
+      const runId = `run-${randomUUID()}`;
+      const capability = workerSessionTools("scout", resolvedRepo);
+      const copilot = await getClient();
+      const session = await copilot.createSession({
+        sessionId,
+        model: styleProfile.model,
+        workingDirectory: resolvedRepo,
+        streaming: true,
+        tools: capability.tools,
+        availableTools: capability.availableTools,
+        sessionLimits: { maxAiCredits },
+        onPermissionRequest: async () => ({ kind: "approve-once" }),
+      });
+
+      const usageBefore = await safeUsageSnapshot(session);
+      const telemetryCollector = attachTurnTelemetry(session);
+      try {
+        const response = await sendWorkerTurn(session, CODE_PROFILE_POLICY);
+        const usageAfter = await safeUsageSnapshot(session);
+        const telemetry = telemetryCollector.finish(usageBefore, usageAfter);
+        const content = clip(response?.data?.content ?? null, 18000);
+        const project = currentProjectContext();
+        const saved = await saveCodeProfile(workspace, {
+          schemaVersion: 1,
+          repo: resolvedRepo,
+          branch: project.branch || null,
+          generatedAt: new Date().toISOString(),
+          model: styleProfile.model,
+          profile: "scout",
+          content,
+          usage: compactTelemetry(telemetry),
+        });
+        await saveRun(workspace, {
+          runId,
+          kind: "worker.style-profile",
+          sessionId,
+          repo: resolvedRepo,
+          role: "scout",
+          profile: "scout",
+          model: styleProfile.model,
+          aiCredits: telemetry.usage.aiCredits,
+          telemetry,
+          createdAt: new Date().toISOString(),
+          finishedAt: new Date().toISOString(),
+        });
+        return textResult({
+          reused: false,
+          profile: saved,
+          softTargetAiCredits: CODE_PROFILE_TARGET_AI_CREDITS,
+          softTargetExceeded: telemetry.usage.aiCredits >= CODE_PROFILE_TARGET_AI_CREDITS,
+          guidance: "Use plugin 'repo-style' on implementation/review workers so new code follows this durable profile.",
+        });
+      } catch (error) {
+        try { await session.abort(); } catch {}
+        throw error;
+      }
+    },
+  );
 
   server.registerTool(
     "project_context",
