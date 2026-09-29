@@ -2152,8 +2152,8 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
     async ({ workspace, taskId, sourceSessionId, decisionId, message, profile, reason }) => {
       const sprint = await loadSprint(workspace);
       const decision = sprint?.pendingDecisions?.find((d) => d.id === decisionId);
-      if (!decision || decision.status !== "resolved" || decision.category !== "budget" || decision.taskId !== taskId || decision.resolutionCode !== "rollover") {
-        throw new Error("rollover_worker requires a resolved budget decision for this task with resolutionCode='rollover'.");
+      if (!decision || decision.status !== "resolved" || decision.taskId !== taskId || decision.resolutionCode !== "rollover") {
+        throw new Error("rollover_worker requires a resolved decision for this task with resolutionCode='rollover'.");
       }
 
       const task = await loadTask(workspace, taskId);
@@ -2174,6 +2174,19 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       }
 
       const workerRole: "scout" | "validator" | "writer" | "implementation" | "reviewer" = prior.role || (prior.profile === "scout" ? "scout" : prior.profile === "validator" ? "validator" : prior.profile === "writer" ? "writer" : "implementation");
+      const priorIsExpensiveImplementation =
+        (workerRole === "implementation" || workerRole === "reviewer") &&
+        ["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit");
+      if (priorIsExpensiveImplementation) {
+        if (decision.category !== "escalation" || decision.requiresFreshUserReply !== true || decision.freshUserReplyConfirmed !== true) {
+          throw new Error("Every default/deep/fallback/explicit rollover requires a NEW escalation decision confirmed from a fresh user reply. A prior/general budget authorization cannot roll over Sonnet automatically.");
+        }
+        if (Date.parse(decision.createdAt || "") <= Date.parse(prior.updatedAt || "")) {
+          throw new Error(`Rollover decision ${decision.id} predates the latest expensive worker result. Present that result to the user and ask again before starting another expensive session.`);
+        }
+      } else if (decision.category !== "budget" && decision.category !== "validation") {
+        throw new Error("Low-cost rollover requires a budget/validation decision; expensive implementation rollover requires an escalation decision.");
+      }
       const rank: Record<string, number> = { scout: -1, validator: -1, writer: -1, cheap: 0, default: 1, deep: 2, fallback: 2, explicit: 2 };
       const priorProfile = prior.profile || "explicit";
       const targetProfile = profile || (priorProfile !== "explicit" ? priorProfile : "explicit");
