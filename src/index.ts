@@ -51,6 +51,10 @@ const WORKER_TURN_TIMEOUT_MS = Math.max(60_000, Number(process.env.ORCHESTRATOR_
 const WORKER_BUDGET_RESERVE_CREDITS = Math.max(0.5, Number(process.env.ORCHESTRATOR_BUDGET_RESERVE_CREDITS || 2));
 const SCOUT_OUTPUT_MAX_CHARS = Math.max(6000, Number(process.env.ORCHESTRATOR_SCOUT_OUTPUT_MAX_CHARS || 18000));
 const CODE_PROFILE_TARGET_AI_CREDITS = Math.max(1, Number(process.env.ORCHESTRATOR_CODE_PROFILE_TARGET_AI_CREDITS || 6));
+const EXPENSIVE_NO_EDIT_WARN_CALLS = Math.max(3, Number(process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_CALLS || 5));
+const EXPENSIVE_NO_EDIT_ABORT_CALLS = Math.max(EXPENSIVE_NO_EDIT_WARN_CALLS + 1, Number(process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_CALLS || 8));
+const EXPENSIVE_NO_EDIT_WARN_MS = Math.max(15_000, Number(process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_MS || 30_000));
+const EXPENSIVE_NO_EDIT_ABORT_MS = Math.max(EXPENSIVE_NO_EDIT_WARN_MS + 15_000, Number(process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_MS || 75_000));
 
 let client: CopilotClient | null = null;
 let clientStart: Promise<CopilotClient> | null = null;
@@ -340,19 +344,66 @@ function currentProjectContext(repoOverride?: string | null) {
   return deriveProjectContext(repoOverride);
 }
 
-async function sendWorkerTurn(session: any, prompt: string) {
+async function sendWorkerTurn(
+  session: any,
+  prompt: string,
+  options: {
+    telemetry?: { liveSnapshot?: () => any } | null;
+    expensiveImplementation?: boolean;
+    profile?: string | null;
+  } = {},
+) {
   const sessionId = String(session?.sessionId || "");
   if (sessionId) liveWorkerSessions.set(sessionId, session);
+
+  let watchdogTimer: ReturnType<typeof setInterval> | null = null;
+  let watchdogAborted = false;
+  let steeringSent = false;
+
+  if (options.expensiveImplementation && options.telemetry?.liveSnapshot) {
+    watchdogTimer = setInterval(async () => {
+      try {
+        const live = options.telemetry!.liveSnapshot!();
+        const edits = Number(live?.toolCallsByName?.edit || 0) + Number(live?.toolCallsByName?.apply_patch || 0);
+        const elapsedMs = Number(live?.elapsedMs || 0);
+        const modelCalls = Number(live?.modelCalls || 0);
+
+        if (!steeringSent && edits === 0 && modelCalls >= EXPENSIVE_NO_EDIT_WARN_CALLS && elapsedMs >= EXPENSIVE_NO_EDIT_WARN_MS) {
+          steeringSent = true;
+          try {
+            await session.send({
+              mode: "immediate",
+              prompt: `V4.4 expensive-worker watchdog: you have used ${modelCalls} model calls without any source edit. Do not continue broad discovery. Either make the already-justified bounded edit now, or stop and return a concise handoff with exact symbols/files and the concrete unresolved blocker. Do not run tests/builds just to consume the remaining budget.`,
+            });
+          } catch {}
+        }
+
+        if (!watchdogAborted && edits === 0 && modelCalls >= EXPENSIVE_NO_EDIT_ABORT_CALLS && elapsedMs >= EXPENSIVE_NO_EDIT_ABORT_MS) {
+          watchdogAborted = true;
+          try { await session.abort(); } catch {}
+        }
+      } catch {}
+    }, 1500);
+  }
+
   try {
-    return await session.sendAndWait({ prompt }, WORKER_TURN_TIMEOUT_MS);
+    const result = await session.sendAndWait({ prompt }, WORKER_TURN_TIMEOUT_MS);
+    if (watchdogAborted) {
+      throw new Error(`Expensive implementation watchdog aborted profile '${options.profile || "unknown"}' after prolonged no-edit exploration. Re-route to Scout/cheap or ask the user before starting another expensive lane.`);
+    }
+    return result;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+    if (watchdogAborted) {
+      throw new Error(`Expensive implementation watchdog aborted profile '${options.profile || "unknown"}' after prolonged no-edit exploration. Preserve the handoff/state; do not auto-spawn or auto-rollover another Sonnet/default/deep lane. Original error: ${message}`);
+    }
     if (/timeout|timed out/i.test(message)) {
       try { await session.abort(); } catch {}
       throw new Error(`Worker turn exceeded ${WORKER_TURN_TIMEOUT_MS} ms and was explicitly aborted to prevent background credit burn. Original error: ${message}`);
     }
     throw error;
   } finally {
+    if (watchdogTimer) clearInterval(watchdogTimer);
     if (sessionId && liveWorkerSessions.get(sessionId) === session) liveWorkerSessions.delete(sessionId);
   }
 }
