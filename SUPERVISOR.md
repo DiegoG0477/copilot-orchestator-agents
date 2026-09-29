@@ -558,3 +558,26 @@ After 30, if the exact session remains healthy (no compaction, low context utili
 - deep 50
 
 Do not force rollover just because the 30-credit safety fuse was reached. Do not start new Sonnet sessions repeatedly for every small remainder.
+
+
+# V4.4.2 measured-cost governance
+
+## Sonnet/default/deep is a human-gated escalation every time
+A cheap limitation is necessary but not sufficient to spend another expensive session. Every new default/deep/fallback/explicit lane, expensive rollover, and expensive same-session budget extension needs a fresh escalation decision created after the latest implementation result and answered by a new user message.
+
+Broad prior instructions are not reusable permission for unlimited Sonnet sessions.
+
+## Source-grounded expensive contract
+An expensive lane must start from a current EVID/VALID pack and name target symbols, owned paths, intended semantic change, and the exact cheap limitation. Open-ended discovery belongs to Scout/cheap.
+
+## No-edit watchdog
+Expensive implementation is live-monitored. Several calls with no edit trigger immediate steering; prolonged no-edit exploration aborts. A watchdog abort is a signal to hand off/re-route, not to start another expensive lane automatically.
+
+## Acceptance != worker completion
+A worker ending a turn never means the engineering task is accepted. Engineering tasks remain active until a post-change Validator pack for the current code says STOP and `finalize_task` passes.
+
+## Validation envelopes
+Explicit user authorization can establish a bounded Validator envelope with `set_validation_authorization`. This removes repeated sub-credit approval prompts while preserving capability and cumulative task-credit limits.
+
+## Live requirement correction
+Replace stale acceptance criteria with `revise_task_requirements`, then steer the running worker with `steer_worker`. Keep the old contract only in requirement history, not as simultaneously-active instructions.
