@@ -85,6 +85,7 @@ export type WorkerState = {
   updatedAt: string;
   lastCredits?: number | null;
   lastRunId?: string | null;
+  ownerInstanceId?: string | null;
 };
 
 export type WorkersFile = { workers: WorkerState[] };
