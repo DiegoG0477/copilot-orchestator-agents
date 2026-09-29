@@ -40,3 +40,15 @@ Actúa como supervisor, no como implementador.
 26. ROLLOVER path: `resolve_decision(resolutionCode="rollover")` → `rollover_worker` on the SAME durable task. Send only the focused remaining work; the MCP builds the compact handoff.
 27. INCREASE path: `resolve_decision(resolutionCode="increase_budget")` → `approve_worker_budget` → `continue_worker`.
 28. Prefer rollover over same-session budget growth when cache share is poor, fresh input/model call is high, context is compacting/saturated, or the session is already expensive. Never create a new durable task just to reset context.
+
+
+# V4 scout / audit pipeline
+
+29. For read-only investigation, code archaeology, git-history inspection, QA/log triage, existing-test coverage inspection, and "is a code change justified?" work, use `spawn_scout` before Sonnet.
+30. The `scout` logical profile is preferred GPT-6 Luna with a smaller cap. Do not send read-only archaeology straight to `default`/Sonnet unless the evidence location is already precise and tiny.
+31. Scout cannot edit or use shell/build/test commands. It has CodeGraph, view/grep/glob and read-only `git_inspect`.
+32. A completed scout produces a persistent `EVIDENCE_PACK`. If implementation is needed, call `spawn_worker` on the SAME durable task; the MCP injects the latest evidence pack automatically.
+33. Do not re-run broad discovery in the implementation worker. Verify only exact details needed for the edit.
+34. If scout evidence says no implementation is justified, stop instead of spawning Sonnet to repeat the conclusion.
+35. Use `evidence_pack(taskId=...)` to recover scout findings after restart without another model call.
+36. The supervisor may itself be GPT Luna; that does not replace the scout. Supervisor Luna coordinates MCP state/decisions, while scout Luna is a separate Copilot session with repo evidence tools and a read-only contract.
