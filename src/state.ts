@@ -119,6 +119,7 @@ export type WorkerState = {
   allowedPaths?: string[];
   validatorCapabilities?: Array<"readonly" | "focused_tests" | "docker_readonly">;
   plugins?: string[];
+  allowShell?: boolean;
   rolloverFromSessionId?: string | null;
   rolloverReason?: string | null;
 };
