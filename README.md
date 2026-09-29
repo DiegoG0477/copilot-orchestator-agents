@@ -1354,12 +1354,14 @@ Writer tools:
 view
 grep
 glob
-edit
+docs_write_file
 ```
 
-No shell, builds, tests, ADB, CodeGraph archaeology, commits or deployments.
+No generic edit, shell, builds, tests, ADB, CodeGraph archaeology, commits or deployments.
 
-The task prompt includes explicit `allowedPaths` and the latest EVIDENCE_PACK. The writer is told to transform existing evidence rather than rediscover technical facts.
+`docs_write_file` is a custom tool that rejects every path not present in the explicit `allowedPaths` list, so the documentation boundary is enforced by the tool layer rather than prompt text alone.
+
+The writer also receives the latest EVIDENCE_PACK. The writer is told to transform existing evidence rather than rediscover technical facts.
 
 Writer continuations are protected by the same low-cost soft-target gate used for scouts.
 
@@ -1424,3 +1426,16 @@ npm run build
 ```
 
 Fully restart Agy/Codex after installation so the 26-tool schema, model profiles and updated supervisor skills are reloaded.
+
+
+### V4.2 hard routing guarantees
+
+V4.2 makes the two observed failure modes difficult to reproduce accidentally:
+
+1. **Cross-objective reuse is rejected.** Existing task operations require a matching semantic `objectiveKey`. A legacy task must be explicitly classified before reuse. A different feature/provider uses `start_objective`.
+2. **Scout routing is enforceable.** `writer` routes to `spawn_writer`; `stop`, `user_decision`, and `unknown` cannot enter an implementation worker without a resolved user routing decision.
+3. **Deep escalation is gated.** If scout evidence does not recommend deep, a `route_deep` user decision is required.
+4. **Writer paths are hard-allowlisted.** The writer has no generic edit tool.
+5. **Documentation uses Luna by default.** Sonnet default/deep is reserved for actual implementation/debugging.
+
+If the user explicitly overrides scout routing, create/resolve a durable decision and pass `routingDecisionId`; free-text supervisor justifications are not accepted as authorization.
