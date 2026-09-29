@@ -87,12 +87,22 @@ EVIDENCE_PACK
 5. Existing tests/log evidence by inspection only
 6. Ranked hypotheses or conclusions with confidence
 7. Exact unresolved gaps
-8. Recommended next action:
-   - stop (enough evidence, no implementation justified)
-   - default implementation
-   - deep implementation/debugging
-   - user decision required
+8. Recommended next action
 9. Suggested compact handoff (<=1200 words)
+
+End with EXACTLY ONE machine-readable line:
+ROUTING_DECISION: stop
+ROUTING_DECISION: writer
+ROUTING_DECISION: default
+ROUTING_DECISION: deep
+ROUTING_DECISION: user_decision
+
+Choose:
+- stop: enough evidence and no further deliverable/implementation is justified;
+- writer: evidence is sufficient and the remaining user request is documentation/report/handoff only;
+- default: a bounded normal implementation is justified;
+- deep: genuinely hard implementation/debugging is justified;
+- user_decision: material ambiguity/scope/architecture choice requires the user.
 
 Do not paste long raw source/logs. Quote only tiny fragments when essential.
 `.trim();
