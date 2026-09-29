@@ -1554,7 +1554,7 @@ ${message}`;
         });
         await saveRun(workspace, {
           runId,
-          kind: workerRole === "scout" ? "worker.scout.rollover" : "worker.rollover",
+          kind: workerRole === "scout" ? "worker.scout.rollover" : workerRole === "writer" ? "worker.writer.rollover" : "worker.rollover",
           taskId,
           sessionId: newSessionId,
           rolloverFromSessionId: previousSessionId,
@@ -1997,7 +1997,7 @@ ${message}`);
       const filtered = allRuns.filter((run) => {
         if (resolvedTaskId && run.taskId !== resolvedTaskId) return false;
         if (sessionId && run.sessionId !== sessionId) return false;
-        return run.kind === "worker.spawn" || run.kind === "worker.continue" || run.kind === "worker.rollover" || run.kind === "worker.scout" || run.kind === "worker.scout.continue" || run.kind === "worker.scout.rollover" || run.kind === "worker.writer" || run.kind === "worker.writer.continue";
+        return run.kind === "worker.spawn" || run.kind === "worker.continue" || run.kind === "worker.rollover" || run.kind === "worker.scout" || run.kind === "worker.scout.continue" || run.kind === "worker.scout.rollover" || run.kind === "worker.writer" || run.kind === "worker.writer.continue" || run.kind === "worker.writer.rollover";
       }).slice(-limit);
 
       const summary = aggregateRunTelemetry(filtered);
