@@ -17,15 +17,18 @@
     },
     "cheap": {
       "model": "mai-code-1.1-flash",
-      "maxAiCredits": 30
+      "maxAiCredits": 30,
+      "targetAiCredits": 12
     },
     "default": {
       "model": "claude-sonnet-5",
-      "maxAiCredits": 30
+      "maxAiCredits": 30,
+      "targetAiCredits": 14
     },
     "deep": {
       "model": "claude-sonnet-5.5",
-      "maxAiCredits": 30
+      "maxAiCredits": 30,
+      "targetAiCredits": 18
     },
     "fallback": {
       "model": "gpt-5.6-terra",
