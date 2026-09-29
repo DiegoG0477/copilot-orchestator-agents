@@ -444,7 +444,7 @@ A long or mixed request is not automatically a deep task. Keep documentation/con
         acceptanceCriteria: z.array(z.string()).default([]),
         profile: z.string().default("default").describe("Logical worker profile from ~/.config/copilot-orchestrator/models.json, e.g. cheap/default/deep/fallback"),
         model: z.string().optional().describe("Explicit Copilot model id. Overrides profile mapping; useful for diagnostics/backward compatibility."),
-        maxAiCredits: z.number().min(30).max(500).optional().describe("Optional override. Otherwise the profile value is used, then 30."),
+        maxAiCredits: z.number().min(30).max(500).optional().describe("Optional lower/equal cap override. Cannot raise the configured profile cap; budget increases require explicit user approval."),
         newLaneReason: z.string().optional().describe("Required to create an additional worker lane when this task already has a worker session, e.g. explicit model escalation or independent review."),
       }),
     },
@@ -631,7 +631,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         repo: z.string().optional().describe("Omit to reuse the persisted worker repo/current launch repo. '~/' is expanded safely."),
         taskId: z.string().optional().describe("Task id. Can be used instead of sessionId."),
         message: z.string().min(1),
-        maxAiCredits: z.number().min(30).max(500).optional().describe("Optional override; otherwise reuses the worker session budget/profile budget."),
+        maxAiCredits: z.number().min(30).max(500).optional().describe("Optional lower/equal cap only. Cannot increase the persisted worker cap; use approve_worker_budget after explicit user approval."),
       }),
     },
     async ({ workspace, sessionId, repo, taskId, message, maxAiCredits }) => {
