@@ -1841,13 +1841,14 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       inputSchema: z.object({
         workspace: workspaceField,
         taskId: z.string().min(1),
+        sourceSessionId: z.string().min(1).describe("Exact worker lane/session to roll over. Required in V4.4 so a task containing Scout/Validator/Writer/Implementation cannot accidentally roll over the latest wrong role."),
         decisionId: z.string().min(1),
         message: z.string().min(1).describe("The focused work to continue after rollover. Do not repeat the entire old prompt."),
         profile: z.string().optional().describe("Optional same-or-cheaper profile for the fresh session. Defaults to the prior worker profile/model."),
         reason: z.string().optional().describe("Short human-readable reason for the rollover."),
       }),
     },
-    async ({ workspace, taskId, decisionId, message, profile, reason }) => {
+    async ({ workspace, taskId, sourceSessionId, decisionId, message, profile, reason }) => {
       const sprint = await loadSprint(workspace);
       const decision = sprint?.pendingDecisions?.find((d) => d.id === decisionId);
       if (!decision || decision.status !== "resolved" || decision.category !== "budget" || decision.taskId !== taskId || decision.resolutionCode !== "rollover") {
@@ -1856,8 +1857,13 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
 
       const task = await loadTask(workspace, taskId);
       if (!task) throw new Error(`Unknown task ${taskId}`);
-      const previousSessionId = task.workerSessions.at(-1);
-      if (!previousSessionId) throw new Error(`Task ${taskId} has no worker session to roll over.`);
+      if (!task.workerSessions.includes(sourceSessionId)) {
+        throw new Error(`sourceSessionId ${sourceSessionId} does not belong to task ${taskId}.`);
+      }
+      if (decision.sourceWorkerSessionId && decision.sourceWorkerSessionId !== sourceSessionId) {
+        throw new Error(`Rollover decision ${decisionId} belongs to ${decision.sourceWorkerSessionId}, not ${sourceSessionId}.`);
+      }
+      const previousSessionId = sourceSessionId;
 
       const workers = await listWorkers(workspace);
       const prior = workers.find((w) => w.sessionId === previousSessionId);
@@ -1938,6 +1944,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         targetAiCredits: resolvedTargetAiCredits,
         allowedPaths: prior.allowedPaths || [],
         validatorCapabilities: prior.validatorCapabilities || [],
+        plugins: prior.plugins || [],
         status: "running",
         createdAt,
         updatedAt: createdAt,
@@ -1953,6 +1960,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       const telemetryCollector = attachTurnTelemetry(session);
 
       const rolloverPolicy = workerRole === "scout" ? SCOUT_POLICY : workerRole === "validator" ? VALIDATOR_POLICY : workerRole === "writer" ? WRITER_POLICY : WORKER_POLICY;
+      const rolloverPlugins = await pluginContext(workspace, prior.plugins || []);
       const prompt = `${rolloverPolicy}
 
 ROLLOVER HANDOFF
@@ -1976,6 +1984,9 @@ ${sprintPreferences.length ? sprintPreferences.map((x) => `- ${x}`).join("\n") :
 
 APPROVED SCOPE CHANGES:
 ${approvedScopeChanges.length ? approvedScopeChanges.map((x) => `- ${x}`).join("\n") : "- None."}
+
+ENGINEERING PLUGINS:
+${rolloverPlugins.text || "- None."}
 
 REPOSITORY BASELINE:
 ${baseline ? baseline : "None recorded."}
@@ -2048,6 +2059,7 @@ ${message}`;
           targetAiCredits: resolvedTargetAiCredits,
           allowedPaths: prior.allowedPaths || [],
           validatorCapabilities: prior.validatorCapabilities || [],
+          plugins: prior.plugins || [],
           status: "completed",
           createdAt,
           updatedAt: new Date().toISOString(),
@@ -2129,6 +2141,7 @@ ${message}`;
           targetAiCredits: resolvedTargetAiCredits,
           allowedPaths: prior.allowedPaths || [],
           validatorCapabilities: prior.validatorCapabilities || [],
+          plugins: prior.plugins || [],
           status: "failed",
           createdAt,
           updatedAt: new Date().toISOString(),
