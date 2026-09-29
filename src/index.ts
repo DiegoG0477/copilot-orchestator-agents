@@ -280,7 +280,17 @@ Do not expand scope into infrastructure/deploy/migrations/auth/architecture with
       const sprintConstraints = sprint?.constraints || [];
       const taskConstraints = durableTask.constraints || [];
       const approvedScopeChanges = durableTask.approvedScopeChanges || [];
-      const baseline = durableTask.baselineSnapshotId || null;
+
+      // Baseline is deterministic/local and costs no AI credits. Create it
+      // automatically before the first worker so dirty pre-existing work is
+      // never attributed by guesswork.
+      let baseline = durableTask.baselineSnapshotId || null;
+      if (!baseline) {
+        const snapshot = await snapshotRepo(workspace, repo);
+        baseline = snapshot.snapshotId;
+        await updateTask({ workspace, id: durableTask.id, baselineSnapshotId: baseline });
+        durableTask = (await loadTask(workspace, durableTask.id)) || durableTask;
+      }
 
       const sessionId = `worker-${randomUUID()}`;
       const runId = `run-${randomUUID()}`;
@@ -332,10 +342,19 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         const metrics = await session.rpc.usage.getMetrics();
         const aiCredits = (metrics.totalNanoAiu ?? 0) / 1e9;
         const answer = clip(response?.data?.content ?? null);
+        const needsApproval = /\bNEEDS_APPROVAL\b/.test(answer);
         await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: path.resolve(repo), profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId });
-        await updateTask({ workspace, id: durableTask.id, latestResult: answer, latestCredits: aiCredits, workerSessionId: sessionId });
-        await saveRun(workspace, { runId, kind: "worker.spawn", sessionId, taskId: durableTask.id, repo: path.resolve(repo), profile: resolvedProfileName, model: resolvedModel, aiCredits, observedUsageCost: liveCost, answer, createdAt, finishedAt: new Date().toISOString() });
-        return textResult({ taskId: durableTask.id, sessionId, runId, profile: resolvedProfileName, model: resolvedModel, repo: path.resolve(repo), aiCredits, observedUsageCost: liveCost, result: answer });
+        await updateTask({
+          workspace,
+          id: durableTask.id,
+          status: needsApproval ? "blocked" : "active",
+          blockedReason: needsApproval ? "Worker requested explicit scope approval. Review its NEEDS_APPROVAL report with the user." : null,
+          latestResult: answer,
+          latestCredits: aiCredits,
+          workerSessionId: sessionId,
+        });
+        await saveRun(workspace, { runId, kind: "worker.spawn", sessionId, taskId: durableTask.id, repo: path.resolve(repo), profile: resolvedProfileName, model: resolvedModel, aiCredits, observedUsageCost: liveCost, needsApproval, baselineSnapshotId: baseline, answer, createdAt, finishedAt: new Date().toISOString() });
+        return textResult({ taskId: durableTask.id, sessionId, runId, profile: resolvedProfileName, model: resolvedModel, repo: path.resolve(repo), aiCredits, observedUsageCost: liveCost, needsApproval, baselineSnapshotId: baseline, result: answer });
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: path.resolve(repo), profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, status: "failed", createdAt, updatedAt: new Date().toISOString(), lastCredits: null, lastRunId: runId });
@@ -383,6 +402,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         sessionLimits: { maxAiCredits: resolvedContinueCredits },
         onPermissionRequest: async () => ({ kind: "approve-once" }),
       });
+      if (durableTaskId) await updateTask({ workspace, id: durableTaskId, status: "active", blockedReason: null });
       const response = await session.sendAndWait({ prompt: `${WORKER_POLICY}
 
 SPRINT CONSTRAINTS
@@ -403,10 +423,19 @@ ${message}` });
       const aiCredits = (metrics.totalNanoAiu ?? 0) / 1e9;
       const answer = clip(response?.data?.content ?? null);
       const createdAt = prior?.createdAt || new Date().toISOString();
+      const needsApproval = /\bNEEDS_APPROVAL\b/.test(answer);
       await upsertWorker(workspace, { sessionId, taskId: durableTaskId ?? null, repo: path.resolve(repo), profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId });
-      if (durableTaskId) await updateTask({ workspace, id: durableTaskId, latestResult: answer, latestCredits: aiCredits, workerSessionId: sessionId });
-      await saveRun(workspace, { runId, kind: "worker.continue", sessionId, taskId: durableTaskId ?? null, repo: path.resolve(repo), aiCredits, answer, finishedAt: new Date().toISOString() });
-      return textResult({ taskId: durableTaskId ?? null, sessionId, runId, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, aiCredits, result: answer });
+      if (durableTaskId) await updateTask({
+        workspace,
+        id: durableTaskId,
+        status: needsApproval ? "blocked" : "active",
+        blockedReason: needsApproval ? "Worker requested explicit scope approval. Review its NEEDS_APPROVAL report with the user." : null,
+        latestResult: answer,
+        latestCredits: aiCredits,
+        workerSessionId: sessionId,
+      });
+      await saveRun(workspace, { runId, kind: "worker.continue", sessionId, taskId: durableTaskId ?? null, repo: path.resolve(repo), aiCredits, needsApproval, answer, finishedAt: new Date().toISOString() });
+      return textResult({ taskId: durableTaskId ?? null, sessionId, runId, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, aiCredits, needsApproval, result: answer });
     },
   );
 
