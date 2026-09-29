@@ -895,7 +895,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       inputSchema: z.object({
         workspace: workspaceField,
         taskId: z.string().min(1),
-        newMaxAiCredits: z.number().min(30).max(500),
+        newMaxAiCredits: z.number().min(5).max(500),
         decisionId: z.string().min(1).describe("Resolved budget decision id proving that the user approved the increase."),
       }),
     },
@@ -1497,7 +1497,7 @@ ${message}`);
       const filtered = allRuns.filter((run) => {
         if (resolvedTaskId && run.taskId !== resolvedTaskId) return false;
         if (sessionId && run.sessionId !== sessionId) return false;
-        return run.kind === "worker.spawn" || run.kind === "worker.continue" || run.kind === "worker.rollover";
+        return run.kind === "worker.spawn" || run.kind === "worker.continue" || run.kind === "worker.rollover" || run.kind === "worker.scout" || run.kind === "worker.scout.continue" || run.kind === "worker.scout.rollover";
       }).slice(-limit);
 
       const summary = aggregateRunTelemetry(filtered);
