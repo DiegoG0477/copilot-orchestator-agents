@@ -2799,7 +2799,6 @@ COST TARGET
       const maxAiCredits = Math.max(30, profile.maxAiCredits ?? 30);
       const targetAiCredits = Math.max(1, Math.min(PREMIUM_PROBE_ABORT_AI_CREDITS, profile.targetAiCredits ?? PREMIUM_PROBE_TARGET_AI_CREDITS));
       const attachedReadRoots = await effectiveReadRoots(durableTask, readRoots);
-      const packContext = await durablePackContext(workspace, taskId, instruction, { includeLatest: true, maxEach: 7500 });
       const sessionId = `planner-${randomUUID()}`;
       const runId = `run-${randomUUID()}`;
       const createdAt = new Date().toISOString();
@@ -2850,63 +2849,69 @@ COST TARGET
             resolutionCode: d.resolutionCode || null,
           }));
 
+        const planningPacket = {
+          task: {
+            id: taskId,
+            objectiveKey: durableTask.objectiveKey || null,
+            requirementVersion: durableTask.requirementVersion || 1,
+            goal: durableTask.goal,
+            acceptanceCriteria: durableTask.acceptanceCriteria || [],
+            executionPolicy: durableTask.executionPolicy || null,
+            constraints: durableTask.constraints || [],
+            approvedScopeChanges: durableTask.approvedScopeChanges || [],
+          },
+          sprint: {
+            constraints: sprint?.constraints || [],
+            decisions: taskDecisions,
+          },
+          evidence: evidencePack ? {
+            id: evidencePack.id,
+            recommendedAction: evidencePack.recommendedAction || null,
+            coordinationRisk: evidencePack.coordinationRisk || null,
+            excerpt: clip(evidencePack.content || "", 2500),
+          } : null,
+          validation: validationPack ? {
+            id: validationPack.id,
+            recommendedAction: validationPack.recommendedAction || null,
+            failure: validationPack.failure || null,
+            decomposition: validationPack.decomposition || null,
+            repeatedFailureCount: validationPack.repeatedFailureCount || 0,
+            finalCoverage: validationPack.finalCoverage || null,
+            excerpt: clip(validationPack.content || "", 3200),
+          } : null,
+          priorPlan: priorPlan ? {
+            id: priorPlan.id,
+            sourcePackId: priorPlan.sourcePackId,
+            planningMode: priorPlan.planningMode,
+            requirementVersion: priorPlan.requirementVersion,
+            plan: priorPlan.plan,
+          } : null,
+          planningQuestion: instruction,
+        };
+
         const prompt = `${PREMIUM_PROBE_POLICY}
 
 PLANNING MODE: ${mode}
-TASK ID: ${taskId}
-OBJECTIVE: ${durableTask.objectiveKey || "(legacy/unset)"}
-REQUIREMENT VERSION: ${durableTask.requirementVersion || 1}
+CURRENT SOURCE PACK ID: ${sourcePack.id}
 
-TASK GOAL
-${durableTask.goal}
-
-ACCEPTANCE CRITERIA
-${(durableTask.acceptanceCriteria || []).map((x) => `- ${x}`).join("\n") || "- None."}
-
-STRUCTURED EXECUTION POLICY
-${durableTask.executionPolicy ? JSON.stringify(durableTask.executionPolicy, null, 2) : "- Not set. Do not infer 'no tests/builds' as 'no edits'."}
-
-SPRINT CONSTRAINTS
-${(sprint?.constraints || []).map((x) => `- ${x}`).join("\n") || "- None."}
-
-TASK CONSTRAINTS
-${(durableTask.constraints || []).map((x) => `- ${x}`).join("\n") || "- None."}
-
-APPROVED SCOPE CHANGES
-${(durableTask.approvedScopeChanges || []).map((x) => `- ${x}`).join("\n") || "- None."}
-
-KNOWN TASK DECISIONS
-${taskDecisions.length ? JSON.stringify(taskDecisions, null, 2) : "- None."}
+COMPACT PLANNING PACKET
+${JSON.stringify(planningPacket, null, 2)}
 
 READ-ONLY SUPPORT ROOTS
 ${describeReadRoots(attachedReadRoots)}
-
-CURRENT SOURCE PACK
-ID: ${sourcePack.id}
-${clip(sourcePack.content, 9000)}
-
-SCOUT COORDINATION RISK
-${evidencePack?.coordinationRisk ? JSON.stringify(evidencePack.coordinationRisk, null, 2) : "- None."}
-
-PRIOR PLAN FOR DELTA MODE
-${priorPlan ? `ID: ${priorPlan.id}\n${clip(priorPlan.content, 9000)}` : "- None."}
-
-DURABLE PACK CONTEXT
-${packContext}
-
-PLANNING QUESTION / REQUIREMENT DELTA
-${instruction}
+Use view/grep/glob only for a precise missing fact. The packet is prior evidence; do not re-read every listed path or rediscover stable architecture.
 
 BUDGET
 - SDK safety cap: ${maxAiCredits}
-- Planner soft target: ${targetAiCredits} AI credits
-- Hard orchestrator planner guard: approximately ${PREMIUM_PROBE_ABORT_AI_CREDITS} AI credits
+- Planner target: ${targetAiCredits} AI credits
+- Abort-watch threshold: approximately ${PREMIUM_PROBE_ABORT_AI_CREDITS} AI credits (one model call may overshoot before telemetry is observable).
 - No edits, shell, tests, builds, or implementation are permitted.
 `;
 
         const response = await sendWorkerTurn(session, prompt, {
           telemetry: collector,
           premiumProbe: true,
+          usageBaselineNanoAiu: before.totalNanoAiu,
           profile: "premium_probe",
         });
         const after = await safeUsageSnapshot(session);
@@ -3500,6 +3505,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
           telemetry: turnTelemetry,
           expensiveImplementation: ["default", "deep", "fallback", "explicit"].includes(resolvedProfileName),
           cheapImplementation: resolvedProfileName === "cheap",
+          usageBaselineNanoAiu: usageBefore.totalNanoAiu,
           profile: resolvedProfileName,
         });
         const usageAfter = await safeUsageSnapshot(session);
@@ -3829,6 +3835,7 @@ ${message}`;
           expensiveImplementation: (workerRole === "implementation" || workerRole === "reviewer") &&
             ["default", "deep", "fallback", "explicit"].includes(resolvedProfileName),
           cheapImplementation: (workerRole === "implementation" || workerRole === "reviewer") && resolvedProfileName === "cheap",
+          usageBaselineNanoAiu: usageBefore.totalNanoAiu,
           profile: resolvedProfileName,
         });
         const usageAfter = await safeUsageSnapshot(session);
@@ -4358,6 +4365,7 @@ ${message}`, {
         telemetry: turnTelemetry,
         expensiveImplementation: (workerRole === "implementation" || workerRole === "reviewer") && ["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"),
         cheapImplementation: (workerRole === "implementation" || workerRole === "reviewer") && prior.profile === "cheap",
+        usageBaselineNanoAiu: usageBefore.totalNanoAiu,
         profile: prior.profile || "explicit",
       });
       const usageAfter = await safeUsageSnapshot(session);
