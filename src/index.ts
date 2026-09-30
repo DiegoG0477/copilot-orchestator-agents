@@ -3157,6 +3157,8 @@ ${message}`;
       }
       const resolvedContinueCredits = maxAiCredits ?? persistedBudget;
       const durableTask = durableTaskId ? await loadTask(workspace, durableTaskId) : null;
+      const attachedReadRoots = await effectiveReadRoots(durableTask, prior.readRoots || []);
+      const automaticPackContext = await durablePackContext(workspace, durableTaskId, message, { includeLatest: true, maxEach: 6000 });
       const sprint = await loadSprint(workspace);
       const sprintConstraints = sprint?.constraints || [];
       const sprintPreferences = sprint?.preferences || [];
@@ -3169,7 +3171,7 @@ ${message}`;
       let recoveredFromSessionId: string | null = null;
       let session;
       try {
-        const capability = workerSessionTools(workerRole, resolvedRepo, prior.allowedPaths || [], (prior.validatorCapabilities || []) as ValidatorCapability[], prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"));
+        const capability = workerSessionTools(workerRole, resolvedRepo, prior.allowedPaths || [], (prior.validatorCapabilities || []) as ValidatorCapability[], prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"), attachedReadRoots);
         session = await copilot.resumeSession(resolvedSessionId, {
           workingDirectory: resolvedRepo,
           streaming: true,
@@ -3194,7 +3196,7 @@ ${message}`;
 
         recoveredFromSessionId = resolvedSessionId;
         activeSessionId = `${workerRole === "scout" ? "scout" : workerRole === "validator" ? "validator" : workerRole === "writer" ? "writer" : "worker"}-${randomUUID()}`;
-        const recoveryCapability = workerSessionTools(workerRole, resolvedRepo, prior.allowedPaths || [], (prior.validatorCapabilities || []) as ValidatorCapability[], prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"));
+        const recoveryCapability = workerSessionTools(workerRole, resolvedRepo, prior.allowedPaths || [], (prior.validatorCapabilities || []) as ValidatorCapability[], prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"), attachedReadRoots);
         session = await copilot.createSession({
           sessionId: activeSessionId,
           model: recoveryModel,
@@ -3224,6 +3226,7 @@ ${message}`;
           allowedPaths: prior.allowedPaths || [],
           validatorCapabilities: prior.validatorCapabilities || [],
           plugins: prior.plugins || [],
+          readRoots: attachedReadRoots.map((r) => r.path),
           allowShell: prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"),
           escalationContract: prior.escalationContract || null,
           status: "running",
@@ -3354,6 +3357,14 @@ ${approvedScopeChanges.length ? approvedScopeChanges.map((x) => `- ${x}`).join("
 ENGINEERING PLUGINS
 ${continuedPlugins.text || "- None."}
 
+READ-ONLY SUPPORT ROOTS
+${describeReadRoots(attachedReadRoots)}
+${attachedReadRoots.length ? "Use context_read for these supporting sources; they are never edit targets." : ""}
+
+DURABLE EVIDENCE / VALIDATION PACKS
+${automaticPackContext}
+These packs are attached automatically. If FOLLOW-UP names an EVID-* or VALID-* id above, treat its content as present; do not spend a turn merely reporting that the pack is unavailable. Use it as prior evidence and inspect only the delta.
+
 EXPENSIVE ESCALATION CONTRACT
 ${prior.escalationContract ? JSON.stringify(prior.escalationContract, null, 2) : "- None."}
 Shell access: ${prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit") ? "enabled" : "disabled; deterministic commands/tests belong to Validator"}
@@ -3399,7 +3410,7 @@ ${message}`, {
       const pendingDecision = needsApproval && durableTaskId
         ? await persistApprovalDecision(workspace, durableTaskId, activeSessionId, answer)
         : null;
-      await upsertWorker(workspace, { sessionId: activeSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, role: workerRole, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, targetAiCredits: prior.targetAiCredits ?? null, allowedPaths: prior.allowedPaths || [], validatorCapabilities: prior.validatorCapabilities || [], plugins: continuedPlugins.ids, allowShell: prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"), escalationContract: prior.escalationContract || null, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
+      await upsertWorker(workspace, { sessionId: activeSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, role: workerRole, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, targetAiCredits: prior.targetAiCredits ?? null, allowedPaths: prior.allowedPaths || [], validatorCapabilities: prior.validatorCapabilities || [], plugins: continuedPlugins.ids, readRoots: attachedReadRoots.map((r) => r.path), allowShell: prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"), escalationContract: prior.escalationContract || null, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
       if (durableTaskId) await updateTask({
         workspace,
         id: durableTaskId,
