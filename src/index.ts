@@ -2338,7 +2338,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
           decisionFallback,
           needsPreimplementationPlan: Boolean(coordinationRisk?.requiresPlanning && ["default", "deep"].includes(String(evidence.recommendedAction))),
           result: answer,
-          guidance: telemetry.usage.aiCredits >= scoutTargetAiCredits
+          guidance: telemetry.usage.aiCredits >= effectiveScoutTargetAiCredits
             ? "Scout soft target was reached/exceeded. Do not auto-continue this scout. Use the evidence pack, stop, or ask the user before another read-only pass."
             : coordinationRisk?.requiresPlanning && ["default", "deep"].includes(String(evidence.recommendedAction))
               ? `Coordination risk score ${coordinationRisk.score} >= ${coordinationRisk.threshold}. Before ANY implementation lane, run spawn_premium_probe(mode='preimplementation') on this EVID pack. This is a bounded read-only planner gate, not a default implementation escalation.`
