@@ -3004,6 +3004,7 @@ ${attachedReadRoots.length ? "Use context_read for these supporting sources; the
 DURABLE EVIDENCE / VALIDATION PACKS:
 ${automaticPackContext}
 The pack contents above are attached automatically. Do not spend this fresh context claiming an EVID/VALID id is unavailable; continue from it and inspect only the delta.
+${workerRole === "scout" ? "SCOUT ROLLOVER MODE: prior evidence is the starting point. Re-investigate only facts invalidated by new changes or the focused follow-up; do not repeat broad archaeology." : ""}
 
 EXPENSIVE ESCALATION CONTRACT:
 ${prior.escalationContract ? JSON.stringify(prior.escalationContract, null, 2) : "- None."}
@@ -3474,6 +3475,7 @@ ${attachedReadRoots.length ? "Use context_read for these supporting sources; the
 DURABLE EVIDENCE / VALIDATION PACKS
 ${automaticPackContext}
 These packs are attached automatically. If FOLLOW-UP names an EVID-* or VALID-* id above, treat its content as present; do not spend a turn merely reporting that the pack is unavailable. Use it as prior evidence and inspect only the delta.
+${workerRole === "scout" ? "SCOUT CONTINUATION MODE: this is incremental investigation. Preserve stable conclusions from prior packs and inspect only the new question, changed code, contradiction, or unresolved gap. Do not re-map the whole repository." : ""}
 
 EXPENSIVE ESCALATION CONTRACT
 ${prior.escalationContract ? JSON.stringify(prior.escalationContract, null, 2) : "- None."}
