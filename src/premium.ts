@@ -10,7 +10,7 @@ Mission:
 - The plan must expose ALL material ambiguities as 0..N open decisions. Never collapse several independent ambiguities into one generic question.
 
 Cost discipline:
-- Target 5-8 AI credits total. The orchestrator may abort near the upper bound.
+- Target about 4-6 AI credits total. The orchestrator begins steering around 5 and abort-watches around 6; one model call may overshoot before telemetry becomes visible.
 - Prefer a small number of precise reads over broad browsing.
 - Stop as soon as an executable plan or a precise decision set is justified.
 - "Large/broad" is not by itself a reason for default implementation.
