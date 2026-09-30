@@ -25,7 +25,7 @@ switch (cmd) {
     catch { console.error(`No model config at ${p}. Run: copilot-orchestrator configure-models`); process.exit(2); }
     break;
   }
-  case "version": console.log("copilot-orchestrator 1.4.4"); break;
+  case "version": console.log("copilot-orchestrator 1.4.5"); break;
   default:
-    console.log(`copilot-orchestrator 1.4.4\n\nCommands:\n  configure-models   Discover live Copilot model IDs and write logical profiles\n  doctor             Validate installation, profiles and Copilot quota\n  models             Print logical model profiles\n  serve              Run the MCP server on stdio\n  repair-antigravity Kill stale MCP processes/cache before restarting agy\n  version             Print version`);
+    console.log(`copilot-orchestrator 1.4.5\n\nCommands:\n  configure-models   Discover live Copilot model IDs and write logical profiles\n  doctor             Validate installation, profiles and Copilot quota\n  models             Print logical model profiles\n  serve              Run the MCP server on stdio\n  repair-antigravity Kill stale MCP processes/cache before restarting agy\n  version             Print version`);
 }
