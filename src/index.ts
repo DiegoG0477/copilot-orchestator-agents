@@ -539,7 +539,19 @@ async function sendWorkerTurn(
       throw new Error(`EXPENSIVE_NO_EDIT_WATCHDOG: profile '${options.profile || "unknown"}' was aborted after prolonged no-edit exploration. Re-route to Scout/cheap or ask the user before another expensive lane.`);
     }
     if (abortKind === "cheap-turn-governor") {
-      throw new Error(`CHEAP_TURN_GOVERNOR: profile '${options.profile || "cheap"}' was stopped after excessive single-turn model/context pressure. Preserve current edits, validate the current slice, then continue or roll over cheap with the durable handoff instead of restarting discovery.`);
+      const live = options.telemetry?.liveSnapshot?.() || {};
+      return {
+        data: {
+          content: `CHEAP_TURN_GOVERNOR_HANDOFF
+The orchestrator stopped this cheap turn after excessive single-turn pressure to prevent a monolithic agent loop.
+- Current repository edits are intentionally preserved.
+- Observed model calls: ${live.modelCalls ?? "unknown"}
+- Elapsed ms: ${live.elapsedMs ?? "unknown"}
+- Context utilization: ${live.maxContextUtilizationPct ?? "unknown"}%
+- Compactions: ${live.compactions ?? "unknown"}
+Do not restart broad discovery. Run Validator/read-only diff inspection on the current slice, then continue or roll over cheap only for the exact remainder.`,
+        },
+      };
     }
     return result;
   } catch (error) {
@@ -548,7 +560,20 @@ async function sendWorkerTurn(
       throw new Error(`EXPENSIVE_NO_EDIT_WATCHDOG: profile '${options.profile || "unknown"}' was aborted after prolonged no-edit exploration. Preserve state; do not auto-spawn or auto-rollover another expensive lane. Original error: ${message}`);
     }
     if (abortKind === "cheap-turn-governor") {
-      throw new Error(`CHEAP_TURN_GOVERNOR: cheap implementation was aborted to prevent a monolithic 50+ call turn. Existing repository edits are intentionally preserved. Run Validator/inspect the current slice before another cheap continuation. Original error: ${message}`);
+      const live = options.telemetry?.liveSnapshot?.() || {};
+      return {
+        data: {
+          content: `CHEAP_TURN_GOVERNOR_HANDOFF
+The cheap turn was explicitly aborted by V4.4.4 before it could grow into a very large single sendAndWait loop.
+- Existing repository edits are preserved.
+- Model calls observed: ${live.modelCalls ?? "unknown"}
+- Elapsed ms: ${live.elapsedMs ?? "unknown"}
+- Context utilization: ${live.maxContextUtilizationPct ?? "unknown"}%
+- Compactions: ${live.compactions ?? "unknown"}
+Next action: validate/inspect the current bounded slice, consume durable EVID/VALID packs, and continue or roll over cheap only for the exact remainder. Do not re-run broad archaeology.
+Underlying SDK abort: ${message}`,
+        },
+      };
     }
     if (/timeout|timed out/i.test(message)) {
       try { await session.abort(); } catch {}
