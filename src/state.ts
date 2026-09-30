@@ -682,6 +682,7 @@ export async function saveValidationPack(workspace: string | undefined, input: {
     content: input.content,
     usage: input.usage ?? null,
     recommendedAction: input.recommendedAction || "unknown",
+    finalCoverage: input.finalCoverage ?? null,
   };
   await writeJson(path.join(p.validations, `${validationId}.json`), value);
   await updateTask({ workspace, id: input.taskId, latestValidationPackId: validationId });
