@@ -842,7 +842,7 @@ When the user changes to a materially different technical objective (for example
       const maxAiCredits = Math.max(30, styleProfile.maxAiCredits ?? 30);
       const sessionId = `style-${randomUUID()}`;
       const runId = `run-${randomUUID()}`;
-      const capability = workerSessionTools("scout", resolvedRepo, [], [], true, attachedReadRoots);
+      const capability = workerSessionTools("scout", resolvedRepo);
       const copilot = await getClient();
       const session = await copilot.createSession({
         sessionId,
@@ -1165,17 +1165,6 @@ When the user changes to a materially different technical objective (for example
           throw new Error(`Acceptance criterion ${i + 1} has unsupported final status '${item.status}'.`);
         }
       }
-
-      if (readRoots.length && durableTask) {
-        durableTask = await updateTask({
-          workspace,
-          id: durableTask.id,
-          supportingReadRootsToAdd: readRoots.map(resolveSupportPath),
-        });
-      }
-      const priorEvidence = forceFullRescan ? null : await latestEvidencePackForTask(workspace, durableTask.id);
-      const priorValidation = forceFullRescan ? null : await latestValidationPackForTask(workspace, durableTask.id);
-      const attachedReadRoots = await effectiveReadRoots(durableTask, readRoots);
 
       const workers = await listWorkers(workspace);
       const running = task.workerSessions
@@ -1586,6 +1575,17 @@ When the user changes to a materially different technical objective (for example
         });
       }
 
+      if (readRoots.length) {
+        durableTask = await updateTask({
+          workspace,
+          id: durableTask.id,
+          supportingReadRootsToAdd: readRoots.map(resolveSupportPath),
+        });
+      }
+      const priorEvidence = forceFullRescan ? null : await latestEvidencePackForTask(workspace, durableTask.id);
+      const priorValidation = forceFullRescan ? null : await latestValidationPackForTask(workspace, durableTask.id);
+      const attachedReadRoots = await effectiveReadRoots(durableTask, readRoots);
+
       const workers = await listWorkers(workspace);
       const taskWorkers = durableTask.workerSessions
         .map((id) => workers.find((w) => w.sessionId === id))
@@ -1636,7 +1636,7 @@ When the user changes to a materially different technical objective (for example
       await updateTask({ workspace, id: durableTask.id, workerSessionId: sessionId, status: "active" });
 
       const copilot = await getClient();
-      const capability = workerSessionTools("scout", resolvedRepo);
+      const capability = workerSessionTools("scout", resolvedRepo, [], [], true, attachedReadRoots);
       const session = await copilot.createSession({
         sessionId,
         model: resolvedScout.model,
