@@ -451,12 +451,30 @@ export async function createTask(input: {
 }) {
   const sprint = await loadSprint(input.workspace);
   if (!sprint) throw new Error("No active sprint. Call ensure_sprint first.");
+
+  const objectiveKey = input.objectiveKey?.trim().toLowerCase() || "";
+  if (objectiveKey && !input.id) {
+    const existing = (await listTasks(input.workspace)).find((task) =>
+      (task.objectiveKey || "").trim().toLowerCase() === objectiveKey &&
+      task.status !== "cancelled"
+    );
+    if (existing) {
+      await appendTaskEvent(input.workspace, {
+        type: "task.reused",
+        taskId: existing.id,
+        objectiveKey,
+        requestedTitle: input.title,
+      });
+      return existing;
+    }
+  }
+
   const id = input.id || await nextTaskId(input.workspace, sprint.projectKey);
   const task: TaskState = {
     id,
     title: input.title,
     goal: input.goal,
-    objectiveKey: input.objectiveKey?.trim() || null,
+    objectiveKey: objectiveKey || null,
     workKind: input.workKind || "mixed",
     repo: input.repo ? path.resolve(input.repo) : null,
     status: input.status || "planned",
