@@ -2697,6 +2697,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         const telemetry = turnTelemetry.finish(usageBefore, usageAfter);
         const aiCredits = telemetry.usage.aiCredits;
         const answer = clip(response?.data?.content ?? null, 12000);
+        const cheapGovernorTriggered = /^CHEAP_TURN_GOVERNOR_HANDOFF\b/.test(answer);
         const needsApproval = /\bNEEDS_APPROVAL\b/.test(answer);
         const pendingDecision = needsApproval
           ? await persistApprovalDecision(workspace, durableTask.id, sessionId, answer)
@@ -2711,8 +2712,8 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
           latestCredits: aiCredits,
           workerSessionId: sessionId,
         });
-        await saveRun(workspace, { runId, kind: "worker.spawn", sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, aiCredits, telemetry, needsApproval, pendingDecisionId: pendingDecision?.id || null, baselineSnapshotId: baseline, answer, createdAt, finishedAt: new Date().toISOString() });
-        return textResult({ taskId: durableTask.id, sessionId, runId, profile: resolvedProfileName, model: resolvedModel, repo: resolvedRepo, targetAiCredits: resolvedTargetAiCredits, plugins: pluginBundle.ids, readRoots: attachedReadRoots.map((r) => r.path), aiCredits, usage: compactTelemetry(telemetry), needsApproval, pendingDecision, baselineSnapshotId: baseline, result: answer });
+        await saveRun(workspace, { runId, kind: "worker.spawn", sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, aiCredits, telemetry, needsApproval, cheapGovernorTriggered, pendingDecisionId: pendingDecision?.id || null, baselineSnapshotId: baseline, answer, createdAt, finishedAt: new Date().toISOString() });
+        return textResult({ taskId: durableTask.id, sessionId, runId, profile: resolvedProfileName, model: resolvedModel, repo: resolvedRepo, targetAiCredits: resolvedTargetAiCredits, plugins: pluginBundle.ids, readRoots: attachedReadRoots.map((r) => r.path), aiCredits, usage: compactTelemetry(telemetry), cheapGovernorTriggered, needsApproval, pendingDecision, baselineSnapshotId: baseline, guidance: cheapGovernorTriggered ? "Cheap turn was intentionally bounded. Validate the current slice before any continuation; do not restart discovery." : null, result: answer });
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         const usageAfter = await safeUsageSnapshot(session);
