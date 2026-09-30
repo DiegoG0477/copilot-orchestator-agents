@@ -2513,6 +2513,278 @@ COST TARGET
   );
 
   server.registerTool(
+    "spawn_premium_probe",
+    {
+      description: "Run one bounded READ-ONLY strong-model planning probe (soft target 5-8 AI credits) before a full default/Sonnet implementation. It can inspect exact code/evidence but cannot edit or run shell/tests. Its job is to decompose broad work back into cheap slices or prove a concrete non-decomposable default remainder.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        repo: z.string().optional(),
+        taskId: z.string().min(1),
+        objectiveKey: z.string().min(1),
+        instruction: z.string().min(1).describe("Focused architecture/security/decomposition question only; no implementation request."),
+        routingDecisionId: z.string().min(1).describe("Fresh resolved escalation decision with resolutionCode='route_premium_probe'."),
+        readRoots: z.array(z.string()).default([]),
+      }),
+    },
+    async ({ workspace, repo, taskId, objectiveKey, instruction, routingDecisionId, readRoots }) => {
+      const resolvedRepo = resolveRepoPath(repo);
+      const durableTask = await loadTask(workspace, taskId);
+      if (!durableTask) throw new Error(`Unknown task ${taskId}`);
+      requireObjectiveMatch(durableTask, objectiveKey, "spawn_premium_probe");
+
+      const sprint = await loadSprint(workspace);
+      const decision = sprint?.pendingDecisions?.find((d) => d.id === routingDecisionId);
+      if (
+        !decision ||
+        decision.status !== "resolved" ||
+        decision.taskId !== taskId ||
+        decision.category !== "escalation" ||
+        decision.requiresFreshUserReply !== true ||
+        decision.freshUserReplyConfirmed !== true ||
+        decision.resolutionCode !== "route_premium_probe"
+      ) {
+        throw new Error("spawn_premium_probe requires a NEW fresh-user escalation decision resolved with resolutionCode='route_premium_probe'. Earlier/general authorization is not reusable.");
+      }
+
+      const validationPack = await latestValidationPackForTask(workspace, taskId);
+      const evidencePack = await latestEvidencePackForTask(workspace, taskId);
+      const sourcePack = validationPack || evidencePack;
+      if (!sourcePack) {
+        throw new Error("premium_probe requires a current EVIDENCE_PACK or VALIDATION_PACK. Do not spend a strong model on open-ended discovery.");
+      }
+      const routeAction = String(validationPack?.recommendedAction || evidencePack?.recommendedAction || "unknown");
+      if (!["premium_probe", "decompose", "default"].includes(routeAction)) {
+        throw new Error(`Current pack recommends '${routeAction}', not premium planning. Use the cheaper/native route instead.`);
+      }
+
+      const latestPlan = await latestPremiumProbePackForTask(workspace, taskId);
+      if (latestPlan && latestPlan.sourcePackId === sourcePack.id) {
+        return textResult({
+          reused: true,
+          premiumProbePackId: latestPlan.id,
+          sourcePackId: sourcePack.id,
+          plan: latestPlan.plan,
+          guidance: "A premium probe already exists for the current source pack. Reuse it; do not pay Sonnet twice for the same planning boundary.",
+        });
+      }
+
+      const profile = await resolveModelProfile("premium_probe");
+      const maxAiCredits = Math.max(30, profile.maxAiCredits ?? 30);
+      const targetAiCredits = Math.max(1, Math.min(PREMIUM_PROBE_ABORT_AI_CREDITS, profile.targetAiCredits ?? PREMIUM_PROBE_TARGET_AI_CREDITS));
+      const attachedReadRoots = await effectiveReadRoots(durableTask, readRoots);
+      const packContext = await durablePackContext(workspace, taskId, instruction, { includeLatest: true, maxEach: 7500 });
+      const sessionId = `planner-${randomUUID()}`;
+      const runId = `run-${randomUUID()}`;
+      const createdAt = new Date().toISOString();
+
+      const copilot = await getClient();
+      const capability = workerSessionTools("planner", resolvedRepo, [], [], false, attachedReadRoots);
+      const session = await copilot.createSession({
+        sessionId,
+        model: profile.model,
+        workingDirectory: resolvedRepo,
+        streaming: true,
+        tools: capability.tools,
+        availableTools: capability.availableTools,
+        sessionLimits: { maxAiCredits },
+        onPermissionRequest: async () => ({ kind: "approve-once" }),
+      });
+
+      await upsertWorker(workspace, {
+        sessionId,
+        taskId,
+        repo: resolvedRepo,
+        role: "planner",
+        profile: "premium_probe",
+        model: profile.model,
+        maxAiCredits,
+        targetAiCredits,
+        readRoots: attachedReadRoots.map((r) => r.path),
+        allowShell: false,
+        status: "running",
+        createdAt,
+        updatedAt: createdAt,
+        lastCredits: 0,
+        lastRunId: runId,
+        ownerInstanceId: MCP_INSTANCE_ID,
+      });
+
+      const before = await safeUsageSnapshot(session);
+      const collector = attachTurnTelemetry(session);
+      try {
+        const prompt = `${PREMIUM_PROBE_POLICY}
+
+TASK ID: ${taskId}
+OBJECTIVE: ${durableTask.objectiveKey || "(legacy/unset)"}
+
+SPRINT CONSTRAINTS
+${(sprint?.constraints || []).map((x) => `- ${x}`).join("\n") || "- None."}
+
+TASK CONSTRAINTS
+${(durableTask.constraints || []).map((x) => `- ${x}`).join("\n") || "- None."}
+
+APPROVED SCOPE CHANGES
+${(durableTask.approvedScopeChanges || []).map((x) => `- ${x}`).join("\n") || "- None."}
+
+READ-ONLY SUPPORT ROOTS
+${describeReadRoots(attachedReadRoots)}
+
+CURRENT SOURCE PACK
+ID: ${sourcePack.id}
+Recommended action: ${routeAction}
+${clip(sourcePack.content, 9000)}
+
+DURABLE DELTA CONTEXT
+${packContext}
+
+PLANNING QUESTION
+${instruction}
+
+BUDGET
+- SDK safety cap: ${maxAiCredits}
+- V4.5.1 premium-probe soft target: ${targetAiCredits} AI credits
+- Hard orchestrator probe guard: approximately ${PREMIUM_PROBE_ABORT_AI_CREDITS} AI credits
+- No edits, shell, tests, builds, or implementation are permitted.
+`;
+
+        const response = await sendWorkerTurn(session, prompt, {
+          telemetry: collector,
+          premiumProbe: true,
+          profile: "premium_probe",
+        });
+        const after = await safeUsageSnapshot(session);
+        const telemetry = collector.finish(before, after);
+        const answer = clip(response?.data?.content ?? null, 14000);
+        const plan = parsePremiumProbePlan(answer);
+        if (!plan) {
+          throw new Error("Premium probe did not emit a valid PREMIUM_PROBE_JSON. Do not infer a default escalation from prose.");
+        }
+        if (plan.sourcePackId !== sourcePack.id) {
+          throw new Error(`Premium probe references stale/source pack ${plan.sourcePackId}; expected current ${sourcePack.id}.`);
+        }
+
+        const saved = await savePremiumProbePack(workspace, {
+          taskId,
+          sessionId,
+          model: profile.model,
+          content: answer,
+          usage: compactTelemetry(telemetry),
+          sourcePackId: sourcePack.id,
+          plan: plan as unknown as Record<string, unknown>,
+        });
+        await upsertWorker(workspace, {
+          sessionId,
+          taskId,
+          repo: resolvedRepo,
+          role: "planner",
+          profile: "premium_probe",
+          model: profile.model,
+          maxAiCredits,
+          targetAiCredits,
+          readRoots: attachedReadRoots.map((r) => r.path),
+          allowShell: false,
+          status: "completed",
+          createdAt,
+          updatedAt: new Date().toISOString(),
+          lastCredits: telemetry.usage.aiCredits,
+          lastRunId: runId,
+          ownerInstanceId: MCP_INSTANCE_ID,
+        });
+        await updateTask({
+          workspace,
+          id: taskId,
+          latestPremiumProbePackId: saved.id,
+          latestResult: `Premium probe ${saved.id}: ${plan.decision}.`,
+          latestCredits: telemetry.usage.aiCredits,
+          status: "active",
+          blockedReason: null,
+        });
+        await saveRun(workspace, {
+          runId,
+          kind: "worker.premium_probe",
+          taskId,
+          sessionId,
+          repo: resolvedRepo,
+          role: "planner",
+          profile: "premium_probe",
+          model: profile.model,
+          aiCredits: telemetry.usage.aiCredits,
+          telemetry,
+          sourcePackId: sourcePack.id,
+          premiumProbePackId: saved.id,
+          premiumProbeDecision: plan.decision,
+          answer,
+          createdAt,
+          finishedAt: new Date().toISOString(),
+        });
+
+        const guidance = plan.decision === "cheap_slices"
+          ? "Execute the plan slices sequentially with profile=cheap and Validator between material slices. A full default implementation is blocked for this source pack."
+          : plan.decision === "default_required"
+            ? "The probe found a concrete non-decomposable default remainder. If the user wants to spend it, create a NEW fresh default escalation decision and use this PLAN-* as the escalationContract source."
+            : plan.decision === "user_decision"
+              ? "Present the material decision to the user before implementation."
+              : "Stop; no further implementation is justified by this probe.";
+
+        return textResult({
+          taskId,
+          sessionId,
+          runId,
+          role: "planner",
+          profile: "premium_probe",
+          model: profile.model,
+          aiCredits: telemetry.usage.aiCredits,
+          targetAiCredits,
+          hardProbeGuardAiCredits: PREMIUM_PROBE_ABORT_AI_CREDITS,
+          sourcePackId: sourcePack.id,
+          premiumProbePackId: saved.id,
+          plan,
+          guidance,
+        });
+      } catch (error) {
+        const after = await safeUsageSnapshot(session);
+        const telemetry = collector.finish(before, after);
+        const message = error instanceof Error ? error.message : String(error);
+        await upsertWorker(workspace, {
+          sessionId,
+          taskId,
+          repo: resolvedRepo,
+          role: "planner",
+          profile: "premium_probe",
+          model: profile.model,
+          maxAiCredits,
+          targetAiCredits,
+          readRoots: attachedReadRoots.map((r) => r.path),
+          allowShell: false,
+          status: "failed",
+          createdAt,
+          updatedAt: new Date().toISOString(),
+          lastCredits: telemetry.usage.aiCredits,
+          lastRunId: runId,
+          ownerInstanceId: MCP_INSTANCE_ID,
+        });
+        await saveRun(workspace, {
+          runId,
+          kind: "worker.premium_probe",
+          taskId,
+          sessionId,
+          repo: resolvedRepo,
+          role: "planner",
+          profile: "premium_probe",
+          model: profile.model,
+          aiCredits: telemetry.usage.aiCredits,
+          telemetry,
+          sourcePackId: sourcePack.id,
+          error: message,
+          createdAt,
+          finishedAt: new Date().toISOString(),
+        });
+        throw error;
+      }
+    },
+  );
+
+  server.registerTool(
     "spawn_worker",
     {
       description: "Start one autonomous Copilot worker in a repository/worktree and wait for its concise result. The worker owns repo inspection, edits, shell commands, builds/tests, logs, and local reproduction.",
