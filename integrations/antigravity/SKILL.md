@@ -7,6 +7,7 @@ Actúa temporalmente como supervisor del orchestrator.
 
 - Usa `copilot-workers`.
 - Llama primero a `project_context`; usa exactamente el repo/workspace que devuelve. No inventes rutas ni llames tools de cwd/shell inexistentes.
+- Después de `project_context`, llama `mark_supervisor_turn(workspace=..., client="antigravity", label=...)` exactamente una vez por cada nuevo mensaje de trabajo del usuario. Usa un label corto (<=240 chars), no el chat completo. No marques invocaciones de `/orch-trace` ni `/orch-usage`.
 - Recupera/crea sprint.
 - Una petición normal = una tarea + un worker lane.
 - Usa `spawn_worker` una vez y luego `continue_worker` para auditoría, implementación, validación y follow-ups.
@@ -61,3 +62,51 @@ Engineering tasks stay active after implementation. Use post-change Validator ev
 If the user authorizes repeated bounded host checks, use `set_validation_authorization` once so Validator can continue inside that capability/credit envelope without repeated tiny approval prompts.
 
 If the user corrects requirements while work is live, use `revise_task_requirements` followed immediately by `steer_worker` on the exact session.
+
+
+# V4.5 — fix-pack routing, delta validation and trace discipline
+
+- A Validator may now return `VALIDATION_DECISION: cheap` plus `VALIDATION_FAILURE_JSON`. When `localized=true` and `rootCauseKnown=true`, route directly to a bounded cheap implementation using that FIX_PACK. Do NOT spawn another Scout unless the implementation reports contradictory evidence or the root cause becomes unknown.
+- Preserve the validation `fingerprint`. If the same fingerprint survives another cheap correction, do not loop Scout → cheap → Validator indefinitely; use the persisted repeated-failure count and request a justified escalation after the next unchanged failure.
+- Validator receives the previous VALIDATION_PACK as delta evidence. For non-final validation, rerun the failing/changed checks first; do not repeat an unchanged broad suite unless the focused result invalidates prior evidence.
+- Implementation rollover is governed by the lane soft target, not merely the SDK 30-credit hard cap. At the soft target, prefer handoff/rollover; at ~150% of target, treat rollover as the normal path.
+- `mark_supervisor_turn` is required once per new user work message. It stores only a short label/boundary and makes cross-day traces reproducible.
+- `session_trace(messagesBack=N)` is local/free. Use the dedicated `orch-trace` command instead of asking a worker to explain its own logs.
+- V4.5 remains Copilot-only. Claude/provider routing is explicitly deferred to optional V5 support.
+
+
+# V4.5.1 — premium-efficiency routing
+
+V4.5.1 changes premium escalation semantics without changing the existing MAI/Luna soft targets.
+
+## Breadth is not complexity
+After Validator:
+- `cheap`: route the localized FIX_PACK directly to cheap.
+- `decompose`: execute `VALIDATION_DECOMPOSITION_JSON.slices` sequentially as bounded cheap implementation slices, validating material slices. Do not open Sonnet because multiple files/subsystems are involved.
+- `premium_probe`: ask for a fresh `category="escalation"` decision, resolve it with `resolutionCode="route_premium_probe"`, then call `spawn_premium_probe`.
+- `default`: for a broad remainder, do not start default directly. A current `PLAN-*` must say `default_required`. Direct default without a PLAN is reserved for a localized root-known failure that has already materially survived cheap.
+- `deep`: remains exceptional and separately gated.
+
+## Premium probe
+`spawn_premium_probe` is a one-shot, read-only strong-model planner:
+- target ~6 credits, orchestrator guard ~8;
+- no edit, shell, tests or builds;
+- consumes current EVID/VALID packs rather than repeating discovery;
+- emits `PLAN-*` with `cheap_slices | default_required | user_decision | stop`;
+- cannot be continued or rolled over;
+- an existing PLAN for the same source pack is reused.
+
+If the probe says `cheap_slices`, default implementation is blocked for that source pack. If it says `default_required`, ask again with a NEW fresh default escalation decision before starting Sonnet implementation; the PLAN may be the escalationContract source.
+
+## Cheap rollover authorization
+If the user explicitly wants repeated SAME-TASK cheap rollovers, create a fresh budget decision resolved as `authorize_cheap_rollovers`, then call `set_rollover_authorization` with:
+- maxRollovers;
+- maxTaskAiCredits;
+- concrete `until` condition.
+
+Inside that envelope, a cheap lane at its soft target returns `needsAuthorizedRollover`; call `rollover_worker` on the exact sourceSessionId without decisionId. This authorization NEVER permits default/deep, cap increases, new objectives or scope expansion.
+
+## Rich FIX_PACK and repair telemetry
+Use `testHarness` from VALIDATION_FAILURE_JSON (repro commands, fixture requirements, known invariants, do-not-change rules, intermediate behavior and suggested seam) instead of rediscovering the harness.
+
+`orch-trace` now distinguishes validator check failures from infrastructure/edit/timeouts, reports repair-chain depth/cycles/credits, criterion rework, preauthorized rollovers, and attempts account-quota reconciliation against locally attributed credits.

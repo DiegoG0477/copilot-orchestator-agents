@@ -21,6 +21,11 @@
       "targetAiCredits": 12,
       "extensionAiCredits": 40
     },
+    "premium_probe": {
+      "model": "claude-sonnet-5",
+      "maxAiCredits": 30,
+      "targetAiCredits": 6
+    },
     "default": {
       "model": "claude-sonnet-5",
       "maxAiCredits": 30,

@@ -297,9 +297,33 @@ Rules:
 - FAIL requires evidence/reason and prevents task completion;
 - do not silently omit a criterion or treat a narrow final check as coverage of unrelated criteria.
 
+When implementation is justified, emit ONE minified machine-readable failure line before the routing decision:
+VALIDATION_FAILURE_JSON: {"classification":"production_regression|test_regression|fixture|infra|stale_expectation|contract|unknown","localized":true,"rootCauseKnown":true,"scopeShape":"localized|broad_decomposable|non_decomposable","fingerprint":"stable-short-description","criterionKeys":["criterion-4"],"targetSymbols":["file:symbol"],"failingChecks":["exact check/test"],"expected":"brief expected behavior","actual":"brief observed behavior","recommendedProfile":"cheap|decompose|premium_probe|default|deep","testHarness":{"reproCommands":["exact focused command"],"fixtureRequirements":["bearer token required"],"knownInvariants":["behavior that already passed"],"doNotChange":["security/contract invariant"],"expectedIntermediateBehavior":["observable step"],"suggestedTestSeam":"injected seam/hook or empty string"}}
+Rules:
+- Emit this line only when implementation is justified.
+- classification must describe the concrete failure, not the model or worker.
+- fingerprint must remain stable across retries of the same root cause so the orchestrator can measure rework.
+- criterionKeys should name the durable acceptance criterion(s) or stable sub-goal affected so repair-chain telemetry can distinguish progress from looping.
+- localized=true only when the failing file/symbol/fixture is sufficiently identified to implement without another broad Scout pass.
+- rootCauseKnown=true only when evidence establishes the cause rather than a symptom.
+- scopeShape=localized for one bounded correction; broad_decomposable when the cause is known but spans separable independently verifiable slices; non_decomposable only when the semantic change cannot safely be split.
+- For test/fixture/composition failures, populate testHarness with the exact focused reproduction, fixture preconditions, already-established invariants, do-not-change constraints, expected intermediate behavior, and preferred test seam. Use empty arrays/string only when genuinely not applicable.
+- recommendedProfile=cheap for a narrow evidence-backed fix; decompose for broad known-cause work that can be split into cheap slices; premium_probe when a short read-only stronger-model plan is needed to decide architecture/security decomposition; default only when a concrete non-decomposable implementation remains; deep only for genuinely hard debugging/architecture.
+
+When VALIDATION_DECISION is decompose, also emit ONE minified line before the routing decision:
+VALIDATION_DECOMPOSITION_JSON: {"reason":"why breadth can be split without premium implementation","slices":[{"key":"stable-short-key","goal":"bounded implementation goal","allowedPaths":["repo-relative path"],"targetSymbols":["file:symbol"],"acceptanceCriteria":["deterministic criterion"],"recommendedProfile":"cheap"}],"premiumSlice":null}
+Rules:
+- decompose requires at least one independently verifiable cheap slice;
+- each slice must be bounded enough for one cheap worker turn/rollover;
+- do not hide a premium implementation inside a "cheap" slice;
+- premiumSlice is reserved for a clearly identified non-decomposable remainder and otherwise null. If a premium architectural plan is needed before deciding, use premium_probe instead of decompose.
+
 End with EXACTLY ONE machine-readable line:
 VALIDATION_DECISION: stop
 VALIDATION_DECISION: writer
+VALIDATION_DECISION: cheap
+VALIDATION_DECISION: decompose
+VALIDATION_DECISION: premium_probe
 VALIDATION_DECISION: default
 VALIDATION_DECISION: deep
 VALIDATION_DECISION: user_decision
@@ -307,16 +331,131 @@ VALIDATION_DECISION: user_decision
 Use:
 - stop: no further action currently justified;
 - writer: validation is complete and only durable documentation remains;
-- default: bounded normal implementation is justified;
+- cheap: a localized evidence-backed correction is justified and should go directly to cheap implementation without another Scout pass;
+- decompose: the cause is known and broad, but work should be split into bounded cheap slices before any premium implementation;
+- premium_probe: spend a short 5-8 credit read-only premium planning probe to decide decomposition/architecture; do not open a full Sonnet implementation lane yet;
+- default: a concrete non-decomposable normal implementation remains after cheap/decomposition is unsuitable or after a premium probe confirms it is still needed;
 - deep: genuinely hard implementation/debugging is justified;
 - user_decision: material next-step choice requires the user.
 `.trim();
 
-export type ValidationDecision = "stop" | "writer" | "default" | "deep" | "user_decision" | "unknown";
+export type ValidationDecision = "stop" | "writer" | "cheap" | "decompose" | "premium_probe" | "default" | "deep" | "user_decision" | "unknown";
+
+export type ValidationTestHarness = {
+  reproCommands: string[];
+  fixtureRequirements: string[];
+  knownInvariants: string[];
+  doNotChange: string[];
+  expectedIntermediateBehavior: string[];
+  suggestedTestSeam: string;
+};
+
+export type ValidationFailure = {
+  classification: "production_regression" | "test_regression" | "fixture" | "infra" | "stale_expectation" | "contract" | "unknown";
+  localized: boolean;
+  rootCauseKnown: boolean;
+  scopeShape: "localized" | "broad_decomposable" | "non_decomposable";
+  fingerprint: string;
+  criterionKeys: string[];
+  targetSymbols: string[];
+  failingChecks: string[];
+  expected: string;
+  actual: string;
+  recommendedProfile: "cheap" | "decompose" | "premium_probe" | "default" | "deep";
+  testHarness: ValidationTestHarness | null;
+};
+
+export type ValidationDecomposition = {
+  reason: string;
+  slices: Array<{
+    key: string;
+    goal: string;
+    allowedPaths: string[];
+    targetSymbols: string[];
+    acceptanceCriteria: string[];
+    recommendedProfile: "cheap";
+  }>;
+  premiumSlice: Record<string, unknown> | null;
+};
 
 export function parseValidationDecision(content: string): ValidationDecision {
-  const matches = [...String(content).matchAll(/^VALIDATION_DECISION:\s*(stop|writer|default|deep|user_decision)\s*$/gim)];
+  const matches = [...String(content).matchAll(/^VALIDATION_DECISION:\s*(stop|writer|cheap|decompose|premium_probe|default|deep|user_decision)\s*$/gim)];
   return matches.length ? matches.at(-1)![1].toLowerCase() as ValidationDecision : "unknown";
+}
+
+export function parseValidationFailure(content: string): ValidationFailure | null {
+  const match = String(content).match(/^VALIDATION_FAILURE_JSON:\s*(\{.*\})\s*$/m);
+  if (!match) return null;
+  try {
+    const value = JSON.parse(match[1]);
+    const classification = String(value?.classification || "").toLowerCase();
+    const recommendedProfile = String(value?.recommendedProfile || "").toLowerCase();
+    const scopeShape = String(value?.scopeShape || (value?.localized === true ? "localized" : "broad_decomposable")).toLowerCase();
+    const allowedClassifications = new Set(["production_regression", "test_regression", "fixture", "infra", "stale_expectation", "contract", "unknown"]);
+    if (!allowedClassifications.has(classification)) return null;
+    if (!["cheap", "decompose", "premium_probe", "default", "deep"].includes(recommendedProfile)) return null;
+    if (!["localized", "broad_decomposable", "non_decomposable"].includes(scopeShape)) return null;
+    const fingerprint = String(value?.fingerprint || "").trim();
+    if (!fingerprint) return null;
+    const toStrings = (input: unknown, max = 24) => Array.isArray(input)
+      ? input.map((x: unknown) => String(x).trim()).filter(Boolean).slice(0, max)
+      : [];
+    const harnessRaw = value?.testHarness;
+    const testHarness = harnessRaw && typeof harnessRaw === "object"
+      ? {
+          reproCommands: toStrings(harnessRaw.reproCommands),
+          fixtureRequirements: toStrings(harnessRaw.fixtureRequirements),
+          knownInvariants: toStrings(harnessRaw.knownInvariants),
+          doNotChange: toStrings(harnessRaw.doNotChange),
+          expectedIntermediateBehavior: toStrings(harnessRaw.expectedIntermediateBehavior),
+          suggestedTestSeam: String(harnessRaw.suggestedTestSeam || "").trim().slice(0, 1200),
+        }
+      : null;
+    return {
+      classification: classification as ValidationFailure["classification"],
+      localized: value?.localized === true,
+      rootCauseKnown: value?.rootCauseKnown === true,
+      scopeShape: scopeShape as ValidationFailure["scopeShape"],
+      fingerprint,
+      criterionKeys: toStrings(value?.criterionKeys, 16),
+      targetSymbols: toStrings(value?.targetSymbols, 16),
+      failingChecks: toStrings(value?.failingChecks, 16),
+      expected: String(value?.expected || "").trim().slice(0, 1200),
+      actual: String(value?.actual || "").trim().slice(0, 1200),
+      recommendedProfile: recommendedProfile as ValidationFailure["recommendedProfile"],
+      testHarness,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function parseValidationDecomposition(content: string): ValidationDecomposition | null {
+  const match = String(content).match(/^VALIDATION_DECOMPOSITION_JSON:\s*(\{.*\})\s*$/m);
+  if (!match) return null;
+  try {
+    const value = JSON.parse(match[1]);
+    const reason = String(value?.reason || "").trim();
+    if (!reason || !Array.isArray(value?.slices) || !value.slices.length) return null;
+    const strings = (input: unknown, max = 24) => Array.isArray(input)
+      ? input.map((x: unknown) => String(x).trim()).filter(Boolean).slice(0, max)
+      : [];
+    const slices = value.slices.slice(0, 12).map((item: any) => ({
+      key: String(item?.key || "").trim().slice(0, 120),
+      goal: String(item?.goal || "").trim().slice(0, 1600),
+      allowedPaths: strings(item?.allowedPaths),
+      targetSymbols: strings(item?.targetSymbols),
+      acceptanceCriteria: strings(item?.acceptanceCriteria),
+      recommendedProfile: "cheap" as const,
+    })).filter((item: any) => item.key && item.goal && item.acceptanceCriteria.length);
+    if (!slices.length) return null;
+    const premiumSlice = value?.premiumSlice && typeof value.premiumSlice === "object"
+      ? value.premiumSlice as Record<string, unknown>
+      : null;
+    return { reason, slices, premiumSlice };
+  } catch {
+    return null;
+  }
 }
 
 

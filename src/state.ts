@@ -76,6 +76,18 @@ export type ValidationAuthorization = {
   grantedAt: string;
 };
 
+export type RolloverAuthorization = {
+  enabled: boolean;
+  profile: "cheap";
+  maxRollovers: number;
+  maxTaskAiCredits: number;
+  until: string;
+  note: string;
+  grantedAt: string;
+  decisionId?: string | null;
+  consumedRollovers: number;
+};
+
 export type TaskState = {
   id: string;
   title: string;
@@ -99,6 +111,8 @@ export type TaskState = {
   latestEvidencePackId?: string | null;
   latestValidationPackId?: string | null;
   validationAuthorization?: ValidationAuthorization | null;
+  rolloverAuthorization?: RolloverAuthorization | null;
+  latestPremiumProbePackId?: string | null;
   supportingReadRoots?: string[];
 };
 
@@ -116,7 +130,7 @@ export type WorkerState = {
   lastCredits?: number | null;
   lastRunId?: string | null;
   ownerInstanceId?: string | null;
-  role?: "scout" | "validator" | "writer" | "implementation" | "reviewer";
+  role?: "scout" | "validator" | "writer" | "planner" | "implementation" | "reviewer";
   allowedPaths?: string[];
   validatorCapabilities?: Array<"readonly" | "focused_tests" | "docker_readonly">;
   plugins?: string[];
@@ -163,6 +177,7 @@ export function statePaths(workspace?: string) {
     baselines: path.join(root, "baselines"),
     evidence: path.join(root, "evidence"),
     validations: path.join(root, "validations"),
+    premiumPlans: path.join(root, "premium-plans"),
     gitOps: path.join(root, "git-operations.jsonl"),
     codeProfile: path.join(root, "code-profile.json"),
   };
@@ -192,6 +207,7 @@ export async function ensureStateDirs(workspace?: string) {
   await mkdir(p.baselines, { recursive: true });
   await mkdir(p.evidence, { recursive: true });
   await mkdir(p.validations, { recursive: true });
+  await mkdir(p.premiumPlans, { recursive: true });
   if (!(await exists(p.workers))) await writeJson(p.workers, { workers: [] });
   if (!(await exists(p.taskEvents))) await writeFile(p.taskEvents, "", "utf8");
   if (!(await exists(p.gitOps))) await writeFile(p.gitOps, "", "utf8");
@@ -510,6 +526,8 @@ export async function updateTask(input: {
   acceptanceCriteriaReplace?: string[];
   requirementRevisionSummary?: string;
   validationAuthorization?: ValidationAuthorization | null;
+  rolloverAuthorization?: RolloverAuthorization | null;
+  latestPremiumProbePackId?: string | null;
   supportingReadRootsToAdd?: string[];
   supportingReadRootsToRemove?: string[];
 }) {
@@ -553,6 +571,8 @@ export async function updateTask(input: {
   if (input.objectiveKey !== undefined) task.objectiveKey = input.objectiveKey?.trim() || null;
   if (input.workKind !== undefined) task.workKind = input.workKind;
   if (input.validationAuthorization !== undefined) task.validationAuthorization = input.validationAuthorization;
+  if (input.rolloverAuthorization !== undefined) task.rolloverAuthorization = input.rolloverAuthorization;
+  if (input.latestPremiumProbePackId !== undefined) task.latestPremiumProbePackId = input.latestPremiumProbePackId;
   task.supportingReadRoots ||= [];
   for (const root of input.supportingReadRootsToAdd || []) {
     const value = path.resolve(root);
@@ -670,7 +690,11 @@ export async function saveValidationPack(workspace: string | undefined, input: {
   profile: string;
   content: string;
   usage?: Record<string, unknown> | null;
-  recommendedAction?: "stop" | "writer" | "default" | "deep" | "user_decision" | "unknown";
+  recommendedAction?: "stop" | "writer" | "cheap" | "decompose" | "premium_probe" | "default" | "deep" | "user_decision" | "unknown";
+  failure?: Record<string, unknown> | null;
+  decomposition?: Record<string, unknown> | null;
+  repeatedFailureCount?: number;
+  priorValidationPackId?: string | null;
   finalCoverage?: {
     requirementVersion: number;
     criteria: Array<{
@@ -696,6 +720,10 @@ export async function saveValidationPack(workspace: string | undefined, input: {
     content: input.content,
     usage: input.usage ?? null,
     recommendedAction: input.recommendedAction || "unknown",
+    failure: input.failure ?? null,
+    decomposition: input.decomposition ?? null,
+    repeatedFailureCount: input.repeatedFailureCount ?? 0,
+    priorValidationPackId: input.priorValidationPackId ?? null,
     finalCoverage: input.finalCoverage ?? null,
   };
   await writeJson(path.join(p.validations, `${validationId}.json`), value);
@@ -714,6 +742,49 @@ export async function latestValidationPackForTask(workspace: string | undefined,
   const task = await loadTask(workspace, taskId);
   if (!task?.latestValidationPackId) return null;
   return loadValidationPack(workspace, task.latestValidationPackId);
+}
+
+export async function savePremiumProbePack(workspace: string | undefined, input: {
+  taskId: string;
+  sessionId: string;
+  model: string;
+  content: string;
+  usage?: Record<string, unknown> | null;
+  sourcePackId: string;
+  plan: Record<string, unknown>;
+}) {
+  const p = await ensureStateDirs(workspace);
+  const planId = `PLAN-${randomUUID().slice(0, 8)}`;
+  const createdAt = now();
+  const value = {
+    schemaVersion: 1,
+    id: planId,
+    taskId: input.taskId,
+    sessionId: input.sessionId,
+    model: input.model,
+    profile: "premium_probe",
+    createdAt,
+    content: input.content,
+    usage: input.usage ?? null,
+    sourcePackId: input.sourcePackId,
+    plan: input.plan,
+  };
+  await writeJson(path.join(p.premiumPlans, `${planId}.json`), value);
+  await updateTask({ workspace, id: input.taskId, latestPremiumProbePackId: planId });
+  return value;
+}
+
+export async function loadPremiumProbePack(workspace: string | undefined, planId: string) {
+  const p = await ensureStateDirs(workspace);
+  const file = path.join(p.premiumPlans, `${planId}.json`);
+  if (!(await exists(file))) return null;
+  return readJson<Record<string, any>>(file);
+}
+
+export async function latestPremiumProbePackForTask(workspace: string | undefined, taskId: string) {
+  const task = await loadTask(workspace, taskId);
+  if (!task?.latestPremiumProbePackId) return null;
+  return loadPremiumProbePack(workspace, task.latestPremiumProbePackId);
 }
 
 export async function saveRun(workspace: string | undefined, value: Record<string, unknown>) {
@@ -770,6 +841,8 @@ export async function sprintContext(workspace?: string) {
       acceptanceCriteria: t.acceptanceCriteria,
       requirementVersion: t.requirementVersion || 1,
       validationAuthorization: t.validationAuthorization || null,
+      rolloverAuthorization: t.rolloverAuthorization || null,
+      latestPremiumProbePackId: t.latestPremiumProbePackId || null,
       constraints: t.constraints || [],
       approvedScopeChanges: t.approvedScopeChanges || [],
       baselineSnapshotId: t.baselineSnapshotId || null,
@@ -778,7 +851,7 @@ export async function sprintContext(workspace?: string) {
       workerSessions: t.workerSessions,
       latestResult: t.latestResult,
     })),
-    blocked: blocked.map((t) => ({ id: t.id, objectiveKey: t.objectiveKey || null, workKind: t.workKind || "mixed", title: t.title, requirementVersion: t.requirementVersion || 1, validationAuthorization: t.validationAuthorization || null, reason: t.blockedReason })),
+    blocked: blocked.map((t) => ({ id: t.id, objectiveKey: t.objectiveKey || null, workKind: t.workKind || "mixed", title: t.title, requirementVersion: t.requirementVersion || 1, validationAuthorization: t.validationAuthorization || null, rolloverAuthorization: t.rolloverAuthorization || null, latestPremiumProbePackId: t.latestPremiumProbePackId || null, reason: t.blockedReason })),
     recentlyCompleted: completed.map((t) => ({ id: t.id, objectiveKey: t.objectiveKey || null, workKind: t.workKind || "mixed", title: t.title, requirementVersion: t.requirementVersion || 1, latestValidationPackId: t.latestValidationPackId || null, latestResult: t.latestResult, latestCredits: t.latestCredits })),
     supervisorBindings: sprint.supervisorBindings.slice(-8),
   };
