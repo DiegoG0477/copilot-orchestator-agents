@@ -43,7 +43,7 @@ import { loadModelProfiles, modelProfilesPath, resolveModelProfile } from "./mod
 import { snapshotRepo } from "./git.js";
 import { aggregateRunTelemetry, attachTurnTelemetry, recommendRollover, safeUsageSnapshot } from "./telemetry.js";
 import { ensureCodegraph, makeCodegraphTool } from "./codegraph.js";
-import { makeReadonlyGitTool, parseScoutRoutingDecision, SCOUT_POLICY } from "./scout.js";
+import { makeReadonlyGitTool, parseScoutRoutingDecision, parseScoutCoordinationRisk, SCOUT_POLICY } from "./scout.js";
 import { makeWriterFileTool, WRITER_POLICY } from "./writer.js";
 import { makeValidatorExecTool, parseFinalCoverage, parseValidationDecision, parseValidationFailure, parseValidationDecomposition, VALIDATOR_POLICY, type ValidatorCapability } from "./validator.js";
 import { commitScoped, prepareScopedCommit, pushScoped, releaseReceipt, tagAnnotated } from "./gitops.js";
@@ -64,6 +64,8 @@ const PREMIUM_PROBE_TARGET_AI_CREDITS = Math.max(1, Number(process.env.ORCHESTRA
 const PREMIUM_PROBE_ABORT_AI_CREDITS = Math.max(PREMIUM_PROBE_TARGET_AI_CREDITS + 1, Number(process.env.ORCHESTRATOR_PREMIUM_PROBE_ABORT_AI_CREDITS || 8));
 const PREMIUM_PROBE_WARN_CALLS = Math.max(2, Number(process.env.ORCHESTRATOR_PREMIUM_PROBE_WARN_CALLS || 5));
 const PREMIUM_PROBE_ABORT_CALLS = Math.max(PREMIUM_PROBE_WARN_CALLS + 2, Number(process.env.ORCHESTRATOR_PREMIUM_PROBE_ABORT_CALLS || 10));
+const COORDINATION_PLANNER_THRESHOLD = Math.max(3, Math.min(12, Number(process.env.ORCHESTRATOR_COORDINATION_PLANNER_THRESHOLD || 5)));
+
 
 const EXPENSIVE_NO_EDIT_WARN_CALLS = Math.max(3, Number(process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_CALLS || 4));
 const EXPENSIVE_NO_EDIT_ABORT_CALLS = Math.max(EXPENSIVE_NO_EDIT_WARN_CALLS + 1, Number(process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_CALLS || 7));
@@ -1877,6 +1879,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         const usageAfter = await safeUsageSnapshot(session);
         const telemetry = turnTelemetry.finish(usageBefore, usageAfter);
         const answer = clip(response?.data?.content ?? null, SCOUT_OUTPUT_MAX_CHARS);
+        const coordinationRisk = parseScoutCoordinationRisk(answer, COORDINATION_PLANNER_THRESHOLD);
         const evidence = await saveEvidencePack(workspace, {
           taskId: durableTask.id,
           sessionId,
@@ -1885,6 +1888,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
           content: answer,
           usage: compactTelemetry(telemetry),
           recommendedAction: parseScoutRoutingDecision(answer),
+          coordinationRisk,
         });
         await upsertWorker(workspace, {
           sessionId,
@@ -1946,9 +1950,13 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
           usage: compactTelemetry(telemetry),
           evidencePackId: evidence.id,
           recommendedAction: evidence.recommendedAction,
+          coordinationRisk,
+          needsPreimplementationPlan: Boolean(coordinationRisk?.requiresPlanning && ["default", "deep"].includes(String(evidence.recommendedAction))),
           result: answer,
           guidance: telemetry.usage.aiCredits >= scoutTargetAiCredits
             ? "Scout soft target was reached/exceeded. Do not auto-continue this scout. Use the evidence pack, stop, or ask the user before another read-only pass."
+            : coordinationRisk?.requiresPlanning && ["default", "deep"].includes(String(evidence.recommendedAction))
+              ? `Coordination risk score ${coordinationRisk.score} >= ${coordinationRisk.threshold}. Before ANY implementation lane, run spawn_premium_probe(mode='preimplementation') on this EVID pack. This is a bounded read-only planner gate, not a default implementation escalation.`
             : evidence.recommendedAction === "writer"
               ? "Use spawn_writer on the SAME durable task. Do not spend default/deep just to turn evidence into Markdown."
               : evidence.recommendedAction === "validator"
@@ -3610,6 +3618,7 @@ ${message}`;
               content: answer,
               usage: compactTelemetry(telemetry),
               recommendedAction: parseScoutRoutingDecision(answer),
+              coordinationRisk: parseScoutCoordinationRisk(answer, COORDINATION_PLANNER_THRESHOLD),
             })
           : null;
         const priorValidationForRollover = workerRole === "validator"
