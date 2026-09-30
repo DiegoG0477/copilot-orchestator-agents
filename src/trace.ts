@@ -199,7 +199,7 @@ export function buildSessionTrace(
       base.toolFailuresByName = run.telemetry?.tools?.failuresByName ?? null;
       base.recoveredFromSessionId = run.recoveredFromSessionId ?? null;
     }
-    if (includeResults) base.resultExcerpt = clip(run.answer || run.error || "", detail === "full" ? 1800 : 600);
+    if (includeResults) base.resultExcerpt = clip(run.answer || run.error || "", detail === "full" ? 8000 : 1200);
     return base;
   });
 
@@ -287,4 +287,48 @@ export function buildSessionTrace(
       ? "Compact V4.5.1 trace omits raw worker answers and high-cardinality tool/model detail. Validation-check failures are separated from infrastructure/edit/timeouts. Re-run with detail=full or includeResults=true only when diagnosis needs it."
       : "Full V4.5.1 trace includes token/cache/tool breakdown but still avoids full raw worker transcripts unless includeResults=true.",
   };
+}
+
+
+export function buildTaskTrace(
+  allRuns: AnyRun[],
+  taskId: string,
+  detail: "compact" | "full" = "compact",
+  includeResults = false,
+) {
+  const taskRuns = allRuns
+    .filter((run) => workerLike(run) && run.taskId === taskId)
+    .sort((a, b) => isoMs(a.createdAt || a.finishedAt) - isoMs(b.createdAt || b.finishedAt));
+
+  if (!taskRuns.length) {
+    return { found: false, error: `No observed worker runs for task ${taskId}.`, taskId };
+  }
+
+  const firstMs = isoMs(taskRuns[0].createdAt || taskRuns[0].finishedAt);
+  const lastMs = isoMs(taskRuns.at(-1)?.finishedAt || taskRuns.at(-1)?.createdAt);
+  const startAt = new Date(Math.max(0, firstMs - 1)).toISOString();
+  const endAt = new Date(lastMs + 1).toISOString();
+  const synthetic = [
+    { runId: `task-start-${taskId}`, kind: "supervisor.turn", client: "task-trace", label: taskId, createdAt: startAt },
+    ...taskRuns,
+    { runId: `task-end-${taskId}`, kind: "supervisor.turn", client: "task-trace", label: taskId, createdAt: endAt },
+  ];
+  const report: AnyRun = buildSessionTrace(synthetic, 2, detail, includeResults, null);
+  if (!report.found) return report;
+  report.selection = {
+    scope: "task",
+    taskId,
+    from: taskRuns[0].createdAt || taskRuns[0].finishedAt || null,
+    to: taskRuns.at(-1)?.finishedAt || taskRuns.at(-1)?.createdAt || null,
+    wallClockMs: Math.max(0, lastMs - firstMs),
+    runCount: taskRuns.length,
+  };
+  report.quotaReconciliation = {
+    available: false,
+    reason: "task_trace_spans_multiple_user_turns; use message trace for boundary quota reconciliation",
+  };
+  report.note = detail === "full"
+    ? "Task-full trace spans every persisted worker run for the durable task. With includeResults=true, each worker result is included up to 8k characters."
+    : "Task trace spans every persisted worker run for the durable task, independent of supervisor message markers.";
+  return report;
 }
