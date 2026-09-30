@@ -1,0 +1,352 @@
+import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import path from "node:path";
+import { listGitOperations, recordGitOperation } from "./state.js";
+
+type PatchInput = { path: string; patch: string };
+type PushTagInput = { name: string; expectedCommit: string };
+
+function git(repo: string, args: string[], input?: string) {
+  return execFileSync("git", ["-C", repo, ...args], {
+    encoding: "utf8",
+    stdio: ["pipe", "pipe", "pipe"],
+    input,
+    maxBuffer: 32 * 1024 * 1024,
+  }).trim();
+}
+
+function gitExit(repo: string, args: string[]) {
+  try {
+    git(repo, args);
+    return 0;
+  } catch (error: any) {
+    return typeof error?.status === "number" ? error.status : 1;
+  }
+}
+
+function repoRoot(candidate: string) {
+  const root = git(path.resolve(candidate), ["rev-parse", "--show-toplevel"]);
+  if (!root) throw new Error(`Not a Git repository: ${candidate}`);
+  return path.normalize(root);
+}
+
+function head(repo: string) {
+  return git(repo, ["rev-parse", "HEAD"]);
+}
+
+function requireExpectedHead(repo: string, expectedHead: string) {
+  const actual = head(repo);
+  const expected = git(repo, ["rev-parse", `${expectedHead}^{commit}`]);
+  if (actual !== expected) throw new Error(`HEAD changed: expected ${expected}, found ${actual}. Re-run git_prepare_commit against the current repository state.`);
+  return actual;
+}
+
+function normalizePath(value: string) {
+  if (!value?.trim()) throw new Error("Empty Git path is not allowed");
+  if (path.isAbsolute(value)) throw new Error(`Git paths must be repository-relative: ${value}`);
+  if (/[*?\[\]{}]/.test(value)) throw new Error(`Glob patterns are not allowed in scoped Git operations: ${value}`);
+  const normalized = path.posix.normalize(value.replaceAll("\\", "/"));
+  if (normalized === "." || normalized === ".." || normalized.startsWith("../") || normalized.includes("/../")) {
+    throw new Error(`Unsafe repository path: ${value}`);
+  }
+  return normalized.replace(/^\.\//, "");
+}
+
+function touchedPatchPaths(patchText: string) {
+  const paths = new Set<string>();
+  for (const line of patchText.split(/\r?\n/)) {
+    const match = /^diff --git a\/(.+) b\/(.+)$/.exec(line);
+    if (!match) continue;
+    paths.add(normalizePath(match[1]));
+    paths.add(normalizePath(match[2]));
+  }
+  return [...paths];
+}
+
+function patchHash(repo: string) {
+  const patch = git(repo, ["diff", "--cached", "--binary", "--no-ext-diff"]);
+  return {
+    patch,
+    sha256: createHash("sha256").update(patch).digest("hex"),
+  };
+}
+
+function requireCleanIndex(repo: string) {
+  if (gitExit(repo, ["diff", "--cached", "--quiet"]) !== 0) {
+    throw new Error("Git index already contains staged changes. V4.4.3 refuses to mix another task/commit with a pre-existing index. Commit/unstage the existing prepared set first.");
+  }
+}
+
+function safeRemote(remote: string) {
+  if (!/^[A-Za-z0-9._-]+$/.test(remote)) throw new Error(`Unsafe remote name: ${remote}`);
+  return remote;
+}
+
+function validateTag(repo: string, tag: string) {
+  if (!tag || /\s/.test(tag)) throw new Error(`Invalid tag name: ${tag}`);
+  git(repo, ["check-ref-format", `refs/tags/${tag}`]);
+  return tag;
+}
+
+function validateBranch(repo: string, branch: string) {
+  git(repo, ["check-ref-format", "--branch", branch]);
+  return branch;
+}
+
+export async function prepareScopedCommit(input: {
+  workspace?: string;
+  taskId: string;
+  repo: string;
+  expectedHead: string;
+  message: string;
+  paths?: string[];
+  patches?: PatchInput[];
+}) {
+  const repo = repoRoot(input.repo);
+  const expectedHead = requireExpectedHead(repo, input.expectedHead);
+  requireCleanIndex(repo);
+
+  const paths = [...new Set((input.paths || []).map(normalizePath))];
+  const patches = input.patches || [];
+  if (!paths.length && !patches.length) throw new Error("git_prepare_commit requires exact paths and/or exact unified-diff hunks.");
+
+  if (paths.length) {
+    git(repo, ["add", "--", ...paths]);
+  }
+
+  for (const item of patches) {
+    const declared = normalizePath(item.path);
+    const touched = touchedPatchPaths(item.patch);
+    if (!touched.length) throw new Error(`Patch for ${declared} contains no 'diff --git' header.`);
+    if (touched.some((p) => p !== declared)) {
+      throw new Error(`Patch declared for ${declared} touches other paths: ${touched.join(", ")}`);
+    }
+    git(repo, ["apply", "--cached", "--check", "--whitespace=nowarn", "-"], item.patch);
+    git(repo, ["apply", "--cached", "--whitespace=nowarn", "-"], item.patch);
+  }
+
+  if (gitExit(repo, ["diff", "--cached", "--quiet"]) === 0) {
+    throw new Error("Scoped preparation produced an empty staged diff.");
+  }
+  const stagedPaths = git(repo, ["diff", "--cached", "--name-only"]).split(/\r?\n/).filter(Boolean).map(normalizePath);
+  const allowed = new Set([...paths, ...patches.map((p) => normalizePath(p.path))]);
+  const unexpected = stagedPaths.filter((p) => !allowed.has(p));
+  if (unexpected.length) {
+    try { git(repo, ["reset", "--quiet", "HEAD", "--", ...stagedPaths]); } catch {}
+    throw new Error(`Prepared index contains paths outside the exact manifest: ${unexpected.join(", ")}`);
+  }
+
+  git(repo, ["diff", "--cached", "--check"]);
+  const stagedNameStatus = git(repo, ["diff", "--cached", "--name-status"]);
+  const hashed = patchHash(repo);
+  const receipt = await recordGitOperation(input.workspace, {
+    taskId: input.taskId,
+    kind: "prepare_commit",
+    repo,
+    data: {
+      expectedHead,
+      message: input.message,
+      paths: stagedPaths,
+      stagedNameStatus,
+      stagedPatchSha256: hashed.sha256,
+    },
+  });
+  return {
+    prepareId: receipt.id,
+    repo,
+    expectedHead,
+    message: input.message,
+    paths: stagedPaths,
+    stagedNameStatus,
+    stagedPatchSha256: hashed.sha256,
+  };
+}
+
+export async function commitScoped(input: {
+  workspace?: string;
+  taskId: string;
+  repo: string;
+  prepareId: string;
+}) {
+  const repo = repoRoot(input.repo);
+  const ops = await listGitOperations(input.workspace, input.taskId);
+  const prep = ops.find((op) => op.id === input.prepareId && op.kind === "prepare_commit");
+  if (!prep) throw new Error(`Unknown prepare receipt ${input.prepareId} for task ${input.taskId}`);
+  if (path.normalize(prep.repo) !== repo) throw new Error("Prepare receipt belongs to a different repository.");
+
+  const expectedHead = String(prep.data.expectedHead || "");
+  requireExpectedHead(repo, expectedHead);
+  const current = patchHash(repo);
+  if (!current.patch) throw new Error("Prepared index is now empty.");
+  if (current.sha256 !== prep.data.stagedPatchSha256) {
+    throw new Error("Staged diff changed after git_prepare_commit. Refusing to commit an unreviewed index.");
+  }
+  git(repo, ["diff", "--cached", "--check"]);
+  const message = String(prep.data.message || "").trim();
+  if (!message) throw new Error("Prepared commit message is empty.");
+
+  git(repo, ["commit", "-m", message]);
+  const commit = head(repo);
+  const subject = git(repo, ["show", "-s", "--format=%s", commit]);
+  const receipt = await recordGitOperation(input.workspace, {
+    taskId: input.taskId,
+    kind: "commit",
+    repo,
+    data: {
+      prepareId: input.prepareId,
+      previousHead: expectedHead,
+      commit,
+      subject,
+      paths: prep.data.paths || [],
+      stagedPatchSha256: prep.data.stagedPatchSha256,
+    },
+  });
+  return { receiptId: receipt.id, repo, previousHead: expectedHead, commit, subject, paths: prep.data.paths || [] };
+}
+
+export async function tagAnnotated(input: {
+  workspace?: string;
+  taskId: string;
+  repo: string;
+  tag: string;
+  expectedCommit: string;
+  message: string;
+}) {
+  const repo = repoRoot(input.repo);
+  const tag = validateTag(repo, input.tag);
+  const commit = git(repo, ["rev-parse", `${input.expectedCommit}^{commit}`]);
+  if (gitExit(repo, ["show-ref", "--verify", "--quiet", `refs/tags/${tag}`]) === 0) {
+    throw new Error(`Tag ${tag} already exists locally; V4.4.3 never moves tags.`);
+  }
+  git(repo, ["tag", "-a", tag, commit, "-m", input.message]);
+  const peeled = git(repo, ["rev-parse", `${tag}^{}`]);
+  if (peeled !== commit) throw new Error(`Annotated tag ${tag} did not resolve to expected commit ${commit}`);
+  const receipt = await recordGitOperation(input.workspace, {
+    taskId: input.taskId,
+    kind: "tag",
+    repo,
+    data: { tag, commit, message: input.message },
+  });
+  return { receiptId: receipt.id, repo, tag, commit, annotated: true };
+}
+
+function lsRemote(repo: string, remote: string, refs: string[]) {
+  const out = git(repo, ["ls-remote", remote, ...refs]);
+  const map = new Map<string, string>();
+  for (const line of out.split(/\r?\n/).filter(Boolean)) {
+    const [sha, ref] = line.split(/\s+/);
+    if (sha && ref) map.set(ref, sha);
+  }
+  return map;
+}
+
+export async function pushScoped(input: {
+  workspace?: string;
+  taskId: string;
+  repo: string;
+  remote: string;
+  branch: string;
+  expectedCommit: string;
+  tags?: PushTagInput[];
+  fetchFirst?: boolean;
+  allowCreateBranch?: boolean;
+}) {
+  const repo = repoRoot(input.repo);
+  const remote = safeRemote(input.remote);
+  const branch = validateBranch(repo, input.branch);
+  const expectedCommit = git(repo, ["rev-parse", `${input.expectedCommit}^{commit}`]);
+  const localBranch = git(repo, ["rev-parse", `refs/heads/${branch}^{commit}`]);
+  if (localBranch !== expectedCommit) {
+    throw new Error(`Local branch ${branch} is ${localBranch}, not expected commit ${expectedCommit}. Refusing scoped push.`);
+  }
+  git(repo, ["remote", "get-url", remote]);
+
+  if (input.fetchFirst !== false) git(repo, ["fetch", "--prune", remote, branch]);
+
+  const remoteBranch = lsRemote(repo, remote, [`refs/heads/${branch}`]).get(`refs/heads/${branch}`) || null;
+  if (!remoteBranch && !input.allowCreateBranch) {
+    throw new Error(`Remote branch ${remote}/${branch} does not exist. Pass allowCreateBranch=true only when the user explicitly requested branch creation.`);
+  }
+  if (remoteBranch && remoteBranch !== expectedCommit) {
+    if (gitExit(repo, ["merge-base", "--is-ancestor", remoteBranch, expectedCommit]) !== 0) {
+      throw new Error(`Push is not a fast-forward: remote ${remote}/${branch} at ${remoteBranch} is not an ancestor of ${expectedCommit}. No force push is supported.`);
+    }
+  }
+
+  const tags = input.tags || [];
+  const tagStates: Array<{ name: string; commit: string; remoteExisting: boolean }> = [];
+  for (const t of tags) {
+    const name = validateTag(repo, t.name);
+    const commit = git(repo, ["rev-parse", `${t.expectedCommit}^{commit}`]);
+    const localPeeled = git(repo, ["rev-parse", `${name}^{}`]);
+    if (localPeeled !== commit) throw new Error(`Local tag ${name} does not resolve to expected commit ${commit}`);
+    const remoteRefs = lsRemote(repo, remote, [`refs/tags/${name}`, `refs/tags/${name}^{}`]);
+    const existingPeeled = remoteRefs.get(`refs/tags/${name}^{}`) || remoteRefs.get(`refs/tags/${name}`) || null;
+    if (existingPeeled && existingPeeled !== commit) {
+      throw new Error(`Remote tag ${name} already exists at ${existingPeeled}; V4.4.3 never moves remote tags.`);
+    }
+    tagStates.push({ name, commit, remoteExisting: Boolean(existingPeeled) });
+  }
+
+  const outputs: string[] = [];
+  if (remoteBranch !== expectedCommit) {
+    outputs.push(git(repo, ["push", remote, `${expectedCommit}:refs/heads/${branch}`]));
+  }
+  for (const t of tagStates) {
+    if (!t.remoteExisting) outputs.push(git(repo, ["push", remote, `refs/tags/${t.name}:refs/tags/${t.name}`]));
+  }
+
+  const verifyRefs = [`refs/heads/${branch}`, ...tagStates.flatMap((t) => [`refs/tags/${t.name}`, `refs/tags/${t.name}^{}`])];
+  const verified = lsRemote(repo, remote, verifyRefs);
+  const branchAfter = verified.get(`refs/heads/${branch}`) || null;
+  if (branchAfter !== expectedCommit) throw new Error(`Remote verification failed: ${remote}/${branch} is ${branchAfter}, expected ${expectedCommit}`);
+  for (const t of tagStates) {
+    const remoteCommit = verified.get(`refs/tags/${t.name}^{}`) || verified.get(`refs/tags/${t.name}`) || null;
+    if (remoteCommit !== t.commit) throw new Error(`Remote verification failed for tag ${t.name}: ${remoteCommit} != ${t.commit}`);
+  }
+
+  const receipt = await recordGitOperation(input.workspace, {
+    taskId: input.taskId,
+    kind: "push",
+    repo,
+    data: {
+      remote,
+      branch,
+      commit: expectedCommit,
+      previousRemoteCommit: remoteBranch,
+      tags: tagStates,
+      outputs: outputs.filter(Boolean),
+      verifiedRefs: Object.fromEntries(verified),
+    },
+  });
+  return {
+    receiptId: receipt.id,
+    repo,
+    remote,
+    branch,
+    commit: expectedCommit,
+    tags: tagStates,
+    verifiedRefs: Object.fromEntries(verified),
+  };
+}
+
+export async function releaseReceipt(input: {
+  workspace?: string;
+  taskId?: string;
+  repo?: string;
+}) {
+  let ops = await listGitOperations(input.workspace, input.taskId);
+  if (input.repo) {
+    const root = repoRoot(input.repo);
+    ops = ops.filter((op) => path.normalize(op.repo) === root);
+  }
+  return {
+    taskId: input.taskId || null,
+    operations: ops,
+    summary: {
+      commits: ops.filter((o) => o.kind === "commit").map((o) => o.data),
+      tags: ops.filter((o) => o.kind === "tag").map((o) => o.data),
+      pushes: ops.filter((o) => o.kind === "push").map((o) => o.data),
+    },
+  };
+}
