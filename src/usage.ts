@@ -73,8 +73,12 @@ function modelCreditEntries(run: AnyRecord) {
   const entries = Object.entries(metrics)
     .map(([model, metric]) => [model, n((metric as AnyRecord)?.aiCredits)] as const)
     .filter(([, credits]) => credits > 0);
-  if (entries.length) return entries;
   const credits = runCredits(run);
+  if (entries.length) {
+    const attributed = entries.reduce((sum, [, value]) => sum + value, 0);
+    const remainder = Math.max(0, credits - attributed);
+    return remainder > 0.000001 ? [...entries, ["(unattributed)", remainder] as const] : entries;
+  }
   return credits > 0 ? [[String(run.model || "unknown"), credits] as const] : [];
 }
 
@@ -206,7 +210,7 @@ export async function buildGlobalUsageReport(options: {
     dayMap.set(date, { date, aiCredits: 0, runs: 0, modelCalls: 0, toolCalls: 0, durationMs: 0, models: {}, workspaces: {} });
   }
 
-  const totals = { aiCredits: 0, runs: 0, modelCalls: 0, toolCalls: 0, durationMs: 0, sessions: 0, tasks: 0, workspaces: 0, supervisorTurns: 0 };
+  const totals = { aiCredits: 0, runs: 0, modelCalls: 0, toolCalls: 0, durationMs: 0, sessions: 0, tasks: 0, workspaces: 0, sprints: 0, supervisorTurns: 0, activeDays: 0, averageCreditsPerActiveDay: 0, averageCreditsPerCalendarDay: 0 };
   const models: Record<string, number> = {};
   const roles: Record<string, number> = {};
   const profiles: Record<string, number> = {};
@@ -214,7 +218,6 @@ export async function buildGlobalUsageReport(options: {
   const taskAgg = new Map<string, AnyRecord>();
   const sessionAgg = new Map<string, AnyRecord>();
   const workspaceDetails: AnyRecord[] = [];
-  const selectedWorkerRuns: Array<{ workspace: AnyRecord; run: AnyRecord; date: string }> = [];
 
   for (const workspace of loaded) {
     let workspaceCredits = 0;
@@ -234,7 +237,6 @@ export async function buildGlobalUsageReport(options: {
 
       const credits = runCredits(run);
       const day = dayMap.get(date)!;
-      selectedWorkerRuns.push({ workspace, run, date });
       workspaceCredits += credits;
       workspaceRuns += 1;
       totals.aiCredits += credits;
@@ -333,6 +335,7 @@ export async function buildGlobalUsageReport(options: {
   totals.sessions = sessions.length;
   totals.tasks = tasks.length;
   totals.workspaces = workspaceDetails.filter((w) => w.aiCredits > 0).length;
+  totals.sprints = new Set(workspaceDetails.filter((w) => w.aiCredits > 0).map((w) => w.sprintId).filter(Boolean)).size;
 
   const days = dates.map((date) => {
     const day = dayMap.get(date)!;
@@ -343,6 +346,11 @@ export async function buildGlobalUsageReport(options: {
     };
   });
 
+  totals.activeDays = days.filter((day) => day.aiCredits > 0).length;
+  totals.averageCreditsPerActiveDay = totals.activeDays > 0 ? totals.aiCredits / totals.activeDays : 0;
+  totals.averageCreditsPerCalendarDay = dates.length > 0 ? totals.aiCredits / dates.length : 0;
+  const peakDay = [...days].sort((a, b) => b.aiCredits - a.aiCredits)[0] || null;
+
   const report: AnyRecord = {
     formatVersion: 1,
     scope: "all Copilot Orchestrator workspaces under ORCHESTRATOR_SPRINTS_ROOT",
@@ -352,6 +360,7 @@ export async function buildGlobalUsageReport(options: {
     period: options.period,
     range: { from, to, days: dates.length },
     totals,
+    peakDay: peakDay ? { date: peakDay.date, aiCredits: peakDay.aiCredits, models: peakDay.models } : null,
     models: Object.fromEntries(Object.entries(models).sort((a, b) => b[1] - a[1])),
     roles: Object.fromEntries(Object.entries(roles).sort((a, b) => b[1] - a[1])),
     profiles: Object.fromEntries(Object.entries(profiles).sort((a, b) => b[1] - a[1])),
