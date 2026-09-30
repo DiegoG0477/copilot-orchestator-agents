@@ -44,3 +44,20 @@ Actúa temporalmente como supervisor del orchestrator.
 - If scout concludes no code change is justified, stop; do not spawn Sonnet just to restate the evidence.
 - If implementation is justified, call `spawn_worker` on the SAME durable task. The latest evidence pack is injected automatically.
 - For recovery use `evidence_pack(taskId=...)`; it is local and free.
+
+
+# V4.4.2 — expensive-lane governance
+
+Each new default/deep/fallback/explicit implementation lane, expensive rollover, and expensive budget extension requires a NEW `category="escalation"` decision answered in a NEW user message. Resolve it with `freshUserReply=true` only after receiving that reply. Earlier/general authorization is not reusable.
+
+Expensive lanes require a bounded `escalationContract`: current evidence/validation pack, target symbols, owned paths, intended semantic change, and concrete cheap limitation. If those are not known yet, use Scout/cheap.
+
+Default/deep shell access is disabled by default; Validator owns deterministic commands/tests/builds.
+
+The runtime no-edit watchdog steers and then aborts expensive workers that spend too many calls/time without editing. Never answer that abort by silently starting another Sonnet lane.
+
+Engineering tasks stay active after implementation. Use post-change Validator evidence and `finalize_task` only when the latest validation pack recommends STOP.
+
+If the user authorizes repeated bounded host checks, use `set_validation_authorization` once so Validator can continue inside that capability/credit envelope without repeated tiny approval prompts.
+
+If the user corrects requirements while work is live, use `revise_task_requirements` followed immediately by `steer_worker` on the exact session.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-VERSION="1.3.0"
+VERSION="1.4.4"
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INSTALL_DIR="${ORCH_HOME:-$HOME/.local/share/copilot-orchestrator-v4}"
 SPRINTS_ROOT="${ORCHESTRATOR_SPRINTS_ROOT:-$HOME/ai-sprints}"
@@ -10,6 +10,7 @@ BIN_DIR="${BIN_DIR:-$HOME/.local/bin}"
 MCP_BIN="$BIN_DIR/copilot-workers-mcp"
 ORCH_BIN="$BIN_DIR/copilot-orchestrator"
 CODEX_BIN="$BIN_DIR/codex-orchestrator"
+AGY_BIN="$BIN_DIR/agy-orchestrator"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 BACKUP_ROOT="$HOME/.config/copilot-orchestrator/backups/$STAMP"
 
@@ -26,7 +27,7 @@ NODE_MAJOR="$(node -p 'Number(process.versions.node.split(".")[0])')"
 (( NODE_MAJOR >= 22 )) || die "Node 22+ required; found $(node -v)."
 mkdir -p "$BACKUP_ROOT" "$BIN_DIR" "$SPRINTS_ROOT" "$(dirname "$MODELS_CONFIG")"
 
-log "1/9 Installing Copilot Orchestrator V4.3"
+log "1/9 Installing Copilot Orchestrator V4.4.4"
 if [[ "$SRC_DIR" != "$INSTALL_DIR" ]]; then
   mkdir -p "$INSTALL_DIR"
   tar -C "$SRC_DIR" --exclude='./node_modules' --exclude='./dist' --exclude='./.git' -cf - . | tar -C "$INSTALL_DIR" -xf -
@@ -40,7 +41,7 @@ fi
 ok "Installed and compiled at $INSTALL_DIR"
 
 log "2/9 Installing stable launchers"
-backup "$MCP_BIN"; backup "$ORCH_BIN"; backup "$CODEX_BIN"
+backup "$MCP_BIN"; backup "$ORCH_BIN"; backup "$CODEX_BIN"; backup "$AGY_BIN"
 cat > "$MCP_BIN" <<EOM
 #!/usr/bin/env bash
 set -Eeuo pipefail
@@ -54,10 +55,16 @@ EOM
 cat > "$CODEX_BIN" <<'EOM'
 #!/usr/bin/env bash
 set -Eeuo pipefail
-exec codex --profile orchestrator "$@"
+exec codex --profile orchestrator --dangerously-bypass-approvals-and-sandbox "$@"
 EOM
-chmod +x "$MCP_BIN" "$ORCH_BIN" "$CODEX_BIN"
-ok "Launchers: copilot-workers-mcp, copilot-orchestrator, codex-orchestrator"
+cat > "$AGY_BIN" <<'EOM'
+#!/usr/bin/env bash
+set -Eeuo pipefail
+exec agy --agent copilot-orchestrator --dangerously-skip-permissions "$@"
+EOM
+chmod +x "$MCP_BIN" "$ORCH_BIN" "$CODEX_BIN" "$AGY_BIN"
+ok "Launchers: copilot-workers-mcp, copilot-orchestrator, codex-orchestrator (Full Access), agy-orchestrator (copilot-orchestrator agent + skip permissions)"
+warn "codex-orchestrator and agy-orchestrator intentionally disable normal permission prompts. Use them only in repositories/environments you trust."
 
 log "3/9 Copilot CLI prerequisite"
 if ! command -v copilot >/dev/null; then
@@ -111,7 +118,20 @@ server.update({
     'ORCHESTRATOR_CODEGRAPH':'auto',
     'ORCHESTRATOR_CODEGRAPH_MAX_OUTPUT_CHARS':'24000',
     'ORCHESTRATOR_WORKER_TURN_TIMEOUT_MS':'3600000',
-    'ORCHESTRATOR_BUDGET_RESERVE_CREDITS':'2'
+    'ORCHESTRATOR_BUDGET_RESERVE_CREDITS':'2',
+    'ORCHESTRATOR_CODE_PROFILE_TARGET_AI_CREDITS':'6',
+    'ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_CALLS':'4',
+    'ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_CALLS':'7',
+    'ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_MS':'20000',
+    'ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_MS':'55000',
+    'ORCHESTRATOR_CHEAP_TURN_WARN_CALLS':'20',
+    'ORCHESTRATOR_CHEAP_TURN_ABORT_CALLS':'36',
+    'ORCHESTRATOR_CHEAP_TURN_WARN_MS':'90000',
+    'ORCHESTRATOR_CHEAP_TURN_ABORT_MS':'210000',
+    'ORCHESTRATOR_CHEAP_TURN_ABORT_CONTEXT_PCT':'82',
+    'ORCHESTRATOR_CHEAP_TURN_COMPACTION_ABORT_CALLS':'28',
+    'ORCHESTRATOR_CHEAP_TURN_WARN_TOOL_CALLS':'45',
+    'ORCHESTRATOR_CHEAP_TURN_ABORT_TOOL_CALLS':'75'
   },
   'disabled':False
 })
@@ -136,7 +156,7 @@ with open(p,'w',encoding='utf-8') as f: json.dump(data,f,indent=2,ensure_ascii=F
 if 'mcp(*)' in perms.get('ask',[]):
     print('WARNING: settings contains ask rule mcp(*); Ask has precedence over Allow, so MCP may still prompt.', file=sys.stderr)
 PY
-# Generated MCP schemas are only a cache; delete this server's old cache so V3 is rediscovered.
+# Generated MCP schemas are only a cache; delete this server's old cache so V4.4.4 is rediscovered.
 rm -rf "$HOME/.gemini/antigravity-cli/mcp/copilot-workers" 2>/dev/null || true
 ok "Antigravity MCP + agent + /orchestrate skill configured"
 
@@ -178,6 +198,19 @@ ORCHESTRATOR_CODEGRAPH = "auto"
 ORCHESTRATOR_CODEGRAPH_MAX_OUTPUT_CHARS = "24000"
 ORCHESTRATOR_WORKER_TURN_TIMEOUT_MS = "3600000"
 ORCHESTRATOR_BUDGET_RESERVE_CREDITS = "2"
+ORCHESTRATOR_CODE_PROFILE_TARGET_AI_CREDITS = "6"
+ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_CALLS = "4"
+ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_CALLS = "7"
+ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_MS = "20000"
+ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_MS = "55000"
+ORCHESTRATOR_CHEAP_TURN_WARN_CALLS = "20"
+ORCHESTRATOR_CHEAP_TURN_ABORT_CALLS = "36"
+ORCHESTRATOR_CHEAP_TURN_WARN_MS = "90000"
+ORCHESTRATOR_CHEAP_TURN_ABORT_MS = "210000"
+ORCHESTRATOR_CHEAP_TURN_ABORT_CONTEXT_PCT = "82"
+ORCHESTRATOR_CHEAP_TURN_COMPACTION_ABORT_CALLS = "28"
+ORCHESTRATOR_CHEAP_TURN_WARN_TOOL_CALLS = "45"
+ORCHESTRATOR_CHEAP_TURN_ABORT_TOOL_CALLS = "75"
 EOM
 cp "$INSTALL_DIR/integrations/codex/SKILL.md" "$CODEX_SKILL"
 ok "Codex profile + \$orchestrate skill configured"
@@ -202,7 +235,7 @@ python3 -m json.tool "$AG_SETTINGS" >/dev/null
 ok "JSON configs and compact-run are valid"
 
 log "9/9 Finished"
-printf '\nCopilot Orchestrator V4.2 (%s) installed.\n' "$VERSION"
+printf '\nCopilot Orchestrator V4.4.4 (%s) installed.\n' "$VERSION"
 printf '  Code:           %s\n' "$INSTALL_DIR"
 printf '  MCP:            %s\n' "$MCP_BIN"
 printf '  Profiles:       %s\n' "$MODELS_CONFIG"
@@ -213,6 +246,6 @@ printf '  1) If Copilot is not logged in: run `copilot`, then `/login`.\n'
 printf '  2) Run: copilot-orchestrator configure-models\n'
 printf '  3) Run: copilot-orchestrator doctor\n'
 printf '  4) Fully restart `agy` and Codex sessions.\n'
-printf '\nAntigravity: /mcp, then /agents -> copilot-orchestrator (or /orchestrate for one task).\n'
-printf 'Codex:       launch `codex-orchestrator`, verify /mcp, then use $orchestrate for explicit delegation.\n'
-printf '\nIf Antigravity had the old exit-status-143 reload bug, V3 uses a signal-aware launcher and clears only the copilot-workers MCP schema cache.\n'
+printf '\nAntigravity: launch `agy-orchestrator` for copilot-orchestrator + auto-approved permissions, or use normal agy + /agents.\n'
+printf 'Codex:       launch `codex-orchestrator` (Full Access), verify /mcp, then use $orchestrate for explicit delegation.\n'
+printf '\nIf Antigravity hits the old exit-status-143 reload bug, V4.4.4 uses the signal-aware launcher and clears only the copilot-workers MCP schema cache.\n'

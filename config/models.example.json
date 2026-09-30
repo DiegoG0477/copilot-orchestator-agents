@@ -17,19 +17,26 @@
     },
     "cheap": {
       "model": "mai-code-1.1-flash",
-      "maxAiCredits": 30
+      "maxAiCredits": 30,
+      "targetAiCredits": 12,
+      "extensionAiCredits": 40
     },
     "default": {
       "model": "claude-sonnet-5",
-      "maxAiCredits": 30
+      "maxAiCredits": 30,
+      "targetAiCredits": 14,
+      "extensionAiCredits": 45
     },
     "deep": {
       "model": "claude-sonnet-5.5",
-      "maxAiCredits": 30
+      "maxAiCredits": 30,
+      "targetAiCredits": 18,
+      "extensionAiCredits": 50
     },
     "fallback": {
       "model": "gpt-5.6-terra",
-      "maxAiCredits": 30
+      "maxAiCredits": 30,
+      "extensionAiCredits": 45
     }
   }
 }

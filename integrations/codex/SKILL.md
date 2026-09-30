@@ -100,3 +100,253 @@ Actúa como supervisor, no como implementador.
 60. To override a scout route that did not recommend validator, ask the user and resolve with resolutionCode="route_validator"; pass routingDecisionId to spawn_validator.
 61. Validator continuation/recovery/rollover must remain role=validator and retain the exact capability allowlist. If soft target is reached, another turn requires resolutionCode="continue_validator".
 62. Use validation_pack(taskId=...) to recover validation evidence locally after restart; it costs no AI credits.
+
+
+# V4.4 selective implementation + engineering plugins
+
+## Implementation routing
+- `cheap` is now the default implementation tier.
+- When Scout/Validator has already localized the defect and recommends normal implementation, start with `profile="cheap"`.
+- `default` / Sonnet is an escalation after a meaningful cheap-worker limitation/failure, or after an explicit user `route_default` decision.
+- `deep` remains a further escalation and still requires evidence/user approval when the packs do not recommend it.
+- Respect implementation soft targets: cheap≈12, default≈14, deep≈18 AI credits. At/above target, prefer a precise handoff/rollover rather than continuing automatically.
+
+## Exact lane identity
+- Never call `rollover_worker` without the exact `sourceSessionId`. A task can contain Scout, Validator, Writer and Implementation lanes; "latest worker" is not a safe selector.
+- `approve_worker_budget` also requires the exact `sessionId`.
+- If `continue_worker` sees multiple lanes and only taskId was supplied, it intentionally refuses to guess. Pass sessionId explicitly.
+- Before a rollover or budget decision, use `worker_registry`/`task_usage(sessionId=...)` to identify the intended lane.
+
+## Engineering plugins
+Available bundled plugin IDs:
+- `ui`
+- `security-owasp`
+- `performance`
+- `dry`
+- `functional`
+- `solid`
+- `repo-style`
+
+Use `list_plugins` for the live catalog.
+
+Plugins are focused overlays, not mandatory architecture rewrites:
+- security/performance findings need evidence;
+- DRY should remove shared knowledge, not abstract coincidental similarity;
+- functional/SOLID are heuristics and must follow local architecture;
+- SOLID must not force Clean Architecture.
+
+For review/investigation, pass relevant plugins to `spawn_scout`.
+For implementation, pass relevant plugins to `spawn_worker`.
+
+## Repository style profile
+Before the first substantial implementation in a repo/branch, call `code_profile`.
+If absent, run `scan_code_profile` once. It uses a low-cost read-only Luna pass and persists a CODE_PROFILE outside the source repository.
+
+When a CODE_PROFILE exists, implementation workers automatically receive `repo-style` unless already specified. Do not rescan style every task; refresh only after material convention/architecture changes.
+
+The profile should make new code match repository-local naming, tests, errors, abstractions, state/dependency patterns and nearby idioms rather than generic AI style.
+
+
+# V4.4 hardening — multi-service contexts, live steering, requirement reconciliation
+
+## Multi-service launch directories
+The supervisor may be launched from a plain Linux directory that contains several independent Git repos/microservices. Do NOT assume the launch directory is a repository and do NOT auto-pick a sibling service.
+
+- Call `project_context()` first.
+- If it returns `requiresRepoSelection=true`, use the service/repo explicitly named by the user and call `project_context(repo="/path/to/service")`.
+- `repoCandidates` are suggestions only. Never choose among multiple services merely because one exists.
+- Once a service repo is selected, use the returned repo-specific workspace for sprint/task operations.
+- If the user later changes to another microservice, call `project_context(repo=...)` for that service and preserve the previous service sprint instead of mutating the parent Linux directory.
+
+## User corrections while a worker is still running
+A user correction is higher priority than the current worker plan.
+
+When the user corrects a requirement/contract while a worker is running:
+1. call `revise_task_requirements` with the COMPLETE corrected acceptance-criteria set so stale criteria are removed/versioned;
+2. identify the exact running session;
+3. call `steer_worker(sessionId=..., correction=...)` immediately;
+4. do NOT wait for the stale turn to finish and then pay another full worker to revert it;
+5. do NOT spawn another lane.
+
+Steering uses Copilot SDK immediate mode and is best-effort within the current turn. If the turn already committed to a tool call, the correction applies after that call.
+
+## Claude/default/deep caps
+Keep the initial hard session cap at 30 AI credits as a safety fuse. Do not raise the initial cap just to avoid rollovers.
+
+When a healthy implementation context reaches 30:
+- prefer a user-approved SAME-session extension when context is still healthy;
+- configured extension ceilings default to cheap=40, default=45, deep=50;
+- rollover is preferred only when context/cache efficiency is actually deteriorating.
+
+This preserves prompt cache/session state without exposing the first Sonnet turn to an automatic 45–50 credit runaway.
+
+
+# V4.4.2 — expensive-lane governance from measured runs
+
+## Fresh human confirmation for expensive inference
+Every NEW `default`, `deep`, `fallback`, or explicit-model implementation lane requires a newly-created escalation decision after the latest implementation result.
+
+Required flow:
+```text
+request_decision(
+  category="escalation",
+  requiresFreshUserReply=true,
+  sourceWorkerSessionId=<latest relevant implementation>
+)
+→ present the exact question/options to the user
+→ WAIT FOR A NEW USER MESSAGE
+→ resolve_decision(... freshUserReply=true ...)
+→ spawn_worker / rollover_worker / approve_worker_budget
+```
+
+Never self-resolve an escalation from an earlier/general instruction such as "finish the task" or "use Sonnet if needed". Every NEW expensive lane, every expensive rollover, and every expensive budget extension needs a fresh reply.
+
+## Expensive implementation contract
+Default/deep/fallback/explicit workers must receive `escalationContract` containing:
+- the current `EVID-*` or `VALID-*` pack;
+- exact target symbols;
+- exact owned paths;
+- intended semantic change;
+- concrete cheap-worker limitation.
+
+If these are not known, route to Scout/cheap rather than paying Sonnet for open-ended archaeology.
+
+Expensive workers have shell disabled by default. Validator owns deterministic tests/builds/reproduction. Only enable expensive-worker shell with an explicit reason when it is genuinely necessary.
+
+## No-edit watchdog
+Expensive implementation turns are monitored. A turn that spends several model calls/time without an edit is immediately steered to either make the already-justified bounded edit or produce a concise handoff. Prolonged no-edit exploration is aborted.
+
+After a watchdog abort, do not auto-spawn or auto-rollover another expensive lane.
+
+## Validation is the completion gate
+Implementation worker completion does NOT complete the durable engineering task.
+- keep the task active;
+- run post-change Validator evidence;
+- call `finalize_task` only when the latest current-code validation pack recommends `stop`.
+- do not use `update_task(status="completed")` for engineering tasks.
+
+## Durable focused-validation authorization
+When the user explicitly authorizes a bounded family of repeated host checks, persist it once with `set_validation_authorization` (for example 15 task credits, readonly+focused_tests, no ADB). Within that exact capability/budget envelope, Validator can run/continue without asking after every tiny turn.
+
+## Requirement corrections during a live worker
+When the user corrects behavior while a worker is still running:
+1. `revise_task_requirements` with the COMPLETE authoritative acceptance criteria;
+2. `steer_worker` the exact live session immediately;
+3. do not wait for stale expensive work to finish and then pay another cleanup lane.
+
+
+# V4.4.3 deterministic operations hardening
+
+## Expanded safe Validator vocabulary
+Validator may now run additional deterministic read-only/check commands without generic shell:
+- Git: `remote -v`, `branch -vv`, read-only `tag --list/--sort`, `rev-list`, `ls-remote`, `show-ref`, `for-each-ref` in addition to existing status/diff/log/show/rev-parse/ls-files.
+- Formatting/static checks under `focused_tests`: `gofmt -d`; `ruff check` without `--fix`; `ruff format --check`; and exactly `make format-check`, `make architecture-check`, `make workspace-check`.
+
+Validator still cannot mutate refs, format files in-place, run arbitrary Make targets, install/package/deploy, or use generic shell.
+
+### Negative-result rule
+Before claiming a tag/image/file/ref does not exist, Validator must use two independent read-only checks. If a second check is unavailable, report UNRESOLVED rather than FAIL. If checks disagree, reconcile narrowly before concluding.
+
+## Deterministic Git / Release lane
+Do not use supervisor shell or an AI worker for routine authorized Git mutations when the deterministic tools can express the operation.
+
+Flow:
+```text
+Scout → exact path/hunk manifest
+git_prepare_commit
+Validator → staged diff/tests
+git_commit_scoped
+git_tag_annotated
+git_push_scoped
+git_release_receipt
+Validator(finalValidation=true)
+finalize_task
+```
+
+The Git operator has no LLM call. It:
+- requires task-level durable authorization for commit/tag/push;
+- requires an exact expected HEAD;
+- rejects pre-existing staged changes, `git add .`, globs and paths outside the manifest;
+- supports exact full paths or exact one-path unified-diff hunks;
+- hashes the staged patch and refuses commit if the index changes after preparation;
+- never moves local/remote tags;
+- never force pushes;
+- preflights remote branch ancestry and verifies branch/tag refs after push;
+- writes every operation to `.orchestrator/git-operations.jsonl`.
+
+Use `git_release_receipt` for the authoritative list of commits/tags/pushes performed by this control plane.
+
+## Criterion-complete task finalization
+A narrow Validator STOP result is no longer sufficient to close engineering/mixed/investigation work.
+
+Run:
+```text
+spawn_validator(finalValidation=true, ...)
+```
+
+The final Validator must emit `FINAL_COVERAGE_JSON` with every current durable acceptance criterion exactly once as:
+- `pass` + concrete evidence;
+- `deferred` + evidence + explicit reason/dependency;
+- `fail` + evidence/reason.
+
+`finalize_task` rejects:
+- ordinary/narrow validation packs without final coverage;
+- stale requirement versions;
+- omitted criteria;
+- failed criteria;
+- deferred criteria without reasons;
+- validation older than the latest implementation or deterministic Git mutation;
+- running workers or pending task decisions.
+
+This prevents a final narrow check such as "image tag exists" from accidentally accepting a multi-front release task.
+
+
+# V4.4.4 bounded-small-model workflow
+
+## Cheap is a slice worker, not a monolithic coworker
+A cheap/MAI implementation turn should own ONE smallest coherent implementation slice. Do not ask it to finish a broad multi-subsystem objective in one `sendAndWait`.
+
+The control plane now has a cheap-turn governor. Around sustained model/time/context pressure it sends an immediate instruction to close the current slice and leave an exact handoff. Under severe pressure it aborts the turn while preserving repository edits and returns `CHEAP_TURN_GOVERNOR_HANDOFF`.
+
+When this happens:
+1. do not restart archaeology;
+2. use Validator/read-only diff inspection on the preserved current slice;
+3. consume the durable EVID/VALID packs already attached;
+4. continue or roll over cheap only for the exact remaining slice.
+
+## Incremental Scout
+A later Scout on the same durable task automatically receives the latest EVIDENCE_PACK and VALIDATION_PACK. Treat stable findings as known and investigate only the new/unresolved delta.
+
+Use `forceFullRescan=true` only when prior evidence is known stale, corrupt, or invalidated by a material architectural change. Do not repeatedly spend a million tokens rediscovering the same architecture.
+
+## Durable pack injection
+`continue_worker`, `rollover_worker`, Validator, and implementation automatically inject relevant durable packs. If the instruction names `EVID-*` or `VALID-*`, the orchestrator resolves and injects that pack. A worker must not spend a turn merely reporting that a referenced pack is unavailable.
+
+## Routing codes mean the actual tier
+Use:
+- `route_cheap` for cheap implementation;
+- `route_validator` for Validator when a separate route override is actually needed;
+- `route_default` for default/Sonnet;
+- `route_deep` for deep.
+
+Do not use `route_default` as a dummy token while actually launching cheap.
+
+If a Scout returned `user_decision`, the original fresh user-resolved scope/architecture/workflow decision can satisfy that gate directly for cheap/Validator. Expensive default/deep still require their own fresh escalation decision.
+
+## Multi-repo read-only supporting context
+Tasks may persist `supportingReadRoots`, and Scout/Validator/Writer/Implementation may receive `readRoots`.
+
+The primary `repo` is the worker's implementation/edit repository. Supporting roots are exposed only through the sandboxed `context_read` tool and are READ-ONLY. Use this for multi-repo systems such as:
+
+```text
+primary repo: gateway-core
+read-only context:
+  root/resources/spotify-proposal.md
+  gateway-full/
+  gateway-edge/
+```
+
+This avoids changing primary repo merely to read a proposal/spec or sibling component. Never infer edit permission from a supporting root.
+
+## Validation authorization
+When the user authorizes a bounded validation phase, prefer one durable `set_validation_authorization` envelope with exact capabilities and a task-level credit ceiling rather than creating a new micro-decision for every sub-credit Validator turn. Exceeding the capability/budget envelope still requires a new user decision.

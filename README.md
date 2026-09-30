@@ -1,4 +1,4 @@
-# Copilot Orchestrator V4.2
+# Copilot Orchestrator V4.4
 
 A technology-agnostic MCP control plane for delegating coding work from a lightweight supervisor (Antigravity or Codex) to autonomous GitHub Copilot workers.
 
@@ -8,7 +8,7 @@ A technology-agnostic MCP control plane for delegating coding work from a lightw
 You
  └─ Supervisor: Antigravity / Codex
       ├─ durable sprint memory (.orchestrator/)
-      ├─ task routing: cheap/default/deep/fallback
+      ├─ task routing: scout/validator/writer/cheap/default/deep/fallback
       └─ MCP: copilot-workers
            └─ GitHub Copilot SDK
                 └─ persistent worker session
@@ -65,7 +65,7 @@ The control-plane MCP now exposes 22 tools; CodeGraph is exposed separately as a
 Unzip and run:
 
 ```bash
-cd copilot-orchestrator-v3
+cd copilot-orchestator-agents
 chmod +x install.sh
 ./install.sh
 ```
@@ -73,7 +73,7 @@ chmod +x install.sh
 The installer writes the runtime to:
 
 ```text
-~/.local/share/copilot-orchestrator-v3
+~/.local/share/copilot-orchestrator-v4
 ```
 
 and creates:
@@ -82,6 +82,7 @@ and creates:
 ~/.local/bin/copilot-workers-mcp
 ~/.local/bin/copilot-orchestrator
 ~/.local/bin/codex-orchestrator
+~/.local/bin/agy-orchestrator
 ```
 
 If GitHub Copilot is not authenticated yet:
@@ -1562,3 +1563,595 @@ npm run build
 ```
 
 Fully restart Agy/Codex after installation.
+
+
+# V4.4 / 1.4.0 — selective implementation + engineering plugins
+
+V4.4 is driven by the 2026-09-29 ZombieBox V4.3 run: low-cost Scout/Validator/Writer lanes worked, but Sonnet implementation still dominated total credits. The new rule is:
+
+```text
+Scout / Validator localize the problem
+        ↓
+cheap implementation FIRST
+        ↓
+Validator
+        ↓
+green → STOP
+
+cheap exposes real complexity / fails materially
+        ↓
+default / Sonnet
+
+genuinely hard protocol/concurrency/architecture
+        ↓
+deep
+```
+
+## Implementation economics
+
+Logical soft targets now default to:
+
+```text
+cheap    12 AI credits
+default  14 AI credits
+deep     18 AI credits
+```
+
+The SDK hard cap remains >=30 because Copilot requires it. Soft targets are orchestration guards, not spending goals.
+
+When preparatory evidence/validation recommends ordinary implementation, `spawn_worker(profile="default")` is rejected until:
+- a cheap implementation attempt exists, or
+- the user explicitly resolves a `route_default` decision.
+
+`spawn_worker` itself defaults to `cheap`.
+
+## Exact lane identity
+
+A durable task can contain Scout, Validator, Writer and Implementation sessions. V4.4 no longer treats "latest worker" as a safe identity.
+
+```text
+rollover_worker(
+  taskId=...,
+  sourceSessionId="worker-...",
+  decisionId=...
+)
+```
+
+`approve_worker_budget` likewise requires an exact `sessionId`.
+
+`continue_worker(taskId=...)` works only when that task has exactly one worker session; otherwise pass `sessionId` explicitly.
+
+`task_usage(taskId=...)` prefers the latest implementation lane for its rollover recommendation instead of accidentally selecting a newer Validator/Writer/Scout lane.
+
+## Full-access supervisor launchers
+
+Installer creates:
+
+```bash
+codex-orchestrator
+agy-orchestrator
+```
+
+`codex-orchestrator` launches:
+
+```bash
+codex --profile orchestrator --dangerously-bypass-approvals-and-sandbox
+```
+
+so new Codex supervisor sessions start in Full Access without manually changing permissions.
+
+`agy-orchestrator` launches:
+
+```bash
+agy --agent copilot-orchestrator --dangerously-skip-permissions
+```
+
+so the MCP supervisor agent is selected at startup and Antigravity permission prompts are auto-approved.
+
+These commands intentionally disable normal permission prompts. Use them only in trusted repositories/environments. Normal `codex` and `agy` remain unchanged.
+
+## Engineering plugins
+
+Bundled prompt-overlay plugins:
+
+```text
+ui
+security-owasp
+performance
+dry
+functional
+solid
+repo-style
+```
+
+List them locally with:
+
+```text
+list_plugins()
+```
+
+Examples:
+
+```text
+spawn_scout(
+  plugins=["security-owasp","performance"]
+)
+
+spawn_worker(
+  profile="cheap",
+  plugins=["ui","solid","repo-style"]
+)
+```
+
+The principles are intentionally pragmatic:
+- OWASP review is evidence/threat-boundary driven.
+- Performance work should be measured or structurally justified.
+- DRY targets duplicated knowledge, not every repeated line.
+- Functional programming is used where pure transformations/explicit state help.
+- SOLID is heuristic guidance and does not force Clean Architecture.
+- UI follows the repository's design system and accessibility/focus patterns.
+
+Plugins do not create extra workers by themselves.
+
+## Durable repository CODE_PROFILE
+
+V4.4 adds:
+
+```text
+scan_code_profile
+code_profile
+```
+
+`scan_code_profile` runs one low-cost read-only Luna pass that records the repository's established:
+
+- naming/file layout;
+- error handling and logging;
+- dependency/state patterns;
+- concurrency/async idioms;
+- test naming, fixtures and assertions;
+- abstraction/DRY/functional/SOLID tendencies;
+- UI/component conventions when present;
+- representative files/symbols;
+- path-specific style differences;
+- legacy areas not to imitate.
+
+The result lives outside source control at:
+
+```text
+<workspace>/.orchestrator/code-profile.json
+```
+
+When a CODE_PROFILE exists, implementation workers automatically receive `repo-style`, even if it was not explicitly requested.
+
+Normal workflow:
+
+```text
+project_context
+↓
+code_profile
+↓
+absent? scan_code_profile once
+↓
+Scout / Validator
+↓
+cheap implementation + repo-style
+↓
+Validator
+```
+
+Do not regenerate the profile for every task; refresh only after meaningful convention/architecture changes.
+
+## Upgrade
+
+```bash
+git checkout v4.4-selective-implementation-plugins
+git pull
+npm install
+npm run check
+npm run build
+./install.sh
+```
+
+Then fully restart old supervisor sessions.
+
+For Codex:
+```bash
+cd /path/to/repo
+codex-orchestrator
+```
+
+For Antigravity:
+```bash
+cd /path/to/repo
+agy-orchestrator
+```
+
+
+## V4.4 hardening from multi-service / requirement-correction runs
+
+### Multi-service context roots
+
+A supervisor can be launched from a non-Git directory that contains several independent microservices. V4.4 no longer pretends that parent directory is a repository.
+
+`project_context()` now returns:
+
+```text
+requiresRepoSelection: true
+repo: null
+repoCandidates: [...]
+```
+
+when the launch cwd is not inside Git.
+
+Select the user-named service explicitly:
+
+```text
+project_context(repo="/home/user/work/service-a")
+```
+
+The returned branch/workspace are derived from that repo. Sibling repos are never auto-selected.
+
+### Correcting a running worker
+
+New tools:
+
+```text
+revise_task_requirements
+steer_worker
+```
+
+A user correction should be applied in this order:
+
+```text
+revise_task_requirements(full corrected acceptance criteria)
+→ steer_worker(exact active session, correction)
+→ same worker continues
+```
+
+The task stores a requirement version/history, preventing stale acceptance criteria from contradicting new constraints.
+
+`steer_worker` uses Copilot SDK immediate steering so the correction can reach a currently running turn instead of waiting for an expensive stale turn to finish.
+
+### Claude/default/deep cap strategy
+
+Initial hard cap remains 30 AI credits.
+
+Why keep 30:
+- Copilot requires at least 30;
+- one `sendAndWait` can spend most/all of the hard cap before the orchestrator regains control;
+- making the initial cap 45–50 would increase worst-case runaway cost.
+
+V4.4 instead adds user-approved same-session extension ceilings:
+
+```text
+cheap     initial 30 → approved extension 40
+default   initial 30 → approved extension 45
+deep      initial 30 → approved extension 50
+```
+
+If the context is still healthy, the budget decision recommends extending that exact cached session rather than automatically rolling over. Rollover remains preferable when context/caching is deteriorating.
+
+
+## V4.4.1 / 1.4.1 — multi-service + live-correction hardening
+
+This patch is based on a real multi-microservice run where the supervisor launched from a plain Linux parent directory and a Sonnet worker consumed ~30 credits before a user correction could be incorporated.
+
+Changes:
+- `project_context(repo=...)` now binds an explicitly named service repo.
+- A non-Git parent directory is treated as a context root, never as a fake repo.
+- `project_context()` returns `requiresRepoSelection=true` plus candidate repos when explicit selection is needed; candidates are never auto-selected.
+- New `revise_task_requirements` replaces stale acceptance criteria and versions requirement history.
+- New `steer_worker` uses Copilot SDK immediate steering to inject an authoritative user correction into the currently running turn.
+- Initial Claude/default/deep hard cap remains 30 as a safety fuse.
+- Approved same-session extension ceilings are configurable: cheap 40, default 45, deep 50.
+- When an expensive implementation session reaches 30 but context is still healthy, the budget decision prefers extending that exact cached session instead of automatically forcing rollover.
+- Rollover remains preferred when cache/context efficiency is actually deteriorating.
+
+This keeps the worst-case first-turn exposure bounded while reducing the repeated 30-credit rollover pattern seen in long Claude tasks.
+
+
+# V4.4.2 / 1.4.2 — expensive-lane governance patch
+
+This patch is driven by measured runs where Scout/Validator/cheap lanes were inexpensive while repeated Claude Sonnet sessions consumed tens of AI credits, often without editing source.
+
+## Fresh approval for every expensive lane
+
+A new `default`, `deep`, `fallback`, or explicit-model implementation lane now requires a NEW durable `escalation` decision after the latest implementation result.
+
+```text
+request_decision(category="escalation", requiresFreshUserReply=true)
+→ show the user the exact decision
+→ WAIT for a NEW user message
+→ resolve_decision(freshUserReply=true)
+→ spawn / rollover / increase expensive lane
+```
+
+Earlier broad instructions such as "finish the repair" are not reusable authorization for unlimited Sonnet sessions.
+
+The same fresh-reply rule applies to:
+- every NEW expensive implementation lane;
+- every rollover of an expensive lane;
+- every budget extension of an expensive lane.
+
+## Source-grounded escalation contract
+
+Every expensive implementation must provide:
+
+```text
+sourcePackId
+targetSymbols[]
+ownedPaths[]
+intendedSemanticChange
+cheapLimitation
+```
+
+The source pack must be the task's current EVID/VALID pack. Default/deep is therefore reserved for an already-localized semantic change, not open-ended archaeology.
+
+## Expensive shell is disabled by default
+
+```text
+default/deep implementation
+→ CodeGraph + view/grep/glob + edit
+
+Validator
+→ deterministic commands/tests/build-like checks
+```
+
+An expensive worker can receive shell only with `allowShell=true` plus an explicit reason. This prevents paying Sonnet mainly to drive `go test`, `mvn test`, Docker inspection, etc.
+
+## No-edit watchdog
+
+Expensive implementation turns are live-monitored.
+
+Defaults:
+```text
+warning: ~4 model calls and >=20s with no edit
+abort:   ~7 model calls and >=55s with no edit
+```
+
+The warning immediately steers the active worker: either make the already-justified bounded edit or return a concise handoff. Prolonged no-edit exploration is aborted rather than allowing a 20–30 credit read-only Sonnet turn.
+
+Config:
+```text
+ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_CALLS
+ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_CALLS
+ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_MS
+ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_MS
+```
+
+A watchdog abort must not be followed by an automatic new expensive lane.
+
+## Engineering task completion is validation-gated
+
+Implementation worker completion no longer marks an engineering task completed.
+
+```text
+implementation
+→ post-change Validator
+→ VALIDATION_DECISION: stop
+→ finalize_task
+→ completed
+```
+
+`finalize_task` rejects completion when:
+- no validation pack exists;
+- the validation does not recommend STOP;
+- the validation predates the latest implementation;
+- a worker is still running;
+- a task decision remains unresolved.
+
+`update_task(status="completed")` is rejected for non-documentation engineering tasks.
+
+## Durable Validator authorization
+
+Repeated focused validation can be authorized once:
+
+```text
+set_validation_authorization(
+  taskId=...,
+  maxTaskAiCredits=15,
+  capabilities=["readonly","focused_tests"],
+  note="Focused host tests for this objective; no ADB/device tests"
+)
+```
+
+Within that exact capability + cumulative task-credit envelope, Validator can spawn/continue without asking again after every small sub-credit test pass. Expanding capability, device access, or budget requires another authorization.
+
+## User corrections during active work
+
+Use:
+
+```text
+revise_task_requirements
+→ steer_worker(exact live session)
+```
+
+The current acceptance criteria are replaced atomically and the prior contract remains only in versioned history. `steer_worker` injects the correction into the currently-running Copilot turn instead of waiting for stale expensive work to finish.
+
+## Claude cap strategy remains conservative
+
+Initial hard cap stays at 30 AI credits as a safety fuse. Model profiles retain user-approved extension ceilings:
+
+```text
+cheap       30 → 40
+default     30 → 45
+deep        30 → 50
+fallback    30 → 45
+```
+
+For expensive lanes, an extension itself requires a fresh escalation decision. The goal is to preserve a healthy cached session when worthwhile without exposing the first Sonnet call to an automatic 45–50 credit runaway.
+
+
+## V4.4.3 / 1.4.3 — deterministic operations hardening
+
+V4.4.3 comes from a 40-minute real multi-repo run that used ~14 Copilot AI credits but exposed control-plane friction: safe Git/format checks were rejected by Validator, a negative Docker lookup briefly contradicted the actual image inventory, supervisor shell performed commit/tag/push, and a narrow final validation pack could technically close a much broader task.
+
+### Safe Validator expansion
+Read-only Git now includes remote/branch/tag/ref inventory, plus `rev-list` and `ls-remote`. Focused checks now include `gofmt -d`, Ruff check/format-check, and the exact Make targets `format-check`, `architecture-check`, and `workspace-check`.
+
+Negative absence claims require two independent checks or remain UNRESOLVED.
+
+### Zero-AI deterministic Git operator
+New MCP tools:
+```text
+git_prepare_commit
+git_commit_scoped
+git_tag_annotated
+git_push_scoped
+git_release_receipt
+```
+
+These tools perform deterministic Git mutations directly; no Copilot model is called.
+
+The operator refuses broad staging, unexpected HEAD/index changes, force pushes, moving tags, and unapproved task scope. Operations are durably recorded in:
+```text
+<workspace>/.orchestrator/git-operations.jsonl
+```
+
+### Complete final validation
+`spawn_validator(finalValidation=true)` must cover every current acceptance criterion in structured `FINAL_COVERAGE_JSON`. `finalize_task` accepts only a criterion-complete current pack and also checks that it is newer than the latest implementation and deterministic Git operation.
+
+V4.4.3 exposes **40 MCP tools**.
+
+
+## V4.4.4 / 1.4.4 — bounded small-model scaling
+
+V4.4.4 is based on the ~90–100 minute Spotify Soloist run in which Sonnet was no longer the dominant expense, but cheap/MAI accumulated most of the AI credits. The largest cheap turn grew to dozens of model calls and millions of input tokens. This patch focuses on keeping small models inside the high-signal conditions where they perform best.
+
+### Cheap-turn governor
+
+Cheap implementation remains the default tier, but a single cheap turn is no longer expected to finish a broad objective.
+
+Default governor thresholds:
+
+```text
+steer around:
+  20 model calls
+  45 tool calls
+  90 seconds
+  or early context/compaction pressure
+
+hard stop around:
+  36 model calls + 210 seconds
+  or 75 tool calls under sustained turn pressure
+  or compaction/context pressure around the configured boundary
+```
+
+The first threshold injects an immediate instruction to close the CURRENT coherent slice and return an exact remainder. Severe pressure aborts the turn while preserving edits and returns `CHEAP_TURN_GOVERNOR_HANDOFF`; telemetry is still persisted.
+
+The follow-up workflow is:
+
+```text
+cheap bounded slice
+→ Validator/read-only diff
+→ PASS/precise failure
+→ continue or fresh cheap rollover for exact remainder
+```
+
+not:
+
+```text
+cheap
+→ 70+ model-call monolithic loop
+```
+
+Environment overrides:
+```text
+ORCHESTRATOR_CHEAP_TURN_WARN_CALLS=20
+ORCHESTRATOR_CHEAP_TURN_ABORT_CALLS=36
+ORCHESTRATOR_CHEAP_TURN_WARN_MS=90000
+ORCHESTRATOR_CHEAP_TURN_ABORT_MS=210000
+ORCHESTRATOR_CHEAP_TURN_ABORT_CONTEXT_PCT=82
+ORCHESTRATOR_CHEAP_TURN_COMPACTION_ABORT_CALLS=28
+ORCHESTRATOR_CHEAP_TURN_WARN_TOOL_CALLS=45
+ORCHESTRATOR_CHEAP_TURN_ABORT_TOOL_CALLS=75
+```
+
+### Incremental Scout
+
+Later Scout passes on the same task automatically receive the latest EVIDENCE_PACK and VALIDATION_PACK and are explicitly instructed to inspect only the new/unresolved delta.
+
+`forceFullRescan=true` is reserved for evidence known to be stale/corrupt or invalidated by a material architectural change.
+
+This reduces repeated repo archaeology as tasks become larger and longer-lived.
+
+### Automatic durable-pack injection
+
+The orchestrator now resolves durable pack ids rather than relying on physical Copilot-session memory.
+
+If a continuation/rollover/Validator/implementation instruction mentions an `EVID-*` or `VALID-*`, its contents are injected into the prompt when it belongs to that task. Latest packs are also included where appropriate.
+
+This prevents wasting a worker turn on “I cannot see EVID-xxxx”.
+
+### Correct routing semantics
+
+Routing now distinguishes authorization from model tier:
+
+```text
+route_cheap      → cheap implementation
+route_validator  → deterministic Validator override
+route_default    → default/Sonnet
+route_deep       → deep
+```
+
+`route_default` is no longer the fake token for a worker that actually uses cheap.
+
+When Scout returns `user_decision`, the original fresh user-resolved scope/architecture/workflow decision can satisfy the gate directly for cheap or Validator. Default/deep retain V4.4.2's separate fresh escalation requirement.
+
+### Read-only multi-repo supporting roots
+
+Tasks can persist `supportingReadRoots`; worker calls can add `readRoots`.
+
+Supporting roots are made available through a worker-local custom tool:
+
+```text
+context_read
+```
+
+It supports bounded read/list/grep over explicitly attached files/directories while enforcing canonical-path containment. It cannot edit or execute anything in those roots.
+
+Example:
+
+```text
+primary repo:
+  gateway-core
+
+READ-ONLY support:
+  /home/diego/zombie-tv-project/resources/spotify-proposal.md
+  /home/diego/zombie-tv-project/gateway-full
+  /home/diego/zombie-tv-project/gateway-edge
+```
+
+The worker still edits only its primary repository. This is intended for real multi-repo workspaces where specifications, packaging and sibling implementations are relevant context but not edit targets.
+
+### Durable validation envelopes
+
+For a user-authorized validation phase, prefer `set_validation_authorization` with exact capabilities and a task-level AI-credit ceiling. Validator can then perform the bounded test/read-only loop without repeated micro-decisions until the envelope is exhausted.
+
+### Combined V4.4.4 path
+
+```text
+project_context / objective
+↓
+CODE_PROFILE
+↓
+Scout (incremental + support roots)
+↓
+Validator when deterministic evidence is needed
+↓
+cheap ONE bounded implementation slice
+↓
+Validator
+↓
+repeat exact cheap slice if necessary
+↓
+fresh user-approved Sonnet only for a demonstrated cheap limitation
+↓
+deterministic Git operator
+↓
+Validator(finalValidation=true)
+↓
+finalize_task
+```
+
+V4.4.4 keeps **40 MCP control-plane tools**. `context_read` is a worker-local restricted tool and therefore does not increase the `/mcp` control-plane count.

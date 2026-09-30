@@ -472,3 +472,229 @@ Validator output is stored under:
 Use `validation_pack` to recover it without inference.
 
 Once a validation pack exists, implementation routing uses its `recommendedAction` ahead of the earlier scout route. Sonnet should receive the evidence+validation packs and perform only the actual code change/debugging work that remains.
+
+
+# V4.4 selective intelligence contract
+
+## Expensive implementation is escalation, not default
+
+After evidence/validation has localized the problem:
+
+```text
+precise evidence
+  → cheap implementation
+  → validator
+  → stop if green
+
+cheap cannot complete safely / reveals real complexity
+  → default (Sonnet)
+
+hard protocol/concurrency/architecture
+  → deep
+```
+
+A Scout/Validator `default` recommendation means "normal implementation is justified"; V4.4 still attempts the cheap tier first unless the user explicitly authorizes direct default/Sonnet.
+
+Soft targets:
+- cheap: 12
+- default: 14
+- deep: 18
+
+## Lane identity
+A task is a container of role lanes, not one ambiguous "latest worker". Rollover, continuation, and budget mutations must target an exact session whenever multiple lanes exist.
+
+## Plugins
+Bundled engineering overlays:
+UI, OWASP/security, performance, DRY, functional programming, SOLID, repository style.
+
+These overlays modify review/implementation criteria only. They do not create extra workers by themselves.
+
+## Repository CODE_PROFILE
+A low-cost Scout-derived CODE_PROFILE is persisted in the orchestrator workspace. It records local naming, error handling, testing, state/dependency, UI, abstraction and style patterns. When present, implementation automatically receives the repo-style plugin so generated code follows local practice.
+
+Do not treat legacy/buggy code as a convention merely because it exists; the style profiler must distinguish representative patterns from legacy exceptions.
+
+
+# V4.4 operational hardening from real sessions
+
+## Context root is not necessarily a repository
+A launch directory can be a Linux workspace containing multiple sibling Git microservices.
+
+```text
+/home/user/project-family/
+├── service-a/.git
+├── service-b/.git
+└── web-app/.git
+```
+
+The parent directory is a CONTEXT ROOT, not a fake repo.
+
+`project_context()` returns `requiresRepoSelection=true` when no Git repo contains the launch cwd. It may list candidates but must not choose one automatically.
+
+Use:
+```text
+project_context(repo="/.../service-b")
+```
+when the user identifies the service.
+
+Each selected repo gets its own repo+branch-derived sprint workspace.
+
+## Requirements are versioned, not contradicted
+When the user corrects a requirement, replace the authoritative acceptance criteria with `revise_task_requirements`.
+
+The previous goal/criteria are retained in requirement history for audit, but workers receive only the current set plus current constraints. Do not accumulate mutually contradictory acceptance criteria.
+
+## Steering active workers
+Use `steer_worker` for an authoritative correction while a Copilot worker is still running.
+
+The SDK's immediate steering mode injects the correction into the active turn. This is preferred over paying for a stale full turn and then a second cleanup turn.
+
+## Claude budget strategy
+Initial hard cap stays 30 because it limits worst-case spend of the first expensive turn.
+
+After 30, if the exact session remains healthy (no compaction, low context utilization, reasonable cache reuse), ask the user whether to extend the SAME session using its profile extension ceiling:
+- cheap 40
+- default 45
+- deep 50
+
+Do not force rollover just because the 30-credit safety fuse was reached. Do not start new Sonnet sessions repeatedly for every small remainder.
+
+
+# V4.4.2 measured-cost governance
+
+## Sonnet/default/deep is a human-gated escalation every time
+A cheap limitation is necessary but not sufficient to spend another expensive session. Every new default/deep/fallback/explicit lane, expensive rollover, and expensive same-session budget extension needs a fresh escalation decision created after the latest implementation result and answered by a new user message.
+
+Broad prior instructions are not reusable permission for unlimited Sonnet sessions.
+
+## Source-grounded expensive contract
+An expensive lane must start from a current EVID/VALID pack and name target symbols, owned paths, intended semantic change, and the exact cheap limitation. Open-ended discovery belongs to Scout/cheap.
+
+## No-edit watchdog
+Expensive implementation is live-monitored. Several calls with no edit trigger immediate steering; prolonged no-edit exploration aborts. A watchdog abort is a signal to hand off/re-route, not to start another expensive lane automatically.
+
+## Acceptance != worker completion
+A worker ending a turn never means the engineering task is accepted. Engineering tasks remain active until a post-change Validator pack for the current code says STOP and `finalize_task` passes.
+
+## Validation envelopes
+Explicit user authorization can establish a bounded Validator envelope with `set_validation_authorization`. This removes repeated sub-credit approval prompts while preserving capability and cumulative task-credit limits.
+
+## Live requirement correction
+Replace stale acceptance criteria with `revise_task_requirements`, then steer the running worker with `steer_worker`. Keep the old contract only in requirement history, not as simultaneously-active instructions.
+
+
+# V4.4.3 deterministic operations hardening
+
+## Expanded safe Validator vocabulary
+Validator may now run additional deterministic read-only/check commands without generic shell:
+- Git: `remote -v`, `branch -vv`, read-only `tag --list/--sort`, `rev-list`, `ls-remote`, `show-ref`, `for-each-ref` in addition to existing status/diff/log/show/rev-parse/ls-files.
+- Formatting/static checks under `focused_tests`: `gofmt -d`; `ruff check` without `--fix`; `ruff format --check`; and exactly `make format-check`, `make architecture-check`, `make workspace-check`.
+
+Validator still cannot mutate refs, format files in-place, run arbitrary Make targets, install/package/deploy, or use generic shell.
+
+### Negative-result rule
+Before claiming a tag/image/file/ref does not exist, Validator must use two independent read-only checks. If a second check is unavailable, report UNRESOLVED rather than FAIL. If checks disagree, reconcile narrowly before concluding.
+
+## Deterministic Git / Release lane
+Do not use supervisor shell or an AI worker for routine authorized Git mutations when the deterministic tools can express the operation.
+
+Flow:
+```text
+Scout → exact path/hunk manifest
+git_prepare_commit
+Validator → staged diff/tests
+git_commit_scoped
+git_tag_annotated
+git_push_scoped
+git_release_receipt
+Validator(finalValidation=true)
+finalize_task
+```
+
+The Git operator has no LLM call. It:
+- requires task-level durable authorization for commit/tag/push;
+- requires an exact expected HEAD;
+- rejects pre-existing staged changes, `git add .`, globs and paths outside the manifest;
+- supports exact full paths or exact one-path unified-diff hunks;
+- hashes the staged patch and refuses commit if the index changes after preparation;
+- never moves local/remote tags;
+- never force pushes;
+- preflights remote branch ancestry and verifies branch/tag refs after push;
+- writes every operation to `.orchestrator/git-operations.jsonl`.
+
+Use `git_release_receipt` for the authoritative list of commits/tags/pushes performed by this control plane.
+
+## Criterion-complete task finalization
+A narrow Validator STOP result is no longer sufficient to close engineering/mixed/investigation work.
+
+Run:
+```text
+spawn_validator(finalValidation=true, ...)
+```
+
+The final Validator must emit `FINAL_COVERAGE_JSON` with every current durable acceptance criterion exactly once as:
+- `pass` + concrete evidence;
+- `deferred` + evidence + explicit reason/dependency;
+- `fail` + evidence/reason.
+
+`finalize_task` rejects:
+- ordinary/narrow validation packs without final coverage;
+- stale requirement versions;
+- omitted criteria;
+- failed criteria;
+- deferred criteria without reasons;
+- validation older than the latest implementation or deterministic Git mutation;
+- running workers or pending task decisions.
+
+This prevents a final narrow check such as "image tag exists" from accidentally accepting a multi-front release task.
+
+
+# V4.4.4 bounded-small-model workflow
+
+## Cheap is a slice worker, not a monolithic coworker
+A cheap/MAI implementation turn should own ONE smallest coherent implementation slice. Do not ask it to finish a broad multi-subsystem objective in one `sendAndWait`.
+
+The control plane now has a cheap-turn governor. Around sustained model/time/context pressure it sends an immediate instruction to close the current slice and leave an exact handoff. Under severe pressure it aborts the turn while preserving repository edits and returns `CHEAP_TURN_GOVERNOR_HANDOFF`.
+
+When this happens:
+1. do not restart archaeology;
+2. use Validator/read-only diff inspection on the preserved current slice;
+3. consume the durable EVID/VALID packs already attached;
+4. continue or roll over cheap only for the exact remaining slice.
+
+## Incremental Scout
+A later Scout on the same durable task automatically receives the latest EVIDENCE_PACK and VALIDATION_PACK. Treat stable findings as known and investigate only the new/unresolved delta.
+
+Use `forceFullRescan=true` only when prior evidence is known stale, corrupt, or invalidated by a material architectural change. Do not repeatedly spend a million tokens rediscovering the same architecture.
+
+## Durable pack injection
+`continue_worker`, `rollover_worker`, Validator, and implementation automatically inject relevant durable packs. If the instruction names `EVID-*` or `VALID-*`, the orchestrator resolves and injects that pack. A worker must not spend a turn merely reporting that a referenced pack is unavailable.
+
+## Routing codes mean the actual tier
+Use:
+- `route_cheap` for cheap implementation;
+- `route_validator` for Validator when a separate route override is actually needed;
+- `route_default` for default/Sonnet;
+- `route_deep` for deep.
+
+Do not use `route_default` as a dummy token while actually launching cheap.
+
+If a Scout returned `user_decision`, the original fresh user-resolved scope/architecture/workflow decision can satisfy that gate directly for cheap/Validator. Expensive default/deep still require their own fresh escalation decision.
+
+## Multi-repo read-only supporting context
+Tasks may persist `supportingReadRoots`, and Scout/Validator/Writer/Implementation may receive `readRoots`.
+
+The primary `repo` is the worker's implementation/edit repository. Supporting roots are exposed only through the sandboxed `context_read` tool and are READ-ONLY. Use this for multi-repo systems such as:
+
+```text
+primary repo: gateway-core
+read-only context:
+  root/resources/spotify-proposal.md
+  gateway-full/
+  gateway-edge/
+```
+
+This avoids changing primary repo merely to read a proposal/spec or sibling component. Never infer edit permission from a supporting root.
+
+## Validation authorization
+When the user authorizes a bounded validation phase, prefer one durable `set_validation_authorization` envelope with exact capabilities and a task-level credit ceiling rather than creating a new micro-decision for every sub-credit Validator turn. Exceeding the capability/budget envelope still requires a new user decision.

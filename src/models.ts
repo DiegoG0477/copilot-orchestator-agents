@@ -8,6 +8,8 @@ export type ModelProfile = {
   maxAiCredits?: number;
   /** Advisory orchestrator target; may be lower than the SDK hard minimum. */
   targetAiCredits?: number;
+  /** User-approval extension ceiling for a healthy existing session. */
+  extensionAiCredits?: number;
 };
 
 export type ModelProfilesFile = {
@@ -40,7 +42,7 @@ export async function loadModelProfiles(): Promise<ModelProfilesFile> {
   return parsed;
 }
 
-export async function resolveModelProfile(profile: string): Promise<{ profile: string; model: string; maxAiCredits?: number; targetAiCredits?: number }> {
+export async function resolveModelProfile(profile: string): Promise<{ profile: string; model: string; maxAiCredits?: number; targetAiCredits?: number; extensionAiCredits?: number }> {
   const config = await loadModelProfiles();
   const value = config.profiles[profile];
   if (!value) {
@@ -49,5 +51,5 @@ export async function resolveModelProfile(profile: string): Promise<{ profile: s
   if (!value.model || typeof value.model !== "string") {
     throw new Error(`Profile '${profile}' has no valid model id in ${modelProfilesPath()}`);
   }
-  return { profile, model: value.model, maxAiCredits: value.maxAiCredits, targetAiCredits: value.targetAiCredits };
+  return { profile, model: value.model, maxAiCredits: value.maxAiCredits, targetAiCredits: value.targetAiCredits, extensionAiCredits: value.extensionAiCredits };
 }

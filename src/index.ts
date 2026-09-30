@@ -1,4 +1,6 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { readdirSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,14 +15,17 @@ import {
   ensureSprint,
   latestEvidencePackForTask,
   latestValidationPackForTask,
+  loadCodeProfile,
   loadEvidencePack,
   loadValidationPack,
+  listGitOperations,
   listRuns,
   listTasks,
   listWorkers,
   loadSprint,
   loadTask,
   resolveWorkspace,
+  saveCodeProfile,
   saveEvidencePack,
   saveRun,
   saveValidationPack,
@@ -37,16 +42,34 @@ import { aggregateRunTelemetry, attachTurnTelemetry, recommendRollover, safeUsag
 import { ensureCodegraph, makeCodegraphTool } from "./codegraph.js";
 import { makeReadonlyGitTool, parseScoutRoutingDecision, SCOUT_POLICY } from "./scout.js";
 import { makeWriterFileTool, WRITER_POLICY } from "./writer.js";
-import { makeValidatorExecTool, parseValidationDecision, VALIDATOR_POLICY, type ValidatorCapability } from "./validator.js";
+import { makeValidatorExecTool, parseFinalCoverage, parseValidationDecision, VALIDATOR_POLICY, type ValidatorCapability } from "./validator.js";
+import { commitScoped, prepareScopedCommit, pushScoped, releaseReceipt, tagAnnotated } from "./gitops.js";
+import { loadPluginOverlay, normalizePluginIds, pluginCatalog } from "./plugins.js";
+import { CODE_PROFILE_POLICY } from "./style.js";
+import { describeReadRoots, makeContextReadTool, resolveReadRoots, type ReadRootSpec } from "./readroots.js";
 
 const MCP_INSTANCE_ID = `mcp-${randomUUID()}`;
 const MCP_STARTED_AT = new Date().toISOString();
 const WORKER_TURN_TIMEOUT_MS = Math.max(60_000, Number(process.env.ORCHESTRATOR_WORKER_TURN_TIMEOUT_MS || 60 * 60 * 1000));
 const WORKER_BUDGET_RESERVE_CREDITS = Math.max(0.5, Number(process.env.ORCHESTRATOR_BUDGET_RESERVE_CREDITS || 2));
 const SCOUT_OUTPUT_MAX_CHARS = Math.max(6000, Number(process.env.ORCHESTRATOR_SCOUT_OUTPUT_MAX_CHARS || 18000));
+const CODE_PROFILE_TARGET_AI_CREDITS = Math.max(1, Number(process.env.ORCHESTRATOR_CODE_PROFILE_TARGET_AI_CREDITS || 6));
+const EXPENSIVE_NO_EDIT_WARN_CALLS = Math.max(3, Number(process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_CALLS || 4));
+const EXPENSIVE_NO_EDIT_ABORT_CALLS = Math.max(EXPENSIVE_NO_EDIT_WARN_CALLS + 1, Number(process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_CALLS || 7));
+const EXPENSIVE_NO_EDIT_WARN_MS = Math.max(15_000, Number(process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_MS || 20_000));
+const EXPENSIVE_NO_EDIT_ABORT_MS = Math.max(EXPENSIVE_NO_EDIT_WARN_MS + 15_000, Number(process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_MS || 55_000));
+const CHEAP_TURN_WARN_CALLS = Math.max(8, Number(process.env.ORCHESTRATOR_CHEAP_TURN_WARN_CALLS || 20));
+const CHEAP_TURN_ABORT_CALLS = Math.max(CHEAP_TURN_WARN_CALLS + 4, Number(process.env.ORCHESTRATOR_CHEAP_TURN_ABORT_CALLS || 36));
+const CHEAP_TURN_WARN_MS = Math.max(45_000, Number(process.env.ORCHESTRATOR_CHEAP_TURN_WARN_MS || 90_000));
+const CHEAP_TURN_ABORT_MS = Math.max(CHEAP_TURN_WARN_MS + 60_000, Number(process.env.ORCHESTRATOR_CHEAP_TURN_ABORT_MS || 210_000));
+const CHEAP_TURN_ABORT_CONTEXT_PCT = Math.min(95, Math.max(65, Number(process.env.ORCHESTRATOR_CHEAP_TURN_ABORT_CONTEXT_PCT || 82)));
+const CHEAP_TURN_COMPACTION_ABORT_CALLS = Math.max(12, Number(process.env.ORCHESTRATOR_CHEAP_TURN_COMPACTION_ABORT_CALLS || 28));
+const CHEAP_TURN_WARN_TOOL_CALLS = Math.max(20, Number(process.env.ORCHESTRATOR_CHEAP_TURN_WARN_TOOL_CALLS || 45));
+const CHEAP_TURN_ABORT_TOOL_CALLS = Math.max(CHEAP_TURN_WARN_TOOL_CALLS + 10, Number(process.env.ORCHESTRATOR_CHEAP_TURN_ABORT_TOOL_CALLS || 75));
 
 let client: CopilotClient | null = null;
 let clientStart: Promise<CopilotClient> | null = null;
+const liveWorkerSessions = new Map<string, any>();
 
 async function getClient(): Promise<CopilotClient> {
   if (client) return client;
@@ -118,6 +141,75 @@ Final report must be concise and include:
 - no long raw logs.
 `.trim();
 
+async function validationAuthorizationStatus(
+  workspace: string | undefined,
+  task: any,
+  requestedCapabilities: string[] = [],
+) {
+  const auth = task?.validationAuthorization;
+  if (!auth?.enabled) return { allowed: false, reason: "not_authorized", spent: 0, remaining: 0, auth: null };
+  const allowedCaps = new Set<string>(auth.capabilities || []);
+  const missing = requestedCapabilities.filter((cap) => !allowedCaps.has(cap));
+  if (missing.length) return { allowed: false, reason: `capabilities_not_authorized:${missing.join(",")}`, spent: 0, remaining: 0, auth };
+
+  const runs = (await listRuns(workspace)).filter((run) =>
+    run.taskId === task.id && (
+      run.role === "validator" ||
+      String(run.kind || "").startsWith("worker.validator")
+    )
+  );
+  const spent = runs.reduce((sum, run) => sum + Number(run.aiCredits || run.telemetry?.usage?.aiCredits || 0), 0);
+  const maxTaskAiCredits = Math.max(0, Number(auth.maxTaskAiCredits || 0));
+  return {
+    allowed: spent < maxTaskAiCredits,
+    reason: spent < maxTaskAiCredits ? "authorized" : "task_validation_budget_exhausted",
+    spent,
+    remaining: Math.max(0, maxTaskAiCredits - spent),
+    auth,
+  };
+}
+
+async function pluginContext(workspace: string | undefined, pluginIds: string[] | undefined | null) {
+  const effectiveWorkspace = workspace || currentProjectContext().workspace;
+  const ids = normalizePluginIds(pluginIds);
+  const profile = ids.includes("repo-style") ? await loadCodeProfile(effectiveWorkspace) : null;
+  const overlay = await loadPluginOverlay(ids, profile?.content || null);
+  return { ids: overlay.ids, text: overlay.text, codeProfileId: profile ? profile.generatedAt : null };
+}
+
+function implementationRank(profile: string | null | undefined) {
+  const rank: Record<string, number> = { cheap: 0, default: 1, deep: 2, fallback: 2, explicit: 2 };
+  return rank[profile || ""] ?? 99;
+}
+
+function requireTaskGitAuthorization(task: any, action: "commit" | "tag" | "push") {
+  const approvedText = [
+    task?.goal || "",
+    ...(task?.acceptanceCriteria || []),
+    ...(task?.approvedScopeChanges || []),
+  ].join("\n").toLowerCase();
+  const constraints = (task?.constraints || []).join("\n").toLowerCase();
+  const approvedScope = (task?.approvedScopeChanges || []).join("\n").toLowerCase();
+
+  const actionPatterns: Record<string, RegExp> = {
+    commit: /\bcommit(?:s|ted|ting)?\b/,
+    tag: /\btag(?:s|ged|ging)?\b/,
+    push: /\bpush(?:es|ed|ing)?\b/,
+  };
+  if (!actionPatterns[action].test(approvedText)) {
+    throw new Error(`Task ${task?.id || "(unknown)"} does not durably authorize Git ${action}. Put the requested operation in the task goal/acceptance criteria or an explicitly approved scope change first.`);
+  }
+
+  const blockPatterns: Record<string, RegExp> = {
+    commit: /\b(?:do not|don't|no)\s+commit(?:s|ting)?\b/,
+    tag: /\b(?:do not|don't|no)\s+tag(?:s|ging)?\b/,
+    push: /\b(?:do not|don't|no)\s+push(?:es|ing)?\b/,
+  };
+  if (blockPatterns[action].test(constraints) && !actionPatterns[action].test(approvedScope)) {
+    throw new Error(`Task ${task.id} still contains a blocking Git ${action} constraint and no later approved scope change authorizes it.`);
+  }
+}
+
 function textResult(value: unknown) {
   return {
     content: [{ type: "text" as const, text: typeof value === "string" ? value : JSON.stringify(value, null, 2) }],
@@ -134,30 +226,36 @@ function workerSessionTools(
   repo: string,
   allowedPaths: string[] = [],
   validatorCapabilities: ValidatorCapability[] = [],
+  implementationAllowShell = true,
+  readRoots: ReadRootSpec[] = [],
 ) {
+  const readTools = readRoots.length ? [makeContextReadTool(readRoots)] : [];
+  const readNames = readRoots.length ? ["context_read"] : [];
   if (role === "scout") {
     return {
-      tools: [makeCodegraphTool(repo), makeReadonlyGitTool(repo)],
-      availableTools: ["view", "grep", "glob", "codegraph_explore", "git_inspect"],
+      tools: [makeCodegraphTool(repo), makeReadonlyGitTool(repo), ...readTools],
+      availableTools: ["view", "grep", "glob", "codegraph_explore", "git_inspect", ...readNames],
     };
   }
   if (role === "validator") {
     if (!validatorCapabilities.length) throw new Error("Validator session requires at least one explicit capability.");
     return {
-      tools: [makeValidatorExecTool(repo, validatorCapabilities)],
-      availableTools: ["view", "grep", "glob", "validator_exec"],
+      tools: [makeValidatorExecTool(repo, validatorCapabilities), ...readTools],
+      availableTools: ["view", "grep", "glob", "validator_exec", ...readNames],
     };
   }
   if (role === "writer") {
     if (!allowedPaths.length) throw new Error("Writer session requires a non-empty allowedPaths allowlist.");
     return {
-      tools: [makeWriterFileTool(repo, allowedPaths)],
-      availableTools: ["view", "grep", "glob", "docs_write_file"],
+      tools: [makeWriterFileTool(repo, allowedPaths), ...readTools],
+      availableTools: ["view", "grep", "glob", "docs_write_file", ...readNames],
     };
   }
   return {
-    tools: [makeCodegraphTool(repo)],
-    availableTools: ["bash", "edit", "view", "grep", "glob", "codegraph_explore"],
+    tools: [makeCodegraphTool(repo), ...readTools],
+    availableTools: implementationAllowShell
+      ? ["bash", "edit", "view", "grep", "glob", "codegraph_explore", ...readNames]
+      : ["edit", "view", "grep", "glob", "codegraph_explore", ...readNames],
   };
 }
 
@@ -186,13 +284,152 @@ function expandHome(value: string) {
   return value;
 }
 
+function safeSegment(value: string) {
+  return String(value || "repo")
+    .trim()
+    .replace(/[^a-zA-Z0-9._-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 80) || "repo";
+}
+
+function gitValue(args: string[], cwd: string) {
+  try {
+    return execFileSync("git", ["-C", cwd, ...args], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    return "";
+  }
+}
+
+function resolveGitRepo(candidate: string) {
+  const root = gitValue(["rev-parse", "--show-toplevel"], candidate);
+  if (!root) return null;
+  const branch = gitValue(["branch", "--show-current"], root) || gitValue(["rev-parse", "--short", "HEAD"], root) || "detached";
+  return { repo: path.normalize(root), branch };
+}
+
+function workspaceForRepo(repo: string, branch: string) {
+  const sprintsRoot = path.resolve(process.env.ORCHESTRATOR_SPRINTS_ROOT || path.join(os.homedir(), "ai-sprints"));
+  const repoHash = createHash("sha256").update(repo).digest("hex").slice(0, 8);
+  return path.join(sprintsRoot, `${safeSegment(path.basename(repo))}-${safeSegment(branch)}-${repoHash}`);
+}
+
+function discoverGitRepos(root: string, maxDepth = 2, maxResults = 40) {
+  const out = new Set<string>();
+  const ignored = new Set([".git", "node_modules", "target", "build", "dist", ".next", ".gradle", ".idea", ".vscode", "vendor"]);
+  const visit = (dir: string, depth: number) => {
+    if (out.size >= maxResults || depth > maxDepth) return;
+    let entries: any[] = [];
+    try { entries = readdirSync(dir, { withFileTypes: true }) as any[]; } catch { return; }
+    for (const entry of entries) {
+      if (out.size >= maxResults) break;
+      if (!entry.isDirectory() || ignored.has(entry.name) || entry.name.startsWith(".")) continue;
+      const child = path.join(dir, entry.name);
+      const detected = resolveGitRepo(child);
+      if (detected?.repo) {
+        out.add(detected.repo);
+        continue;
+      }
+      visit(child, depth + 1);
+    }
+  };
+  visit(root, 1);
+  return [...out].sort();
+}
+
+function deriveProjectContext(repoOverride?: string | null) {
+  const launchCwd = process.env.ORCHESTRATOR_LAUNCH_CWD || process.cwd();
+  const contextRoot = process.env.ORCHESTRATOR_CONTEXT_ROOT || launchCwd;
+  const explicit = repoOverride?.trim();
+  const candidate = explicit ? resolveRepoPath(explicit) : (process.env.ORCHESTRATOR_REPO || launchCwd);
+  const detected = resolveGitRepo(candidate);
+  if (explicit && !detected) {
+    throw new Error(`project_context repo '${candidate}' is not inside a Git repository. In a multi-service directory, pass the specific service repository path named by the user.`);
+  }
+  if (detected) {
+    return {
+      launchCwd,
+      contextRoot,
+      repo: detected.repo,
+      branch: detected.branch,
+      workspace: workspaceForRepo(detected.repo, detected.branch),
+      requiresRepoSelection: false,
+      repoCandidates: [] as string[],
+      mcpInstanceId: MCP_INSTANCE_ID,
+      mcpStartedAt: MCP_STARTED_AT,
+    };
+  }
+  return {
+    launchCwd,
+    contextRoot,
+    repo: null as string | null,
+    branch: null as string | null,
+    workspace: resolveWorkspace(),
+    requiresRepoSelection: true,
+    repoCandidates: discoverGitRepos(contextRoot),
+    mcpInstanceId: MCP_INSTANCE_ID,
+    mcpStartedAt: MCP_STARTED_AT,
+  };
+}
+
 function resolveRepoPath(repo?: string | null) {
-  const fallback = process.env.ORCHESTRATOR_REPO || process.env.ORCHESTRATOR_LAUNCH_CWD || process.cwd();
+  const fallback = process.env.ORCHESTRATOR_REPO || "";
   const raw = repo?.trim() || fallback;
+  if (!raw) {
+    throw new Error("No repository is selected. This launch context may contain multiple microservices. Call project_context(repo='/path/to/the/service-repo') using the service named by the user.");
+  }
   const expanded = expandHome(raw);
   if (path.isAbsolute(expanded)) return path.normalize(expanded);
   const base = process.env.ORCHESTRATOR_LAUNCH_CWD || process.cwd();
   return path.resolve(base, expanded);
+}
+
+function resolveSupportPath(value: string) {
+  const expanded = expandHome(value.trim());
+  if (path.isAbsolute(expanded)) return path.normalize(expanded);
+  const base = process.env.ORCHESTRATOR_CONTEXT_ROOT || process.env.ORCHESTRATOR_LAUNCH_CWD || process.cwd();
+  return path.resolve(base, expanded);
+}
+
+async function effectiveReadRoots(task: any, extra: string[] = []) {
+  const raw = [...(task?.supportingReadRoots || []), ...extra]
+    .map((x) => String(x || "").trim())
+    .filter(Boolean)
+    .map(resolveSupportPath);
+  return resolveReadRoots([...new Set(raw)]);
+}
+
+async function durablePackContext(
+  workspace: string | undefined,
+  taskId: string | undefined,
+  text: string,
+  options: { includeLatest?: boolean; maxEach?: number } = {},
+) {
+  if (!taskId) return "- None.";
+  const maxEach = options.maxEach ?? 6000;
+  const ids = new Set<string>();
+  for (const match of String(text || "").matchAll(/\b(?:EVID|VALID)-[A-Za-z0-9_-]+\b/g)) ids.add(match[0]);
+
+  if (options.includeLatest !== false) {
+    const latestEvidence = await latestEvidencePackForTask(workspace, taskId);
+    const latestValidation = await latestValidationPackForTask(workspace, taskId);
+    if (latestEvidence?.id) ids.add(latestEvidence.id);
+    if (latestValidation?.id) ids.add(latestValidation.id);
+  }
+
+  const sections: string[] = [];
+  for (const id of ids) {
+    const pack = id.startsWith("EVID-")
+      ? await loadEvidencePack(workspace, id)
+      : id.startsWith("VALID-")
+        ? await loadValidationPack(workspace, id)
+        : null;
+    if (!pack || pack.taskId !== taskId) continue;
+    sections.push(`[${id}]\n${clip(pack.content || "", maxEach)}`);
+  }
+  return sections.length ? sections.join("\n\n---\n\n") : "- None.";
 }
 
 function requireObjectiveMatch(
@@ -222,32 +459,139 @@ function requireObjectiveForNewTask(objectiveKey: string | undefined, operation:
   return key;
 }
 
-function currentProjectContext() {
-  return {
-    launchCwd: process.env.ORCHESTRATOR_LAUNCH_CWD || process.cwd(),
-    repo: resolveRepoPath(),
-    branch: process.env.ORCHESTRATOR_BRANCH || null,
-    workspace: resolveWorkspace(),
-    mcpInstanceId: MCP_INSTANCE_ID,
-    mcpStartedAt: MCP_STARTED_AT,
-  };
+function currentProjectContext(repoOverride?: string | null) {
+  return deriveProjectContext(repoOverride);
 }
 
-async function sendWorkerTurn(session: any, prompt: string) {
+async function sendWorkerTurn(
+  session: any,
+  prompt: string,
+  options: {
+    telemetry?: { liveSnapshot?: () => any } | null;
+    expensiveImplementation?: boolean;
+    cheapImplementation?: boolean;
+    profile?: string | null;
+  } = {},
+) {
+  const sessionId = String(session?.sessionId || "");
+  if (sessionId) liveWorkerSessions.set(sessionId, session);
+
+  let watchdogTimer: ReturnType<typeof setInterval> | null = null;
+  let abortKind: "expensive-no-edit" | "cheap-turn-governor" | null = null;
+  let expensiveSteeringSent = false;
+  let cheapSteeringSent = false;
+
+  if ((options.expensiveImplementation || options.cheapImplementation) && options.telemetry?.liveSnapshot) {
+    watchdogTimer = setInterval(async () => {
+      try {
+        const live = options.telemetry!.liveSnapshot!();
+        const edits = Number(live?.toolCallsByName?.edit || 0) + Number(live?.toolCallsByName?.apply_patch || 0);
+        const elapsedMs = Number(live?.elapsedMs || 0);
+        const modelCalls = Number(live?.modelCalls || 0);
+        const contextPct = Number(live?.maxContextUtilizationPct || 0);
+        const compactions = Number(live?.compactions || 0);
+        const toolCalls = Number(live?.toolCalls || 0);
+
+        if (options.expensiveImplementation) {
+          if (!expensiveSteeringSent && edits === 0 && modelCalls >= EXPENSIVE_NO_EDIT_WARN_CALLS && elapsedMs >= EXPENSIVE_NO_EDIT_WARN_MS) {
+            expensiveSteeringSent = true;
+            try {
+              await session.send({
+                mode: "immediate",
+                prompt: `V4.4 expensive-worker watchdog: you have used ${modelCalls} model calls without any source edit. Do not continue broad discovery. Either make the already-justified bounded edit now, or stop and return a concise handoff with exact symbols/files and the concrete unresolved blocker. Do not run tests/builds just to consume the remaining budget.`,
+              });
+            } catch {}
+          }
+          if (!abortKind && edits === 0 && modelCalls >= EXPENSIVE_NO_EDIT_ABORT_CALLS && elapsedMs >= EXPENSIVE_NO_EDIT_ABORT_MS) {
+            abortKind = "expensive-no-edit";
+            try { await session.abort(); } catch {}
+          }
+        }
+
+        if (options.cheapImplementation) {
+          const pressureWarning =
+            (modelCalls >= CHEAP_TURN_WARN_CALLS && elapsedMs >= CHEAP_TURN_WARN_MS) ||
+            (toolCalls >= CHEAP_TURN_WARN_TOOL_CALLS && elapsedMs >= CHEAP_TURN_WARN_MS) ||
+            (compactions >= 1 && modelCalls >= 16) ||
+            (contextPct >= 70 && modelCalls >= 16);
+          if (!cheapSteeringSent && pressureWarning) {
+            cheapSteeringSent = true;
+            try {
+              await session.send({
+                mode: "immediate",
+                prompt: `V4.4.4 cheap-turn governor: this bounded implementation turn is becoming too large (${modelCalls} model calls, ${toolCalls} tool calls, ${Math.round(elapsedMs / 1000)}s, context ${contextPct.toFixed(1)}%, compactions ${compactions}). Finish the CURRENT smallest coherent edit/test-fixture slice now. Do not open new discovery fronts or add another subsystem. If material work remains, stop with a precise handoff: exact files/symbols changed, current invariant, remaining slice, and Validator commands. Preserve partial edits; do not try to finish the whole objective in one turn.`,
+              });
+            } catch {}
+          }
+
+          const severePressure =
+            (modelCalls >= CHEAP_TURN_ABORT_CALLS && elapsedMs >= CHEAP_TURN_ABORT_MS) ||
+            (toolCalls >= CHEAP_TURN_ABORT_TOOL_CALLS && elapsedMs >= CHEAP_TURN_WARN_MS) ||
+            (compactions >= 1 && modelCalls >= CHEAP_TURN_COMPACTION_ABORT_CALLS) ||
+            (contextPct >= CHEAP_TURN_ABORT_CONTEXT_PCT && modelCalls >= CHEAP_TURN_COMPACTION_ABORT_CALLS);
+          if (!abortKind && severePressure) {
+            abortKind = "cheap-turn-governor";
+            try { await session.abort(); } catch {}
+          }
+        }
+      } catch {}
+    }, 1500);
+  }
+
   try {
-    return await session.sendAndWait({ prompt }, WORKER_TURN_TIMEOUT_MS);
+    const result = await session.sendAndWait({ prompt }, WORKER_TURN_TIMEOUT_MS);
+    if (abortKind === "expensive-no-edit") {
+      throw new Error(`EXPENSIVE_NO_EDIT_WATCHDOG: profile '${options.profile || "unknown"}' was aborted after prolonged no-edit exploration. Re-route to Scout/cheap or ask the user before another expensive lane.`);
+    }
+    if (abortKind === "cheap-turn-governor") {
+      const live = options.telemetry?.liveSnapshot?.() || {};
+      return {
+        data: {
+          content: `CHEAP_TURN_GOVERNOR_HANDOFF
+The orchestrator stopped this cheap turn after excessive single-turn pressure to prevent a monolithic agent loop.
+- Current repository edits are intentionally preserved.
+- Observed model calls: ${live.modelCalls ?? "unknown"}
+- Elapsed ms: ${live.elapsedMs ?? "unknown"}
+- Context utilization: ${live.maxContextUtilizationPct ?? "unknown"}%
+- Compactions: ${live.compactions ?? "unknown"}
+Do not restart broad discovery. Run Validator/read-only diff inspection on the current slice, then continue or roll over cheap only for the exact remainder.`,
+        },
+      };
+    }
+    return result;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+    if (abortKind === "expensive-no-edit") {
+      throw new Error(`EXPENSIVE_NO_EDIT_WATCHDOG: profile '${options.profile || "unknown"}' was aborted after prolonged no-edit exploration. Preserve state; do not auto-spawn or auto-rollover another expensive lane. Original error: ${message}`);
+    }
+    if (abortKind === "cheap-turn-governor") {
+      const live = options.telemetry?.liveSnapshot?.() || {};
+      return {
+        data: {
+          content: `CHEAP_TURN_GOVERNOR_HANDOFF
+The cheap turn was explicitly aborted by V4.4.4 before it could grow into a very large single sendAndWait loop.
+- Existing repository edits are preserved.
+- Model calls observed: ${live.modelCalls ?? "unknown"}
+- Elapsed ms: ${live.elapsedMs ?? "unknown"}
+- Context utilization: ${live.maxContextUtilizationPct ?? "unknown"}%
+- Compactions: ${live.compactions ?? "unknown"}
+Next action: validate/inspect the current bounded slice, consume durable EVID/VALID packs, and continue or roll over cheap only for the exact remainder. Do not re-run broad archaeology.
+Underlying SDK abort: ${message}`,
+        },
+      };
+    }
     if (/timeout|timed out/i.test(message)) {
       try { await session.abort(); } catch {}
       throw new Error(`Worker turn exceeded ${WORKER_TURN_TIMEOUT_MS} ms and was explicitly aborted to prevent background credit burn. Original error: ${message}`);
     }
     throw error;
+  } finally {
+    if (watchdogTimer) clearInterval(watchdogTimer);
+    if (sessionId && liveWorkerSessions.get(sessionId) === session) liveWorkerSessions.delete(sessionId);
   }
 }
 
 async function persistBudgetDecision(workspace: string | undefined, taskId: string, sessionId: string, used: number, cap: number) {
-  const suggested = Math.max(cap + 10, Math.ceil((used + 10) / 5) * 5);
   const taskRuns = (await listRuns(workspace)).filter((run) => run.taskId === taskId);
   const worker = (await listWorkers(workspace)).find((w) => w.sessionId === sessionId);
   const workerRole = worker?.role || (worker?.profile === "scout" ? "scout" : worker?.profile === "validator" ? "validator" : worker?.profile === "writer" ? "writer" : "implementation");
@@ -255,40 +599,76 @@ async function persistBudgetDecision(workspace: string | undefined, taskId: stri
     role: workerRole,
     targetAiCredits: worker?.targetAiCredits ?? null,
   });
+
   let rolloverCap = 30;
+  let extensionCap = Math.max(cap + 10, Math.ceil((used + 10) / 5) * 5);
   if (worker?.profile && worker.profile !== "explicit") {
-    try { rolloverCap = (await resolveModelProfile(worker.profile)).maxAiCredits ?? 30; } catch {}
+    try {
+      const resolved = await resolveModelProfile(worker.profile);
+      rolloverCap = resolved.maxAiCredits ?? 30;
+      extensionCap = Math.max(cap + 5, resolved.extensionAiCredits ?? extensionCap);
+    } catch {}
   }
+
+  // Initial 30-credit caps remain a safety fuse. For an expensive
+  // implementation session that still has a healthy context, extending the
+  // SAME cached session after user approval is often cheaper than forcing a
+  // fresh rollover every time it reaches 30.
+  const healthySameSessionExtension =
+    workerRole === "implementation" &&
+    rollover.compactions === 0 &&
+    rollover.maxContextUtilizationPct < 55 &&
+    (rollover.recentCacheReadShare == null || rollover.recentCacheReadShare >= 0.45);
+
   const rolloverLabel = `ROLLOVER: Start a fresh worker session for the SAME durable task with normal profile cap ${rolloverCap}`;
-  const options = rollover.recommendation === "rollover"
+  const increaseLabel = `INCREASE: Continue this exact session with cap ${extensionCap}`;
+  const preferIncrease = healthySameSessionExtension && extensionCap > cap;
+  const options = preferIncrease
     ? [
-        `${rolloverLabel} (recommended by telemetry)`,
-        `INCREASE: Continue this same session with cap ${suggested}`,
-        "STOP: Stop here",
-      ]
-    : [
-        `INCREASE: Continue this same session with cap ${suggested}`,
+        `${increaseLabel} (recommended: context is still healthy)`,
         rolloverLabel,
         "STOP: Stop here",
-      ];
+      ]
+    : rollover.recommendation === "rollover"
+      ? [
+          `${rolloverLabel} (recommended by telemetry)`,
+          increaseLabel,
+          "STOP: Stop here",
+        ]
+      : [
+          increaseLabel,
+          rolloverLabel,
+          "STOP: Stop here",
+        ];
+
+  const expensiveImplementation =
+    workerRole === "implementation" &&
+    ["default", "deep", "fallback", "explicit"].includes(worker?.profile || "explicit");
+
   return requestDecision({
     workspace,
     taskId,
-    category: "budget",
-    question: `Worker budget is nearly exhausted (${used.toFixed(2)} / ${cap.toFixed(2)} AI credits). Continue the same context, roll over to a fresh context, or stop?`,
+    category: expensiveImplementation ? "escalation" : "budget",
+    question: `Worker budget is nearly exhausted (${used.toFixed(2)} / ${cap.toFixed(2)} AI credits). Continue this exact context, roll over to a fresh context, or stop?`,
     options,
-    recommendation: rollover.recommendation === "rollover"
-      ? "Telemetry recommends a fresh-session rollover to reduce repeated context cost while preserving the same durable task."
-      : rollover.recommendation === "continue"
-        ? "Telemetry still favors the current session; continue only if the remaining work is concrete and worth the added budget."
-        : "Telemetry is mixed; choose based on how much focused work remains.",
+    recommendation: preferIncrease
+      ? `Keep the existing cached session and raise its cap to ${extensionCap} only if the remaining work is still concrete. The initial 30-credit cap remains the safety fuse; this extension requires your approval.`
+      : rollover.recommendation === "rollover"
+        ? "Telemetry recommends a fresh-session rollover because context efficiency is deteriorating."
+        : rollover.recommendation === "continue"
+          ? "Telemetry still favors the current session; continue only if the remaining work is concrete and worth the added budget."
+          : "Telemetry is mixed; choose based on how much focused work remains.",
     context: clip(JSON.stringify({
       sessionId,
+      profile: worker?.profile ?? null,
       remainingCredits: Math.max(0, cap - used),
-      suggestedSameSessionCap: suggested,
+      suggestedSameSessionCap: extensionCap,
+      normalRolloverCap: rolloverCap,
+      healthySameSessionExtension,
       rollover,
     }, null, 2), 6000),
     sourceWorkerSessionId: sessionId,
+    requiresFreshUserReply: expensiveImplementation,
     persistHint: "none",
   });
 }
@@ -297,13 +677,13 @@ async function persistLowCostTargetDecision(
   workspace: string | undefined,
   taskId: string,
   sessionId: string,
-  role: "scout" | "validator" | "writer",
+  role: "scout" | "validator" | "writer" | "implementation" | "reviewer",
   used: number,
   target: number,
 ) {
   const sprint = await loadSprint(workspace);
-  const roleLabel = role === "scout" ? "Scout" : role === "validator" ? "Validator" : "Writer";
-  const resolutionCode = role === "scout" ? "continue_scout" : role === "validator" ? "continue_validator" : "continue_writer";
+  const roleLabel = role === "scout" ? "Scout" : role === "validator" ? "Validator" : role === "writer" ? "Writer" : "Implementation";
+  const resolutionCode = role === "scout" ? "continue_scout" : role === "validator" ? "continue_validator" : role === "writer" ? "continue_writer" : "continue_implementation";
   const existing = sprint?.pendingDecisions?.find((d) =>
     d.status === "pending" &&
     d.taskId === taskId &&
@@ -317,7 +697,7 @@ async function persistLowCostTargetDecision(
     workspace,
     taskId,
     category: "budget",
-    question: `${roleLabel} soft target reached (${used.toFixed(2)} / ${target.toFixed(2)} AI credits). Use the current result, authorize one more ${role === "scout" ? "read-only scout" : role === "validator" ? "bounded validator" : "documentation writer"} turn, or stop?`,
+    question: `${roleLabel} soft target reached (${used.toFixed(2)} / ${target.toFixed(2)} AI credits). Use the current result, authorize one more ${role === "scout" ? "read-only scout" : role === "validator" ? "bounded validator" : role === "writer" ? "documentation writer" : "focused implementation"} turn, or stop?`,
     options: role === "scout"
       ? [
           "USE_EVIDENCE: Do not spend more; continue from the existing evidence pack",
@@ -330,16 +710,25 @@ async function persistLowCostTargetDecision(
             "CONTINUE_VALIDATOR: Authorize one additional bounded validation turn",
             "STOP: Stop this task for now",
           ]
-        : [
-            "USE_RESULT: Keep the current documentation/result and spend no more",
-            "CONTINUE_WRITER: Authorize one additional documentation-only writer turn",
-            "STOP: Stop this task for now",
-          ],
+        : role === "writer"
+          ? [
+              "USE_RESULT: Keep the current documentation/result and spend no more",
+              "CONTINUE_WRITER: Authorize one additional documentation-only writer turn",
+              "STOP: Stop this task for now",
+            ]
+          : [
+              "USE_RESULT: Keep the current implementation result/handoff and spend no more",
+              "CONTINUE_IMPLEMENTATION: Authorize one additional focused implementation turn",
+              "ROLLOVER: Prefer a fresh same-role context if more work remains",
+              "STOP: Stop this task for now",
+            ],
     recommendation: role === "scout"
       ? "Prefer the existing evidence pack unless a concrete unresolved evidence gap still matters."
       : role === "validator"
         ? "Prefer the existing validation pack unless one concrete deterministic check remains unresolved."
-        : "Prefer the current documentation unless a concrete requested documentation gap remains.",
+        : role === "writer"
+          ? "Prefer the current documentation unless a concrete requested documentation gap remains."
+          : "Prefer the current implementation handoff. Continue only for a concrete bounded remainder; otherwise roll over or stop.",
     context: `This is a soft cost guard, not the Copilot SDK hard cap. No model call was made for this decision. To continue, resolve with resolutionCode='${resolutionCode}'.`,
     sourceWorkerSessionId: sessionId,
     persistHint: "none",
@@ -350,10 +739,10 @@ function hasFreshLowCostContinuationApproval(
   sprint: any,
   sessionId: string,
   workerUpdatedAt: string,
-  role: "scout" | "validator" | "writer",
+  role: "scout" | "validator" | "writer" | "implementation" | "reviewer",
 ) {
   const workerUpdated = Date.parse(workerUpdatedAt || "") || 0;
-  const resolutionCode = role === "scout" ? "continue_scout" : role === "validator" ? "continue_validator" : "continue_writer";
+  const resolutionCode = role === "scout" ? "continue_scout" : role === "validator" ? "continue_validator" : role === "writer" ? "continue_writer" : "continue_implementation";
   return Boolean(sprint?.pendingDecisions?.some((d: any) =>
     d.status === "resolved" &&
     d.sourceWorkerSessionId === sessionId &&
@@ -378,12 +767,12 @@ async function persistApprovalDecision(workspace: string | undefined, taskId: st
 
 function buildServer() {
   const server = new McpServer(
-    { name: "copilot-workers", version: "1.3.0" },
+    { name: "copilot-workers", version: "1.4.4" },
     {
       instructions: `
 Technology-agnostic control plane. The supervisor manages sprint memory and delegates implementation to Copilot worker sessions.
 Do not inspect/implement the target repo from the supervisor when a worker can do it.
-At the beginning of a supervisor conversation call project_context first. It returns the exact repo path, branch, and auto-derived repo/branch sprint workspace. Then call sprint_context using that workspace; if absent, call ensure_sprint.
+At the beginning of a supervisor conversation call project_context first. If the launch cwd is inside a Git repo, it returns the exact repo/branch workspace. If the launch cwd is a non-Git multi-service directory, it returns requiresRepoSelection=true and repo candidates; use the specific service named by the user and call project_context(repo=...) again. Never create a sprint against the parent Linux directory or auto-select among sibling repos. Then call sprint_context using the selected repo workspace; if absent, call ensure_sprint.
 Checkpoint stable goals/decisions/focus and enforceable constraints with checkpoint_sprint after meaningful changes and before ending/compacting a long supervisor conversation.
 Workers own repo inspection, file edits, shell commands, and allowed validation/reproduction. Reuse continue_worker for the same task lane.
 Do not launch multiple audit/implementation workers for the same task. spawn_worker will reject duplicate lanes unless an explicit newLaneReason is supplied.
@@ -399,6 +788,15 @@ For read-only investigation, code archaeology, commit/log inspection, test-cover
 A completed scout is not a competing implementation lane; a later implementation worker for the SAME task should consume the evidence pack instead of repeating discovery.
 For deterministic runtime/image inspection or focused tests that require local commands but no source edits, use spawn_validator. Do not spend Sonnet merely to drive shell/test commands after a scout.
 For documentation-only/report/handoff work, use spawn_writer. Do not use default/deep implementation workers merely to turn an evidence/validation pack into Markdown. The writer profile is cheap and documentation-scoped.
+For a precise evidence/validation-backed code change, prefer cheap implementation first. Default/Sonnet is an escalation after cheap is unsuitable or has materially failed; deep remains a further escalation.
+Treat cheap as a bounded-slice implementer, not a monolithic coworker. If a cheap turn returns CHEAP_TURN_GOVERNOR_HANDOFF, preserve its edits, validate the current slice, and continue/roll over cheap only for the exact remainder; do not restart broad discovery.
+Scout follow-ups are incremental by default: latest EVID/VALID packs are prior knowledge. Use forceFullRescan only when that evidence is actually invalidated. Instructions that name EVID-* or VALID-* are automatically hydrated from durable state; workers should never spend a turn saying a named pack is unavailable.
+Routing codes describe the actual tier: route_cheap=cheap, route_validator=Validator, route_default=default/Sonnet, route_deep=deep. A fresh scope/architecture/workflow answer that resolved a Scout user_decision may be passed directly; do not create a fake route_default token for cheap.
+In multi-repo objectives, keep one primary edit repo and attach specs/sibling repos as supportingReadRoots/readRoots. Those roots are exposed only through read-only context_read and never imply edit permission.
+When the user authorizes a repeated bounded validation phase, prefer set_validation_authorization with exact capabilities and a task-level credit ceiling rather than repeated micro-decisions.
+When the user explicitly requests Git commit/tag/push operations, use the deterministic Git tools instead of free-form supervisor shell or an AI worker: git_prepare_commit -> Validator/staged checks -> git_commit_scoped -> git_tag_annotated -> git_push_scoped -> git_release_receipt. Never use git add . or force push. The Git tools require durable task authorization and record an audit ledger without AI calls.
+Before finalize_task on non-documentation work, run spawn_validator(finalValidation=true). A narrow STOP pack is insufficient: every current durable acceptance criterion must be PASS or explicitly DEFERRED with evidence/reason, and the final pack must be newer than implementation/Git mutations.
+Use engineering plugins only when relevant. repo-style should normally be enabled for implementation after scan_code_profile has created a durable CODE_PROFILE; do not rescan style every task.
 When the user changes to a materially different technical objective (for example AirPlay → YouTube), create/reuse a separate objective task via start_objective instead of approve_scope_change on the old task. Keep task_usage semantically isolated by objective.
 `.trim(),
     },
@@ -407,15 +805,134 @@ When the user changes to a materially different technical objective (for example
   const workspaceField = z.string().optional().describe("Sprint/control workspace. State is stored in <workspace>/.orchestrator. In normal use omit it and use the workspace returned by project_context.");
 
   server.registerTool(
-    "project_context",
+    "list_plugins",
     {
-      description: "Return the current MCP launch repository, branch, and automatically isolated sprint workspace. Call this first instead of guessing cwd/repo paths or trying shell/read tools.",
+      description: "List bundled V4.4 engineering prompt plugins. Local metadata only; no AI call.",
       inputSchema: z.object({}),
     },
-    async () => {
-      const project = currentProjectContext();
+    async () => textResult({ plugins: pluginCatalog() }),
+  );
+
+  server.registerTool(
+    "code_profile",
+    {
+      description: "Read the persisted repository CODE_PROFILE for the current repo/branch workspace. Local state only; no AI call.",
+      inputSchema: z.object({ workspace: workspaceField }),
+    },
+    async ({ workspace }) => {
+      const effectiveWorkspace = workspace || currentProjectContext().workspace;
+      const profile = await loadCodeProfile(effectiveWorkspace);
+      return textResult({ found: Boolean(profile), profile });
+    },
+  );
+
+  server.registerTool(
+    "scan_code_profile",
+    {
+      description: "Run one low-cost read-only Luna style scan and persist a CODE_PROFILE for this repo/branch. Use once before substantial implementation or when repository conventions materially change; do not rescan every task.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        repo: z.string().optional(),
+        force: z.boolean().default(false),
+      }),
+    },
+    async ({ workspace, repo, force }) => {
+      const resolvedRepo = resolveRepoPath(repo);
+      const effectiveWorkspace = workspace || currentProjectContext().workspace;
+      const existing = await loadCodeProfile(effectiveWorkspace);
+      if (existing && !force) {
+        return textResult({
+          reused: true,
+          profile: existing,
+          guidance: "Existing CODE_PROFILE reused. Pass force=true only when repository conventions materially changed.",
+        });
+      }
+
+      const styleProfile = await resolveModelProfile("scout");
+      const maxAiCredits = Math.max(30, styleProfile.maxAiCredits ?? 30);
+      const sessionId = `style-${randomUUID()}`;
+      const runId = `run-${randomUUID()}`;
+      const capability = workerSessionTools("scout", resolvedRepo);
+      const copilot = await getClient();
+      const session = await copilot.createSession({
+        sessionId,
+        model: styleProfile.model,
+        workingDirectory: resolvedRepo,
+        streaming: true,
+        tools: capability.tools,
+        availableTools: capability.availableTools,
+        sessionLimits: { maxAiCredits },
+        onPermissionRequest: async () => ({ kind: "approve-once" }),
+      });
+
+      const usageBefore = await safeUsageSnapshot(session);
+      const telemetryCollector = attachTurnTelemetry(session);
+      try {
+        const response = await sendWorkerTurn(session, CODE_PROFILE_POLICY);
+        const usageAfter = await safeUsageSnapshot(session);
+        const telemetry = telemetryCollector.finish(usageBefore, usageAfter);
+        const content = clip(response?.data?.content ?? null, 18000);
+        const project = currentProjectContext(resolvedRepo);
+        const saved = await saveCodeProfile(effectiveWorkspace, {
+          schemaVersion: 1,
+          repo: resolvedRepo,
+          branch: project.branch || null,
+          generatedAt: new Date().toISOString(),
+          model: styleProfile.model,
+          profile: "scout",
+          content,
+          usage: compactTelemetry(telemetry),
+        });
+        await saveRun(effectiveWorkspace, {
+          runId,
+          kind: "worker.style-profile",
+          sessionId,
+          repo: resolvedRepo,
+          role: "scout",
+          profile: "scout",
+          model: styleProfile.model,
+          aiCredits: telemetry.usage.aiCredits,
+          telemetry,
+          createdAt: new Date().toISOString(),
+          finishedAt: new Date().toISOString(),
+        });
+        return textResult({
+          reused: false,
+          profile: saved,
+          softTargetAiCredits: CODE_PROFILE_TARGET_AI_CREDITS,
+          softTargetExceeded: telemetry.usage.aiCredits >= CODE_PROFILE_TARGET_AI_CREDITS,
+          guidance: "Use plugin 'repo-style' on implementation/review workers so new code follows this durable profile.",
+        });
+      } catch (error) {
+        try { await session.abort(); } catch {}
+        throw error;
+      }
+    },
+  );
+
+  server.registerTool(
+    "project_context",
+    {
+      description: "Resolve project context without assuming the launch directory is itself a Git repo. In a multi-service Linux directory, pass repo=<specific service repo path> when the user names the service. If omitted and no repo contains the launch cwd, returns requiresRepoSelection=true plus discovered repo candidates; it never auto-selects among sibling microservices.",
+      inputSchema: z.object({
+        repo: z.string().optional().describe("Optional specific service/repository path. May be a subdirectory inside that repo. Use this when the launch directory contains multiple independent Git repos."),
+      }),
+    },
+    async ({ repo }) => {
+      const project = currentProjectContext(repo);
+      if (!project.repo) {
+        return textResult({
+          ...project,
+          codegraph: null,
+          codeProfile: null,
+          plugins: pluginCatalog(),
+          sprint: null,
+          guidance: "No Git repo is selected. Do not create a sprint against the parent Linux directory. Use the service/repo named by the user and call project_context(repo=...) again. repoCandidates are suggestions only; never auto-select among multiple services.",
+        });
+      }
       const codegraph = await ensureCodegraph(project.repo);
       const sprint = await loadSprint(project.workspace);
+      const codeProfile = await loadCodeProfile(project.workspace);
       const tasks = sprint ? await listTasks(project.workspace) : [];
       const workers = sprint ? await listWorkers(project.workspace) : [];
       const active = tasks
@@ -437,6 +954,12 @@ When the user changes to a materially different technical objective (for example
       return textResult({
         ...project,
         codegraph,
+        codeProfile: codeProfile ? {
+          generatedAt: codeProfile.generatedAt,
+          model: codeProfile.model,
+          profile: codeProfile.profile,
+        } : null,
+        plugins: pluginCatalog(),
         sprint: sprint ? {
           id: sprint.id,
           title: sprint.title,
@@ -517,11 +1040,16 @@ When the user changes to a materially different technical objective (for example
         acceptanceCriteria: z.array(z.string()).default([]),
         constraints: z.array(z.string()).default([]).describe("Task-specific enforceable worker constraints."),
         approvedScopeChanges: z.array(z.string()).default([]).describe("Scope expansions explicitly approved by the user."),
+        supportingReadRoots: z.array(z.string()).default([]).describe("Explicit read-only supporting files/directories or sibling repos relevant to this task. They are not implementation targets."),
         objectiveKey: z.string().optional().describe("Stable semantic objective key, e.g. airplay-audio or youtube-playback."),
         workKind: z.enum(["investigation","validation","documentation","implementation","mixed"]).default("mixed"),
       }),
     },
-    async (input) => textResult(await createTask({ ...input, repo: input.repo ? resolveRepoPath(input.repo) : resolveRepoPath() })),
+    async (input) => textResult(await createTask({
+      ...input,
+      repo: input.repo ? resolveRepoPath(input.repo) : resolveRepoPath(),
+      supportingReadRoots: input.supportingReadRoots.map(resolveSupportPath),
+    })),
   );
 
   server.registerTool(
@@ -537,11 +1065,13 @@ When the user changes to a materially different technical objective (for example
         workKind: z.enum(["investigation","validation","documentation","implementation","mixed"]).default("mixed"),
         acceptanceCriteria: z.array(z.string()).default([]),
         constraints: z.array(z.string()).default([]),
+        supportingReadRoots: z.array(z.string()).default([]).describe("Explicit read-only supporting files/directories or sibling repos needed across this objective."),
       }),
     },
     async (input) => textResult(await startObjective({
       ...input,
       repo: input.repo ? resolveRepoPath(input.repo) : resolveRepoPath(),
+      supportingReadRoots: input.supportingReadRoots.map(resolveSupportPath),
     })),
   );
 
@@ -561,9 +1091,251 @@ When the user changes to a materially different technical objective (for example
         approvedScopeChangesToRemove: z.array(z.string()).default([]),
         objectiveKey: z.string().nullable().optional(),
         workKind: z.enum(["investigation","validation","documentation","implementation","mixed"]).optional(),
+        supportingReadRootsToAdd: z.array(z.string()).default([]).describe("Persist explicit read-only supporting context roots for later workers."),
+        supportingReadRootsToRemove: z.array(z.string()).default([]),
       }),
     },
-    async (input) => textResult(await updateTask(input)),
+    async (input) => {
+      if (input.status === "completed") {
+        const task = await loadTask(input.workspace, input.id);
+        if (!task) throw new Error(`Unknown task ${input.id}`);
+        if (task.workKind !== "documentation") {
+          throw new Error("Engineering/investigation/validation tasks cannot be marked completed with update_task. Use finalize_task so the latest post-change validation gate is checked.");
+        }
+      }
+      return textResult(await updateTask({
+        ...input,
+        supportingReadRootsToAdd: input.supportingReadRootsToAdd.map(resolveSupportPath),
+        supportingReadRootsToRemove: input.supportingReadRootsToRemove.map(resolveSupportPath),
+      }));
+    },
+  );
+
+  server.registerTool(
+    "finalize_task",
+    {
+      description: "Mark an engineering task completed only after a post-change FINAL_VALIDATION_PACK covers every current acceptance criterion. A narrow STOP validation is insufficient.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        taskId: z.string().min(1),
+        validationId: z.string().optional().describe("Optional exact VALID-* id. Defaults to the task's latest validation pack."),
+        summary: z.string().optional(),
+      }),
+    },
+    async ({ workspace, taskId, validationId, summary }) => {
+      const task = await loadTask(workspace, taskId);
+      if (!task) throw new Error(`Unknown task ${taskId}`);
+      if (task.workKind === "documentation") {
+        const completed = await updateTask({
+          workspace,
+          id: taskId,
+          status: "completed",
+          blockedReason: null,
+          latestResult: summary || task.latestResult || "Documentation task completed.",
+        });
+        return textResult({ task: completed, validationRequired: false });
+      }
+
+      const validation = validationId
+        ? await loadValidationPack(workspace, validationId)
+        : await latestValidationPackForTask(workspace, taskId);
+      if (!validation) {
+        throw new Error("Cannot finalize engineering task without a validation pack. Run Validator after the latest implementation changes.");
+      }
+      if (validation.taskId !== taskId) {
+        throw new Error(`Validation pack ${validation.id} belongs to ${validation.taskId}, not ${taskId}.`);
+      }
+      if (validation.recommendedAction !== "stop") {
+        throw new Error(`Validation ${validation.id} recommends '${validation.recommendedAction}', not stop. Task remains active.`);
+      }
+
+      const coverage = validation.finalCoverage;
+      if (!coverage) {
+        throw new Error(`Validation ${validation.id} is a narrow validation pack without FINAL_COVERAGE_JSON. Run spawn_validator(finalValidation=true) so every current acceptance criterion is covered before finalizing.`);
+      }
+      const requirementVersion = task.requirementVersion || 1;
+      if (coverage.requirementVersion !== requirementVersion) {
+        throw new Error(`Final validation covers requirement version ${coverage.requirementVersion}, but task ${taskId} is now version ${requirementVersion}. Revalidate the current contract.`);
+      }
+      if (!Array.isArray(coverage.criteria) || coverage.criteria.length !== task.acceptanceCriteria.length) {
+        throw new Error(`Final validation covers ${coverage.criteria?.length || 0} criteria, but task ${taskId} currently has ${task.acceptanceCriteria.length}.`);
+      }
+      for (let i = 0; i < task.acceptanceCriteria.length; i++) {
+        const item = coverage.criteria.find((x: any) => x.index === i + 1);
+        if (!item) throw new Error(`Final validation omitted acceptance criterion ${i + 1}.`);
+        if (item.criterion !== task.acceptanceCriteria[i]) {
+          throw new Error(`Final validation criterion ${i + 1} no longer matches the durable task contract. Revalidate after requirement changes.`);
+        }
+        if (!item.evidence?.trim()) throw new Error(`Final validation criterion ${i + 1} has no concrete evidence.`);
+        if (item.status === "fail") throw new Error(`Acceptance criterion ${i + 1} failed: ${item.reason || item.evidence}`);
+        if (item.status === "deferred" && !item.reason?.trim()) {
+          throw new Error(`Deferred acceptance criterion ${i + 1} requires an explicit reason/dependency.`);
+        }
+        if (!["pass", "deferred"].includes(item.status)) {
+          throw new Error(`Acceptance criterion ${i + 1} has unsupported final status '${item.status}'.`);
+        }
+      }
+
+      const workers = await listWorkers(workspace);
+      const running = task.workerSessions
+        .map((id) => workers.find((w) => w.sessionId === id))
+        .filter((w) => w?.status === "running");
+      if (running.length) {
+        throw new Error(`Cannot finalize while workers are still running: ${running.map((w) => w!.sessionId).join(", ")}`);
+      }
+
+      const taskRuns = (await listRuns(workspace)).filter((run) => run.taskId === taskId);
+      const lastImplementation = [...taskRuns]
+        .filter((run) => run.role === "implementation" || String(run.kind || "").startsWith("worker.spawn") || String(run.kind || "") === "worker.continue" || String(run.kind || "") === "worker.rollover")
+        .sort((a, b) => Date.parse(String(b.finishedAt || b.createdAt || "")) - Date.parse(String(a.finishedAt || a.createdAt || "")))[0];
+      const validationAt = Date.parse(String(validation.createdAt || ""));
+      if (lastImplementation) {
+        const implementationAt = Date.parse(String(lastImplementation.finishedAt || lastImplementation.createdAt || ""));
+        if (Number.isFinite(validationAt) && Number.isFinite(implementationAt) && validationAt < implementationAt) {
+          throw new Error(`Validation ${validation.id} predates the latest implementation run ${lastImplementation.runId}. Revalidate current code before finalizing.`);
+        }
+      }
+      const gitOps = await listGitOperations(workspace, taskId);
+      const latestGitMutation = [...gitOps]
+        .filter((op) => ["prepare_commit", "commit", "tag", "push"].includes(op.kind))
+        .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
+      if (latestGitMutation) {
+        const gitAt = Date.parse(latestGitMutation.createdAt);
+        if (Number.isFinite(validationAt) && Number.isFinite(gitAt) && validationAt < gitAt) {
+          throw new Error(`Validation ${validation.id} predates Git operation ${latestGitMutation.id} (${latestGitMutation.kind}). Run a final integration validation after all scoped commit/tag/push mutations.`);
+        }
+      }
+
+      const sprint = await loadSprint(workspace);
+      const pending = (sprint?.pendingDecisions || []).filter((d) => d.taskId === taskId && d.status === "pending");
+      if (pending.length) {
+        throw new Error(`Cannot finalize with pending task decisions: ${pending.map((d) => d.id).join(", ")}`);
+      }
+
+      const completed = await updateTask({
+        workspace,
+        id: taskId,
+        status: "completed",
+        blockedReason: null,
+        latestResult: summary || `Accepted by ${validation.id}: ${clip(validation.content || "", 4000)}`,
+        latestValidationPackId: validation.id,
+      });
+      return textResult({
+        task: completed,
+        validationRequired: true,
+        validationId: validation.id,
+        validationCreatedAt: validation.createdAt,
+        finalCoverage: coverage,
+        guidance: "Task finalized only after a criterion-complete FINAL_VALIDATION_PACK for the current requirement version and after the latest implementation/Git mutations.",
+      });
+    },
+  );
+
+  server.registerTool(
+    "revise_task_requirements",
+    {
+      description: "Atomically reconcile a user's corrected requirements. Replaces stale acceptance criteria instead of layering contradictory constraints. Use immediately when the user corrects scope/contract behavior.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        taskId: z.string().min(1),
+        summary: z.string().min(1).describe("Concise user-authoritative correction summary."),
+        goal: z.string().optional(),
+        acceptanceCriteria: z.array(z.string()).describe("Complete authoritative replacement set after the correction; omit stale/superseded criteria."),
+        constraintsToAdd: z.array(z.string()).default([]),
+        constraintsToRemove: z.array(z.string()).default([]),
+      }),
+    },
+    async ({ workspace, taskId, summary, goal, acceptanceCriteria, constraintsToAdd, constraintsToRemove }) => {
+      const task = await updateTask({
+        workspace,
+        id: taskId,
+        goal,
+        acceptanceCriteriaReplace: acceptanceCriteria,
+        requirementRevisionSummary: summary,
+        constraintsToAdd,
+        constraintsToRemove,
+        status: "active",
+        blockedReason: null,
+      });
+      return textResult({
+        task,
+        guidance: "Requirements reconciled and versioned. If a worker turn is currently running, call steer_worker immediately with the exact sessionId so it receives the correction mid-turn instead of finishing stale work.",
+      });
+    },
+  );
+
+  server.registerTool(
+    "set_validation_authorization",
+    {
+      description: "Persist task-level authorization for repeated bounded Validator checks so the supervisor does not ask again after every tiny test run. Call only after the user explicitly authorizes this validation scope/budget.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        taskId: z.string().min(1),
+        enabled: z.boolean().default(true),
+        maxTaskAiCredits: z.number().min(1).max(100).default(15),
+        capabilities: z.array(z.enum(["readonly", "focused_tests", "docker_readonly"])).min(1).default(["readonly", "focused_tests"]),
+        note: z.string().min(1).describe("Concise user-authorized validation scope, e.g. focused host tests for this objective; no ADB."),
+      }),
+    },
+    async ({ workspace, taskId, enabled, maxTaskAiCredits, capabilities, note }) => {
+      const task = await loadTask(workspace, taskId);
+      if (!task) throw new Error(`Unknown task ${taskId}`);
+      const validationAuthorization = enabled ? {
+        enabled: true,
+        maxTaskAiCredits,
+        capabilities: [...new Set(capabilities)] as Array<"readonly" | "focused_tests" | "docker_readonly">,
+        note: note.trim(),
+        grantedAt: new Date().toISOString(),
+      } : null;
+      const updated = await updateTask({ workspace, id: taskId, validationAuthorization, status: "active", blockedReason: null });
+      return textResult({
+        taskId,
+        validationAuthorization,
+        guidance: enabled
+          ? "Validator may now auto-continue/spawn within this exact capability scope until the task-level validation budget is exhausted. Device/destructive actions still require their own authorization."
+          : "Task-level validation authorization cleared.",
+        task: updated,
+      });
+    },
+  );
+
+  server.registerTool(
+    "steer_worker",
+    {
+      description: "Inject a user correction into a currently running Copilot worker turn using SDK immediate steering. Use for scope/contract corrections instead of waiting for the expensive turn to finish. Requires exact sessionId.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        taskId: z.string().min(1),
+        sessionId: z.string().min(1),
+        correction: z.string().min(1).describe("Exact authoritative correction to apply now. Do not invent new scope."),
+      }),
+    },
+    async ({ workspace, taskId, sessionId, correction }) => {
+      const task = await loadTask(workspace, taskId);
+      if (!task) throw new Error(`Unknown task ${taskId}`);
+      if (!task.workerSessions.includes(sessionId)) {
+        throw new Error(`Session ${sessionId} does not belong to task ${taskId}.`);
+      }
+      const workers = await listWorkers(workspace);
+      const worker = workers.find((w) => w.sessionId === sessionId);
+      if (!worker) throw new Error(`Unknown worker ${sessionId}`);
+      const live = liveWorkerSessions.get(sessionId);
+      if (!live) {
+        throw new Error(`Worker ${sessionId} is not live in this MCP process. Durable requirements may still be revised, but mid-turn steering is unavailable after completion/restart. Use worker_status and then continue/roll over the exact lane as appropriate.`);
+      }
+      const messageId = await live.send({
+        prompt: `USER REQUIREMENT CORRECTION — authoritative and immediate. Reconcile your current plan/edits with this correction before making further changes. Revert/avoid any in-flight work that conflicts with it.\n\n${correction}`,
+        mode: "immediate",
+      });
+      return textResult({
+        taskId,
+        sessionId,
+        workerRole: worker.role || "implementation",
+        messageId,
+        steered: true,
+        guidance: "Correction injected into the active turn. Do not spawn a replacement lane. Wait for this same worker result, then validate against the revised durable acceptance criteria.",
+      });
+    },
   );
 
   server.registerTool(
@@ -573,16 +1345,20 @@ When the user changes to a materially different technical objective (for example
       inputSchema: z.object({
         workspace: workspaceField,
         taskId: z.string().optional(),
-        category: z.enum(["scope", "workflow", "architecture", "validation", "git", "deployment", "budget", "other"]),
+        category: z.enum(["scope", "workflow", "architecture", "validation", "git", "deployment", "budget", "escalation", "other"]),
         question: z.string().min(1),
         options: z.array(z.string()).default([]),
         recommendation: z.string().optional(),
         context: z.string().optional().describe("Relevant concise context for the decision, such as a worker NEEDS_APPROVAL report."),
         sourceWorkerSessionId: z.string().optional(),
+        requiresFreshUserReply: z.boolean().default(false).describe("When true, resolve_decision must only be called after a NEW user message answers this exact question."),
         persistHint: z.enum(["decision", "constraint", "preference", "scope_approval", "none"]).default("none"),
       }),
     },
-    async (input) => textResult(await requestDecision(input)),
+    async (input) => textResult(await requestDecision({
+      ...input,
+      requiresFreshUserReply: input.category === "escalation" ? true : input.requiresFreshUserReply,
+    })),
   );
 
   server.registerTool(
@@ -596,9 +1372,119 @@ When the user changes to a materially different technical objective (for example
         persistAs: z.enum(["decision", "constraint", "preference", "scope_approval", "none"]).optional(),
         persistedText: z.string().optional().describe("Normalized durable text to store, e.g. 'Do not run builds; validation is tsc --noEmit + lint + unit tests.'"),
         resolutionCode: z.string().optional().describe("Machine-readable action chosen by the user, e.g. rollover, increase_budget, stop, approve_scope."),
+        freshUserReply: z.boolean().default(false).describe("Set true only when the answer comes from a NEW user message after the decision was presented. Never synthesize this from earlier/general authorization."),
       }),
     },
     async (input) => textResult(await resolveDecision(input)),
+  );
+
+  server.registerTool(
+    "git_prepare_commit",
+    {
+      description: "Deterministically stage an exact reviewed path/hunk manifest for one commit. No LLM call. Requires expected HEAD, rejects pre-existing staged changes, git add '.', globs, path escape, and any staged path outside the manifest.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        taskId: z.string().min(1),
+        repo: z.string().min(1),
+        expectedHead: z.string().min(4),
+        message: z.string().min(1),
+        paths: z.array(z.string().min(1)).default([]).describe("Exact repo-relative paths only; directories/globs/dot are rejected."),
+        patches: z.array(z.object({
+          path: z.string().min(1),
+          patch: z.string().min(1).describe("Exact unified diff hunk(s) for this one declared path, applied to the Git index only."),
+        })).default([]),
+      }),
+    },
+    async (input) => {
+      const task = await loadTask(input.workspace, input.taskId);
+      if (!task) throw new Error(`Unknown task ${input.taskId}`);
+      if (task.status === "completed" || task.status === "cancelled") throw new Error(`Task ${input.taskId} is ${task.status}; reopen/replace the objective before mutating Git.`);
+      requireTaskGitAuthorization(task, "commit");
+      return textResult(await prepareScopedCommit({ ...input, repo: resolveRepoPath(input.repo) }));
+    },
+  );
+
+  server.registerTool(
+    "git_commit_scoped",
+    {
+      description: "Create a commit from an exact git_prepare_commit receipt. No LLM call. Verifies HEAD and staged-patch hash have not changed before commit.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        taskId: z.string().min(1),
+        repo: z.string().min(1),
+        prepareId: z.string().min(1),
+      }),
+    },
+    async (input) => {
+      const task = await loadTask(input.workspace, input.taskId);
+      if (!task) throw new Error(`Unknown task ${input.taskId}`);
+      requireTaskGitAuthorization(task, "commit");
+      return textResult(await commitScoped({ ...input, repo: resolveRepoPath(input.repo) }));
+    },
+  );
+
+  server.registerTool(
+    "git_tag_annotated",
+    {
+      description: "Create one non-moving annotated local Git tag on an exact commit. No LLM call. Existing tags are never overwritten/moved.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        taskId: z.string().min(1),
+        repo: z.string().min(1),
+        tag: z.string().min(1),
+        expectedCommit: z.string().min(4),
+        message: z.string().min(1),
+      }),
+    },
+    async (input) => {
+      const task = await loadTask(input.workspace, input.taskId);
+      if (!task) throw new Error(`Unknown task ${input.taskId}`);
+      requireTaskGitAuthorization(task, "tag");
+      return textResult(await tagAnnotated({ ...input, repo: resolveRepoPath(input.repo) }));
+    },
+  );
+
+  server.registerTool(
+    "git_push_scoped",
+    {
+      description: "Push one exact local branch commit and optional exact tags with deterministic fast-forward/tag preflight and post-push ls-remote verification. No LLM call, no force push, no tag moves.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        taskId: z.string().min(1),
+        repo: z.string().min(1),
+        remote: z.string().min(1),
+        branch: z.string().min(1),
+        expectedCommit: z.string().min(4),
+        tags: z.array(z.object({
+          name: z.string().min(1),
+          expectedCommit: z.string().min(4),
+        })).default([]),
+        fetchFirst: z.boolean().default(true),
+        allowCreateBranch: z.boolean().default(false).describe("False by default. Set true only when the user explicitly requested creation of a new remote branch."),
+      }),
+    },
+    async (input) => {
+      const task = await loadTask(input.workspace, input.taskId);
+      if (!task) throw new Error(`Unknown task ${input.taskId}`);
+      requireTaskGitAuthorization(task, "push");
+      return textResult(await pushScoped({ ...input, repo: resolveRepoPath(input.repo) }));
+    },
+  );
+
+  server.registerTool(
+    "git_release_receipt",
+    {
+      description: "Read the durable deterministic Git operation ledger for a task/repo and enumerate prepared commits, actual commits, tags and verified pushes. Local state only; no AI call and no Git mutation.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        taskId: z.string().optional(),
+        repo: z.string().optional(),
+      }),
+    },
+    async (input) => textResult(await releaseReceipt({
+      ...input,
+      repo: input.repo ? resolveRepoPath(input.repo) : undefined,
+    })),
   );
 
   server.registerTool(
@@ -659,9 +1545,12 @@ When the user changes to a materially different technical objective (for example
         acceptanceCriteria: z.array(z.string()).default([]),
         maxAiCredits: z.number().min(30).max(500).optional().describe("Optional SDK session cap. Copilot SDK currently requires >=30. Scout cost control uses a separate soft target."),
         newLaneReason: z.string().optional().describe("Required only when this task already has a non-scout worker and a new read-only review lane is intentionally requested."),
+        plugins: z.array(z.string()).default([]).describe("Optional read-only review plugins, e.g. ui, security-owasp, performance, dry, functional, solid, repo-style."),
+        readRoots: z.array(z.string()).default([]).describe("Explicit extra READ-ONLY supporting files/directories/sibling repos. Persisted onto the task and exposed only through context_read."),
+        forceFullRescan: z.boolean().default(false).describe("Normally false. When prior EVID/VALID packs exist, Scout runs incrementally instead of rediscovering stable facts. Set true only when prior evidence is known stale/corrupt."),
       }),
     },
-    async ({ workspace, repo, taskId, taskTitle, objectiveKey, question, acceptanceCriteria, maxAiCredits, newLaneReason }) => {
+    async ({ workspace, repo, taskId, taskTitle, objectiveKey, question, acceptanceCriteria, maxAiCredits, newLaneReason, plugins, readRoots, forceFullRescan }) => {
       const resolvedRepo = resolveRepoPath(repo);
       const resolvedScout = await resolveModelProfile("scout");
       // Copilot SDK rejects sessionLimits.maxAiCredits below 30. Keep the
@@ -691,9 +1580,21 @@ When the user changes to a materially different technical objective (for example
           repo: resolvedRepo,
           status: "active",
           acceptanceCriteria,
+          supportingReadRoots: readRoots.map(resolveSupportPath),
           workKind: "investigation",
         });
       }
+
+      if (readRoots.length) {
+        durableTask = await updateTask({
+          workspace,
+          id: durableTask.id,
+          supportingReadRootsToAdd: readRoots.map(resolveSupportPath),
+        });
+      }
+      const priorEvidence = forceFullRescan ? null : await latestEvidencePackForTask(workspace, durableTask.id);
+      const priorValidation = forceFullRescan ? null : await latestValidationPackForTask(workspace, durableTask.id);
+      const attachedReadRoots = await effectiveReadRoots(durableTask, readRoots);
 
       const workers = await listWorkers(workspace);
       const taskWorkers = durableTask.workerSessions
@@ -715,6 +1616,7 @@ When the user changes to a materially different technical objective (for example
       }
 
       const sprint = await loadSprint(workspace);
+      const pluginBundle = await pluginContext(workspace, plugins);
       const sprintConstraints = sprint?.constraints || [];
       const sprintPreferences = sprint?.preferences || [];
       const taskConstraints = durableTask.constraints || [];
@@ -732,6 +1634,8 @@ When the user changes to a materially different technical objective (for example
         model: resolvedScout.model,
         maxAiCredits: resolvedMaxAiCredits,
         targetAiCredits: scoutTargetAiCredits,
+        plugins: pluginBundle.ids,
+        readRoots: attachedReadRoots.map((r) => r.path),
         status: "running",
         createdAt,
         updatedAt: createdAt,
@@ -742,7 +1646,7 @@ When the user changes to a materially different technical objective (for example
       await updateTask({ workspace, id: durableTask.id, workerSessionId: sessionId, status: "active" });
 
       const copilot = await getClient();
-      const capability = workerSessionTools("scout", resolvedRepo);
+      const capability = workerSessionTools("scout", resolvedRepo, [], [], true, attachedReadRoots);
       const session = await copilot.createSession({
         sessionId,
         model: resolvedScout.model,
@@ -768,6 +1672,20 @@ ${taskConstraints.length ? taskConstraints.map((x) => `- ${x}`).join("\n") : "- 
 
 SPRINT PREFERENCES
 ${sprintPreferences.length ? sprintPreferences.map((x) => `- ${x}`).join("\n") : "- None."}
+
+ENGINEERING REVIEW PLUGINS
+${pluginBundle.text || "- None."}
+
+READ-ONLY SUPPORT ROOTS
+${describeReadRoots(attachedReadRoots)}
+${attachedReadRoots.length ? "Use context_read for these explicit supporting roots. They are evidence sources only; never treat them as edit targets." : ""}
+
+INCREMENTAL SCOUT MODE
+${priorEvidence || priorValidation
+  ? `Enabled. Stable prior discovery already exists. Answer the NEW question by inspecting only changed/unresolved evidence; do not re-derive the whole architecture.\n\nPRIOR EVIDENCE:\n${priorEvidence ? clip(priorEvidence.content, 7000) : "- None."}\n\nLATEST VALIDATION:\n${priorValidation ? clip(priorValidation.content, 5000) : "- None."}`
+  : forceFullRescan
+    ? "Disabled explicitly: full rescan requested because prior evidence is known stale/corrupt."
+    : "No prior pack exists; perform the minimum first-pass discovery."}
 
 REPOSITORY BASELINE
 ${baseline || "None."}
@@ -806,6 +1724,8 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
           model: resolvedScout.model,
           maxAiCredits: resolvedMaxAiCredits,
           targetAiCredits: scoutTargetAiCredits,
+          plugins: pluginBundle.ids,
+          readRoots: attachedReadRoots.map((r) => r.path),
           status: "completed",
           createdAt,
           updatedAt: new Date().toISOString(),
@@ -847,6 +1767,9 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
           model: resolvedScout.model,
           maxAiCredits: resolvedMaxAiCredits,
           targetAiCredits: scoutTargetAiCredits,
+          plugins: pluginBundle.ids,
+          readRoots: attachedReadRoots.map((r) => r.path),
+          incremental: Boolean(priorEvidence || priorValidation) && !forceFullRescan,
           softTargetExceeded: telemetry.usage.aiCredits >= scoutTargetAiCredits,
           aiCredits: telemetry.usage.aiCredits,
           usage: compactTelemetry(telemetry),
@@ -878,6 +1801,8 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
           model: resolvedScout.model,
           maxAiCredits: resolvedMaxAiCredits,
           targetAiCredits: scoutTargetAiCredits,
+          plugins: pluginBundle.ids,
+          readRoots: attachedReadRoots.map((r) => r.path),
           status: "failed",
           createdAt,
           updatedAt: new Date().toISOString(),
@@ -920,9 +1845,11 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         acceptanceCriteria: z.array(z.string()).default([]),
         allowWithoutEvidenceReason: z.string().optional().describe("Required only when deliberately validating a precisely known target without a prior scout pack."),
         routingDecisionId: z.string().optional().describe("Resolved user decision with resolutionCode='route_validator' when overriding a scout route that did not recommend validator."),
+        finalValidation: z.boolean().default(false).describe("When true, Validator must cover every current durable task acceptance criterion in FINAL_COVERAGE_JSON. Required before finalize_task for non-documentation work."),
+        readRoots: z.array(z.string()).default([]).describe("Optional explicit READ-ONLY supporting files/directories/sibling repos available through context_read."),
       }),
     },
-    async ({ workspace, repo, taskId, taskTitle, objectiveKey, instruction, capabilities, acceptanceCriteria, allowWithoutEvidenceReason, routingDecisionId }) => {
+    async ({ workspace, repo, taskId, taskTitle, objectiveKey, instruction, capabilities, acceptanceCriteria, allowWithoutEvidenceReason, routingDecisionId, finalValidation, readRoots }) => {
       const resolvedRepo = resolveRepoPath(repo);
       const validatorProfile = await resolveModelProfile("validator");
       const resolvedMaxAiCredits = Math.max(30, validatorProfile.maxAiCredits ?? 30);
@@ -943,18 +1870,42 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
           repo: resolvedRepo,
           status: "active",
           acceptanceCriteria,
+          supportingReadRoots: readRoots.map(resolveSupportPath),
+        });
+      }
+      if (readRoots.length) {
+        durableTask = await updateTask({
+          workspace,
+          id: durableTask.id,
+          supportingReadRootsToAdd: readRoots.map(resolveSupportPath),
         });
       }
 
+      const attachedReadRoots = await effectiveReadRoots(durableTask, readRoots);
+      const attachedPackContext = await durablePackContext(workspace, durableTask.id, instruction, { includeLatest: true, maxEach: 6500 });
       const scoutEvidence = await latestEvidencePackForTask(workspace, durableTask.id);
-      if (!scoutEvidence && !allowWithoutEvidenceReason?.trim()) {
-        throw new Error("spawn_validator requires a scout EVIDENCE_PACK unless allowWithoutEvidenceReason explicitly explains why the validation target is already precise.");
+      const validationAuthorization = await validationAuthorizationStatus(workspace, durableTask, capabilities);
+      if (validationAuthorization.auth?.enabled && !validationAuthorization.allowed && validationAuthorization.reason === "task_validation_budget_exhausted") {
+        throw new Error(`Task-level validation authorization is exhausted (${validationAuthorization.spent.toFixed(2)} / ${validationAuthorization.auth.maxTaskAiCredits.toFixed(2)} AI credits). Ask the user whether to renew/increase the validation authorization before spawning another Validator.`);
       }
-      if (scoutEvidence && scoutEvidence.recommendedAction !== "validator") {
+      if (!scoutEvidence && !allowWithoutEvidenceReason?.trim() && !validationAuthorization.allowed) {
+        throw new Error("spawn_validator requires a scout EVIDENCE_PACK, a precise allowWithoutEvidenceReason, or an active task-level validation authorization.");
+      }
+      if (scoutEvidence && scoutEvidence.recommendedAction !== "validator" && !validationAuthorization.allowed) {
         const sprintForRoute = await loadSprint(workspace);
         const decision = routingDecisionId ? sprintForRoute?.pendingDecisions?.find((d) => d.id === routingDecisionId) : null;
-        if (!decision || decision.status !== "resolved" || decision.taskId !== durableTask.id || decision.resolutionCode !== "route_validator") {
-          throw new Error(`Scout evidence ${scoutEvidence.id} recommends '${scoutEvidence.recommendedAction}'. Validator is not the automatic next route. Ask the user and resolve a route_validator decision before overriding it.`);
+        const explicitValidatorRoute =
+          decision?.status === "resolved" &&
+          decision?.taskId === durableTask.id &&
+          decision?.resolutionCode === "route_validator";
+        const originalFreshUserDecision =
+          scoutEvidence.recommendedAction === "user_decision" &&
+          decision?.status === "resolved" &&
+          decision?.taskId === durableTask.id &&
+          ["scope", "architecture", "workflow"].includes(decision?.category || "") &&
+          decision?.freshUserReplyConfirmed === true;
+        if (!explicitValidatorRoute && !originalFreshUserDecision) {
+          throw new Error(`Scout evidence ${scoutEvidence.id} recommends '${scoutEvidence.recommendedAction}'. Validator is not the automatic next route. If the Scout requested a user decision, pass the ORIGINAL resolved fresh scope/architecture/workflow decision. Otherwise resolve route_validator, or establish a durable validation authorization.`);
         }
       }
 
@@ -988,6 +1939,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         maxAiCredits: resolvedMaxAiCredits,
         targetAiCredits: validatorTargetAiCredits,
         validatorCapabilities: validatorCaps,
+        readRoots: attachedReadRoots.map((r) => r.path),
         status: "running",
         createdAt,
         updatedAt: createdAt,
@@ -998,7 +1950,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       await updateTask({ workspace, id: durableTask.id, workerSessionId: sessionId, status: "active" });
 
       const copilot = await getClient();
-      const capability = workerSessionTools("validator", resolvedRepo, [], validatorCaps);
+      const capability = workerSessionTools("validator", resolvedRepo, [], validatorCaps, true, attachedReadRoots);
       const session = await copilot.createSession({
         sessionId,
         model: validatorProfile.model,
@@ -1012,10 +1964,13 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
 
       const usageBefore = await safeUsageSnapshot(session);
       const telemetryCollector = attachTurnTelemetry(session);
+      const effectiveAcceptanceCriteria = finalValidation ? durableTask.acceptanceCriteria : acceptanceCriteria;
       const prompt = `${VALIDATOR_POLICY}
 
 TASK ID: ${durableTask.id}
 OBJECTIVE: ${durableTask.objectiveKey || "(legacy/unset)"}
+REQUIREMENT VERSION: ${durableTask.requirementVersion || 1}
+${finalValidation ? "FINAL VALIDATION: YES — cover every current durable acceptance criterion exactly once." : "FINAL VALIDATION: no"}
 
 GRANTED CAPABILITIES
 ${validatorCaps.map((x) => `- ${x}`).join("\n")}
@@ -1029,14 +1984,22 @@ ${(durableTask.constraints || []).map((x) => `- ${x}`).join("\n") || "- None."}
 REPOSITORY BASELINE
 ${baseline || "None."}
 
+READ-ONLY SUPPORT ROOTS
+${describeReadRoots(attachedReadRoots)}
+${attachedReadRoots.length ? "Use context_read only for these attached supporting roots. Validator remains non-mutating." : ""}
+
+DURABLE EVIDENCE / VALIDATION PACKS
+${attachedPackContext}
+These packs are injected automatically, including any EVID-/VALID-* ids explicitly named in the validation instruction.
+
 SCOUT EVIDENCE PACK
-${scoutEvidence ? clip(scoutEvidence.content, 10000) : `- None. Direct-validation reason: ${allowWithoutEvidenceReason}`}
+${scoutEvidence ? clip(scoutEvidence.content, 8000) : `- None. Direct-validation reason: ${allowWithoutEvidenceReason}`}
 
 VALIDATION INSTRUCTION
 ${instruction}
 
 ACCEPTANCE CRITERIA
-${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n") : "- Produce bounded deterministic validation evidence only."}
+${effectiveAcceptanceCriteria.length ? effectiveAcceptanceCriteria.map((x, i) => `${i + 1}. ${x}`).join("\n") : "- Produce bounded deterministic validation evidence only."}
 
 COST TARGET
 - SDK hard cap: ${resolvedMaxAiCredits}
@@ -1049,6 +2012,28 @@ COST TARGET
         const usageAfter = await safeUsageSnapshot(session);
         const telemetry = telemetryCollector.finish(usageBefore, usageAfter);
         const answer = clip(response?.data?.content ?? null, 14000);
+        const parsedFinalCoverage = finalValidation ? parseFinalCoverage(answer) : null;
+        let finalCoverage: any = null;
+        if (parsedFinalCoverage) {
+          const currentVersion = durableTask.requirementVersion || 1;
+          const exactIndexes = parsedFinalCoverage.criteria.map((x) => x.index).sort((a, b) => a - b);
+          const expectedIndexes = durableTask.acceptanceCriteria.map((_, i) => i + 1);
+          const structurallyComplete =
+            parsedFinalCoverage.requirementVersion === currentVersion &&
+            exactIndexes.length === expectedIndexes.length &&
+            exactIndexes.every((value, i) => value === expectedIndexes[i]);
+          if (structurallyComplete) {
+            finalCoverage = {
+              requirementVersion: currentVersion,
+              criteria: parsedFinalCoverage.criteria
+                .sort((a, b) => a.index - b.index)
+                .map((item) => ({
+                  ...item,
+                  criterion: durableTask!.acceptanceCriteria[item.index - 1],
+                })),
+            };
+          }
+        }
         const validation = await saveValidationPack(workspace, {
           taskId: durableTask.id,
           sessionId,
@@ -1057,6 +2042,7 @@ COST TARGET
           content: answer,
           usage: compactTelemetry(telemetry),
           recommendedAction: parseValidationDecision(answer),
+          finalCoverage,
         });
 
         await upsertWorker(workspace, {
@@ -1069,6 +2055,7 @@ COST TARGET
           maxAiCredits: resolvedMaxAiCredits,
           targetAiCredits: validatorTargetAiCredits,
           validatorCapabilities: validatorCaps,
+          readRoots: attachedReadRoots.map((r) => r.path),
           status: "completed",
           createdAt,
           updatedAt: new Date().toISOString(),
@@ -1117,6 +2104,14 @@ COST TARGET
           evidencePackId: scoutEvidence?.id || null,
           validationPackId: validation.id,
           recommendedAction: validation.recommendedAction,
+          readRoots: attachedReadRoots.map((r) => r.path),
+          finalValidation,
+          finalCoverageComplete: Boolean(validation.finalCoverage),
+          validationAuthorization: validationAuthorization.auth ? {
+            enabled: true,
+            spentBeforeTurn: validationAuthorization.spent,
+            remainingBeforeTurn: validationAuthorization.remaining,
+          } : null,
           result: answer,
           guidance: validation.recommendedAction === "writer"
             ? "Use spawn_writer; do not spend Sonnet to restate validation."
@@ -1140,6 +2135,7 @@ COST TARGET
           maxAiCredits: resolvedMaxAiCredits,
           targetAiCredits: validatorTargetAiCredits,
           validatorCapabilities: validatorCaps,
+          readRoots: attachedReadRoots.map((r) => r.path),
           status: "failed",
           createdAt,
           updatedAt: new Date().toISOString(),
@@ -1180,9 +2176,10 @@ COST TARGET
         instruction: z.string().min(1).describe("Documentation deliverable only. Do not request product-code implementation."),
         allowedPaths: z.array(z.string().min(1)).min(1).describe("Only these repo-relative documentation/config paths may be edited."),
         acceptanceCriteria: z.array(z.string()).default([]),
+        readRoots: z.array(z.string()).default([]).describe("Optional explicit READ-ONLY supporting files/directories/sibling repos for documentation context."),
       }),
     },
-    async ({ workspace, repo, taskId, taskTitle, objectiveKey, instruction, allowedPaths, acceptanceCriteria }) => {
+    async ({ workspace, repo, taskId, taskTitle, objectiveKey, instruction, allowedPaths, acceptanceCriteria, readRoots }) => {
       const resolvedRepo = resolveRepoPath(repo);
       const writerProfile = await resolveModelProfile("writer");
       const resolvedMaxAiCredits = Math.max(30, writerProfile.maxAiCredits ?? 30);
@@ -1203,8 +2200,18 @@ COST TARGET
           repo: resolvedRepo,
           status: "active",
           acceptanceCriteria,
+          supportingReadRoots: readRoots.map(resolveSupportPath),
         });
       }
+      if (readRoots.length) {
+        durableTask = await updateTask({
+          workspace,
+          id: durableTask.id,
+          supportingReadRootsToAdd: readRoots.map(resolveSupportPath),
+        });
+      }
+      const attachedReadRoots = await effectiveReadRoots(durableTask, readRoots);
+      const explicitlyReferencedPacks = await durablePackContext(workspace, durableTask.id, instruction, { includeLatest: false, maxEach: 5500 });
 
       const workers = await listWorkers(workspace);
       const liveWriter = durableTask.workerSessions
@@ -1237,6 +2244,7 @@ COST TARGET
         maxAiCredits: resolvedMaxAiCredits,
         targetAiCredits: writerTargetAiCredits,
         allowedPaths,
+        readRoots: attachedReadRoots.map((r) => r.path),
         status: "running",
         createdAt,
         updatedAt: createdAt,
@@ -1247,7 +2255,7 @@ COST TARGET
       await updateTask({ workspace, id: durableTask.id, workerSessionId: sessionId, status: "active" });
 
       const copilot = await getClient();
-      const capability = workerSessionTools("writer", resolvedRepo, allowedPaths);
+      const capability = workerSessionTools("writer", resolvedRepo, allowedPaths, [], true, attachedReadRoots);
       const session = await copilot.createSession({
         sessionId,
         model: writerProfile.model,
@@ -1275,6 +2283,13 @@ ${(sprint?.constraints || []).map((x) => `- ${x}`).join("\n") || "- None."}
 
 TASK CONSTRAINTS
 ${(durableTask.constraints || []).map((x) => `- ${x}`).join("\n") || "- None."}
+
+READ-ONLY SUPPORT ROOTS
+${describeReadRoots(attachedReadRoots)}
+${attachedReadRoots.length ? "Use context_read only for explicitly attached supporting context. docs_write_file remains restricted to ALLOWED PATHS in the primary repo." : ""}
+
+EXPLICITLY REFERENCED DURABLE PACKS
+${explicitlyReferencedPacks}
 
 EVIDENCE PACK
 ${scoutEvidence ? clip(scoutEvidence.content, 7000) : "- No scout evidence pack. Do not invent technical facts; use only durable task context and tiny exact-file reads."}
@@ -1310,6 +2325,7 @@ COST TARGET
           maxAiCredits: resolvedMaxAiCredits,
           targetAiCredits: writerTargetAiCredits,
           allowedPaths,
+          readRoots: attachedReadRoots.map((r) => r.path),
           status: "completed",
           createdAt,
           updatedAt: new Date().toISOString(),
@@ -1356,6 +2372,7 @@ COST TARGET
           usage: compactTelemetry(telemetry),
           evidencePackId: scoutEvidence?.id || null,
           validationPackId: validationPack?.id || null,
+          readRoots: attachedReadRoots.map((r) => r.path),
           result: answer,
         });
       } catch (error) {
@@ -1372,6 +2389,7 @@ COST TARGET
           maxAiCredits: resolvedMaxAiCredits,
           targetAiCredits: writerTargetAiCredits,
           allowedPaths,
+          readRoots: attachedReadRoots.map((r) => r.path),
           status: "failed",
           createdAt,
           updatedAt: new Date().toISOString(),
@@ -1411,14 +2429,25 @@ COST TARGET
         objectiveKey: z.string().optional().describe("Semantic objective key when creating a task directly. Prefer start_objective for focus changes."),
         task: z.string().min(1).describe("Goal, constraints, symptoms and acceptance criteria. Do not pre-solve it for the worker."),
         acceptanceCriteria: z.array(z.string()).default([]),
-        profile: z.string().default("default").describe("Implementation profile from ~/.config/copilot-orchestrator/models.json, e.g. cheap/default/deep/fallback. Use spawn_scout for the scout profile."),
+        profile: z.string().default("cheap").describe("Implementation profile from ~/.config/copilot-orchestrator/models.json. V4.4 defaults to cheap; default/Sonnet is an escalation, deep is a further escalation. Use spawn_scout/validator/writer for those roles."),
         model: z.string().optional().describe("Explicit Copilot model id. Overrides profile mapping; useful for diagnostics/backward compatibility."),
         maxAiCredits: z.number().min(30).max(500).optional().describe("Optional lower/equal cap override. Cannot raise the configured profile cap; budget increases require explicit user approval."),
         newLaneReason: z.string().optional().describe("Required to create an additional worker lane when this task already has a worker session, e.g. explicit model escalation or independent review."),
-        routingDecisionId: z.string().optional().describe("Resolved user routing decision id. Required to override scout writer/stop/user_decision/unknown routing or to escalate a scout default recommendation to deep."),
+        routingDecisionId: z.string().optional().describe("Resolved routing/user decision id. Cheap overrides use route_cheap. If Scout/Validator says user_decision, pass the ORIGINAL resolved fresh scope/architecture/workflow decision instead of creating a fake route_default token. Expensive tiers still require their own fresh escalation decision."),
+        escalationContract: z.object({
+          sourcePackId: z.string().min(1).describe("Exact EVID-* or VALID-* pack that justifies the expensive lane."),
+          targetSymbols: z.array(z.string().min(1)).min(1),
+          ownedPaths: z.array(z.string().min(1)).min(1),
+          intendedSemanticChange: z.string().min(1),
+          cheapLimitation: z.string().min(1).describe("Concrete limitation/failure that cheap could not safely resolve."),
+        }).optional().describe("Required for default/deep/fallback/explicit implementation lanes."),
+        allowShell: z.boolean().optional().describe("Implementation shell capability. Defaults true for cheap and false for expensive lanes."),
+        allowShellReason: z.string().optional().describe("Required when explicitly enabling shell on an expensive implementation lane. Prefer Validator for tests/builds."),
+        plugins: z.array(z.string()).default([]).describe("Optional V4.4 engineering plugins: ui, security-owasp, performance, dry, functional, solid, repo-style."),
+        readRoots: z.array(z.string()).default([]).describe("Explicit extra READ-ONLY supporting files/directories/sibling repos. These can be consulted through context_read but never edited by this worker."),
       }),
     },
-    async ({ workspace, repo, taskId, taskTitle, objectiveKey, task, acceptanceCriteria, profile, model, maxAiCredits, newLaneReason, routingDecisionId }) => {
+    async ({ workspace, repo, taskId, taskTitle, objectiveKey, task, acceptanceCriteria, profile, model, maxAiCredits, newLaneReason, routingDecisionId, escalationContract, allowShell, allowShellReason, plugins, readRoots }) => {
       const resolvedRepo = resolveRepoPath(repo);
       if (profile === "scout") throw new Error("Use spawn_scout for read-only scout work; spawn_worker is for implementation/review lanes.");
       if (profile === "validator") throw new Error("Use spawn_validator for deterministic runtime/test validation; do not spend an implementation worker just to drive commands.");
@@ -1436,11 +2465,12 @@ COST TARGET
         throw new Error(`Resolved maxAiCredits must be between 30 and 500; got ${resolvedMaxAiCredits}`);
       }
       const resolvedProfileName = modelMatchesProfile ? profile : "explicit";
+      const resolvedTargetAiCredits = Math.max(1, resolvedProfile?.targetAiCredits ?? (profile === "cheap" ? 12 : profile === "default" ? 14 : profile === "deep" ? 18 : 14));
       let durableTask = taskId ? await loadTask(workspace, taskId) : null;
       if (taskId && !durableTask) throw new Error(`Unknown task ${taskId}`);
       if (!durableTask) {
         requireObjectiveForNewTask(objectiveKey, "spawn_worker");
-        durableTask = await createTask({ workspace, title: taskTitle || task.split("\n")[0].slice(0, 90), goal: task, objectiveKey, workKind: "implementation", repo: resolvedRepo, status: "active", acceptanceCriteria });
+        durableTask = await createTask({ workspace, title: taskTitle || task.split("\n")[0].slice(0, 90), goal: task, objectiveKey, workKind: "implementation", repo: resolvedRepo, status: "active", acceptanceCriteria, supportingReadRoots: readRoots.map(resolveSupportPath) });
       } else {
         requireObjectiveMatch(durableTask, objectiveKey, "spawn_worker");
         if (durableTask.workerSessions.length > 0 && !newLaneReason?.trim()) {
@@ -1482,6 +2512,15 @@ COST TARGET
         throw new Error(`Repo already has active task ${blockingTask.id} with worker ${previous}. Do not create a micro-task/new worker for the same ongoing objective. Use continue_worker on that lane or complete/block the previous task. For a genuinely independent parallel/escalation lane, pass newLaneReason.`);
       }
 
+      if (readRoots.length) {
+        durableTask = await updateTask({
+          workspace,
+          id: durableTask.id,
+          supportingReadRootsToAdd: readRoots.map(resolveSupportPath),
+        });
+      }
+      const attachedReadRoots = await effectiveReadRoots(durableTask, readRoots);
+
       const sprint = await loadSprint(workspace);
       const sprintConstraints = sprint?.constraints || [];
       const sprintPreferences = sprint?.preferences || [];
@@ -1489,6 +2528,7 @@ COST TARGET
       const approvedScopeChanges = durableTask.approvedScopeChanges || [];
       const scoutEvidence = await latestEvidencePackForTask(workspace, durableTask.id);
       const validationPack = await latestValidationPackForTask(workspace, durableTask.id);
+      const explicitlyReferencedPacks = await durablePackContext(workspace, durableTask.id, task, { includeLatest: false, maxEach: 6000 });
       const evidenceAction = scoutEvidence?.recommendedAction || "unknown";
       const validationAction = validationPack?.recommendedAction || "unknown";
       const routeAction = validationPack ? validationAction : evidenceAction;
@@ -1503,10 +2543,13 @@ COST TARGET
         if (!routingDecision || routingDecision.status !== "resolved" || routingDecision.taskId !== durableTask.id) {
           throw new Error("routingDecisionId must reference a resolved user decision for this task.");
         }
-        if (!["route_default", "route_deep"].includes(routingDecision.resolutionCode || "")) {
-          throw new Error("Routing override decision must use resolutionCode='route_default' or 'route_deep'.");
-        }
       }
+      const routeCode = routingDecision?.resolutionCode || "";
+      const routeDecisionIsDirectUserAnswer =
+        Boolean(routingDecision) &&
+        routeAction === "user_decision" &&
+        ["scope", "architecture", "workflow"].includes(routingDecision.category || "") &&
+        routingDecision.freshUserReplyConfirmed === true;
 
       if (!validationPack && evidenceAction === "validator") {
         throw new Error(`Scout evidence ${scoutEvidence?.id} recommends deterministic validation. Use spawn_validator before invoking an implementation model.`);
@@ -1516,9 +2559,19 @@ COST TARGET
       const needsExplicitRoute =
         Boolean(validationPack || scoutEvidence) &&
         (routeAction === "writer" || routeAction === "stop" || routeAction === "user_decision" || routeAction === "unknown");
-      if (needsExplicitRoute && !routingDecision) {
-        const preferred = routeAction === "writer" ? "spawn_writer" : "ask the user";
-        throw new Error(`${routeSource} recommends '${routeAction}'. Do not invoke an implementation model automatically; ${preferred}. If the user explicitly changes the requested deliverable, resolve a routing decision with route_default/route_deep and pass routingDecisionId.`);
+      const expectedImplementationRoute = resolvedProfileName === "cheap"
+        ? "route_cheap"
+        : resolvedProfileName === "deep"
+          ? "route_deep"
+          : "route_default";
+      if (needsExplicitRoute) {
+        if (!routingDecision) {
+          const preferred = routeAction === "writer" ? "spawn_writer" : "ask/resolve the user decision";
+          throw new Error(`${routeSource} recommends '${routeAction}'. Do not invoke an implementation model automatically; ${preferred}. For a cheap implementation override use resolutionCode='route_cheap'. If routeAction=user_decision, pass the original resolved fresh scope/architecture/workflow decision instead of creating a fake model-tier token.`);
+        }
+        if (!routeDecisionIsDirectUserAnswer && routeCode !== expectedImplementationRoute) {
+          throw new Error(`Routing override for profile '${resolvedProfileName}' requires resolutionCode='${expectedImplementationRoute}', got '${routeCode || "none"}'. user_decision packs may instead use the original resolved fresh scope/architecture/workflow decision.`);
+        }
       }
 
       if (profile === "deep" && (validationPack || scoutEvidence) && routeAction !== "deep") {
@@ -1526,9 +2579,72 @@ COST TARGET
           throw new Error(`Deep escalation is not justified by ${routeSource} ('${routeAction}'). Ask the user and resolve a route_deep decision before using the deep profile.`);
         }
       }
-      if (routingDecision?.resolutionCode === "route_default" && profile === "deep") {
+      if (routeCode === "route_default" && profile === "deep") {
         throw new Error("Routing decision authorizes default, not deep.");
       }
+
+      // V4.4 selective implementation: once Scout/Validator has produced a
+      // precise normal implementation route, try the cheap implementation
+      // tier first. Sonnet/default becomes an escalation, not the automatic
+      // first editor.
+      const implementationWorkers = (await listWorkers(workspace)).filter((w) =>
+        w.taskId === durableTask!.id && w.role === "implementation"
+      );
+      const hasCheapAttempt = implementationWorkers.some((w) => w.profile === "cheap");
+      if (profile === "default" && (scoutEvidence || validationPack) && routeAction === "default" && !hasCheapAttempt) {
+        if (!routingDecision || routingDecision.resolutionCode !== "route_default") {
+          throw new Error(`V4.4 cheap-first routing: ${routeSource} recommends a bounded normal implementation. Start with profile='cheap'. Escalate to default/Sonnet only after a material cheap-worker limitation/failure or an explicit user route_default decision.`);
+        }
+      }
+
+      const expensiveProfile = ["default", "deep", "fallback", "explicit"].includes(resolvedProfileName);
+      let verifiedEscalationContract: typeof escalationContract | null = null;
+      if (expensiveProfile) {
+        const expectedCode = resolvedProfileName === "deep" ? "route_deep" : "route_default";
+        if (!routingDecision) {
+          throw new Error(`Starting a new expensive implementation lane (${resolvedProfileName}) requires a NEW user decision. Create request_decision(category='escalation', requiresFreshUserReply=true), present it to the user, wait for a new reply, then resolve it with ${expectedCode} and pass routingDecisionId.`);
+        }
+        if (routingDecision.category !== "escalation" || routingDecision.requiresFreshUserReply !== true || routingDecision.freshUserReplyConfirmed !== true) {
+          throw new Error("Expensive implementation lanes require an escalation decision explicitly marked and confirmed from a fresh user reply. Earlier/general authorization is not reusable.");
+        }
+        if (routingDecision.resolutionCode !== expectedCode) {
+          throw new Error(`Expensive profile ${resolvedProfileName} requires resolutionCode='${expectedCode}', got '${routingDecision.resolutionCode || "none"}'.`);
+        }
+        const latestPriorImplementation = [...implementationWorkers]
+          .sort((a, b) => Date.parse(b.updatedAt || "") - Date.parse(a.updatedAt || ""))[0];
+        if (latestPriorImplementation && Date.parse(routingDecision.createdAt || "") <= Date.parse(latestPriorImplementation.updatedAt || "")) {
+          throw new Error(`Escalation decision ${routingDecision.id} predates the latest implementation result. Ask the user again after showing the latest cheap/default outcome; each NEW expensive lane needs a fresh decision.`);
+        }
+
+        if (!escalationContract) {
+          throw new Error("Expensive implementation requires escalationContract with sourcePackId, targetSymbols, ownedPaths, intendedSemanticChange, and cheapLimitation. Sonnet/default/deep must not be used for open-ended discovery.");
+        }
+        const sourcePack = escalationContract.sourcePackId.startsWith("VALID-")
+          ? await loadValidationPack(workspace, escalationContract.sourcePackId)
+          : escalationContract.sourcePackId.startsWith("EVID-")
+            ? await loadEvidencePack(workspace, escalationContract.sourcePackId)
+            : null;
+        if (!sourcePack || sourcePack.taskId !== durableTask.id) {
+          throw new Error(`Escalation source pack ${escalationContract.sourcePackId} is missing or does not belong to task ${durableTask.id}.`);
+        }
+        const currentPackIds = new Set([validationPack?.id, scoutEvidence?.id].filter(Boolean));
+        if (!currentPackIds.has(escalationContract.sourcePackId)) {
+          throw new Error(`Escalation source pack ${escalationContract.sourcePackId} is stale. Use the current evidence/validation pack before spending an expensive lane.`);
+        }
+        verifiedEscalationContract = escalationContract;
+      }
+
+      const resolvedAllowShell = allowShell ?? !expensiveProfile;
+      if (expensiveProfile && resolvedAllowShell && !allowShellReason?.trim()) {
+        throw new Error("Expensive implementation shell access is disabled by default. If it is genuinely required, provide allowShell=true plus allowShellReason after fresh user approval; deterministic tests/builds should stay in Validator.");
+      }
+
+      let effectivePlugins = normalizePluginIds(plugins);
+      const existingCodeProfile = await loadCodeProfile(workspace);
+      if (existingCodeProfile && !effectivePlugins.includes("repo-style")) {
+        effectivePlugins = [...effectivePlugins, "repo-style"];
+      }
+      const pluginBundle = await pluginContext(workspace, effectivePlugins);
 
       // Baseline is deterministic/local and costs no AI credits. Create it
       // automatically before the first worker so dirty pre-existing work is
@@ -1545,11 +2661,11 @@ COST TARGET
       const runId = `run-${randomUUID()}`;
       const createdAt = new Date().toISOString();
 
-      await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, status: "running", createdAt, updatedAt: createdAt, lastCredits: 0, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
+      await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, targetAiCredits: resolvedTargetAiCredits, plugins: pluginBundle.ids, readRoots: attachedReadRoots.map((r) => r.path), allowShell: resolvedAllowShell, escalationContract: verifiedEscalationContract, status: "running", createdAt, updatedAt: createdAt, lastCredits: 0, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
       await updateTask({ workspace, id: durableTask.id, workerSessionId: sessionId, status: "active" });
 
       const copilot = await getClient();
-      const capability = workerSessionTools("implementation", resolvedRepo);
+      const capability = workerSessionTools("implementation", resolvedRepo, [], [], resolvedAllowShell, attachedReadRoots);
       const session = await copilot.createSession({
         sessionId,
         model: resolvedModel,
@@ -1581,13 +2697,37 @@ ${sprintPreferences.length ? sprintPreferences.map((x) => `- ${x}`).join("\n") :
 APPROVED SCOPE CHANGES
 ${approvedScopeChanges.length ? approvedScopeChanges.map((x) => `- ${x}`).join("\n") : "- None."}
 
+ENGINEERING PLUGINS
+${pluginBundle.text || "- None."}
+
+READ-ONLY SUPPORT ROOTS
+${describeReadRoots(attachedReadRoots)}
+${attachedReadRoots.length ? "Use context_read for supporting specs/sibling repos. They are READ-ONLY context and must never become edit targets for this worker." : ""}
+
+EXPENSIVE ESCALATION CONTRACT
+${verifiedEscalationContract ? JSON.stringify(verifiedEscalationContract, null, 2) : "- Not applicable; cheap lane."}
+Shell access: ${resolvedAllowShell ? "enabled" : "disabled (Validator owns deterministic commands/tests/builds)"}
+${expensiveProfile && allowShellReason?.trim() ? `Shell reason: ${allowShellReason.trim()}` : ""}
+
+IMPLEMENTATION COST TARGET
+- SDK hard cap: ${resolvedMaxAiCredits} AI credits.
+- Soft target for this implementation lane: ${resolvedTargetAiCredits} AI credits.
+- Keep the task bounded. If substantial work remains near the soft target, leave a precise handoff rather than broadening scope.
+${resolvedProfileName === "cheap"
+  ? `- V4.4.4 cheap-turn rule: implement ONE smallest coherent slice, not the whole objective. Around ${CHEAP_TURN_WARN_CALLS} model calls / ${Math.round(CHEAP_TURN_WARN_MS / 1000)}s the orchestrator may steer you to close the slice; severe context/call pressure will abort the turn while preserving edits. Prefer an early exact handoff over a 50+ call loop.`
+  : ""}
+
 SCOUT EVIDENCE PACK
 ${scoutEvidence ? clip(scoutEvidence.content, 6500) : "- None. If discovery is needed, use CodeGraph first and keep it targeted."}
 
 VALIDATION PACK
 ${validationPack ? clip(validationPack.content, 6500) : "- None."}
 
-${scoutEvidence || validationPack ? "Treat these packs as prior evidence. Do not repeat broad discovery or deterministic validation; verify only exact details needed for implementation." : ""}
+EXPLICITLY REFERENCED DURABLE PACKS
+${explicitlyReferencedPacks}
+If TASK names an EVID-* or VALID-* id above, its contents are attached here. Do not spend a model turn claiming the pack is unavailable; use it as prior evidence.
+
+${scoutEvidence || validationPack || explicitlyReferencedPacks !== "- None." ? "Treat these packs as prior evidence. Do not repeat broad discovery or deterministic validation; verify only exact details needed for implementation." : ""}
 
 REPOSITORY BASELINE
 ${baseline ? `A baseline snapshot exists: ${baseline}. Treat pre-existing dirty work as user/pre-sprint work unless your own tool calls changed it.` : "No baseline snapshot is attached. Do not make unsupported claims about authorship of pre-existing uncommitted changes."}
@@ -1597,32 +2737,38 @@ ${task}
 
 ACCEPTANCE CRITERIA
 ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n") : "- Satisfy the requested behavior and validate it concretely."}`;
-        const response = await sendWorkerTurn(session, prompt);
+        const response = await sendWorkerTurn(session, prompt, {
+          telemetry: turnTelemetry,
+          expensiveImplementation: ["default", "deep", "fallback", "explicit"].includes(resolvedProfileName),
+          cheapImplementation: resolvedProfileName === "cheap",
+          profile: resolvedProfileName,
+        });
         const usageAfter = await safeUsageSnapshot(session);
         const telemetry = turnTelemetry.finish(usageBefore, usageAfter);
         const aiCredits = telemetry.usage.aiCredits;
         const answer = clip(response?.data?.content ?? null, 12000);
+        const cheapGovernorTriggered = /^CHEAP_TURN_GOVERNOR_HANDOFF\b/.test(answer);
         const needsApproval = /\bNEEDS_APPROVAL\b/.test(answer);
         const pendingDecision = needsApproval
           ? await persistApprovalDecision(workspace, durableTask.id, sessionId, answer)
           : null;
-        await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
+        await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, targetAiCredits: resolvedTargetAiCredits, plugins: pluginBundle.ids, readRoots: attachedReadRoots.map((r) => r.path), allowShell: resolvedAllowShell, escalationContract: verifiedEscalationContract, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
         await updateTask({
           workspace,
           id: durableTask.id,
-          status: needsApproval ? "blocked" : "completed",
+          status: needsApproval ? "blocked" : "active",
           blockedReason: needsApproval ? "Worker requested explicit scope approval. Review its NEEDS_APPROVAL report with the user." : null,
           latestResult: answer,
           latestCredits: aiCredits,
           workerSessionId: sessionId,
         });
-        await saveRun(workspace, { runId, kind: "worker.spawn", sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, aiCredits, telemetry, needsApproval, pendingDecisionId: pendingDecision?.id || null, baselineSnapshotId: baseline, answer, createdAt, finishedAt: new Date().toISOString() });
-        return textResult({ taskId: durableTask.id, sessionId, runId, profile: resolvedProfileName, model: resolvedModel, repo: resolvedRepo, aiCredits, usage: compactTelemetry(telemetry), needsApproval, pendingDecision, baselineSnapshotId: baseline, result: answer });
+        await saveRun(workspace, { runId, kind: "worker.spawn", sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, aiCredits, telemetry, needsApproval, cheapGovernorTriggered, pendingDecisionId: pendingDecision?.id || null, baselineSnapshotId: baseline, answer, createdAt, finishedAt: new Date().toISOString() });
+        return textResult({ taskId: durableTask.id, sessionId, runId, profile: resolvedProfileName, model: resolvedModel, repo: resolvedRepo, targetAiCredits: resolvedTargetAiCredits, plugins: pluginBundle.ids, readRoots: attachedReadRoots.map((r) => r.path), aiCredits, usage: compactTelemetry(telemetry), cheapGovernorTriggered, needsApproval, pendingDecision, baselineSnapshotId: baseline, guidance: cheapGovernorTriggered ? "Cheap turn was intentionally bounded. Validate the current slice before any continuation; do not restart discovery." : null, result: answer });
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         const usageAfter = await safeUsageSnapshot(session);
         const telemetry = turnTelemetry.finish(usageBefore, usageAfter);
-        await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, status: "failed", createdAt, updatedAt: new Date().toISOString(), lastCredits: telemetry.usage.aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
+        await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, targetAiCredits: resolvedTargetAiCredits, plugins: pluginBundle.ids, readRoots: attachedReadRoots.map((r) => r.path), allowShell: resolvedAllowShell, escalationContract: verifiedEscalationContract, status: "failed", createdAt, updatedAt: new Date().toISOString(), lastCredits: telemetry.usage.aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
         await updateTask({ workspace, id: durableTask.id, latestResult: `Worker failed: ${message}`, latestCredits: telemetry.usage.aiCredits, workerSessionId: sessionId });
         await saveRun(workspace, { runId, kind: "worker.spawn", sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, aiCredits: telemetry.usage.aiCredits, telemetry, error: message, createdAt, finishedAt: new Date().toISOString() });
         throw error;
@@ -1637,22 +2783,36 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       inputSchema: z.object({
         workspace: workspaceField,
         taskId: z.string().min(1),
+        sessionId: z.string().min(1).describe("Exact worker session whose budget is being increased. V4.4 never guesses the latest lane."),
         newMaxAiCredits: z.number().min(30).max(500),
         decisionId: z.string().min(1).describe("Resolved budget decision id proving that the user approved the increase."),
       }),
     },
-    async ({ workspace, taskId, newMaxAiCredits, decisionId }) => {
+    async ({ workspace, taskId, sessionId, newMaxAiCredits, decisionId }) => {
       const sprint = await loadSprint(workspace);
       const decision = sprint?.pendingDecisions?.find((d) => d.id === decisionId);
-      if (!decision || decision.status !== "resolved" || decision.category !== "budget" || decision.taskId !== taskId || decision.resolutionCode !== "increase_budget") {
-        throw new Error("approve_worker_budget requires a resolved budget decision for this task with resolutionCode='increase_budget'.");
+      if (!decision || decision.status !== "resolved" || decision.taskId !== taskId || decision.resolutionCode !== "increase_budget") {
+        throw new Error("approve_worker_budget requires a resolved decision for this task with resolutionCode='increase_budget'.");
       }
       const task = await loadTask(workspace, taskId);
-      const sessionId = task?.workerSessions.at(-1);
-      if (!task || !sessionId) throw new Error(`Task ${taskId} has no worker session to update.`);
+      if (!task) throw new Error(`Unknown task ${taskId}`);
+      if (!task.workerSessions.includes(sessionId)) throw new Error(`Session ${sessionId} does not belong to task ${taskId}.`);
+      if (decision.sourceWorkerSessionId && decision.sourceWorkerSessionId !== sessionId) {
+        throw new Error(`Budget decision ${decisionId} belongs to ${decision.sourceWorkerSessionId}, not ${sessionId}.`);
+      }
       const workers = await listWorkers(workspace);
       const worker = workers.find((w) => w.sessionId === sessionId);
       if (!worker) throw new Error(`Worker ${sessionId} not found.`);
+      const expensiveImplementation =
+        (worker.role === "implementation" || worker.role === "reviewer") &&
+        ["default", "deep", "fallback", "explicit"].includes(worker.profile || "explicit");
+      if (expensiveImplementation) {
+        if (decision.category !== "escalation" || decision.requiresFreshUserReply !== true || decision.freshUserReplyConfirmed !== true) {
+          throw new Error("Increasing an expensive implementation session requires a fresh-user escalation decision. Do not self-authorize from an earlier/general instruction.");
+        }
+      } else if (decision.category !== "budget" && decision.category !== "validation") {
+        throw new Error("Low-cost budget increases require a budget/validation decision.");
+      }
       const current = worker.maxAiCredits ?? 30;
       if (newMaxAiCredits <= current) throw new Error(`New budget must be greater than current cap ${current}.`);
       const updated = { ...worker, maxAiCredits: newMaxAiCredits, updatedAt: new Date().toISOString() };
@@ -1669,23 +2829,29 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       inputSchema: z.object({
         workspace: workspaceField,
         taskId: z.string().min(1),
+        sourceSessionId: z.string().min(1).describe("Exact worker lane/session to roll over. Required in V4.4 so a task containing Scout/Validator/Writer/Implementation cannot accidentally roll over the latest wrong role."),
         decisionId: z.string().min(1),
         message: z.string().min(1).describe("The focused work to continue after rollover. Do not repeat the entire old prompt."),
         profile: z.string().optional().describe("Optional same-or-cheaper profile for the fresh session. Defaults to the prior worker profile/model."),
         reason: z.string().optional().describe("Short human-readable reason for the rollover."),
       }),
     },
-    async ({ workspace, taskId, decisionId, message, profile, reason }) => {
+    async ({ workspace, taskId, sourceSessionId, decisionId, message, profile, reason }) => {
       const sprint = await loadSprint(workspace);
       const decision = sprint?.pendingDecisions?.find((d) => d.id === decisionId);
-      if (!decision || decision.status !== "resolved" || decision.category !== "budget" || decision.taskId !== taskId || decision.resolutionCode !== "rollover") {
-        throw new Error("rollover_worker requires a resolved budget decision for this task with resolutionCode='rollover'.");
+      if (!decision || decision.status !== "resolved" || decision.taskId !== taskId || decision.resolutionCode !== "rollover") {
+        throw new Error("rollover_worker requires a resolved decision for this task with resolutionCode='rollover'.");
       }
 
       const task = await loadTask(workspace, taskId);
       if (!task) throw new Error(`Unknown task ${taskId}`);
-      const previousSessionId = task.workerSessions.at(-1);
-      if (!previousSessionId) throw new Error(`Task ${taskId} has no worker session to roll over.`);
+      if (!task.workerSessions.includes(sourceSessionId)) {
+        throw new Error(`sourceSessionId ${sourceSessionId} does not belong to task ${taskId}.`);
+      }
+      if (decision.sourceWorkerSessionId && decision.sourceWorkerSessionId !== sourceSessionId) {
+        throw new Error(`Rollover decision ${decisionId} belongs to ${decision.sourceWorkerSessionId}, not ${sourceSessionId}.`);
+      }
+      const previousSessionId = sourceSessionId;
 
       const workers = await listWorkers(workspace);
       const prior = workers.find((w) => w.sessionId === previousSessionId);
@@ -1695,6 +2861,19 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       }
 
       const workerRole: "scout" | "validator" | "writer" | "implementation" | "reviewer" = prior.role || (prior.profile === "scout" ? "scout" : prior.profile === "validator" ? "validator" : prior.profile === "writer" ? "writer" : "implementation");
+      const priorIsExpensiveImplementation =
+        (workerRole === "implementation" || workerRole === "reviewer") &&
+        ["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit");
+      if (priorIsExpensiveImplementation) {
+        if (decision.category !== "escalation" || decision.requiresFreshUserReply !== true || decision.freshUserReplyConfirmed !== true) {
+          throw new Error("Every default/deep/fallback/explicit rollover requires a NEW escalation decision confirmed from a fresh user reply. A prior/general budget authorization cannot roll over Sonnet automatically.");
+        }
+        if (Date.parse(decision.createdAt || "") <= Date.parse(prior.updatedAt || "")) {
+          throw new Error(`Rollover decision ${decision.id} predates the latest expensive worker result. Present that result to the user and ask again before starting another expensive session.`);
+        }
+      } else if (decision.category !== "budget" && decision.category !== "validation") {
+        throw new Error("Low-cost rollover requires a budget/validation decision; expensive implementation rollover requires an escalation decision.");
+      }
       const rank: Record<string, number> = { scout: -1, validator: -1, writer: -1, cheap: 0, default: 1, deep: 2, fallback: 2, explicit: 2 };
       const priorProfile = prior.profile || "explicit";
       const targetProfile = profile || (priorProfile !== "explicit" ? priorProfile : "explicit");
@@ -1708,7 +2887,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
           ? Math.max(1, prior.targetAiCredits ?? 8)
           : workerRole === "writer"
             ? Math.max(1, prior.targetAiCredits ?? 6)
-            : null;
+            : Math.max(1, prior.targetAiCredits ?? (targetProfile === "cheap" ? 12 : targetProfile === "default" ? 14 : targetProfile === "deep" ? 18 : 14));
       if (targetProfile === "explicit") {
         resolvedModel = prior.model;
         resolvedMaxAiCredits = 30;
@@ -1722,9 +2901,14 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         if (workerRole === "scout") resolvedTargetAiCredits = Math.max(1, resolved.targetAiCredits ?? prior.targetAiCredits ?? 12);
         if (workerRole === "validator") resolvedTargetAiCredits = Math.max(1, resolved.targetAiCredits ?? prior.targetAiCredits ?? 8);
         if (workerRole === "writer") resolvedTargetAiCredits = Math.max(1, resolved.targetAiCredits ?? prior.targetAiCredits ?? 6);
+        if (workerRole === "implementation" || workerRole === "reviewer") {
+          resolvedTargetAiCredits = Math.max(1, resolved.targetAiCredits ?? prior.targetAiCredits ?? (targetProfile === "cheap" ? 12 : targetProfile === "default" ? 14 : targetProfile === "deep" ? 18 : 14));
+        }
       }
 
       const resolvedRepo = resolveRepoPath(prior.repo || task.repo || undefined);
+      const attachedReadRoots = await effectiveReadRoots(task, prior.readRoots || []);
+      const automaticPackContext = await durablePackContext(workspace, taskId, message, { includeLatest: true, maxEach: 6000 });
       const taskRuns = (await listRuns(workspace)).filter((run) => run.taskId === taskId);
       const recommendation = recommendRollover(taskRuns, previousSessionId, Math.max(30, prior.maxAiCredits ?? 30), {
         role: workerRole,
@@ -1742,8 +2926,14 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       const runId = `run-${randomUUID()}`;
       const createdAt = new Date().toISOString();
 
+      let rolloverPluginIds = [...(prior.plugins || [])];
+      if ((workerRole === "implementation" || workerRole === "reviewer") && await loadCodeProfile(workspace || currentProjectContext().workspace) && !rolloverPluginIds.includes("repo-style")) {
+        rolloverPluginIds.push("repo-style");
+      }
+      const rolloverPlugins = await pluginContext(workspace, rolloverPluginIds);
+
       const copilot = await getClient();
-      const rolloverCapability = workerSessionTools(workerRole, resolvedRepo, prior.allowedPaths || [], (prior.validatorCapabilities || []) as ValidatorCapability[]);
+      const rolloverCapability = workerSessionTools(workerRole, resolvedRepo, prior.allowedPaths || [], (prior.validatorCapabilities || []) as ValidatorCapability[], prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"), attachedReadRoots);
       const session = await copilot.createSession({
         sessionId: newSessionId,
         model: resolvedModel,
@@ -1766,6 +2956,10 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         targetAiCredits: resolvedTargetAiCredits,
         allowedPaths: prior.allowedPaths || [],
         validatorCapabilities: prior.validatorCapabilities || [],
+        plugins: rolloverPlugins.ids,
+        readRoots: attachedReadRoots.map((r) => r.path),
+        allowShell: prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"),
+        escalationContract: prior.escalationContract || null,
         status: "running",
         createdAt,
         updatedAt: createdAt,
@@ -1805,6 +2999,22 @@ ${sprintPreferences.length ? sprintPreferences.map((x) => `- ${x}`).join("\n") :
 APPROVED SCOPE CHANGES:
 ${approvedScopeChanges.length ? approvedScopeChanges.map((x) => `- ${x}`).join("\n") : "- None."}
 
+ENGINEERING PLUGINS:
+${rolloverPlugins.text || "- None."}
+
+READ-ONLY SUPPORT ROOTS:
+${describeReadRoots(attachedReadRoots)}
+${attachedReadRoots.length ? "Use context_read for these supporting sources; they are never edit targets." : ""}
+
+DURABLE EVIDENCE / VALIDATION PACKS:
+${automaticPackContext}
+The pack contents above are attached automatically. Do not spend this fresh context claiming an EVID/VALID id is unavailable; continue from it and inspect only the delta.
+${workerRole === "scout" ? "SCOUT ROLLOVER MODE: prior evidence is the starting point. Re-investigate only facts invalidated by new changes or the focused follow-up; do not repeat broad archaeology." : ""}
+
+EXPENSIVE ESCALATION CONTRACT:
+${prior.escalationContract ? JSON.stringify(prior.escalationContract, null, 2) : "- None."}
+Shell access: ${prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit") ? "enabled" : "disabled; deterministic commands/tests belong to Validator"}
+
 REPOSITORY BASELINE:
 ${baseline ? baseline : "None recorded."}
 
@@ -1830,7 +3040,13 @@ FOCUSED FOLLOW-UP:
 ${message}`;
 
       try {
-        const response = await sendWorkerTurn(session, prompt);
+        const response = await sendWorkerTurn(session, prompt, {
+          telemetry: telemetryCollector,
+          expensiveImplementation: (workerRole === "implementation" || workerRole === "reviewer") &&
+            ["default", "deep", "fallback", "explicit"].includes(resolvedProfileName),
+          cheapImplementation: (workerRole === "implementation" || workerRole === "reviewer") && resolvedProfileName === "cheap",
+          profile: resolvedProfileName,
+        });
         const usageAfter = await safeUsageSnapshot(session);
         const telemetry = telemetryCollector.finish(usageBefore, usageAfter);
         const aiCredits = telemetry.usage.aiCredits;
@@ -1860,6 +3076,7 @@ ${message}`;
               recommendedAction: parseValidationDecision(answer),
             })
           : null;
+        const cheapGovernorTriggered = /^CHEAP_TURN_GOVERNOR_HANDOFF\b/.test(answer);
         const needsApproval = /\bNEEDS_APPROVAL\b/.test(answer);
         const pendingDecision = needsApproval
           ? await persistApprovalDecision(workspace, taskId, newSessionId, answer)
@@ -1876,6 +3093,10 @@ ${message}`;
           targetAiCredits: resolvedTargetAiCredits,
           allowedPaths: prior.allowedPaths || [],
           validatorCapabilities: prior.validatorCapabilities || [],
+          plugins: rolloverPlugins.ids,
+          readRoots: attachedReadRoots.map((r) => r.path),
+          allowShell: prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"),
+          escalationContract: prior.escalationContract || null,
           status: "completed",
           createdAt,
           updatedAt: new Date().toISOString(),
@@ -1890,11 +3111,9 @@ ${message}`;
           id: taskId,
           status: needsApproval
           ? "blocked"
-          : workerRole === "scout" || workerRole === "validator"
-            ? "active"
-            : workerRole === "writer" && task.workKind !== "documentation"
-              ? "active"
-              : "completed",
+          : workerRole === "writer" && task.workKind === "documentation"
+            ? "completed"
+            : "active",
           blockedReason: needsApproval ? "Worker requested explicit scope approval. Review its NEEDS_APPROVAL report with the user." : null,
           latestResult: workerRole === "scout" && scoutEvidence
             ? `Scout evidence pack ${scoutEvidence.id} ready.`
@@ -1920,6 +3139,7 @@ ${message}`;
           aiCredits,
           telemetry,
           rolloverRecommendation: recommendation,
+          cheapGovernorTriggered,
           needsApproval,
           pendingDecisionId: pendingDecision?.id || null,
           answer,
@@ -1938,6 +3158,7 @@ ${message}`;
           aiCredits,
           usage: compactTelemetry(telemetry),
           rolloverRecommendation: recommendation,
+          cheapGovernorTriggered,
           needsApproval,
           pendingDecision,
           result: answer,
@@ -1957,6 +3178,10 @@ ${message}`;
           targetAiCredits: resolvedTargetAiCredits,
           allowedPaths: prior.allowedPaths || [],
           validatorCapabilities: prior.validatorCapabilities || [],
+          plugins: rolloverPlugins.ids,
+          readRoots: attachedReadRoots.map((r) => r.path),
+          allowShell: prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"),
+          escalationContract: prior.escalationContract || null,
           status: "failed",
           createdAt,
           updatedAt: new Date().toISOString(),
@@ -2005,7 +3230,7 @@ ${message}`;
         workspace: workspaceField,
         sessionId: z.string().optional().describe("Worker session id. Omit when taskId is supplied; the latest worker for that task is resolved automatically."),
         repo: z.string().optional().describe("Omit to reuse the persisted worker repo/current launch repo. '~/' is expanded safely."),
-        taskId: z.string().optional().describe("Task id. Can be used instead of sessionId."),
+        taskId: z.string().optional().describe("Task id. Can be used instead of sessionId only when the task has exactly one worker lane; otherwise provide sessionId explicitly."),
         message: z.string().min(1),
         maxAiCredits: z.number().min(30).max(500).optional().describe("Optional lower/equal SDK cap only. Copilot sessions require >=30; scout soft targets are stored separately."),
       }),
@@ -2016,7 +3241,16 @@ ${message}`;
       let resolvedSessionId = sessionId;
       if (!resolvedSessionId && taskId) {
         const task = await loadTask(workspace, taskId);
-        resolvedSessionId = task?.workerSessions.at(-1);
+        if (!task) throw new Error(`Unknown task ${taskId}`);
+        if (task.workerSessions.length === 1) {
+          resolvedSessionId = task.workerSessions[0];
+        } else if (task.workerSessions.length > 1) {
+          const candidates = task.workerSessions
+            .map((id) => workers.find((w) => w.sessionId === id))
+            .filter(Boolean)
+            .map((w) => `${w!.sessionId} [${w!.role || "implementation"}/${w!.profile || "explicit"}]`);
+          throw new Error(`Task ${taskId} has multiple worker lanes. V4.4 will not guess the continuation target. Provide sessionId explicitly. Candidates: ${candidates.join(", ")}`);
+        }
       }
       if (!resolvedSessionId) {
         const projectRepo = resolveRepoPath(repo);
@@ -2039,6 +3273,8 @@ ${message}`;
       }
       const resolvedContinueCredits = maxAiCredits ?? persistedBudget;
       const durableTask = durableTaskId ? await loadTask(workspace, durableTaskId) : null;
+      const attachedReadRoots = await effectiveReadRoots(durableTask, prior.readRoots || []);
+      const automaticPackContext = await durablePackContext(workspace, durableTaskId, message, { includeLatest: true, maxEach: 6000 });
       const sprint = await loadSprint(workspace);
       const sprintConstraints = sprint?.constraints || [];
       const sprintPreferences = sprint?.preferences || [];
@@ -2051,7 +3287,7 @@ ${message}`;
       let recoveredFromSessionId: string | null = null;
       let session;
       try {
-        const capability = workerSessionTools(workerRole, resolvedRepo, prior.allowedPaths || [], (prior.validatorCapabilities || []) as ValidatorCapability[]);
+        const capability = workerSessionTools(workerRole, resolvedRepo, prior.allowedPaths || [], (prior.validatorCapabilities || []) as ValidatorCapability[], prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"), attachedReadRoots);
         session = await copilot.resumeSession(resolvedSessionId, {
           workingDirectory: resolvedRepo,
           streaming: true,
@@ -2076,7 +3312,7 @@ ${message}`;
 
         recoveredFromSessionId = resolvedSessionId;
         activeSessionId = `${workerRole === "scout" ? "scout" : workerRole === "validator" ? "validator" : workerRole === "writer" ? "writer" : "worker"}-${randomUUID()}`;
-        const recoveryCapability = workerSessionTools(workerRole, resolvedRepo, prior.allowedPaths || [], (prior.validatorCapabilities || []) as ValidatorCapability[]);
+        const recoveryCapability = workerSessionTools(workerRole, resolvedRepo, prior.allowedPaths || [], (prior.validatorCapabilities || []) as ValidatorCapability[], prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"), attachedReadRoots);
         session = await copilot.createSession({
           sessionId: activeSessionId,
           model: recoveryModel,
@@ -2105,6 +3341,10 @@ ${message}`;
           targetAiCredits: prior.targetAiCredits ?? null,
           allowedPaths: prior.allowedPaths || [],
           validatorCapabilities: prior.validatorCapabilities || [],
+          plugins: prior.plugins || [],
+          readRoots: attachedReadRoots.map((r) => r.path),
+          allowShell: prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"),
+          escalationContract: prior.escalationContract || null,
           status: "running",
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
@@ -2119,14 +3359,19 @@ ${message}`;
       const usageBefore = await safeUsageSnapshot(session);
       const usedBeforeCredits = usageBefore.totalNanoAiu / 1e9;
 
-      if ((workerRole === "scout" || workerRole === "validator" || workerRole === "writer") && durableTaskId) {
-        const targetAiCredits = Math.max(1, prior.targetAiCredits ?? (workerRole === "scout" ? 12 : workerRole === "validator" ? 8 : 6));
-        const approvedExtraTurn = hasFreshLowCostContinuationApproval(
-          sprint,
-          activeSessionId,
-          prior.updatedAt,
-          workerRole,
-        );
+      if (durableTaskId && prior.targetAiCredits && prior.targetAiCredits > 0) {
+        const targetAiCredits = Math.max(1, prior.targetAiCredits);
+        const validatorAuthorization = workerRole === "validator" && durableTask
+          ? await validationAuthorizationStatus(workspace, durableTask, prior.validatorCapabilities || [])
+          : null;
+        const approvedExtraTurn =
+          Boolean(validatorAuthorization?.allowed) ||
+          hasFreshLowCostContinuationApproval(
+            sprint,
+            activeSessionId,
+            prior.updatedAt,
+            workerRole,
+          );
         if (usedBeforeCredits >= targetAiCredits && !approvedExtraTurn) {
           const pendingDecision = await persistLowCostTargetDecision(
             workspace,
@@ -2140,7 +3385,7 @@ ${message}`;
             workspace,
             id: durableTaskId,
             status: "blocked",
-            blockedReason: `${workerRole === "scout" ? "Scout" : workerRole === "validator" ? "Validator" : "Writer"} soft target reached: ${usedBeforeCredits.toFixed(2)} / ${targetAiCredits.toFixed(2)} credits. Existing result remains available without another model call.`,
+            blockedReason: `${workerRole === "scout" ? "Scout" : workerRole === "validator" ? "Validator" : workerRole === "writer" ? "Writer" : "Implementation"} soft target reached: ${usedBeforeCredits.toFixed(2)} / ${targetAiCredits.toFixed(2)} credits. Existing result remains available without another model call.`,
           });
           return textResult({
             taskId: durableTaskId,
@@ -2158,7 +3403,9 @@ ${message}`;
               ? "No model call was made. Prefer evidence_pack(taskId=...) or STOP. To authorize exactly one additional scout turn, resolve this decision with resolutionCode='continue_scout' and call continue_worker again."
               : workerRole === "validator"
                 ? "No model call was made. Prefer validation_pack(taskId=...) or STOP. To authorize exactly one additional validator turn, resolve this decision with resolutionCode='continue_validator' and call continue_worker again."
-                : "No model call was made. Prefer the current documentation/result or STOP. To authorize exactly one additional writer turn, resolve this decision with resolutionCode='continue_writer' and call continue_worker again.",
+                : workerRole === "writer"
+                  ? "No model call was made. Prefer the current documentation/result or STOP. To authorize exactly one additional writer turn, resolve this decision with resolutionCode='continue_writer' and call continue_worker again."
+                  : "No model call was made. Prefer the current implementation handoff or a fresh same-role rollover. To authorize exactly one more focused implementation turn, resolve with resolutionCode='continue_implementation'.",
           });
         }
       }
@@ -2204,6 +3451,11 @@ Continue from the repository's current state and the follow-up below. Do not red
 `
         : "";
       const activePolicy = workerRole === "scout" ? SCOUT_POLICY : workerRole === "validator" ? VALIDATOR_POLICY : workerRole === "writer" ? WRITER_POLICY : WORKER_POLICY;
+      let continuedPluginIds = [...(prior.plugins || [])];
+      if ((workerRole === "implementation" || workerRole === "reviewer") && await loadCodeProfile(workspace || currentProjectContext().workspace) && !continuedPluginIds.includes("repo-style")) {
+        continuedPluginIds.push("repo-style");
+      }
+      const continuedPlugins = await pluginContext(workspace, continuedPluginIds);
       const response = await sendWorkerTurn(session, `${activePolicy}
 
 SPRINT CONSTRAINTS
@@ -2218,11 +3470,32 @@ ${sprintPreferences.length ? sprintPreferences.map((x) => `- ${x}`).join("\n") :
 APPROVED SCOPE CHANGES
 ${approvedScopeChanges.length ? approvedScopeChanges.map((x) => `- ${x}`).join("\n") : "- None."}
 
+ENGINEERING PLUGINS
+${continuedPlugins.text || "- None."}
+
+READ-ONLY SUPPORT ROOTS
+${describeReadRoots(attachedReadRoots)}
+${attachedReadRoots.length ? "Use context_read for these supporting sources; they are never edit targets." : ""}
+
+DURABLE EVIDENCE / VALIDATION PACKS
+${automaticPackContext}
+These packs are attached automatically. If FOLLOW-UP names an EVID-* or VALID-* id above, treat its content as present; do not spend a turn merely reporting that the pack is unavailable. Use it as prior evidence and inspect only the delta.
+${workerRole === "scout" ? "SCOUT CONTINUATION MODE: this is incremental investigation. Preserve stable conclusions from prior packs and inspect only the new question, changed code, contradiction, or unresolved gap. Do not re-map the whole repository." : ""}
+
+EXPENSIVE ESCALATION CONTRACT
+${prior.escalationContract ? JSON.stringify(prior.escalationContract, null, 2) : "- None."}
+Shell access: ${prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit") ? "enabled" : "disabled; deterministic commands/tests belong to Validator"}
+
 REPOSITORY BASELINE
 ${baseline ? `Baseline snapshot: ${baseline}.` : "No baseline snapshot is attached."}
 
 ${recoveryHandoff}FOLLOW-UP
-${message}`);
+${message}`, {
+        telemetry: turnTelemetry,
+        expensiveImplementation: (workerRole === "implementation" || workerRole === "reviewer") && ["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"),
+        cheapImplementation: (workerRole === "implementation" || workerRole === "reviewer") && prior.profile === "cheap",
+        profile: prior.profile || "explicit",
+      });
       const usageAfter = await safeUsageSnapshot(session);
       const telemetry = turnTelemetry.finish(usageBefore, usageAfter);
       const aiCredits = telemetry.usage.aiCredits;
@@ -2250,21 +3523,20 @@ ${message}`);
           })
         : null;
       const createdAt = prior?.createdAt || new Date().toISOString();
+      const cheapGovernorTriggered = /^CHEAP_TURN_GOVERNOR_HANDOFF\b/.test(answer);
       const needsApproval = /\bNEEDS_APPROVAL\b/.test(answer);
       const pendingDecision = needsApproval && durableTaskId
         ? await persistApprovalDecision(workspace, durableTaskId, activeSessionId, answer)
         : null;
-      await upsertWorker(workspace, { sessionId: activeSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, role: workerRole, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, targetAiCredits: prior.targetAiCredits ?? null, allowedPaths: prior.allowedPaths || [], validatorCapabilities: prior.validatorCapabilities || [], status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
+      await upsertWorker(workspace, { sessionId: activeSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, role: workerRole, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, targetAiCredits: prior.targetAiCredits ?? null, allowedPaths: prior.allowedPaths || [], validatorCapabilities: prior.validatorCapabilities || [], plugins: continuedPlugins.ids, readRoots: attachedReadRoots.map((r) => r.path), allowShell: prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"), escalationContract: prior.escalationContract || null, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
       if (durableTaskId) await updateTask({
         workspace,
         id: durableTaskId,
         status: needsApproval
           ? "blocked"
-          : workerRole === "scout" || workerRole === "validator"
-            ? "active"
-            : workerRole === "writer" && durableTask?.workKind !== "documentation"
-              ? "active"
-              : "completed",
+          : workerRole === "writer" && durableTask?.workKind === "documentation"
+            ? "completed"
+            : "active",
         blockedReason: needsApproval ? "Worker requested explicit scope approval. Review its NEEDS_APPROVAL report with the user." : null,
         latestResult: workerRole === "scout" && scoutEvidence
           ? `Scout evidence pack ${scoutEvidence.id} ready.`
@@ -2276,8 +3548,8 @@ ${message}`);
         latestEvidencePackId: scoutEvidence?.id,
         latestValidationPackId: validationPack?.id,
       });
-      await saveRun(workspace, { runId, kind: workerRole === "scout" ? "worker.scout.continue" : workerRole === "validator" ? "worker.validator.continue" : workerRole === "writer" ? "worker.writer.continue" : "worker.continue", sessionId: activeSessionId, recoveredFromSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, profile: prior?.profile ?? null, model: prior?.model || "unknown", aiCredits, telemetry, needsApproval, pendingDecisionId: pendingDecision?.id || null, answer, finishedAt: new Date().toISOString() });
-      return textResult({ taskId: durableTaskId ?? null, sessionId: activeSessionId, recoveredFromSessionId, runId, role: workerRole, evidencePackId: scoutEvidence?.id || null, validationPackId: validationPack?.id || null, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, aiCredits, usage: compactTelemetry(telemetry), needsApproval, pendingDecision, result: answer });
+      await saveRun(workspace, { runId, kind: workerRole === "scout" ? "worker.scout.continue" : workerRole === "validator" ? "worker.validator.continue" : workerRole === "writer" ? "worker.writer.continue" : "worker.continue", sessionId: activeSessionId, recoveredFromSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, profile: prior?.profile ?? null, model: prior?.model || "unknown", aiCredits, telemetry, cheapGovernorTriggered, needsApproval, pendingDecisionId: pendingDecision?.id || null, answer, finishedAt: new Date().toISOString() });
+      return textResult({ taskId: durableTaskId ?? null, sessionId: activeSessionId, recoveredFromSessionId, runId, role: workerRole, evidencePackId: scoutEvidence?.id || null, validationPackId: validationPack?.id || null, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, aiCredits, usage: compactTelemetry(telemetry), cheapGovernorTriggered, needsApproval, pendingDecision, guidance: cheapGovernorTriggered ? "Cheap turn was intentionally bounded. Validate the current slice before continuing or rolling over cheap." : null, result: answer });
     },
   );
 
@@ -2380,7 +3652,14 @@ ${message}`);
       let recommendationSessionId = sessionId;
       if (!recommendationSessionId && resolvedTaskId) {
         const task = await loadTask(workspace, resolvedTaskId);
-        recommendationSessionId = task?.workerSessions.at(-1);
+        const taskWorkers = (task?.workerSessions || [])
+          .map((id) => workers.find((w) => w.sessionId === id))
+          .filter(Boolean) as Array<any>;
+        // V4.4: task-level cost guidance should not accidentally switch to the
+        // most recent Scout/Validator/Writer when the expensive lane we care
+        // about is implementation. Prefer the newest implementation lane.
+        recommendationSessionId = [...taskWorkers].reverse().find((w) => (w.role || "implementation") === "implementation")?.sessionId
+          || task?.workerSessions.at(-1);
       }
       const recommendationWorker = recommendationSessionId
         ? workers.find((w) => w.sessionId === recommendationSessionId)

@@ -1,0 +1,174 @@
+import { readFile, readdir, realpath, stat } from "node:fs/promises";
+import path from "node:path";
+import { defineTool } from "@github/copilot-sdk";
+import * as z from "zod/v4";
+
+export type ReadRootSpec = {
+  id: string;
+  path: string;
+  kind: "file" | "directory";
+};
+
+const MAX_READ_BYTES = Math.max(4_000, Number(process.env.ORCHESTRATOR_CONTEXT_READ_MAX_BYTES || 32_000));
+const MAX_GREP_FILES = Math.max(20, Number(process.env.ORCHESTRATOR_CONTEXT_GREP_MAX_FILES || 400));
+const MAX_GREP_MATCHES = Math.max(20, Number(process.env.ORCHESTRATOR_CONTEXT_GREP_MAX_MATCHES || 120));
+const MAX_FILE_BYTES = Math.max(64 * 1024, Number(process.env.ORCHESTRATOR_CONTEXT_MAX_FILE_BYTES || 2 * 1024 * 1024));
+
+function clip(value: string, max = MAX_READ_BYTES) {
+  return value.length <= max ? value : value.slice(0, max) + "\n...[read-only support context truncated; narrow the request]";
+}
+
+function looksBinary(buf: Buffer) {
+  const sample = buf.subarray(0, Math.min(buf.length, 8192));
+  return sample.includes(0);
+}
+
+async function canonical(target: string) {
+  return path.normalize(await realpath(path.resolve(target)));
+}
+
+function inside(root: string, target: string) {
+  return target === root || target.startsWith(root + path.sep);
+}
+
+export async function resolveReadRoots(values: string[]): Promise<ReadRootSpec[]> {
+  const out: ReadRootSpec[] = [];
+  const seen = new Set<string>();
+  for (const raw of values) {
+    if (!raw?.trim()) continue;
+    const resolved = await canonical(raw.trim());
+    if (seen.has(resolved)) continue;
+    seen.add(resolved);
+    const s = await stat(resolved);
+    if (!s.isDirectory() && !s.isFile()) throw new Error(`Read root is not a regular file/directory: ${raw}`);
+    out.push({
+      id: `ctx${out.length + 1}`,
+      path: resolved,
+      kind: s.isDirectory() ? "directory" : "file",
+    });
+  }
+  return out;
+}
+
+async function resolveTarget(root: ReadRootSpec, rel?: string | null) {
+  if (root.kind === "file") {
+    if (rel && rel !== "." && rel !== path.basename(root.path)) {
+      throw new Error(`Support root ${root.id} is a single file; omit path or use '${path.basename(root.path)}'.`);
+    }
+    return root.path;
+  }
+  const requested = rel?.trim() || ".";
+  if (path.isAbsolute(requested)) throw new Error("context_read path must be relative to its selected root");
+  const joined = path.resolve(root.path, requested);
+  const real = await canonical(joined);
+  if (!inside(root.path, real)) throw new Error("context_read path escapes the selected read-only root");
+  return real;
+}
+
+async function collectFiles(root: string, start: string, maxFiles: number) {
+  const out: string[] = [];
+  const ignored = new Set([".git", "node_modules", "target", "build", "dist", ".next", ".gradle", "vendor", ".codegraph", ".codegraph-cache"]);
+  const walk = async (dir: string) => {
+    if (out.length >= maxFiles) return;
+    let entries;
+    try { entries = await readdir(dir, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      if (out.length >= maxFiles) break;
+      if (entry.name.startsWith(".") && entry.name !== ".env.example") continue;
+      if (ignored.has(entry.name)) continue;
+      const p = path.join(dir, entry.name);
+      if (entry.isDirectory()) await walk(p);
+      else if (entry.isFile()) out.push(p);
+    }
+  };
+  const s = await stat(start);
+  if (s.isFile()) return [start];
+  await walk(start);
+  return out.filter((p) => inside(root, p));
+}
+
+export function describeReadRoots(roots: ReadRootSpec[]) {
+  if (!roots.length) return "- None.";
+  return roots.map((r) => `- ${r.id}: ${r.path} (${r.kind}, READ-ONLY)`).join("\n");
+}
+
+export function makeContextReadTool(roots: ReadRootSpec[]) {
+  const byId = new Map(roots.map((r) => [r.id, r]));
+  return defineTool("context_read", {
+    description: "Read/search explicitly attached READ-ONLY supporting files or sibling repositories outside the primary worker repo. Cannot edit, execute commands, inspect secrets beyond explicitly attached paths, or traverse outside the allowlist.",
+    parameters: z.object({
+      root: z.string().min(1).describe("Attached root id such as ctx1."),
+      operation: z.enum(["read", "list", "grep"]),
+      path: z.string().optional().describe("Path relative to the selected root. Omit for the root itself."),
+      pattern: z.string().optional().describe("Regex pattern for grep only."),
+      maxLines: z.number().int().min(10).max(1200).default(300),
+    }),
+    skipPermission: true,
+    defer: "never",
+    handler: async ({ root: rootId, operation, path: rel, pattern, maxLines }) => {
+      const root = byId.get(rootId);
+      if (!root) throw new Error(`Unknown support root '${rootId}'. Available: ${[...byId.keys()].join(", ")}`);
+      const target = await resolveTarget(root, rel);
+
+      if (operation === "read") {
+        const s = await stat(target);
+        if (!s.isFile()) throw new Error("context_read read requires a file path");
+        if (s.size > MAX_FILE_BYTES) throw new Error(`Attached file is too large for direct read (${s.size} bytes); use grep or a narrower source artifact.`);
+        const buf = await readFile(target);
+        if (looksBinary(buf)) throw new Error("Binary files are not rendered by context_read");
+        const lines = buf.toString("utf8").split(/\r?\n/);
+        return {
+          root: root.id,
+          path: path.relative(root.path, target) || path.basename(target),
+          output: clip(lines.slice(0, maxLines).join("\n")),
+          truncatedByLines: lines.length > maxLines,
+        };
+      }
+
+      if (operation === "list") {
+        const s = await stat(target);
+        if (s.isFile()) return { root: root.id, entries: [path.basename(target)] };
+        const entries = await readdir(target, { withFileTypes: true });
+        return {
+          root: root.id,
+          path: path.relative(root.path, target) || ".",
+          entries: entries.slice(0, 300).map((e) => ({ name: e.name, kind: e.isDirectory() ? "directory" : e.isFile() ? "file" : "other" })),
+          truncated: entries.length > 300,
+        };
+      }
+
+      if (!pattern) throw new Error("context_read grep requires pattern");
+      let regex: RegExp;
+      try { regex = new RegExp(pattern, "i"); } catch (error) { throw new Error(`Invalid grep regex: ${error instanceof Error ? error.message : String(error)}`); }
+      const files = root.kind === "file" ? [root.path] : await collectFiles(root.path, target, MAX_GREP_FILES);
+      const matches: Array<{ path: string; line: number; text: string }> = [];
+      for (const file of files) {
+        if (matches.length >= MAX_GREP_MATCHES) break;
+        let s;
+        try { s = await stat(file); } catch { continue; }
+        if (s.size > MAX_FILE_BYTES) continue;
+        let buf: Buffer;
+        try { buf = await readFile(file); } catch { continue; }
+        if (looksBinary(buf)) continue;
+        const lines = buf.toString("utf8").split(/\r?\n/);
+        for (let i = 0; i < lines.length && matches.length < MAX_GREP_MATCHES; i++) {
+          if (regex.test(lines[i])) {
+            matches.push({
+              path: root.kind === "file" ? path.basename(file) : path.relative(root.path, file),
+              line: i + 1,
+              text: lines[i].slice(0, 800),
+            });
+          }
+          regex.lastIndex = 0;
+        }
+      }
+      return {
+        root: root.id,
+        pattern,
+        filesScanned: files.length,
+        matches,
+        truncated: matches.length >= MAX_GREP_MATCHES || files.length >= MAX_GREP_FILES,
+      };
+    },
+  });
+}

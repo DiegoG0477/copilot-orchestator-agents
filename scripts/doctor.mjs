@@ -12,6 +12,8 @@ const home = os.homedir();
 const modelsPath = path.resolve(process.env.ORCHESTRATOR_MODELS_CONFIG || path.join(home, ".config", "copilot-orchestrator", "models.json"));
 const checks = [
   ["models config", modelsPath],
+  ["codex-orchestrator launcher", path.join(home, ".local", "bin", "codex-orchestrator")],
+  ["agy-orchestrator launcher", path.join(home, ".local", "bin", "agy-orchestrator")],
   ["Antigravity MCP config", path.join(home, ".gemini", "config", "mcp_config.json")],
   ["Antigravity agent", path.join(home, ".gemini", "config", "agents", "copilot-orchestrator", "agent.md")],
   ["Antigravity skill", path.join(home, ".gemini", "antigravity-cli", "skills", "orchestrate", "SKILL.md")],
@@ -27,6 +29,9 @@ try {
 }
 console.log(`Worker turn timeout: ${process.env.ORCHESTRATOR_WORKER_TURN_TIMEOUT_MS || "3600000"} ms`);
 console.log(`Budget reserve: ${process.env.ORCHESTRATOR_BUDGET_RESERVE_CREDITS || "2"} credits`);
+console.log(`Code-profile target: ${process.env.ORCHESTRATOR_CODE_PROFILE_TARGET_AI_CREDITS || "6"} credits`);
+console.log(`Cheap governor: calls warn/abort=${process.env.ORCHESTRATOR_CHEAP_TURN_WARN_CALLS || "20"}/${process.env.ORCHESTRATOR_CHEAP_TURN_ABORT_CALLS || "36"}, tools warn/abort=${process.env.ORCHESTRATOR_CHEAP_TURN_WARN_TOOL_CALLS || "45"}/${process.env.ORCHESTRATOR_CHEAP_TURN_ABORT_TOOL_CALLS || "75"}`);
+console.log(`Expensive no-edit watchdog: warn after ${process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_CALLS || "4"} calls / ${process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_MS || "20000"} ms; abort after ${process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_CALLS || "7"} calls / ${process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_MS || "55000"} ms`);
 for (const [label, p] of checks) {
   try { await access(p); console.log(`[OK] ${label}: ${p}`); }
   catch { console.log(`[MISSING] ${label}: ${p}`); }
@@ -40,7 +45,7 @@ try {
   const ids = new Set(models.models.map((m) => m.id));
   if (profiles?.profiles) {
     for (const [name, p] of Object.entries(profiles.profiles)) {
-      console.log(`${ids.has(p.model) ? "[OK]" : "[BAD]"} profile ${name}: ${p.model} (cap ${p.maxAiCredits})`);
+      console.log(`${ids.has(p.model) ? "[OK]" : "[BAD]"} profile ${name}: ${p.model} (cap ${p.maxAiCredits}${p.targetAiCredits ? `, target ${p.targetAiCredits}` : ""}${p.extensionAiCredits ? `, extension ${p.extensionAiCredits}` : ""})`);
     }
   }
   try {

@@ -402,3 +402,198 @@ Validator default economics:
 If validator reaches its soft target, `continue_worker` should make zero additional model calls until the user authorizes `continue_validator`.
 
 If scout did not recommend validator but the user explicitly asks for local validation, persist a user decision with `resolutionCode="route_validator"` and pass that decision id to `spawn_validator`.
+
+
+# V4.4 selective implementation + plugins
+
+## Cheap-first implementation
+When Scout/Validator has already produced precise evidence and the route is ordinary implementation:
+1. use `cheap` first;
+2. Validator checks the result;
+3. escalate to `default`/Sonnet only after a concrete limitation/failure or explicit user route_default;
+4. use `deep` only for genuinely hard work.
+
+Implementation soft targets are advisory guards: cheap≈12, default≈14, deep≈18 credits. Do not treat the SDK 30-credit hard cap as a spending target.
+
+## Exact lane operations
+Tasks may contain multiple role lanes. Never infer rollover/budget target from "latest":
+- `rollover_worker(... sourceSessionId=...)`
+- `approve_worker_budget(... sessionId=...)`
+- `continue_worker(... sessionId=...)` when more than one lane exists.
+
+## Engineering plugins
+Use only when relevant:
+`ui`, `security-owasp`, `performance`, `dry`, `functional`, `solid`, `repo-style`.
+
+- Use plugins with Scout for specialist read-only review.
+- Use plugins with implementation workers for focused engineering guidance.
+- Do not stack every plugin by default.
+- SOLID/functional/DRY are flexible heuristics; never force Clean Architecture or abstraction without local evidence.
+
+## CODE_PROFILE
+Call `code_profile` before substantial implementation. If absent, call `scan_code_profile` once for the repo/branch. The low-cost read-only scan persists naming, testing, error-handling, architecture and style conventions.
+
+If a profile exists, implementation workers automatically receive `repo-style`. Refresh only when repository conventions materially changed.
+
+
+# V4.4 hardening — multi-service context + live steering
+
+## Multi-service directories
+The launch cwd may be a non-Git Linux directory containing multiple independent microservices. Never treat that parent directory as the repo and never auto-select a sibling.
+
+- `project_context()` may return `requiresRepoSelection=true` plus `repoCandidates`.
+- Use the specific service/repo named by the user and call `project_context(repo=...)`.
+- Use the returned repo-specific workspace thereafter.
+- Different microservices may have separate concurrent sprint state even when launched from the same parent directory.
+
+## User requirement corrections during active work
+If the user corrects scope/contract behavior while a worker is running:
+1. `revise_task_requirements` with a full replacement acceptance-criteria set;
+2. `steer_worker` against the exact running session immediately;
+3. wait for that same worker; no replacement lane.
+
+Do not merely add a contradictory constraint while leaving stale acceptance criteria in the task.
+
+## 30-credit Claude safety cap
+30 remains the initial hard cap. It is intentionally a safety fuse, not the expected task size.
+
+For healthy implementation sessions, post-cap decisions may recommend same-session extensions:
+- cheap 40
+- default 45
+- deep 50
+
+The extension requires explicit user approval. Prefer rollover only when context/caching is degrading or the task direction changed.
+
+
+# V4.4.2 — expensive-lane governance
+
+Each new default/deep/fallback/explicit implementation lane, expensive rollover, and expensive budget extension requires a NEW `category="escalation"` decision answered in a NEW user message. Resolve it with `freshUserReply=true` only after receiving that reply. Earlier/general authorization is not reusable.
+
+Expensive lanes require a bounded `escalationContract`: current evidence/validation pack, target symbols, owned paths, intended semantic change, and concrete cheap limitation. If those are not known yet, use Scout/cheap.
+
+Default/deep shell access is disabled by default; Validator owns deterministic commands/tests/builds.
+
+The runtime no-edit watchdog steers and then aborts expensive workers that spend too many calls/time without editing. Never answer that abort by silently starting another Sonnet lane.
+
+Engineering tasks stay active after implementation. Use post-change Validator evidence and `finalize_task` only when the latest validation pack recommends STOP.
+
+If the user authorizes repeated bounded host checks, use `set_validation_authorization` once so Validator can continue inside that capability/credit envelope without repeated tiny approval prompts.
+
+If the user corrects requirements while work is live, use `revise_task_requirements` followed immediately by `steer_worker` on the exact session.
+
+
+# V4.4.3 deterministic operations hardening
+
+## Expanded safe Validator vocabulary
+Validator may now run additional deterministic read-only/check commands without generic shell:
+- Git: `remote -v`, `branch -vv`, read-only `tag --list/--sort`, `rev-list`, `ls-remote`, `show-ref`, `for-each-ref` in addition to existing status/diff/log/show/rev-parse/ls-files.
+- Formatting/static checks under `focused_tests`: `gofmt -d`; `ruff check` without `--fix`; `ruff format --check`; and exactly `make format-check`, `make architecture-check`, `make workspace-check`.
+
+Validator still cannot mutate refs, format files in-place, run arbitrary Make targets, install/package/deploy, or use generic shell.
+
+### Negative-result rule
+Before claiming a tag/image/file/ref does not exist, Validator must use two independent read-only checks. If a second check is unavailable, report UNRESOLVED rather than FAIL. If checks disagree, reconcile narrowly before concluding.
+
+## Deterministic Git / Release lane
+Do not use supervisor shell or an AI worker for routine authorized Git mutations when the deterministic tools can express the operation.
+
+Flow:
+```text
+Scout → exact path/hunk manifest
+git_prepare_commit
+Validator → staged diff/tests
+git_commit_scoped
+git_tag_annotated
+git_push_scoped
+git_release_receipt
+Validator(finalValidation=true)
+finalize_task
+```
+
+The Git operator has no LLM call. It:
+- requires task-level durable authorization for commit/tag/push;
+- requires an exact expected HEAD;
+- rejects pre-existing staged changes, `git add .`, globs and paths outside the manifest;
+- supports exact full paths or exact one-path unified-diff hunks;
+- hashes the staged patch and refuses commit if the index changes after preparation;
+- never moves local/remote tags;
+- never force pushes;
+- preflights remote branch ancestry and verifies branch/tag refs after push;
+- writes every operation to `.orchestrator/git-operations.jsonl`.
+
+Use `git_release_receipt` for the authoritative list of commits/tags/pushes performed by this control plane.
+
+## Criterion-complete task finalization
+A narrow Validator STOP result is no longer sufficient to close engineering/mixed/investigation work.
+
+Run:
+```text
+spawn_validator(finalValidation=true, ...)
+```
+
+The final Validator must emit `FINAL_COVERAGE_JSON` with every current durable acceptance criterion exactly once as:
+- `pass` + concrete evidence;
+- `deferred` + evidence + explicit reason/dependency;
+- `fail` + evidence/reason.
+
+`finalize_task` rejects:
+- ordinary/narrow validation packs without final coverage;
+- stale requirement versions;
+- omitted criteria;
+- failed criteria;
+- deferred criteria without reasons;
+- validation older than the latest implementation or deterministic Git mutation;
+- running workers or pending task decisions.
+
+This prevents a final narrow check such as "image tag exists" from accidentally accepting a multi-front release task.
+
+
+# V4.4.4 bounded-small-model workflow
+
+## Cheap is a slice worker, not a monolithic coworker
+A cheap/MAI implementation turn should own ONE smallest coherent implementation slice. Do not ask it to finish a broad multi-subsystem objective in one `sendAndWait`.
+
+The control plane now has a cheap-turn governor. Around sustained model/time/context pressure it sends an immediate instruction to close the current slice and leave an exact handoff. Under severe pressure it aborts the turn while preserving repository edits and returns `CHEAP_TURN_GOVERNOR_HANDOFF`.
+
+When this happens:
+1. do not restart archaeology;
+2. use Validator/read-only diff inspection on the preserved current slice;
+3. consume the durable EVID/VALID packs already attached;
+4. continue or roll over cheap only for the exact remaining slice.
+
+## Incremental Scout
+A later Scout on the same durable task automatically receives the latest EVIDENCE_PACK and VALIDATION_PACK. Treat stable findings as known and investigate only the new/unresolved delta.
+
+Use `forceFullRescan=true` only when prior evidence is known stale, corrupt, or invalidated by a material architectural change. Do not repeatedly spend a million tokens rediscovering the same architecture.
+
+## Durable pack injection
+`continue_worker`, `rollover_worker`, Validator, and implementation automatically inject relevant durable packs. If the instruction names `EVID-*` or `VALID-*`, the orchestrator resolves and injects that pack. A worker must not spend a turn merely reporting that a referenced pack is unavailable.
+
+## Routing codes mean the actual tier
+Use:
+- `route_cheap` for cheap implementation;
+- `route_validator` for Validator when a separate route override is actually needed;
+- `route_default` for default/Sonnet;
+- `route_deep` for deep.
+
+Do not use `route_default` as a dummy token while actually launching cheap.
+
+If a Scout returned `user_decision`, the original fresh user-resolved scope/architecture/workflow decision can satisfy that gate directly for cheap/Validator. Expensive default/deep still require their own fresh escalation decision.
+
+## Multi-repo read-only supporting context
+Tasks may persist `supportingReadRoots`, and Scout/Validator/Writer/Implementation may receive `readRoots`.
+
+The primary `repo` is the worker's implementation/edit repository. Supporting roots are exposed only through the sandboxed `context_read` tool and are READ-ONLY. Use this for multi-repo systems such as:
+
+```text
+primary repo: gateway-core
+read-only context:
+  root/resources/spotify-proposal.md
+  gateway-full/
+  gateway-edge/
+```
+
+This avoids changing primary repo merely to read a proposal/spec or sibling component. Never infer edit permission from a supporting root.
+
+## Validation authorization
+When the user authorizes a bounded validation phase, prefer one durable `set_validation_authorization` envelope with exact capabilities and a task-level credit ceiling rather than creating a new micro-decision for every sub-credit Validator turn. Exceeding the capability/budget envelope still requires a new user decision.

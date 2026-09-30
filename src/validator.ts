@@ -13,6 +13,14 @@ function clip(value: unknown, max = 18000) {
   return text.length <= max ? text : text.slice(0, max) + "\n...[validator output truncated; narrow the command]";
 }
 
+function sanitizeOutput(program: string, args: string[], value: unknown) {
+  let text = String(value ?? "");
+  if (path.basename(program) === "git" && args[0] === "remote") {
+    text = text.replace(/(https?:\/\/)([^\s/@]+(?::[^\s/@]*)?)@/g, "$1***@");
+  }
+  return clip(text);
+}
+
 function safeRepoCwd(repo: string, relative?: string | null) {
   const root = path.resolve(repo);
   const cwd = relative ? path.resolve(root, relative) : root;
@@ -24,12 +32,77 @@ function safeRepoCwd(repo: string, relative?: string | null) {
 
 function requireReadonlyGit(args: string[]) {
   const sub = args[0] || "";
-  const allowed = new Set(["status", "diff", "log", "show", "rev-parse", "ls-files"]);
-  if (!allowed.has(sub)) throw new Error(`validator git subcommand '${sub}' is not read-only allowed`);
+  const simple = new Set(["status", "diff", "log", "show", "rev-parse", "ls-files", "rev-list", "ls-remote", "show-ref", "for-each-ref"]);
+  if (simple.has(sub)) return;
+
+  if (sub === "remote") {
+    const rest = args.slice(1);
+    if (!rest.length || (rest.length === 1 && rest[0] === "-v")) return;
+    if (rest[0] === "get-url" && rest.slice(1).every((a) => a === "--all" || /^[A-Za-z0-9._-]+$/.test(a))) return;
+    throw new Error("validator git remote allows only listing (-v) or get-url");
+  }
+
+  if (sub === "branch") {
+    const rest = args.slice(1);
+    const forbidden = rest.some((a) => /^(-[dDmMcfC]|--delete|--move|--copy|--force|--edit-description|--set-upstream-to|--unset-upstream)$/.test(a));
+    if (forbidden) throw new Error("validator git branch forbids mutations");
+    const hasReadMode = rest.length === 0 || rest.some((a) =>
+      a === "-v" || a === "-vv" || a === "-a" || a === "--all" || a === "--list" || a === "--show-current" ||
+      a === "--merged" || a === "--no-merged" || a.startsWith("--merged=") || a.startsWith("--no-merged=") ||
+      a.startsWith("--contains=") || a.startsWith("--sort=") || a.startsWith("--format=")
+    );
+    const allowed = hasReadMode && rest.every((a) =>
+      a === "-v" || a === "-vv" || a === "-a" || a === "--all" || a === "--list" || a === "--show-current" ||
+      a === "--merged" || a === "--no-merged" || a.startsWith("--merged=") || a.startsWith("--no-merged=") ||
+      a.startsWith("--contains=") || a.startsWith("--sort=") || a.startsWith("--format=") ||
+      /^[A-Za-z0-9._\/-]+$/.test(a)
+    );
+    if (allowed) return;
+    throw new Error("validator git branch requires an explicit read/list mode; creating or renaming branches is forbidden");
+  }
+
+  if (sub === "tag") {
+    const rest = args.slice(1);
+    if (rest.some((a) => /^(-[adsf]|--annotate|--delete|--sign|--force|--create-reflog|--cleanup|--message|--file)$/.test(a))) {
+      throw new Error("validator git tag forbids create/delete/move/sign operations");
+    }
+    const listing = rest.length === 0 || rest.some((a) => a === "-l" || a === "--list" || a.startsWith("--sort=") || a.startsWith("--points-at=") || a.startsWith("--contains=") || a.startsWith("--merged=") || a.startsWith("--no-merged="));
+    if (listing) return;
+    throw new Error("validator git tag is limited to read-only listing/filtering");
+  }
+
+  throw new Error(`validator git subcommand '${sub}' is not read-only allowed`);
+}
+
+function requireCheckCommand(program: string, args: string[]) {
+  const base = path.basename(program);
+  if (base === "gofmt") {
+    if (!args.includes("-d") || args.includes("-w")) throw new Error("validator gofmt requires -d and forbids -w");
+    return;
+  }
+  if (base === "ruff") {
+    if (args[0] === "check") {
+      if (args.some((a) => a === "--fix" || a.startsWith("--fix="))) throw new Error("validator ruff check forbids --fix");
+      return;
+    }
+    if (args[0] === "format" && args.includes("--check") && !args.includes("--write")) return;
+    throw new Error("validator ruff allows 'check' without --fix or 'format --check'");
+  }
+  if (base === "make") {
+    const allowedTargets = new Set(["format-check", "architecture-check", "workspace-check"]);
+    const targets = args.filter((a) => !a.startsWith("-"));
+    const flagsOk = args.filter((a) => a.startsWith("-")).every((a) => ["-s", "--silent", "--no-print-directory"].includes(a));
+    if (!flagsOk || !targets.length || targets.some((t) => !allowedTargets.has(t))) {
+      throw new Error("validator make allows only format-check, architecture-check, workspace-check (plus silent flags)");
+    }
+    return;
+  }
+  return false;
 }
 
 function requireTestCommand(program: string, args: string[]) {
   const base = path.basename(program);
+  if (requireCheckCommand(program, args) !== false) return;
   if (base === "go") {
     if (args[0] !== "test") throw new Error("validator go command must be 'go test'");
     return;
@@ -154,8 +227,8 @@ export function makeValidatorExecTool(repo: string, capabilities: ValidatorCapab
           program,
           args,
           cwd: runCwd,
-          stdout: clip(stdout),
-          stderr: clip(stderr),
+          stdout: sanitizeOutput(program, args, stdout),
+          stderr: sanitizeOutput(program, args, stderr),
         };
       } catch (error: any) {
         return {
@@ -166,8 +239,8 @@ export function makeValidatorExecTool(repo: string, capabilities: ValidatorCapab
           program,
           args,
           cwd: runCwd,
-          stdout: clip(error?.stdout),
-          stderr: clip(error?.stderr || error?.message),
+          stdout: sanitizeOutput(program, args, error?.stdout),
+          stderr: sanitizeOutput(program, args, error?.stderr || error?.message),
         };
       }
     },
@@ -192,6 +265,12 @@ Hard safety:
 - Docker run, when available, is restricted to disposable --rm --network none --read-only containers with no mounts/devices/privileges and an explicit non-service entrypoint.
 - If the requested validation requires a prohibited mutation, report it as an unresolved next step instead of bypassing the guard.
 
+Negative-claim contract:
+- Absence claims such as "tag does not exist", "image does not exist", "file does not exist", or "ref does not exist" require TWO independent read-only checks before reporting FAIL.
+- Examples: exact inspect + inventory listing; rev-parse/show-ref + tag listing; stat/ls-files + directory listing; local ref + ls-remote for remote claims.
+- If the second check cannot be executed, report the claim as UNRESOLVED, not FAIL.
+- If the two checks disagree, explicitly report the discrepancy and perform one narrow reconciliation check. Never promote the first negative lookup into a final failure by itself.
+
 Efficiency:
 - Treat the supplied EVIDENCE_PACK as prior discovery.
 - Do not repeat broad code navigation.
@@ -208,6 +287,15 @@ VALIDATION_PACK
 4. Evidence boundaries
 5. Whether implementation is justified
 6. Recommended next action
+
+When the prompt says FINAL VALIDATION, additionally cover EVERY numbered task acceptance criterion exactly once and include ONE minified JSON line before the routing decision:
+FINAL_COVERAGE_JSON: {"requirementVersion":N,"criteria":[{"index":1,"status":"pass|deferred|fail","evidence":"concrete evidence","reason":"required for deferred/fail"}]}
+Rules:
+- index is 1-based and must match every current acceptance criterion exactly once;
+- PASS requires concrete evidence;
+- DEFERRED requires a non-empty reason explaining the explicit boundary/dependency;
+- FAIL requires evidence/reason and prevents task completion;
+- do not silently omit a criterion or treat a narrow final check as coverage of unrelated criteria.
 
 End with EXACTLY ONE machine-readable line:
 VALIDATION_DECISION: stop
@@ -229,4 +317,37 @@ export type ValidationDecision = "stop" | "writer" | "default" | "deep" | "user_
 export function parseValidationDecision(content: string): ValidationDecision {
   const matches = [...String(content).matchAll(/^VALIDATION_DECISION:\s*(stop|writer|default|deep|user_decision)\s*$/gim)];
   return matches.length ? matches.at(-1)![1].toLowerCase() as ValidationDecision : "unknown";
+}
+
+
+export type FinalCriterionCoverage = {
+  index: number;
+  status: "pass" | "deferred" | "fail";
+  evidence: string;
+  reason?: string | null;
+};
+
+export type FinalCoverage = {
+  requirementVersion: number;
+  criteria: FinalCriterionCoverage[];
+};
+
+export function parseFinalCoverage(content: string): FinalCoverage | null {
+  const match = String(content).match(/^FINAL_COVERAGE_JSON:\s*(\{.*\})\s*$/m);
+  if (!match) return null;
+  try {
+    const value = JSON.parse(match[1]);
+    if (!Number.isInteger(value?.requirementVersion) || !Array.isArray(value?.criteria)) return null;
+    const criteria = value.criteria.map((item: any) => ({
+      index: Number(item?.index),
+      status: String(item?.status || "").toLowerCase(),
+      evidence: String(item?.evidence || "").trim(),
+      reason: item?.reason == null ? null : String(item.reason).trim(),
+    }));
+    if (criteria.some((item: any) => !Number.isInteger(item.index) || item.index < 1 || !["pass", "deferred", "fail"].includes(item.status) || !item.evidence)) return null;
+    if (criteria.some((item: any) => item.status !== "pass" && !item.reason)) return null;
+    return { requirementVersion: value.requirementVersion, criteria } as FinalCoverage;
+  } catch {
+    return null;
+  }
 }

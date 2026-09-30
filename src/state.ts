@@ -19,6 +19,7 @@ export type DecisionCategory =
   | "git"
   | "deployment"
   | "budget"
+  | "escalation"
   | "other";
 
 export type DecisionRequest = {
@@ -30,6 +31,8 @@ export type DecisionRequest = {
   recommendation?: string | null;
   context?: string | null;
   sourceWorkerSessionId?: string | null;
+  requiresFreshUserReply?: boolean;
+  freshUserReplyConfirmed?: boolean;
   persistHint?: "decision" | "constraint" | "preference" | "scope_approval" | "none";
   status: "pending" | "resolved" | "cancelled";
   answer?: string | null;
@@ -58,6 +61,21 @@ export type SprintState = {
   supervisorBindings: SupervisorBinding[];
 };
 
+export type RequirementRevision = {
+  at: string;
+  summary: string;
+  previousGoal: string;
+  previousAcceptanceCriteria: string[];
+};
+
+export type ValidationAuthorization = {
+  enabled: boolean;
+  maxTaskAiCredits: number;
+  capabilities: Array<"readonly" | "focused_tests" | "docker_readonly">;
+  note: string;
+  grantedAt: string;
+};
+
 export type TaskState = {
   id: string;
   title: string;
@@ -67,6 +85,8 @@ export type TaskState = {
   repo?: string | null;
   status: TaskStatus;
   acceptanceCriteria: string[];
+  requirementVersion?: number;
+  requirementHistory?: RequirementRevision[];
   constraints?: string[];
   approvedScopeChanges?: string[];
   baselineSnapshotId?: string | null;
@@ -78,6 +98,8 @@ export type TaskState = {
   blockedReason?: string | null;
   latestEvidencePackId?: string | null;
   latestValidationPackId?: string | null;
+  validationAuthorization?: ValidationAuthorization | null;
+  supportingReadRoots?: string[];
 };
 
 export type WorkerState = {
@@ -97,6 +119,16 @@ export type WorkerState = {
   role?: "scout" | "validator" | "writer" | "implementation" | "reviewer";
   allowedPaths?: string[];
   validatorCapabilities?: Array<"readonly" | "focused_tests" | "docker_readonly">;
+  plugins?: string[];
+  readRoots?: string[];
+  allowShell?: boolean;
+  escalationContract?: {
+    sourcePackId: string;
+    targetSymbols: string[];
+    ownedPaths: string[];
+    intendedSemanticChange: string;
+    cheapLimitation: string;
+  } | null;
   rolloverFromSessionId?: string | null;
   rolloverReason?: string | null;
 };
@@ -131,6 +163,8 @@ export function statePaths(workspace?: string) {
     baselines: path.join(root, "baselines"),
     evidence: path.join(root, "evidence"),
     validations: path.join(root, "validations"),
+    gitOps: path.join(root, "git-operations.jsonl"),
+    codeProfile: path.join(root, "code-profile.json"),
   };
 }
 
@@ -160,8 +194,32 @@ export async function ensureStateDirs(workspace?: string) {
   await mkdir(p.validations, { recursive: true });
   if (!(await exists(p.workers))) await writeJson(p.workers, { workers: [] });
   if (!(await exists(p.taskEvents))) await writeFile(p.taskEvents, "", "utf8");
+  if (!(await exists(p.gitOps))) await writeFile(p.gitOps, "", "utf8");
   if (!(await exists(p.decisions))) await writeFile(p.decisions, "# Sprint decisions\n\n", "utf8");
   return p;
+}
+
+export type CodeProfileState = {
+  schemaVersion: 1;
+  repo: string;
+  branch?: string | null;
+  generatedAt: string;
+  model: string;
+  profile: string;
+  content: string;
+  usage?: Record<string, unknown> | null;
+};
+
+export async function saveCodeProfile(workspace: string | undefined, value: CodeProfileState) {
+  const p = await ensureStateDirs(workspace);
+  await writeJson(p.codeProfile, value);
+  return value;
+}
+
+export async function loadCodeProfile(workspace?: string): Promise<CodeProfileState | null> {
+  const p = statePaths(workspace);
+  if (!(await exists(p.codeProfile))) return null;
+  return readJson<CodeProfileState>(p.codeProfile);
 }
 
 export async function loadSprint(workspace?: string): Promise<SprintState | null> {
@@ -332,6 +390,7 @@ export async function createTask(input: {
   acceptanceCriteria?: string[];
   constraints?: string[];
   approvedScopeChanges?: string[];
+  supportingReadRoots?: string[];
   objectiveKey?: string;
   workKind?: TaskWorkKind;
 }) {
@@ -347,8 +406,11 @@ export async function createTask(input: {
     repo: input.repo ? path.resolve(input.repo) : null,
     status: input.status || "planned",
     acceptanceCriteria: input.acceptanceCriteria || [],
+    requirementVersion: 1,
+    requirementHistory: [],
     constraints: input.constraints || [],
     approvedScopeChanges: input.approvedScopeChanges || [],
+    supportingReadRoots: [...new Set((input.supportingReadRoots || []).map((x) => path.resolve(x)))],
     baselineSnapshotId: null,
     createdAt: now(),
     updatedAt: now(),
@@ -373,6 +435,7 @@ export async function startObjective(input: {
   workKind?: TaskWorkKind;
   acceptanceCriteria?: string[];
   constraints?: string[];
+  supportingReadRoots?: string[];
 }) {
   const sprint = await loadSprint(input.workspace);
   if (!sprint) throw new Error("No active sprint. Call ensure_sprint first.");
@@ -400,6 +463,7 @@ export async function startObjective(input: {
     status: "active",
     acceptanceCriteria: input.acceptanceCriteria || [],
     constraints: input.constraints || [],
+    supportingReadRoots: input.supportingReadRoots || [],
     objectiveKey: key,
     workKind: input.workKind || "mixed",
   });
@@ -442,10 +506,30 @@ export async function updateTask(input: {
   latestValidationPackId?: string | null;
   objectiveKey?: string | null;
   workKind?: TaskWorkKind;
+  goal?: string;
+  acceptanceCriteriaReplace?: string[];
+  requirementRevisionSummary?: string;
+  validationAuthorization?: ValidationAuthorization | null;
+  supportingReadRootsToAdd?: string[];
+  supportingReadRootsToRemove?: string[];
 }) {
   const task = await loadTask(input.workspace, input.id);
   if (!task) throw new Error(`Unknown task ${input.id}`);
   if (input.status !== undefined) task.status = input.status;
+  if (input.goal !== undefined || input.acceptanceCriteriaReplace !== undefined) {
+    const summary = input.requirementRevisionSummary?.trim();
+    if (!summary) throw new Error("Requirement changes require requirementRevisionSummary so superseded criteria remain auditable.");
+    task.requirementHistory ||= [];
+    task.requirementHistory.push({
+      at: now(),
+      summary,
+      previousGoal: task.goal,
+      previousAcceptanceCriteria: [...task.acceptanceCriteria],
+    });
+    task.requirementVersion = (task.requirementVersion || 1) + 1;
+    if (input.goal !== undefined) task.goal = input.goal;
+    if (input.acceptanceCriteriaReplace !== undefined) task.acceptanceCriteria = [...input.acceptanceCriteriaReplace];
+  }
   if (input.latestResult !== undefined) task.latestResult = input.latestResult;
   if (input.latestCredits !== undefined) task.latestCredits = input.latestCredits;
   if (input.blockedReason !== undefined) task.blockedReason = input.blockedReason;
@@ -468,6 +552,14 @@ export async function updateTask(input: {
   if (input.latestValidationPackId !== undefined) task.latestValidationPackId = input.latestValidationPackId;
   if (input.objectiveKey !== undefined) task.objectiveKey = input.objectiveKey?.trim() || null;
   if (input.workKind !== undefined) task.workKind = input.workKind;
+  if (input.validationAuthorization !== undefined) task.validationAuthorization = input.validationAuthorization;
+  task.supportingReadRoots ||= [];
+  for (const root of input.supportingReadRootsToAdd || []) {
+    const value = path.resolve(root);
+    if (!task.supportingReadRoots.includes(value)) task.supportingReadRoots.push(value);
+  }
+  const removeRoots = new Set((input.supportingReadRootsToRemove || []).map((x) => path.resolve(x)));
+  if (removeRoots.size) task.supportingReadRoots = task.supportingReadRoots.filter((x) => !removeRoots.has(x));
   if (input.workerSessionId && !task.workerSessions.includes(input.workerSessionId)) task.workerSessions.push(input.workerSessionId);
   task.updatedAt = now();
   const p = statePaths(input.workspace);
@@ -534,6 +626,43 @@ export async function latestEvidencePackForTask(workspace: string | undefined, t
   return loadEvidencePack(workspace, task.latestEvidencePackId);
 }
 
+export type GitOperationReceipt = {
+  id: string;
+  taskId?: string | null;
+  kind: "prepare_commit" | "commit" | "tag" | "push";
+  repo: string;
+  createdAt: string;
+  data: Record<string, unknown>;
+};
+
+export async function recordGitOperation(workspace: string | undefined, input: Omit<GitOperationReceipt, "id" | "createdAt">) {
+  const p = await ensureStateDirs(workspace);
+  const receipt: GitOperationReceipt = {
+    id: `GITOP-${randomUUID().slice(0, 8)}`,
+    createdAt: now(),
+    ...input,
+  };
+  await appendFile(p.gitOps, JSON.stringify(receipt) + "\n", "utf8");
+  return receipt;
+}
+
+export async function listGitOperations(workspace?: string, taskId?: string) {
+  const p = await ensureStateDirs(workspace);
+  const raw = await readFile(p.gitOps, "utf8");
+  const out: GitOperationReceipt[] = [];
+  for (const line of raw.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    try {
+      const value = JSON.parse(trimmed) as GitOperationReceipt;
+      if (!taskId || value.taskId === taskId) out.push(value);
+    } catch {
+      // Ignore malformed historical receipt lines rather than breaking the ledger.
+    }
+  }
+  return out.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
 export async function saveValidationPack(workspace: string | undefined, input: {
   taskId: string;
   sessionId: string;
@@ -542,6 +671,16 @@ export async function saveValidationPack(workspace: string | undefined, input: {
   content: string;
   usage?: Record<string, unknown> | null;
   recommendedAction?: "stop" | "writer" | "default" | "deep" | "user_decision" | "unknown";
+  finalCoverage?: {
+    requirementVersion: number;
+    criteria: Array<{
+      index: number;
+      criterion: string;
+      status: "pass" | "deferred" | "fail";
+      evidence: string;
+      reason?: string | null;
+    }>;
+  } | null;
 }) {
   const p = await ensureStateDirs(workspace);
   const validationId = `VALID-${randomUUID().slice(0, 8)}`;
@@ -557,6 +696,7 @@ export async function saveValidationPack(workspace: string | undefined, input: {
     content: input.content,
     usage: input.usage ?? null,
     recommendedAction: input.recommendedAction || "unknown",
+    finalCoverage: input.finalCoverage ?? null,
   };
   await writeJson(path.join(p.validations, `${validationId}.json`), value);
   await updateTask({ workspace, id: input.taskId, latestValidationPackId: validationId });
@@ -628,6 +768,8 @@ export async function sprintContext(workspace?: string) {
       repo: t.repo,
       status: t.status,
       acceptanceCriteria: t.acceptanceCriteria,
+      requirementVersion: t.requirementVersion || 1,
+      validationAuthorization: t.validationAuthorization || null,
       constraints: t.constraints || [],
       approvedScopeChanges: t.approvedScopeChanges || [],
       baselineSnapshotId: t.baselineSnapshotId || null,
@@ -636,8 +778,8 @@ export async function sprintContext(workspace?: string) {
       workerSessions: t.workerSessions,
       latestResult: t.latestResult,
     })),
-    blocked: blocked.map((t) => ({ id: t.id, objectiveKey: t.objectiveKey || null, workKind: t.workKind || "mixed", title: t.title, reason: t.blockedReason })),
-    recentlyCompleted: completed.map((t) => ({ id: t.id, objectiveKey: t.objectiveKey || null, workKind: t.workKind || "mixed", title: t.title, latestResult: t.latestResult, latestCredits: t.latestCredits })),
+    blocked: blocked.map((t) => ({ id: t.id, objectiveKey: t.objectiveKey || null, workKind: t.workKind || "mixed", title: t.title, requirementVersion: t.requirementVersion || 1, validationAuthorization: t.validationAuthorization || null, reason: t.blockedReason })),
+    recentlyCompleted: completed.map((t) => ({ id: t.id, objectiveKey: t.objectiveKey || null, workKind: t.workKind || "mixed", title: t.title, requirementVersion: t.requirementVersion || 1, latestValidationPackId: t.latestValidationPackId || null, latestResult: t.latestResult, latestCredits: t.latestCredits })),
     supervisorBindings: sprint.supervisorBindings.slice(-8),
   };
 }
@@ -652,6 +794,7 @@ export async function requestDecision(input: {
   recommendation?: string;
   context?: string;
   sourceWorkerSessionId?: string;
+  requiresFreshUserReply?: boolean;
   persistHint?: DecisionRequest["persistHint"];
 }) {
   const sprint = await loadSprint(input.workspace);
@@ -673,6 +816,7 @@ export async function requestDecision(input: {
     recommendation: input.recommendation?.trim() || null,
     context: input.context?.trim() || null,
     sourceWorkerSessionId: input.sourceWorkerSessionId || null,
+    requiresFreshUserReply: Boolean(input.requiresFreshUserReply),
     persistHint: input.persistHint || "none",
     status: "pending",
     answer: null,
@@ -691,6 +835,7 @@ export async function resolveDecision(input: {
   persistAs?: "decision" | "constraint" | "preference" | "scope_approval" | "none";
   persistedText?: string;
   resolutionCode?: string;
+  freshUserReply?: boolean;
 }) {
   const sprint = await loadSprint(input.workspace);
   if (!sprint) throw new Error("No active sprint. Call ensure_sprint first.");
@@ -701,8 +846,12 @@ export async function resolveDecision(input: {
   const decision = sprint.pendingDecisions.find((d) => d.id === input.decisionId);
   if (!decision) throw new Error(`Unknown decision ${input.decisionId}`);
   if (decision.status !== "pending") throw new Error(`Decision ${decision.id} is already ${decision.status}`);
+  if (decision.requiresFreshUserReply && input.freshUserReply !== true) {
+    throw new Error(`Decision ${decision.id} requires a fresh user reply. Do not self-resolve from an earlier/general authorization. Present the decision to the user, wait for a new user message, then call resolve_decision with freshUserReply=true and the user's answer.`);
+  }
 
   decision.status = "resolved";
+  decision.freshUserReplyConfirmed = decision.requiresFreshUserReply ? input.freshUserReply === true : Boolean(input.freshUserReply);
   decision.answer = input.answer.trim();
   decision.resolutionCode = input.resolutionCode?.trim() || null;
   decision.resolvedAt = now();
