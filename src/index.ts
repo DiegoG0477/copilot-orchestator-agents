@@ -2808,6 +2808,8 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       }
 
       const resolvedRepo = resolveRepoPath(prior.repo || task.repo || undefined);
+      const attachedReadRoots = await effectiveReadRoots(task, prior.readRoots || []);
+      const automaticPackContext = await durablePackContext(workspace, taskId, message, { includeLatest: true, maxEach: 6000 });
       const taskRuns = (await listRuns(workspace)).filter((run) => run.taskId === taskId);
       const recommendation = recommendRollover(taskRuns, previousSessionId, Math.max(30, prior.maxAiCredits ?? 30), {
         role: workerRole,
@@ -2832,7 +2834,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       const rolloverPlugins = await pluginContext(workspace, rolloverPluginIds);
 
       const copilot = await getClient();
-      const rolloverCapability = workerSessionTools(workerRole, resolvedRepo, prior.allowedPaths || [], (prior.validatorCapabilities || []) as ValidatorCapability[], prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"));
+      const rolloverCapability = workerSessionTools(workerRole, resolvedRepo, prior.allowedPaths || [], (prior.validatorCapabilities || []) as ValidatorCapability[], prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"), attachedReadRoots);
       const session = await copilot.createSession({
         sessionId: newSessionId,
         model: resolvedModel,
@@ -2856,6 +2858,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         allowedPaths: prior.allowedPaths || [],
         validatorCapabilities: prior.validatorCapabilities || [],
         plugins: rolloverPlugins.ids,
+        readRoots: attachedReadRoots.map((r) => r.path),
         allowShell: prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"),
         escalationContract: prior.escalationContract || null,
         status: "running",
@@ -2899,6 +2902,14 @@ ${approvedScopeChanges.length ? approvedScopeChanges.map((x) => `- ${x}`).join("
 
 ENGINEERING PLUGINS:
 ${rolloverPlugins.text || "- None."}
+
+READ-ONLY SUPPORT ROOTS:
+${describeReadRoots(attachedReadRoots)}
+${attachedReadRoots.length ? "Use context_read for these supporting sources; they are never edit targets." : ""}
+
+DURABLE EVIDENCE / VALIDATION PACKS:
+${automaticPackContext}
+The pack contents above are attached automatically. Do not spend this fresh context claiming an EVID/VALID id is unavailable; continue from it and inspect only the delta.
 
 EXPENSIVE ESCALATION CONTRACT:
 ${prior.escalationContract ? JSON.stringify(prior.escalationContract, null, 2) : "- None."}
@@ -2982,6 +2993,7 @@ ${message}`;
           allowedPaths: prior.allowedPaths || [],
           validatorCapabilities: prior.validatorCapabilities || [],
           plugins: rolloverPlugins.ids,
+          readRoots: attachedReadRoots.map((r) => r.path),
           allowShell: prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"),
           escalationContract: prior.escalationContract || null,
           status: "completed",
@@ -3064,6 +3076,7 @@ ${message}`;
           allowedPaths: prior.allowedPaths || [],
           validatorCapabilities: prior.validatorCapabilities || [],
           plugins: rolloverPlugins.ids,
+          readRoots: attachedReadRoots.map((r) => r.path),
           allowShell: prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"),
           escalationContract: prior.escalationContract || null,
           status: "failed",
