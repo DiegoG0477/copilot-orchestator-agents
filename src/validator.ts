@@ -35,16 +35,22 @@ function requireReadonlyGit(args: string[]) {
   }
 
   if (sub === "branch") {
-    const forbidden = args.slice(1).some((a) => /^(-[dDmMcfC]|--delete|--move|--copy|--force|--edit-description|--set-upstream-to|--unset-upstream)$/.test(a));
+    const rest = args.slice(1);
+    const forbidden = rest.some((a) => /^(-[dDmMcfC]|--delete|--move|--copy|--force|--edit-description|--set-upstream-to|--unset-upstream)$/.test(a));
     if (forbidden) throw new Error("validator git branch forbids mutations");
-    const allowed = args.slice(1).every((a) =>
+    const hasReadMode = rest.length === 0 || rest.some((a) =>
+      a === "-v" || a === "-vv" || a === "-a" || a === "--all" || a === "--list" || a === "--show-current" ||
+      a === "--merged" || a === "--no-merged" || a.startsWith("--merged=") || a.startsWith("--no-merged=") ||
+      a.startsWith("--contains=") || a.startsWith("--sort=") || a.startsWith("--format=")
+    );
+    const allowed = hasReadMode && rest.every((a) =>
       a === "-v" || a === "-vv" || a === "-a" || a === "--all" || a === "--list" || a === "--show-current" ||
       a === "--merged" || a === "--no-merged" || a.startsWith("--merged=") || a.startsWith("--no-merged=") ||
       a.startsWith("--contains=") || a.startsWith("--sort=") || a.startsWith("--format=") ||
       /^[A-Za-z0-9._\/-]+$/.test(a)
     );
     if (allowed) return;
-    throw new Error("validator git branch arguments are not in the read-only allowlist");
+    throw new Error("validator git branch requires an explicit read/list mode; creating or renaming branches is forbidden");
   }
 
   if (sub === "tag") {
