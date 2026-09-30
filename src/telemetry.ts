@@ -89,6 +89,10 @@ export function attachTurnTelemetry(session: any) {
     toolCalls: 0,
     toolSuccesses: 0,
     toolFailures: 0,
+    validationCheckFailures: 0,
+    toolInfrastructureFailures: 0,
+    editFailures: 0,
+    toolTimeouts: 0,
     maxContextTokens: 0,
     contextTokenLimit: 0,
     maxContextUtilizationPct: 0,
@@ -137,6 +141,16 @@ export function attachTurnTelemetry(session: any) {
     else {
       live.toolFailures += 1;
       addRecord(toolFailuresByName, toolName);
+      const failureText = JSON.stringify({
+        error: d.error ?? null,
+        message: d.message ?? null,
+        result: d.result ?? null,
+      });
+      const timedOut = /timed?\s*out|timeout|ETIMEDOUT/i.test(failureText) || d?.result?.timedOut === true;
+      if (timedOut) live.toolTimeouts += 1;
+      else if (toolName === "validator_exec") live.validationCheckFailures += 1;
+      else if (["edit", "apply_patch", "docs_write_file"].includes(toolName)) live.editFailures += 1;
+      else live.toolInfrastructureFailures += 1;
     }
     if (started) {
       addRecord(toolDurationMsByName, toolName, Math.max(0, Date.now() - started.at));
@@ -174,6 +188,10 @@ export function attachTurnTelemetry(session: any) {
         toolCalls: live.toolCalls,
         toolCallsByName: { ...toolCallsByName },
         toolFailures: live.toolFailures,
+        validationCheckFailures: live.validationCheckFailures,
+        toolInfrastructureFailures: live.toolInfrastructureFailures,
+        editFailures: live.editFailures,
+        toolTimeouts: live.toolTimeouts,
         inputTokens: live.inputTokens,
         outputTokens: live.outputTokens,
         reasoningTokens: live.reasoningTokens,
@@ -208,6 +226,10 @@ export function attachTurnTelemetry(session: any) {
           total: live.toolCalls,
           successes: live.toolSuccesses,
           failures: live.toolFailures,
+          validationCheckFailures: live.validationCheckFailures,
+          infrastructureFailures: live.toolInfrastructureFailures,
+          editFailures: live.editFailures,
+          timeouts: live.toolTimeouts,
           byName: toolCallsByName,
           failuresByName: toolFailuresByName,
           durationMsByName: toolDurationMsByName,
@@ -248,6 +270,10 @@ export function aggregateRunTelemetry(runs: Array<Record<string, any>>) {
     cacheWriteTokens: 0,
     toolCalls: 0,
     toolFailures: 0,
+    validationCheckFailures: 0,
+    toolInfrastructureFailures: 0,
+    editFailures: 0,
+    toolTimeouts: 0,
     compactions: 0,
   };
   const toolsByName: Record<string, number> = {};
@@ -274,6 +300,10 @@ export function aggregateRunTelemetry(runs: Array<Record<string, any>>) {
     totals.cacheWriteTokens += n(usage.cacheWriteTokens);
     totals.toolCalls += n(tools.total);
     totals.toolFailures += n(tools.failures);
+    totals.validationCheckFailures += n(tools.validationCheckFailures);
+    totals.toolInfrastructureFailures += n(tools.infrastructureFailures);
+    totals.editFailures += n(tools.editFailures);
+    totals.toolTimeouts += n(tools.timeouts);
     totals.compactions += n(context.compactions);
 
     for (const [name, count] of Object.entries(tools.byName || {})) {
@@ -318,6 +348,10 @@ export function aggregateRunTelemetry(runs: Array<Record<string, any>>) {
       cacheWriteTokens: run.telemetry?.usage?.cacheWriteTokens ?? null,
       toolCalls: run.telemetry?.tools?.total ?? null,
       toolFailures: run.telemetry?.tools?.failures ?? null,
+      validationCheckFailures: run.telemetry?.tools?.validationCheckFailures ?? null,
+      toolInfrastructureFailures: run.telemetry?.tools?.infrastructureFailures ?? null,
+      editFailures: run.telemetry?.tools?.editFailures ?? null,
+      toolTimeouts: run.telemetry?.tools?.timeouts ?? null,
       recoveredFromSessionId: run.recoveredFromSessionId ?? null,
     })),
   };
