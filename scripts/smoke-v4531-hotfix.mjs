@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 import { strict as assert } from "node:assert";
-import { readFile } from "node:fs/promises";
+import { readFile, mkdtemp, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { parseScoutDecisionFallback } from "../dist/scout.js";
+import { ensureSprint, createTask, listTasks } from "../dist/state.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
@@ -35,5 +36,30 @@ const fallback = parseScoutDecisionFallback(
 assert.ok(fallback);
 assert.equal(fallback.decisions.length, 2);
 assert.equal(fallback.externalEvidence.length, 1);
+
+
+
+const tmp = await mkdtemp(path.join(process.env.RUNNER_TEMP || "/tmp", "orch-v4531-"));
+try {
+  await ensureSprint({ workspace: tmp, title: "hotfix", projectKey: "GT", goal: "same objective" });
+  const first = await createTask({
+    workspace: tmp,
+    title: "first",
+    goal: "pause refactor",
+    objectiveKey: "pausas-genericas-modelo",
+    status: "active",
+  });
+  const second = await createTask({
+    workspace: tmp,
+    title: "duplicate attempt",
+    goal: "same pause refactor continuation",
+    objectiveKey: "PAUSAS-GENERICAS-MODELO",
+    status: "active",
+  });
+  assert.equal(second.id, first.id, "same objectiveKey must reuse durable task");
+  assert.equal((await listTasks(tmp)).length, 1, "duplicate objective task was created");
+} finally {
+  await rm(tmp, { recursive: true, force: true });
+}
 
 process.stdout.write("V4.5.3.1 hotfix smoke passed\n");
