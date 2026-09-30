@@ -39,5 +39,8 @@ jobs:
       - name: V4.5.3 evidence-ready guards smoke
         run: npm run smoke:v453
 
+      - name: V4.5.3.1 Quarkus hotfix smoke
+        run: npm run smoke:v4531
+
       - name: Multi-repo startup smoke
         run: npm run smoke:multirepo
