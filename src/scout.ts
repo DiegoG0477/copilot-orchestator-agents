@@ -90,6 +90,23 @@ EVIDENCE_PACK
 8. Recommended next action
 9. Suggested compact handoff (<=1200 words)
 
+Before ROUTING_DECISION, when any implementation is justified, emit EXACTLY ONE minified coordination-risk line:
+COORDINATION_RISK_JSON: {"schemaOrEntityChange":false,"apiContractChange":false,"serviceRepositoryContractChange":false,"eventOutboxSemantics":false,"migrationOrDdl":false,"testRestructure":false,"externalReadRoots":false,"contradictorySources":false,"commitPartitions":0,"architectureDecision":false,"crossSubsystemCount":1,"reason":"brief evidence-grounded explanation"}
+
+Set fields from evidence, not task length:
+- schemaOrEntityChange: persistent/domain entity ownership or schema meaning changes;
+- apiContractChange: REST/DTO/public contract changes;
+- serviceRepositoryContractChange: service/repository boundary or ownership changes;
+- eventOutboxSemantics: event/outbox/bitacora semantics or state source-of-truth changes;
+- migrationOrDdl: SQL migration/DDL changes;
+- testRestructure: existing tests/fixtures require semantic restructuring, not a single assertion tweak;
+- externalReadRoots: authoritative/supporting requirements live outside the edit repo;
+- contradictorySources: user/HU/design/current code sources materially disagree;
+- commitPartitions: number of distinct semantic commit buckets explicitly requested (0 when none);
+- architectureDecision: at least one unresolved architecture/domain ownership decision is visible;
+- crossSubsystemCount: distinct implementation subsystems materially touched (model/schema/API/service/repository/events/tests/etc.; 1 for localized work).
+Do NOT inflate risk merely because the repo is large or the task is technically difficult.
+
 End with EXACTLY ONE machine-readable line:
 ROUTING_DECISION: stop
 ROUTING_DECISION: writer
@@ -126,4 +143,69 @@ export function parseScoutRoutingDecision(content: string): ScoutRoutingDecision
     return "unknown";
   }
   return matches.at(-1)![1].toLowerCase() as ScoutRoutingDecision;
+}
+
+
+export type ScoutCoordinationRisk = {
+  score: number;
+  requiresPlanning: boolean;
+  threshold: number;
+  signals: {
+    schemaOrEntityChange: boolean;
+    apiContractChange: boolean;
+    serviceRepositoryContractChange: boolean;
+    eventOutboxSemantics: boolean;
+    migrationOrDdl: boolean;
+    testRestructure: boolean;
+    externalReadRoots: boolean;
+    contradictorySources: boolean;
+    commitPartitions: number;
+    architectureDecision: boolean;
+    crossSubsystemCount: number;
+  };
+  reason: string;
+};
+
+export function parseScoutCoordinationRisk(content: string, threshold = 5): ScoutCoordinationRisk | null {
+  const match = String(content).match(/^COORDINATION_RISK_JSON:\s*(\{.*\})\s*$/m);
+  if (!match) return null;
+  try {
+    const raw = JSON.parse(match[1]);
+    const signals = {
+      schemaOrEntityChange: raw?.schemaOrEntityChange === true,
+      apiContractChange: raw?.apiContractChange === true,
+      serviceRepositoryContractChange: raw?.serviceRepositoryContractChange === true,
+      eventOutboxSemantics: raw?.eventOutboxSemantics === true,
+      migrationOrDdl: raw?.migrationOrDdl === true,
+      testRestructure: raw?.testRestructure === true,
+      externalReadRoots: raw?.externalReadRoots === true,
+      contradictorySources: raw?.contradictorySources === true,
+      commitPartitions: Math.max(0, Math.min(12, Number(raw?.commitPartitions) || 0)),
+      architectureDecision: raw?.architectureDecision === true,
+      crossSubsystemCount: Math.max(1, Math.min(20, Number(raw?.crossSubsystemCount) || 1)),
+    };
+    let score = 0;
+    if (signals.schemaOrEntityChange) score += 2;
+    if (signals.apiContractChange) score += 1;
+    if (signals.serviceRepositoryContractChange) score += 1;
+    if (signals.eventOutboxSemantics) score += 2;
+    if (signals.migrationOrDdl) score += 1;
+    if (signals.testRestructure) score += 1;
+    if (signals.externalReadRoots) score += 1;
+    if (signals.contradictorySources) score += 2;
+    if (signals.commitPartitions >= 2) score += 1;
+    if (signals.architectureDecision) score += 2;
+    if (signals.crossSubsystemCount >= 4) score += 1;
+    if (signals.crossSubsystemCount >= 7) score += 1;
+    const normalizedThreshold = Math.max(3, Math.min(12, threshold));
+    return {
+      score,
+      requiresPlanning: score >= normalizedThreshold,
+      threshold: normalizedThreshold,
+      signals,
+      reason: String(raw?.reason || "").trim().slice(0, 1600),
+    };
+  } catch {
+    return null;
+  }
 }
