@@ -1203,6 +1203,7 @@ When the user changes to a materially different technical objective (for example
         blockedReason: z.string().nullable().optional(),
         constraintsToAdd: z.array(z.string()).default([]),
         constraintsToRemove: z.array(z.string()).default([]),
+        planImpact: z.enum(["local", "structural"]).default("structural").describe("local preserves the current PLAN; structural invalidates architecture/domain coordination and requires delta planning."),
         approvedScopeChangesToAdd: z.array(z.string()).default([]).describe("Only add after explicit user approval."),
         approvedScopeChangesToRemove: z.array(z.string()).default([]),
         objectiveKey: z.string().nullable().optional(),
@@ -1361,7 +1362,7 @@ When the user changes to a materially different technical objective (for example
         constraintsToRemove: z.array(z.string()).default([]),
       }),
     },
-    async ({ workspace, taskId, summary, goal, acceptanceCriteria, constraintsToAdd, constraintsToRemove }) => {
+    async ({ workspace, taskId, summary, goal, acceptanceCriteria, constraintsToAdd, constraintsToRemove, planImpact }) => {
       const task = await updateTask({
         workspace,
         id: taskId,
@@ -1370,6 +1371,7 @@ When the user changes to a materially different technical objective (for example
         requirementRevisionSummary: summary,
         constraintsToAdd,
         constraintsToRemove,
+        planRevisionRequired: planImpact === "structural",
         status: "active",
         blockedReason: null,
       });
@@ -1377,9 +1379,12 @@ When the user changes to a materially different technical objective (for example
       return textResult({
         task,
         stalePlanId: existingPlan?.id || null,
-        guidance: existingPlan
-          ? `Requirements reconciled to v${task.requirementVersion}. PLAN ${existingPlan.id} is now stale. If a worker is live, steer only to stop/avoid conflicting edits; then run spawn_premium_probe(mode='delta', priorPlanId='${existingPlan.id}') so unchanged slices are preserved and invalidated slices are replanned.`
-          : "Requirements reconciled and versioned. If a worker turn is currently running, call steer_worker immediately with the exact sessionId so it receives the correction mid-turn instead of finishing stale work.",
+        planImpact,
+        guidance: existingPlan && planImpact === "structural"
+          ? `Requirements reconciled to v${task.requirementVersion}. Structural PLAN impact: PLAN ${existingPlan.id} is stale. Steer live implementation to a safe stop, wait, then run spawn_premium_probe(mode='delta', priorPlanId='${existingPlan.id}').`
+          : existingPlan
+            ? `Requirements reconciled to v${task.requirementVersion} with local PLAN impact. PLAN ${existingPlan.id} remains usable; patch the current bounded slice/acceptance criteria without paying for a full replan unless implementation exposes a wider dependency.`
+            : "Requirements reconciled and versioned. If a worker turn is currently running, steer it with the exact correction.",
       });
     },
   );
@@ -3191,7 +3196,7 @@ BUDGET
       const coordinationRisk = scoutEvidence?.coordinationRisk || null;
       const planIsCurrent = Boolean(
         premiumProbePack &&
-        Number(premiumProbePack.requirementVersion || 0) === Number(durableTask.requirementVersion || 1) &&
+        !durableTask.planRevisionRequired &&
         (
           premiumProbePack.sourcePackId === validationPack?.id ||
           premiumProbePack.sourcePackId === scoutEvidence?.id
@@ -3201,14 +3206,11 @@ BUDGET
       const currentPlanDecision = String(currentPlan?.plan?.decision || "");
       const currentPlanOpenDecisions = Array.isArray(currentPlan?.plan?.openDecisions) ? currentPlan.plan.openDecisions : [];
 
-      if (
-        premiumProbePack &&
-        Number(premiumProbePack.requirementVersion || 0) < Number(durableTask.requirementVersion || 1)
-      ) {
-        throw new Error(`V4.5.2 plan-staleness gate: PLAN ${premiumProbePack.id} was created for requirement v${premiumProbePack.requirementVersion || "unknown"}, current task is v${durableTask.requirementVersion || 1}. Run spawn_premium_probe(mode='delta', priorPlanId='${premiumProbePack.id}') before further implementation.`);
+      if (premiumProbePack && durableTask.planRevisionRequired) {
+        throw new Error(`V4.5.2 plan-staleness gate: structural requirement changes invalidated PLAN ${premiumProbePack.id}. Run spawn_premium_probe(mode='delta', priorPlanId='${premiumProbePack.id}') before further implementation.`);
       }
 
-      if (coordinationRisk?.requiresPlanning && !validationPack && !currentPlan) {
+      if (coordinationRisk?.requiresPlanning && !currentPlan) {
         throw new Error(`V4.5.2 planning gate: Scout coordination risk ${coordinationRisk.score} >= ${coordinationRisk.threshold}. Run spawn_premium_probe(mode='preimplementation') on EVID ${scoutEvidence?.id} before starting ANY implementation worker.`);
       }
       if (currentPlanOpenDecisions.length || currentPlanDecision === "user_decision") {
@@ -3260,6 +3262,17 @@ BUDGET
         }
       }
 
+      if (currentPlan && currentPlanDecision === "stop") {
+        throw new Error(`PLAN ${currentPlan.id} says stop; no implementation lane is justified.`);
+      }
+      if (
+        currentPlan &&
+        currentPlanDecision === "default_required" &&
+        resolvedProfileName === "cheap" &&
+        !(Array.isArray(currentPlan.plan?.slices) && currentPlan.plan.slices.length)
+      ) {
+        throw new Error(`PLAN ${currentPlan.id} found no cheap slices and requires a concrete default remainder. Do not start an unplanned cheap lane.`);
+      }
       if (currentPlan && currentPlanDecision === "cheap_slices" && resolvedProfileName !== "cheap") {
         throw new Error(`PLAN ${currentPlan.id} routes the task into cheap slices. Use profile='cheap' for the planned slices; default/deep is not justified.`);
       }
