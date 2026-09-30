@@ -327,9 +327,11 @@ export async function buildGlobalUsageReport(options: {
     }
   }
 
-  const tasks = [...taskAgg.values()].map((task) => ({ ...task, sessions: task.sessions.size }))
-    .sort((a, b) => b.aiCredits - a.aiCredits);
-  const sessions = [...sessionAgg.values()].sort((a, b) => b.aiCredits - a.aiCredits);
+  const tasks: AnyRecord[] = [...taskAgg.values()]
+    .map((task: AnyRecord) => ({ ...task, sessions: task.sessions instanceof Set ? task.sessions.size : 0 }))
+    .sort((a: AnyRecord, b: AnyRecord) => n(b.aiCredits) - n(a.aiCredits));
+  const sessions: AnyRecord[] = [...sessionAgg.values()]
+    .sort((a: AnyRecord, b: AnyRecord) => n(b.aiCredits) - n(a.aiCredits));
   workspaceDetails.sort((a, b) => b.aiCredits - a.aiCredits);
 
   totals.sessions = sessions.length;
