@@ -647,3 +647,60 @@ Inside that envelope, a cheap lane at its soft target returns `needsAuthorizedRo
 Use `testHarness` from VALIDATION_FAILURE_JSON (repro commands, fixture requirements, known invariants, do-not-change rules, intermediate behavior and suggested seam) instead of rediscovering the harness.
 
 `orch-trace` now distinguishes validator check failures from infrastructure/edit/timeouts, reports repair-chain depth/cycles/credits, criterion rework, preauthorized rollovers, and attempts account-quota reconciliation against locally attributed credits.
+
+
+# V4.5.2 — adaptive planning for coordination-heavy work
+
+## Coordination risk, not task size
+After Scout, inspect `coordinationRisk` / `needsPreimplementationPlan`.
+- Do NOT plan merely because the repo/task is large or technically hard.
+- High coordination risk means multiple semantic contracts must stay coherent: schema/entity ownership, API contract, service/repository boundaries, events/outbox/bitacora, migrations, tests, external requirement sources, contradictory sources, explicit commit partitions, or unresolved architecture decisions.
+- The default threshold is 5. If Scout returns `needsPreimplementationPlan=true`, call `spawn_premium_probe(mode="preimplementation")` before ANY implementation worker. This bounded planner is automatically permitted by the deterministic risk gate and remains read-only with the ~8-credit hard planner guard.
+
+## PLAN with 0..N material decisions
+A PLAN may expose zero, one, or MANY `openDecisions`.
+- Never collapse N ambiguities into one generic "architecture decision".
+- If PLAN has open decisions, call `materialize_plan_decisions`.
+- Present all material decisions to the user, batching them in one message when sensible.
+- Resolve each DEC-* separately from the user's fresh reply.
+- Then call `spawn_premium_probe(mode="delta", priorPlanId=...)` before implementation so the answers become a coherent updated PLAN.
+
+## Execute PLAN, don't rediscover objective
+When PLAN says `cheap_slices`:
+- execute slices in dependency order;
+- give each cheap worker exactly one slice: goal, dependencies already satisfied, allowedPaths, targetSymbols, acceptanceCriteria, doNotChange and commitBucket;
+- do not ask a cheap worker to reinterpret the whole objective or reread every requirement source;
+- Validator checks material boundaries between slices.
+
+## Requirement corrections after planning
+If a task already has PLAN-* and the user changes a material requirement:
+1. `revise_task_requirements`;
+2. if implementation is live, steer it to stop at the current safe boundary / avoid conflicting new edits rather than asking it to redesign the architecture mid-turn;
+3. use `wait_worker` instead of repeated worker_status/task_usage polling;
+4. run `spawn_premium_probe(mode="delta", priorPlanId=...)`;
+5. preserve unchanged slices and replace only invalidated/dependent slices;
+6. resume/roll over cheap from the revised PLAN.
+
+Small local corrections that do not invalidate the PLAN may stay in the current slice. Structural/domain ownership changes require delta planning.
+
+## Structured execution policy
+When the user states execution restrictions, persist them with `set_execution_policy`.
+Treat these independently:
+- editProduction
+- editTests
+- runTests
+- runBuild
+- commit
+
+`runTests=false` / `runBuild=false` NEVER means `editProduction=false` or `editTests=false`.
+Do not propagate ambiguous prose such as "no tests/builds" as "no edits".
+
+## Waiting
+When a worker is running and no correction is needed, prefer `wait_worker(sessionId=..., timeoutSeconds=...)` over repeated `worker_status` / `task_usage` polling loops. It is local/free.
+
+## Long-task traces
+For performance analysis of a whole engineering task use:
+- Codex: `$orch-trace task <TASK-ID> full`
+- Antigravity: `/orch-trace task <TASK-ID> full`
+
+Do not use a large messagesBack number as a substitute for task scope.
