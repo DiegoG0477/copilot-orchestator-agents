@@ -2060,10 +2060,11 @@ When the user changes to a materially different technical objective (for example
         newLaneReason: z.string().optional().describe("Required only when this task already has a non-scout worker and a new read-only review lane is intentionally requested."),
         plugins: z.array(z.string()).default([]).describe("Optional read-only review plugins, e.g. ui, security-owasp, performance, dry, functional, solid, repo-style."),
         readRoots: z.array(z.string()).default([]).describe("Explicit extra READ-ONLY supporting files/directories/sibling repos. Persisted onto the task and exposed only through context_read."),
-        forceFullRescan: z.boolean().default(false).describe("Normally false. When prior EVID/VALID/PLAN packs exist, Scout runs incrementally instead of rediscovering stable facts. Set true only when prior evidence is known stale/corrupt."),
+        mode: z.enum(["auto","delta","full"]).default("auto").describe("auto uses delta when prior durable evidence exists; delta inspects only changed/unresolved facts; full is only for genuinely invalidated/corrupt prior evidence."),
+        forceFullRescan: z.boolean().default(false).describe("Deprecated compatibility alias for mode=full."),
       }),
     },
-    async ({ workspace, repo, taskId, taskTitle, objectiveKey, question, acceptanceCriteria, maxAiCredits, newLaneReason, plugins, readRoots, forceFullRescan }) => {
+    async ({ workspace, repo, taskId, taskTitle, objectiveKey, question, acceptanceCriteria, maxAiCredits, newLaneReason, plugins, readRoots, mode, forceFullRescan }) => {
       const resolvedRepo = resolveRepoPath(repo);
       const resolvedScout = await resolveModelProfile("scout");
       // Copilot SDK rejects sessionLimits.maxAiCredits below 30. Keep the
@@ -2105,8 +2106,17 @@ When the user changes to a materially different technical objective (for example
           supportingReadRootsToAdd: readRoots.map(resolveSupportPath),
         });
       }
-      const priorEvidence = forceFullRescan ? null : await latestEvidencePackForTask(workspace, durableTask.id);
-      const priorValidation = forceFullRescan ? null : await latestValidationPackForTask(workspace, durableTask.id);
+      const fullRescan = forceFullRescan || mode === "full";
+      const priorEvidence = fullRescan ? null : await latestEvidencePackForTask(workspace, durableTask.id);
+      const priorValidation = fullRescan ? null : await latestValidationPackForTask(workspace, durableTask.id);
+      const priorPlan = fullRescan ? null : await latestPremiumProbePackForTask(workspace, durableTask.id);
+      const scoutMode = fullRescan ? "full" : mode === "delta" || priorEvidence || priorValidation || priorPlan ? "delta" : "full";
+      if (mode === "delta" && !priorEvidence && !priorValidation && !priorPlan) {
+        throw new Error("spawn_scout mode=delta requires prior EVID/VALID/PLAN. Use mode=full only for the first evidence pass.");
+      }
+      const effectiveScoutTargetAiCredits = scoutMode === "delta"
+        ? Math.min(scoutTargetAiCredits, SCOUT_DELTA_TARGET_AI_CREDITS)
+        : scoutTargetAiCredits;
       const attachedReadRoots = await effectiveReadRoots(durableTask, readRoots);
 
       const workers = await listWorkers(workspace);
@@ -2146,7 +2156,7 @@ When the user changes to a materially different technical objective (for example
         profile: "scout",
         model: resolvedScout.model,
         maxAiCredits: resolvedMaxAiCredits,
-        targetAiCredits: scoutTargetAiCredits,
+        targetAiCredits: effectiveScoutTargetAiCredits,
         plugins: pluginBundle.ids,
         readRoots: attachedReadRoots.map((r) => r.path),
         status: "running",
@@ -2203,19 +2213,29 @@ READ-ONLY SUPPORT ROOTS
 ${describeReadRoots(attachedReadRoots)}
 ${attachedReadRoots.length ? "Use context_read for these explicit supporting roots. They are evidence sources only; never treat them as edit targets." : ""}
 
-INCREMENTAL SCOUT MODE
-${priorEvidence || priorValidation
-  ? `Enabled. Stable prior discovery already exists. Answer the NEW question by inspecting only changed/unresolved evidence; do not re-derive the whole architecture.\n\nPRIOR EVIDENCE:\n${priorEvidence ? clip(priorEvidence.content, 7000) : "- None."}\n\nLATEST VALIDATION:\n${priorValidation ? clip(priorValidation.content, 5000) : "- None."}`
-  : forceFullRescan
-    ? "Disabled explicitly: full rescan requested because prior evidence is known stale/corrupt."
-    : "No prior pack exists; perform the minimum first-pass discovery."}
+SCOUT MODE: ${scoutMode}
+${scoutMode === "delta"
+  ? `DELTA ONLY. Stable prior discovery is authoritative prior knowledge. Inspect only facts invalidated or newly relevant to the CURRENT USER REQUIREMENT below. Do not remap the repo, reread the whole HU/design, or reopen choices already made by the current user/DEC-*.
+
+PRIOR EVIDENCE (compact):
+${priorEvidence ? clip(priorEvidence.content, 2600) : "- None."}
+
+LATEST VALIDATION (compact):
+${priorValidation ? clip(priorValidation.content, 1800) : "- None."}
+
+CURRENT PLAN (structured):
+${priorPlan ? JSON.stringify({id: priorPlan.id, decision: priorPlan.plan?.decision, implementationReady: priorPlan.plan?.implementationReady, openDecisions: priorPlan.plan?.openDecisions || [], externalEvidence: priorPlan.plan?.externalEvidence || [], slices: priorPlan.plan?.slices || []}, null, 2) : "- None."}`
+  : fullRescan
+    ? "FULL rescan explicitly requested because prior evidence is known invalid/corrupt."
+    : "First evidence pass: perform only the minimum discovery needed."}
 
 REPOSITORY BASELINE
 ${baseline || "None."}
 
 SCOUT COST TARGET
 - Copilot SDK hard session cap: ${resolvedMaxAiCredits} AI credits.
-- Advisory target for this evidence pass: ${scoutTargetAiCredits} AI credits.
+- Advisory target for this evidence pass: ${effectiveScoutTargetAiCredits} AI credits.
+${scoutMode === "delta" ? `- Delta Scout tool-call target: <=${SCOUT_DELTA_WARN_TOOL_CALLS}; abort-watch: ${SCOUT_DELTA_ABORT_TOOL_CALLS} tool calls / ~${SCOUT_DELTA_ABORT_AI_CREDITS} credits.` : ""}
 - Stop as soon as enough evidence exists; do not consume toward the hard cap merely because it is available.
 
 READ-ONLY QUESTION
@@ -2225,11 +2245,17 @@ ACCEPTANCE CRITERIA
 ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n") : "- Produce the minimum source-grounded evidence needed to decide the next action."}`;
 
       try {
-        const response = await sendWorkerTurn(session, prompt);
+        const response = await sendWorkerTurn(session, prompt, {
+          telemetry: turnTelemetry,
+          scoutDelta: scoutMode === "delta",
+          usageBaselineNanoAiu: usageBefore.totalNanoAiu,
+          profile: "scout",
+        });
         const usageAfter = await safeUsageSnapshot(session);
         const telemetry = turnTelemetry.finish(usageBefore, usageAfter);
         const answer = clip(response?.data?.content ?? null, SCOUT_OUTPUT_MAX_CHARS);
         const coordinationRisk = parseScoutCoordinationRisk(answer, COORDINATION_PLANNER_THRESHOLD);
+        const decisionFallback = parseScoutDecisionFallback(answer);
         const evidence = await saveEvidencePack(workspace, {
           taskId: durableTask.id,
           sessionId,
@@ -2239,6 +2265,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
           usage: compactTelemetry(telemetry),
           recommendedAction: parseScoutRoutingDecision(answer),
           coordinationRisk,
+          decisionFallback,
         });
         await upsertWorker(workspace, {
           sessionId,
@@ -2248,7 +2275,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
           profile: "scout",
           model: resolvedScout.model,
           maxAiCredits: resolvedMaxAiCredits,
-          targetAiCredits: scoutTargetAiCredits,
+          targetAiCredits: effectiveScoutTargetAiCredits,
           plugins: pluginBundle.ids,
           readRoots: attachedReadRoots.map((r) => r.path),
           status: "completed",
@@ -2291,16 +2318,18 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
           profile: "scout",
           model: resolvedScout.model,
           maxAiCredits: resolvedMaxAiCredits,
-          targetAiCredits: scoutTargetAiCredits,
+          targetAiCredits: effectiveScoutTargetAiCredits,
           plugins: pluginBundle.ids,
           readRoots: attachedReadRoots.map((r) => r.path),
-          incremental: Boolean(priorEvidence || priorValidation) && !forceFullRescan,
-          softTargetExceeded: telemetry.usage.aiCredits >= scoutTargetAiCredits,
+          mode: scoutMode,
+          incremental: scoutMode === "delta",
+          softTargetExceeded: telemetry.usage.aiCredits >= effectiveScoutTargetAiCredits,
           aiCredits: telemetry.usage.aiCredits,
           usage: compactTelemetry(telemetry),
           evidencePackId: evidence.id,
           recommendedAction: evidence.recommendedAction,
           coordinationRisk,
+          decisionFallback,
           needsPreimplementationPlan: Boolean(coordinationRisk?.requiresPlanning && ["default", "deep"].includes(String(evidence.recommendedAction))),
           result: answer,
           guidance: telemetry.usage.aiCredits >= scoutTargetAiCredits
@@ -2329,7 +2358,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
           profile: "scout",
           model: resolvedScout.model,
           maxAiCredits: resolvedMaxAiCredits,
-          targetAiCredits: scoutTargetAiCredits,
+          targetAiCredits: effectiveScoutTargetAiCredits,
           plugins: pluginBundle.ids,
           readRoots: attachedReadRoots.map((r) => r.path),
           status: "failed",
