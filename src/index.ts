@@ -46,6 +46,7 @@ import { makeValidatorExecTool, parseFinalCoverage, parseValidationDecision, VAL
 import { commitScoped, prepareScopedCommit, pushScoped, releaseReceipt, tagAnnotated } from "./gitops.js";
 import { loadPluginOverlay, normalizePluginIds, pluginCatalog } from "./plugins.js";
 import { CODE_PROFILE_POLICY } from "./style.js";
+import { describeReadRoots, makeContextReadTool, resolveReadRoots, type ReadRootSpec } from "./readroots.js";
 
 const MCP_INSTANCE_ID = `mcp-${randomUUID()}`;
 const MCP_STARTED_AT = new Date().toISOString();
@@ -57,6 +58,12 @@ const EXPENSIVE_NO_EDIT_WARN_CALLS = Math.max(3, Number(process.env.ORCHESTRATOR
 const EXPENSIVE_NO_EDIT_ABORT_CALLS = Math.max(EXPENSIVE_NO_EDIT_WARN_CALLS + 1, Number(process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_CALLS || 7));
 const EXPENSIVE_NO_EDIT_WARN_MS = Math.max(15_000, Number(process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_MS || 20_000));
 const EXPENSIVE_NO_EDIT_ABORT_MS = Math.max(EXPENSIVE_NO_EDIT_WARN_MS + 15_000, Number(process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_MS || 55_000));
+const CHEAP_TURN_WARN_CALLS = Math.max(8, Number(process.env.ORCHESTRATOR_CHEAP_TURN_WARN_CALLS || 20));
+const CHEAP_TURN_ABORT_CALLS = Math.max(CHEAP_TURN_WARN_CALLS + 4, Number(process.env.ORCHESTRATOR_CHEAP_TURN_ABORT_CALLS || 36));
+const CHEAP_TURN_WARN_MS = Math.max(45_000, Number(process.env.ORCHESTRATOR_CHEAP_TURN_WARN_MS || 90_000));
+const CHEAP_TURN_ABORT_MS = Math.max(CHEAP_TURN_WARN_MS + 60_000, Number(process.env.ORCHESTRATOR_CHEAP_TURN_ABORT_MS || 210_000));
+const CHEAP_TURN_ABORT_CONTEXT_PCT = Math.min(95, Math.max(65, Number(process.env.ORCHESTRATOR_CHEAP_TURN_ABORT_CONTEXT_PCT || 82)));
+const CHEAP_TURN_COMPACTION_ABORT_CALLS = Math.max(12, Number(process.env.ORCHESTRATOR_CHEAP_TURN_COMPACTION_ABORT_CALLS || 28));
 
 let client: CopilotClient | null = null;
 let clientStart: Promise<CopilotClient> | null = null;
