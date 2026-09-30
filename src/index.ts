@@ -15,9 +15,11 @@ import {
   ensureSprint,
   latestEvidencePackForTask,
   latestValidationPackForTask,
+  latestPremiumProbePackForTask,
   loadCodeProfile,
   loadEvidencePack,
   loadValidationPack,
+  loadPremiumProbePack,
   listGitOperations,
   listRuns,
   listTasks,
@@ -29,6 +31,7 @@ import {
   saveEvidencePack,
   saveRun,
   saveValidationPack,
+  savePremiumProbePack,
   startObjective,
   requestDecision,
   resolveDecision,
@@ -42,13 +45,14 @@ import { aggregateRunTelemetry, attachTurnTelemetry, recommendRollover, safeUsag
 import { ensureCodegraph, makeCodegraphTool } from "./codegraph.js";
 import { makeReadonlyGitTool, parseScoutRoutingDecision, SCOUT_POLICY } from "./scout.js";
 import { makeWriterFileTool, WRITER_POLICY } from "./writer.js";
-import { makeValidatorExecTool, parseFinalCoverage, parseValidationDecision, parseValidationFailure, VALIDATOR_POLICY, type ValidatorCapability } from "./validator.js";
+import { makeValidatorExecTool, parseFinalCoverage, parseValidationDecision, parseValidationFailure, parseValidationDecomposition, VALIDATOR_POLICY, type ValidatorCapability } from "./validator.js";
 import { commitScoped, prepareScopedCommit, pushScoped, releaseReceipt, tagAnnotated } from "./gitops.js";
 import { loadPluginOverlay, normalizePluginIds, pluginCatalog } from "./plugins.js";
 import { CODE_PROFILE_POLICY } from "./style.js";
 import { describeReadRoots, makeContextReadTool, resolveReadRoots, type ReadRootSpec } from "./readroots.js";
 import { buildSessionTrace } from "./trace.js";
 import { buildGlobalUsageReport } from "./usage.js";
+import { PREMIUM_PROBE_POLICY, parsePremiumProbePlan } from "./premium.js";
 
 const MCP_INSTANCE_ID = `mcp-${randomUUID()}`;
 const MCP_STARTED_AT = new Date().toISOString();
@@ -56,6 +60,11 @@ const WORKER_TURN_TIMEOUT_MS = Math.max(60_000, Number(process.env.ORCHESTRATOR_
 const WORKER_BUDGET_RESERVE_CREDITS = Math.max(0.5, Number(process.env.ORCHESTRATOR_BUDGET_RESERVE_CREDITS || 2));
 const SCOUT_OUTPUT_MAX_CHARS = Math.max(6000, Number(process.env.ORCHESTRATOR_SCOUT_OUTPUT_MAX_CHARS || 18000));
 const CODE_PROFILE_TARGET_AI_CREDITS = Math.max(1, Number(process.env.ORCHESTRATOR_CODE_PROFILE_TARGET_AI_CREDITS || 6));
+const PREMIUM_PROBE_TARGET_AI_CREDITS = Math.max(1, Number(process.env.ORCHESTRATOR_PREMIUM_PROBE_TARGET_AI_CREDITS || 6));
+const PREMIUM_PROBE_ABORT_AI_CREDITS = Math.max(PREMIUM_PROBE_TARGET_AI_CREDITS + 1, Number(process.env.ORCHESTRATOR_PREMIUM_PROBE_ABORT_AI_CREDITS || 8));
+const PREMIUM_PROBE_WARN_CALLS = Math.max(2, Number(process.env.ORCHESTRATOR_PREMIUM_PROBE_WARN_CALLS || 5));
+const PREMIUM_PROBE_ABORT_CALLS = Math.max(PREMIUM_PROBE_WARN_CALLS + 2, Number(process.env.ORCHESTRATOR_PREMIUM_PROBE_ABORT_CALLS || 10));
+
 const EXPENSIVE_NO_EDIT_WARN_CALLS = Math.max(3, Number(process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_CALLS || 4));
 const EXPENSIVE_NO_EDIT_ABORT_CALLS = Math.max(EXPENSIVE_NO_EDIT_WARN_CALLS + 1, Number(process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_CALLS || 7));
 const EXPENSIVE_NO_EDIT_WARN_MS = Math.max(15_000, Number(process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_MS || 20_000));
@@ -224,7 +233,7 @@ function clip(text: unknown, max = 12000) {
 }
 
 function workerSessionTools(
-  role: "scout" | "validator" | "writer" | "implementation" | "reviewer",
+  role: "scout" | "validator" | "writer" | "planner" | "implementation" | "reviewer",
   repo: string,
   allowedPaths: string[] = [],
   validatorCapabilities: ValidatorCapability[] = [],
@@ -234,6 +243,12 @@ function workerSessionTools(
   const readTools = readRoots.length ? [makeContextReadTool(readRoots)] : [];
   const readNames = readRoots.length ? ["context_read"] : [];
   if (role === "scout") {
+    return {
+      tools: [makeCodegraphTool(repo), makeReadonlyGitTool(repo), ...readTools],
+      availableTools: ["view", "grep", "glob", "codegraph_explore", "git_inspect", ...readNames],
+    };
+  }
+  if (role === "planner") {
     return {
       tools: [makeCodegraphTool(repo), makeReadonlyGitTool(repo), ...readTools],
       availableTools: ["view", "grep", "glob", "codegraph_explore", "git_inspect", ...readNames],
@@ -472,6 +487,7 @@ async function sendWorkerTurn(
     telemetry?: { liveSnapshot?: () => any } | null;
     expensiveImplementation?: boolean;
     cheapImplementation?: boolean;
+    premiumProbe?: boolean;
     profile?: string | null;
   } = {},
 ) {
@@ -479,11 +495,12 @@ async function sendWorkerTurn(
   if (sessionId) liveWorkerSessions.set(sessionId, session);
 
   let watchdogTimer: ReturnType<typeof setInterval> | null = null;
-  let abortKind: "expensive-no-edit" | "cheap-turn-governor" | null = null;
+  let abortKind: "expensive-no-edit" | "cheap-turn-governor" | "premium-probe-budget" | null = null;
   let expensiveSteeringSent = false;
   let cheapSteeringSent = false;
+  let premiumProbeSteeringSent = false;
 
-  if ((options.expensiveImplementation || options.cheapImplementation) && options.telemetry?.liveSnapshot) {
+  if ((options.expensiveImplementation || options.cheapImplementation || options.premiumProbe) && options.telemetry?.liveSnapshot) {
     watchdogTimer = setInterval(async () => {
       try {
         const live = options.telemetry!.liveSnapshot!();
@@ -506,6 +523,33 @@ async function sendWorkerTurn(
           }
           if (!abortKind && edits === 0 && modelCalls >= EXPENSIVE_NO_EDIT_ABORT_CALLS && elapsedMs >= EXPENSIVE_NO_EDIT_ABORT_MS) {
             abortKind = "expensive-no-edit";
+            try { await session.abort(); } catch {}
+          }
+        }
+
+        if (options.premiumProbe) {
+          let currentCredits = 0;
+          try {
+            const usage = await safeUsageSnapshot(session);
+            currentCredits = usage.totalNanoAiu / 1e9;
+          } catch {}
+          if (
+            !premiumProbeSteeringSent &&
+            (currentCredits >= PREMIUM_PROBE_TARGET_AI_CREDITS || modelCalls >= PREMIUM_PROBE_WARN_CALLS)
+          ) {
+            premiumProbeSteeringSent = true;
+            try {
+              await session.send({
+                mode: "immediate",
+                prompt: `V4.5.1 premium-probe budget: you are at approximately ${currentCredits.toFixed(2)} AI credits / ${modelCalls} model calls. Stop further discovery. Produce PREMIUM_PROBE_JSON now using the evidence already gathered. Prefer cheap_slices unless a concrete non-decomposable semantic/security boundary truly requires default implementation.`,
+              });
+            } catch {}
+          }
+          if (
+            !abortKind &&
+            (currentCredits >= PREMIUM_PROBE_ABORT_AI_CREDITS || modelCalls >= PREMIUM_PROBE_ABORT_CALLS)
+          ) {
+            abortKind = "premium-probe-budget";
             try { await session.abort(); } catch {}
           }
         }
@@ -545,6 +589,9 @@ async function sendWorkerTurn(
     if (abortKind === "expensive-no-edit") {
       throw new Error(`EXPENSIVE_NO_EDIT_WATCHDOG: profile '${options.profile || "unknown"}' was aborted after prolonged no-edit exploration. Re-route to Scout/cheap or ask the user before another expensive lane.`);
     }
+    if (abortKind === "premium-probe-budget") {
+      throw new Error(`PREMIUM_PROBE_BUDGET_GUARD: bounded premium planning exceeded the V4.5.1 ceiling (${PREMIUM_PROBE_ABORT_AI_CREDITS} credits or ${PREMIUM_PROBE_ABORT_CALLS} model calls). No implementation edits were possible in this lane. Use existing evidence/partial plan; do not auto-start a full default worker.`);
+    }
     if (abortKind === "cheap-turn-governor") {
       const live = options.telemetry?.liveSnapshot?.() || {};
       return {
@@ -565,6 +612,9 @@ Do not restart broad discovery. Run Validator/read-only diff inspection on the c
     const message = error instanceof Error ? error.message : String(error);
     if (abortKind === "expensive-no-edit") {
       throw new Error(`EXPENSIVE_NO_EDIT_WATCHDOG: profile '${options.profile || "unknown"}' was aborted after prolonged no-edit exploration. Preserve state; do not auto-spawn or auto-rollover another expensive lane. Original error: ${message}`);
+    }
+    if (abortKind === "premium-probe-budget") {
+      throw new Error(`PREMIUM_PROBE_BUDGET_GUARD: bounded premium planning exceeded the V4.5.1 ceiling (${PREMIUM_PROBE_ABORT_AI_CREDITS} credits or ${PREMIUM_PROBE_ABORT_CALLS} model calls). Preserve the latest validation/evidence packs and ask before any full default implementation. Original error: ${message}`);
     }
     if (abortKind === "cheap-turn-governor") {
       const live = options.telemetry?.liveSnapshot?.() || {};
