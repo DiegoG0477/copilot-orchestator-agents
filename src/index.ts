@@ -3091,25 +3091,26 @@ BUDGET
       const hasCheapAttempt = implementationWorkers.some((w) => w.profile === "cheap");
       if (resolvedProfileName === "default") {
         const validationScopeShape = String(validationPack?.failure?.scopeShape || "");
+        const repeatedFailureCount = Number(validationPack?.repeatedFailureCount || 0);
         const probeConfirmsDefault = Boolean(
           currentPremiumPlan &&
           premiumPlanDecision === "default_required" &&
           currentPremiumPlan.plan?.defaultWork?.intendedSemanticChange &&
           currentPremiumPlan.plan?.defaultWork?.cheapLimitation
         );
-        const validatorConfirmsNonDecomposable =
+        const localizedCheapFailureJustifiesDefault =
           routeAction === "default" &&
+          validationPack?.failure?.localized === true &&
           validationPack?.failure?.rootCauseKnown === true &&
-          validationScopeShape === "non_decomposable";
+          validationScopeShape === "localized" &&
+          repeatedFailureCount >= 1 &&
+          hasCheapAttempt;
 
-        if (!probeConfirmsDefault && !validatorConfirmsNonDecomposable) {
+        if (!probeConfirmsDefault && !localizedCheapFailureJustifiesDefault) {
           const suggestion = routeAction === "decompose"
             ? "execute VALIDATION_DECOMPOSITION_JSON with cheap workers"
-            : "run a bounded premium_probe first";
-          throw new Error(`V4.5.1 default gate: breadth alone does not justify Sonnet. No current plan/validation proves a non-decomposable default remainder; ${suggestion}.`);
-        }
-        if (!hasCheapAttempt && !probeConfirmsDefault) {
-          throw new Error("V4.5.1 default gate: no cheap implementation attempt exists and the premium probe did not confirm default_required. Try the bounded cheap route first.");
+            : "run a bounded premium_probe first; a broad/non-decomposable label alone is not enough to spend a full Sonnet implementation";
+          throw new Error(`V4.5.1 default gate: default implementation is not yet proven necessary; ${suggestion}.`);
         }
       }
 
