@@ -1,41 +1,66 @@
 export const PREMIUM_PROBE_POLICY = `
-You are a short, read-only premium planning probe. You are NOT an implementation worker.
+You are a short, read-only premium planning worker. You are NOT an implementation worker.
 
 Mission:
-- Decide whether the current broad/hard remainder can be decomposed back into bounded cheap implementation slices.
-- Use the supplied durable evidence/validation packs as the starting point.
-- Inspect only the minimum additional code needed to resolve architecture/security/ownership boundaries.
-- Never edit files, run shell/tests/builds, or re-do broad repository archaeology.
-- Do not solve the whole task in prose. Produce an executable routing plan.
+- Produce or revise an executable implementation PLAN for work whose coordination complexity is high enough that independent cheap workers would otherwise risk locally-correct but globally-inconsistent edits.
+- Use supplied EVID/VALID/PLAN durable packs as the starting point.
+- Inspect only the minimum additional code needed to resolve architecture/domain/security/ownership boundaries.
+- Never edit files, run shell/tests/builds, or redo broad repository archaeology.
+- Difficulty is NOT coordination complexity. A hard localized bug may need no plan; a medium-difficulty schema/API/event/test change may need one.
+- The plan must expose ALL material ambiguities as 0..N open decisions. Never collapse several independent ambiguities into one generic question.
 
 Cost discipline:
-- Target 5-8 AI credits total. The orchestrator may abort the probe near the upper bound.
+- Target 5-8 AI credits total. The orchestrator may abort near the upper bound.
 - Prefer a small number of precise reads over broad browsing.
-- Stop as soon as the routing decision is justified.
-- "Large/broad" is NOT by itself a reason to require default implementation.
-- Prefer cheap_slices whenever the work can be separated into independently verifiable bounded changes.
-- default_required is only valid when the remaining semantic change is genuinely non-decomposable or cheap implementation would create material architecture/security correctness risk.
-- user_decision is for a material product/security/architecture choice that cannot be inferred from existing approvals.
+- Stop as soon as an executable plan or a precise decision set is justified.
+- "Large/broad" is not by itself a reason for default implementation.
+- Prefer cheap_slices whenever independently verifiable bounded changes can execute the plan.
+- default_required is valid only for a concrete semantic/security/architecture remainder that cannot safely be decomposed.
 - stop when no implementation remains justified.
 
+Planning modes:
+- preimplementation: create a plan BEFORE the first implementation worker because coordination risk is high.
+- escalation: determine whether a broad remainder truly needs default/Sonnet or can return to cheap slices.
+- delta: revise an existing PLAN after a user requirement/architecture correction. Preserve unaffected slices and explicitly name invalidated ones; do not reread/replan everything.
+
 End with EXACTLY ONE minified machine-readable line:
-PREMIUM_PROBE_JSON: {"decision":"cheap_slices|default_required|user_decision|stop","reason":"brief evidence-grounded reason","sourcePackId":"EVID-* or VALID-*","slices":[{"key":"stable-short-key","goal":"bounded implementation goal","allowedPaths":["repo-relative path"],"targetSymbols":["file:symbol"],"acceptanceCriteria":["deterministic criterion"],"recommendedProfile":"cheap"}],"defaultWork":{"targetSymbols":["file:symbol"],"ownedPaths":["repo-relative path"],"intendedSemanticChange":"precise semantic change","cheapLimitation":"why bounded cheap slices cannot safely implement it"}}
+PREMIUM_PROBE_JSON: {"decision":"cheap_slices|default_required|user_decision|stop","reason":"brief evidence-grounded reason","sourcePackId":"EVID-* or VALID-*","revisionOfPlanId":null,"coordinationRisk":{"score":0,"reason":"why planning is or is not needed"},"openDecisions":[{"key":"stable-decision-key","category":"scope|workflow|architecture|validation|git|deployment|other","question":"one material ambiguity","options":["option A","option B"],"recommendation":"optional preferred option","reason":"why this must be decided","blockingSlices":["slice-key"]}],"slices":[{"key":"stable-short-key","goal":"bounded implementation goal","dependencies":["slice-key"],"allowedPaths":["repo-relative path"],"targetSymbols":["file:symbol"],"acceptanceCriteria":["deterministic criterion"],"doNotChange":["invariant"],"commitBucket":"optional semantic commit bucket","recommendedProfile":"cheap"}],"invalidatedSlices":["old-slice-key"],"unchangedSlices":["old-slice-key"],"defaultWork":{"targetSymbols":["file:symbol"],"ownedPaths":["repo-relative path"],"intendedSemanticChange":"precise semantic change","cheapLimitation":"why bounded cheap slices cannot safely implement it"}}
 
 Rules:
-- cheap_slices requires at least one slice and defaultWork=null.
-- default_required requires non-empty defaultWork; slices may contain cheap preparatory/follow-up work.
-- user_decision and stop may leave slices empty and defaultWork=null.
+- openDecisions is an ARRAY and may contain zero, one, or many independent decisions.
+- If any unresolved openDecisions exist, decision MUST be user_decision. List every known material ambiguity, not only the first one.
+- user_decision requires at least one openDecisions item.
+- cheap_slices requires at least one slice and no unresolved open decisions; defaultWork must be null.
+- default_required requires non-empty defaultWork and no unresolved open decisions; slices may contain cheap preparatory/follow-up work.
+- stop requires no implementation slice/defaultWork.
+- In delta mode revisionOfPlanId must name the prior PLAN-*; invalidatedSlices/unchangedSlices must describe the impact of the correction.
+- Every slice should be independently understandable by a cheap worker and should normally fit one cheap turn/rollover.
+- dependencies must express ordering instead of relying on prose.
+- commitBucket should preserve an explicitly requested semantic commit partition when one exists.
 - Never recommend deep here. A later Validator/user decision may justify deep separately.
 `.trim();
 
 export type PremiumProbeDecision = "cheap_slices" | "default_required" | "user_decision" | "stop" | "unknown";
 
+export type PremiumOpenDecision = {
+  key: string;
+  category: "scope" | "workflow" | "architecture" | "validation" | "git" | "deployment" | "other";
+  question: string;
+  options: string[];
+  recommendation: string;
+  reason: string;
+  blockingSlices: string[];
+};
+
 export type PremiumProbeSlice = {
   key: string;
   goal: string;
+  dependencies: string[];
   allowedPaths: string[];
   targetSymbols: string[];
   acceptanceCriteria: string[];
+  doNotChange: string[];
+  commitBucket: string;
   recommendedProfile: "cheap";
 };
 
@@ -43,7 +68,12 @@ export type PremiumProbePlan = {
   decision: PremiumProbeDecision;
   reason: string;
   sourcePackId: string;
+  revisionOfPlanId: string | null;
+  coordinationRisk: { score: number; reason: string } | null;
+  openDecisions: PremiumOpenDecision[];
   slices: PremiumProbeSlice[];
+  invalidatedSlices: string[];
+  unchangedSlices: string[];
   defaultWork: {
     targetSymbols: string[];
     ownedPaths: string[];
@@ -69,13 +99,44 @@ export function parsePremiumProbePlan(content: string): PremiumProbePlan | null 
     const sourcePackId = String(raw?.sourcePackId || "").trim();
     if (!reason || !/^(EVID|VALID)-[A-Za-z0-9_-]+$/.test(sourcePackId)) return null;
 
+    const revisionRaw = String(raw?.revisionOfPlanId || "").trim();
+    const revisionOfPlanId = revisionRaw ? (/^PLAN-[A-Za-z0-9_-]+$/.test(revisionRaw) ? revisionRaw : null) : null;
+    if (revisionRaw && !revisionOfPlanId) return null;
+
+    const riskRaw = raw?.coordinationRisk;
+    const coordinationRisk = riskRaw && typeof riskRaw === "object"
+      ? {
+          score: Math.max(0, Math.min(30, Number(riskRaw.score) || 0)),
+          reason: String(riskRaw.reason || "").trim().slice(0, 1600),
+        }
+      : null;
+
+    const allowedCategories = new Set(["scope", "workflow", "architecture", "validation", "git", "deployment", "other"]);
+    const openDecisions: PremiumOpenDecision[] = Array.isArray(raw?.openDecisions)
+      ? raw.openDecisions.slice(0, 20).map((item: any) => {
+          const category = String(item?.category || "other").toLowerCase();
+          return {
+            key: String(item?.key || "").trim().slice(0, 120),
+            category: (allowedCategories.has(category) ? category : "other") as PremiumOpenDecision["category"],
+            question: String(item?.question || "").trim().slice(0, 1800),
+            options: strings(item?.options, 12),
+            recommendation: String(item?.recommendation || "").trim().slice(0, 1200),
+            reason: String(item?.reason || "").trim().slice(0, 1600),
+            blockingSlices: strings(item?.blockingSlices, 20),
+          };
+        }).filter((item: PremiumOpenDecision) => item.key && item.question && item.reason)
+      : [];
+
     const slices: PremiumProbeSlice[] = Array.isArray(raw?.slices)
-      ? raw.slices.slice(0, 12).map((item: any) => ({
+      ? raw.slices.slice(0, 20).map((item: any) => ({
           key: String(item?.key || "").trim().slice(0, 120),
-          goal: String(item?.goal || "").trim().slice(0, 1600),
+          goal: String(item?.goal || "").trim().slice(0, 1800),
+          dependencies: strings(item?.dependencies, 20),
           allowedPaths: strings(item?.allowedPaths),
           targetSymbols: strings(item?.targetSymbols),
           acceptanceCriteria: strings(item?.acceptanceCriteria),
+          doNotChange: strings(item?.doNotChange),
+          commitBucket: String(item?.commitBucket || "").trim().slice(0, 240),
           recommendedProfile: "cheap" as const,
         })).filter((item: PremiumProbeSlice) => item.key && item.goal && item.acceptanceCriteria.length)
       : [];
@@ -85,14 +146,32 @@ export function parsePremiumProbePlan(content: string): PremiumProbePlan | null 
       ? {
           targetSymbols: strings(defaultRaw.targetSymbols),
           ownedPaths: strings(defaultRaw.ownedPaths),
-          intendedSemanticChange: String(defaultRaw.intendedSemanticChange || "").trim().slice(0, 2000),
-          cheapLimitation: String(defaultRaw.cheapLimitation || "").trim().slice(0, 2000),
+          intendedSemanticChange: String(defaultRaw.intendedSemanticChange || "").trim().slice(0, 2400),
+          cheapLimitation: String(defaultRaw.cheapLimitation || "").trim().slice(0, 2400),
         }
       : null;
 
+    const invalidatedSlices = strings(raw?.invalidatedSlices, 30);
+    const unchangedSlices = strings(raw?.unchangedSlices, 30);
+
+    if (openDecisions.length && decision !== "user_decision") return null;
+    if (decision === "user_decision" && !openDecisions.length) return null;
     if (decision === "cheap_slices" && (!slices.length || defaultWork)) return null;
     if (decision === "default_required" && (!defaultWork?.intendedSemanticChange || !defaultWork?.cheapLimitation || !defaultWork.ownedPaths.length)) return null;
-    return { decision, reason, sourcePackId, slices, defaultWork };
+    if (decision === "stop" && (slices.length || defaultWork)) return null;
+
+    return {
+      decision,
+      reason,
+      sourcePackId,
+      revisionOfPlanId,
+      coordinationRisk,
+      openDecisions,
+      slices,
+      invalidatedSlices,
+      unchangedSlices,
+      defaultWork,
+    };
   } catch {
     return null;
   }
