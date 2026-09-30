@@ -1,6 +1,6 @@
 {
   "name": "copilot-orchestrator-v4",
-  "version": "1.4.8",
+  "version": "1.4.9",
   "private": true,
   "type": "module",
   "scripts": {
@@ -13,7 +13,8 @@
     "smoke:multirepo": "node scripts/smoke-multirepo-startup.mjs",
     "smoke:v451": "node scripts/smoke-v451-routing.mjs",
     "smoke:v452": "node scripts/smoke-v452-planning.mjs",
-    "smoke:v453": "node scripts/smoke-v453-evidence-ready.mjs"
+    "smoke:v453": "node scripts/smoke-v453-evidence-ready.mjs",
+    "smoke:v4531": "node scripts/smoke-v4531-hotfix.mjs"
   },
   "dependencies": {
     "@github/copilot-sdk": "latest",
