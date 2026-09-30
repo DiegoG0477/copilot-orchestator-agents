@@ -489,6 +489,17 @@ export function recommendRollover(
     };
   }
 
+  // V4.5: implementation lanes are governed by their soft target before the
+  // much larger SDK hard cap. This prevents cheap workers from silently growing
+  // into 20-30 credit coworker sessions just because the account cap is 30.
+  if (sessionAiCreditsTotal != null && targetAiCredits != null && sessionAiCreditsTotal >= targetAiCredits * 1.5) {
+    score += 3;
+    reasons.push(`Implementation session spent ${sessionAiCreditsTotal.toFixed(2)} credits, >=150% of soft target ${targetAiCredits.toFixed(2)}.`);
+  } else if (sessionAiCreditsTotal != null && targetAiCredits != null && sessionAiCreditsTotal >= targetAiCredits) {
+    score += 2;
+    reasons.push(`Implementation session reached/exceeded soft target: ${sessionAiCreditsTotal.toFixed(2)} / ${targetAiCredits.toFixed(2)} credits.`);
+  }
+
   // Implementation/reviewer sessions are materially more expensive, so token
   // and cache pressure are useful rollover signals even before the hard cap.
   if (sessionAiCreditsTotal != null && cap != null && sessionAiCreditsTotal >= cap * 0.75) {
@@ -526,7 +537,16 @@ export function recommendRollover(
 
   let recommendation: RolloverRecommendation["recommendation"];
   if (score >= 3) recommendation = "rollover";
-  else if (score <= 1 && (sessionAiCreditsTotal ?? 0) < (cap != null ? cap * 0.55 : 15)) recommendation = "continue";
+  else if (
+    score <= 1 &&
+    (sessionAiCreditsTotal ?? 0) < (
+      targetAiCredits != null
+        ? targetAiCredits * 0.75
+        : cap != null
+          ? cap * 0.55
+          : 15
+    )
+  ) recommendation = "continue";
   else recommendation = "ask";
 
   if (!reasons.length) reasons.push("No strong context-efficiency signal was detected.");
