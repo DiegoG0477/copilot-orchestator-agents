@@ -3921,12 +3921,12 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
   server.registerTool(
     "rollover_worker",
     {
-      description: "Retire the current Copilot session context and continue the SAME durable task in a fresh session with a compact handoff. Normally requires a resolved rollover decision; V4.5.1 may omit decisionId only for a SAME-TASK cheap implementation covered by an active user-approved rollover envelope.",
+      description: "Retire the current Copilot session context and continue the SAME durable task in a fresh session with a compact handoff. decisionId may be omitted for a SAME-TASK cheap rollover envelope or for a default lane covered by an active PLAN-scoped premium execution envelope.",
       inputSchema: z.object({
         workspace: workspaceField,
         taskId: z.string().min(1),
         sourceSessionId: z.string().min(1).describe("Exact worker lane/session to roll over. Required so a task containing multiple roles cannot accidentally roll over the wrong lane."),
-        decisionId: z.string().min(1).optional().describe("Resolved rollover decision. May be omitted only when an active cheap rolloverAuthorization envelope covers this exact task/lane."),
+        decisionId: z.string().min(1).optional().describe("Resolved rollover decision. May be omitted only when an active cheap rolloverAuthorization OR PLAN-scoped premiumExecutionAuthorization covers this exact task/lane."),
         message: z.string().min(1).describe("The focused work to continue after rollover. Do not repeat the entire old prompt."),
         profile: z.string().optional().describe("Optional same-or-cheaper profile for the fresh session. Defaults to the prior worker profile/model."),
         reason: z.string().optional().describe("Short human-readable reason for the rollover."),
@@ -3957,10 +3957,15 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       const isCheapImplementation =
         (workerRole === "implementation" || workerRole === "reviewer") &&
         prior.profile === "cheap";
+      const isDefaultImplementation =
+        (workerRole === "implementation" || workerRole === "reviewer") &&
+        prior.profile === "default";
 
       let decision: any = null;
       let authorizationUsed = false;
+      let premiumAuthorizationUsed = false;
       let rolloverAuthorizationStatus: any = null;
+      let premiumAuthorizationStatus: any = null;
       if (decisionId) {
         decision = sprint?.pendingDecisions?.find((d) => d.id === decisionId);
         if (!decision || decision.status !== "resolved" || decision.taskId !== taskId || decision.resolutionCode !== "rollover") {
@@ -3970,22 +3975,35 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
           throw new Error(`Rollover decision ${decisionId} belongs to ${decision.sourceWorkerSessionId}, not ${sourceSessionId}.`);
         }
       } else {
-        if (!isCheapImplementation) {
-          throw new Error("Omitting decisionId is allowed only for a cheap implementation rollover covered by rolloverAuthorization. Scout/Validator/Writer and all expensive profiles still require an explicit rollover decision.");
+        if (isCheapImplementation) {
+          rolloverAuthorizationStatus = await cheapRolloverAuthorizationStatus(workspace, task);
+          if (!rolloverAuthorizationStatus.allowed) {
+            throw new Error(`Cheap rollover preauthorization is unavailable: ${rolloverAuthorizationStatus.reason}. Ask the user for a new budget decision or stop.`);
+          }
+          authorizationUsed = true;
+        } else if (isDefaultImplementation) {
+          const currentPlan = task.latestPremiumProbePackId ? await loadPremiumProbePack(workspace, task.latestPremiumProbePackId) : null;
+          premiumAuthorizationStatus = await premiumExecutionAuthorizationStatus(workspace, task, currentPlan);
+          if (!premiumAuthorizationStatus.allowed) {
+            throw new Error(`Default rollover envelope is unavailable: ${premiumAuthorizationStatus.reason}. Ask for a fresh escalation decision or stop.`);
+          }
+          if (prior.planId && currentPlan?.id !== prior.planId) {
+            throw new Error(`Default rollover cannot cross PLAN boundary: prior=${prior.planId}, current=${currentPlan?.id || "none"}.`);
+          }
+          premiumAuthorizationUsed = true;
+        } else {
+          throw new Error("Omitting decisionId is allowed only for a cheap rollover envelope or a default PLAN-scoped premium execution envelope.");
         }
-        rolloverAuthorizationStatus = await cheapRolloverAuthorizationStatus(workspace, task);
-        if (!rolloverAuthorizationStatus.allowed) {
-          throw new Error(`Cheap rollover preauthorization is unavailable: ${rolloverAuthorizationStatus.reason}. Ask the user for a new budget decision or stop.`);
-        }
-        authorizationUsed = true;
       }
 
       if (priorIsExpensiveImplementation) {
-        if (!decision || decision.category !== "escalation" || decision.requiresFreshUserReply !== true || decision.freshUserReplyConfirmed !== true) {
-          throw new Error("Every default/deep/fallback/explicit rollover requires a NEW escalation decision confirmed from a fresh user reply. Cheap rollover preauthorization can never authorize Sonnet.");
-        }
-        if (Date.parse(decision.createdAt || "") <= Date.parse(prior.updatedAt || "")) {
-          throw new Error(`Rollover decision ${decision.id} predates the latest expensive worker result. Present that result to the user and ask again before starting another expensive session.`);
+        if (!premiumAuthorizationUsed) {
+          if (!decision || decision.category !== "escalation" || decision.requiresFreshUserReply !== true || decision.freshUserReplyConfirmed !== true) {
+            throw new Error("Expensive rollover requires a fresh-user escalation decision unless an active PLAN-scoped premium execution envelope covers this default lane.");
+          }
+          if (Date.parse(decision.createdAt || "") <= Date.parse(prior.updatedAt || "")) {
+            throw new Error(`Rollover decision ${decision.id} predates the latest expensive worker result. Present that result to the user and ask again, or use an already-approved PLAN-scoped premium envelope.`);
+          }
         }
       } else if (decision && decision.category !== "budget" && decision.category !== "validation") {
         throw new Error("Low-cost rollover requires a budget/validation decision; expensive implementation rollover requires an escalation decision.");
@@ -4042,6 +4060,21 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       const runId = `run-${randomUUID()}`;
       const createdAt = new Date().toISOString();
 
+      if (premiumAuthorizationUsed && task.premiumExecutionAuthorization) {
+        const updatedTask = await updateTask({
+          workspace,
+          id: taskId,
+          premiumExecutionAuthorization: {
+            ...task.premiumExecutionAuthorization,
+            consumedLanes: Math.max(
+              Number(task.premiumExecutionAuthorization.consumedLanes || 0) + 1,
+              Number(premiumAuthorizationStatus?.consumedLanes || 0) + 1,
+            ),
+          },
+        });
+        task.premiumExecutionAuthorization = updatedTask.premiumExecutionAuthorization;
+      }
+
       let rolloverPluginIds = [...(prior.plugins || [])];
       if ((workerRole === "implementation" || workerRole === "reviewer") && await loadCodeProfile(workspace || currentProjectContext().workspace) && !rolloverPluginIds.includes("repo-style")) {
         rolloverPluginIds.push("repo-style");
@@ -4075,6 +4108,8 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         plugins: rolloverPlugins.ids,
         readRoots: attachedReadRoots.map((r) => r.path),
         allowShell: prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"),
+        planId: prior.planId || null,
+        planSliceKey: prior.planSliceKey || null,
         escalationContract: prior.escalationContract || null,
         status: "running",
         createdAt,
@@ -4235,6 +4270,8 @@ ${message}`;
           plugins: rolloverPlugins.ids,
           readRoots: attachedReadRoots.map((r) => r.path),
           allowShell: prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"),
+          planId: prior.planId || null,
+          planSliceKey: prior.planSliceKey || null,
           escalationContract: prior.escalationContract || null,
           status: "completed",
           createdAt,
@@ -4273,6 +4310,10 @@ ${message}`;
           decisionId: decisionId || null,
           rolloverAuthorizationUsed: authorizationUsed,
           rolloverAuthorizationDecisionId: authorizationUsed ? task.rolloverAuthorization?.decisionId || null : null,
+          premiumExecutionAuthorizationUsed: premiumAuthorizationUsed,
+          premiumExecutionAuthorizationDecisionId: premiumAuthorizationUsed ? task.premiumExecutionAuthorization?.decisionId || null : null,
+          planId: prior.planId || null,
+          planSliceKey: prior.planSliceKey || null,
           repo: resolvedRepo,
           role: workerRole,
           profile: resolvedProfileName,
@@ -4368,6 +4409,10 @@ ${message}`;
           decisionId: decisionId || null,
           rolloverAuthorizationUsed: authorizationUsed,
           rolloverAuthorizationDecisionId: authorizationUsed ? task.rolloverAuthorization?.decisionId || null : null,
+          premiumExecutionAuthorizationUsed: premiumAuthorizationUsed,
+          premiumExecutionAuthorizationDecisionId: premiumAuthorizationUsed ? task.premiumExecutionAuthorization?.decisionId || null : null,
+          planId: prior.planId || null,
+          planSliceKey: prior.planSliceKey || null,
           repo: resolvedRepo,
           role: workerRole,
           profile: resolvedProfileName,
