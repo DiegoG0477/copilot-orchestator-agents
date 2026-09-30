@@ -1587,6 +1587,137 @@ When the user changes to a materially different technical objective (for example
   );
 
   server.registerTool(
+    "set_premium_execution_authorization",
+    {
+      description: "Persist an OPTIONAL user-approved envelope for repeated default/Sonnet lanes on one exact implementation-ready PLAN. It is invalidated by PLAN changes, external-evidence blockers, scope changes, lane/credit exhaustion, or a non-default route.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        taskId: z.string().min(1),
+        planId: z.string().min(1),
+        decisionId: z.string().min(1).describe("Fresh user escalation decision resolved with resolutionCode='authorize_default_envelope'."),
+        maxDefaultLanes: z.number().int().min(1).max(5).default(2),
+        maxAiCredits: z.number().min(1).max(150).default(50),
+        until: z.string().min(1),
+        note: z.string().min(1),
+      }),
+    },
+    async ({ workspace, taskId, planId, decisionId, maxDefaultLanes, maxAiCredits, until, note }) => {
+      const task = await loadTask(workspace, taskId);
+      if (!task) throw new Error(`Unknown task ${taskId}`);
+      const plan = await loadPremiumProbePack(workspace, planId);
+      if (!plan || plan.taskId !== taskId) throw new Error(`Unknown PLAN ${planId} for task ${taskId}`);
+      if (task.latestPremiumProbePackId !== planId) throw new Error(`PLAN ${planId} is not the latest plan for task ${taskId}`);
+      if (plan.plan?.decision !== "default_required" || plan.plan?.implementationReady !== true) {
+        throw new Error("Premium envelope requires a current PLAN with decision=default_required and implementationReady=true.");
+      }
+      if (Array.isArray(plan.plan?.externalEvidence) && plan.plan.externalEvidence.length) {
+        throw new Error("Premium envelope cannot be granted while PLAN still has externalEvidence blockers.");
+      }
+      const sprint = await loadSprint(workspace);
+      const decision = sprint?.pendingDecisions?.find((d) => d.id === decisionId);
+      if (
+        !decision ||
+        decision.status !== "resolved" ||
+        decision.taskId !== taskId ||
+        decision.category !== "escalation" ||
+        decision.requiresFreshUserReply !== true ||
+        decision.freshUserReplyConfirmed !== true ||
+        decision.resolutionCode !== "authorize_default_envelope"
+      ) {
+        throw new Error("set_premium_execution_authorization requires a fresh user escalation decision resolved with resolutionCode='authorize_default_envelope'.");
+      }
+      const premiumExecutionAuthorization = {
+        enabled: true,
+        planId,
+        profile: "default" as const,
+        maxDefaultLanes,
+        maxAiCredits,
+        until: until.trim(),
+        note: note.trim(),
+        grantedAt: new Date().toISOString(),
+        decisionId,
+        consumedLanes: 0,
+      };
+      const updated = await updateTask({
+        workspace,
+        id: taskId,
+        premiumExecutionAuthorization,
+        status: "active",
+        blockedReason: null,
+      });
+      return textResult({
+        taskId,
+        premiumExecutionAuthorization,
+        guidance: "This envelope authorizes only default lanes for the exact current implementation-ready PLAN. It does not authorize deep, new scope, a new PLAN, external-evidence research, or budget beyond the envelope.",
+        task: updated,
+      });
+    },
+  );
+
+  server.registerTool(
+    "complete_plan_slice",
+    {
+      description: "Mark one PLAN cheap slice validated/completed. Local/free. Requires a current Validator pack created after the slice implementation and with a successful stop/writer route.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        taskId: z.string().min(1),
+        planId: z.string().min(1),
+        sliceKey: z.string().min(1),
+        validationPackId: z.string().min(1),
+      }),
+    },
+    async ({ workspace, taskId, planId, sliceKey, validationPackId }) => {
+      const task = await loadTask(workspace, taskId);
+      if (!task) throw new Error(`Unknown task ${taskId}`);
+      const plan = await loadPremiumProbePack(workspace, planId);
+      if (!plan || plan.taskId !== taskId) throw new Error(`Unknown PLAN ${planId} for task ${taskId}`);
+      if (task.latestPremiumProbePackId !== planId) throw new Error(`PLAN ${planId} is stale; latest is ${task.latestPremiumProbePackId || "none"}`);
+      const slice = (plan.plan?.slices || []).find((item: any) => item.key === sliceKey);
+      if (!slice) throw new Error(`Slice '${sliceKey}' is not present in PLAN ${planId}`);
+      const validation = await loadValidationPack(workspace, validationPackId);
+      if (!validation || validation.taskId !== taskId) throw new Error(`Unknown validation pack ${validationPackId} for task ${taskId}`);
+      if (!["stop", "writer"].includes(String(validation.recommendedAction || ""))) {
+        throw new Error(`Validation ${validationPackId} recommends '${validation.recommendedAction || "unknown"}'; slice cannot be marked complete.`);
+      }
+      const sliceRuns = (await listRuns(workspace)).filter((run) =>
+        run.taskId === taskId &&
+        run.planId === planId &&
+        run.planSliceKey === sliceKey &&
+        run.role === "implementation"
+      );
+      const latestSliceRun = sliceRuns.at(-1);
+      if (!latestSliceRun) throw new Error(`No implementation run recorded for PLAN ${planId} slice ${sliceKey}`);
+      const runAt = Date.parse(String(latestSliceRun.finishedAt || latestSliceRun.createdAt || ""));
+      const validationAt = Date.parse(String(validation.createdAt || ""));
+      if (!Number.isFinite(validationAt) || validationAt < runAt) {
+        throw new Error(`Validation ${validationPackId} predates the latest implementation for slice ${sliceKey}`);
+      }
+
+      const completions = [...(task.completedPlanSlices || [])]
+        .filter((item) => !(item.planId === planId && item.sliceKey === sliceKey));
+      completions.push({
+        planId,
+        sliceKey,
+        validationPackId,
+        completedAt: new Date().toISOString(),
+      });
+      const updated = await updateTask({ workspace, id: taskId, completedPlanSlices: completions });
+      const allKeys = new Set((plan.plan?.slices || []).map((item: any) => String(item.key)));
+      const completed = completedPlanSliceKeys(updated, planId);
+      const remaining = [...allKeys].filter((key) => !completed.has(key));
+      return textResult({
+        taskId,
+        planId,
+        sliceKey,
+        validationPackId,
+        completed: [...completed],
+        remaining,
+        defaultRemainderUnlocked: plan.plan?.decision === "default_required" && remaining.length === 0,
+      });
+    },
+  );
+
+  server.registerTool(
     "steer_worker",
     {
       description: "Inject a user correction into a currently running Copilot worker turn using SDK immediate steering. Use for scope/contract corrections instead of waiting for the expensive turn to finish. Requires exact sessionId.",
