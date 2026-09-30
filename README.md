@@ -2027,11 +2027,13 @@ Default governor thresholds:
 ```text
 steer around:
   20 model calls
+  45 tool calls
   90 seconds
   or early context/compaction pressure
 
 hard stop around:
   36 model calls + 210 seconds
+  or 75 tool calls under sustained turn pressure
   or compaction/context pressure around the configured boundary
 ```
 
@@ -2061,6 +2063,8 @@ ORCHESTRATOR_CHEAP_TURN_WARN_MS=90000
 ORCHESTRATOR_CHEAP_TURN_ABORT_MS=210000
 ORCHESTRATOR_CHEAP_TURN_ABORT_CONTEXT_PCT=82
 ORCHESTRATOR_CHEAP_TURN_COMPACTION_ABORT_CALLS=28
+ORCHESTRATOR_CHEAP_TURN_WARN_TOOL_CALLS=45
+ORCHESTRATOR_CHEAP_TURN_ABORT_TOOL_CALLS=75
 ```
 
 ### Incremental Scout
