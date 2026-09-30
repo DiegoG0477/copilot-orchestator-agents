@@ -36,5 +36,8 @@ jobs:
       - name: V4.5.2 adaptive planning smoke
         run: npm run smoke:v452
 
+      - name: V4.5.3 evidence-ready guards smoke
+        run: npm run smoke:v453
+
       - name: Multi-repo startup smoke
         run: npm run smoke:multirepo
