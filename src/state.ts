@@ -670,7 +670,10 @@ export async function saveValidationPack(workspace: string | undefined, input: {
   profile: string;
   content: string;
   usage?: Record<string, unknown> | null;
-  recommendedAction?: "stop" | "writer" | "default" | "deep" | "user_decision" | "unknown";
+  recommendedAction?: "stop" | "writer" | "cheap" | "default" | "deep" | "user_decision" | "unknown";
+  failure?: Record<string, unknown> | null;
+  repeatedFailureCount?: number;
+  priorValidationPackId?: string | null;
   finalCoverage?: {
     requirementVersion: number;
     criteria: Array<{
@@ -696,6 +699,9 @@ export async function saveValidationPack(workspace: string | undefined, input: {
     content: input.content,
     usage: input.usage ?? null,
     recommendedAction: input.recommendedAction || "unknown",
+    failure: input.failure ?? null,
+    repeatedFailureCount: input.repeatedFailureCount ?? 0,
+    priorValidationPackId: input.priorValidationPackId ?? null,
     finalCoverage: input.finalCoverage ?? null,
   };
   await writeJson(path.join(p.validations, `${validationId}.json`), value);
