@@ -384,6 +384,52 @@ function resolveRepoPath(repo?: string | null) {
   return path.resolve(base, expanded);
 }
 
+function resolveSupportPath(value: string) {
+  const expanded = expandHome(value.trim());
+  if (path.isAbsolute(expanded)) return path.normalize(expanded);
+  const base = process.env.ORCHESTRATOR_CONTEXT_ROOT || process.env.ORCHESTRATOR_LAUNCH_CWD || process.cwd();
+  return path.resolve(base, expanded);
+}
+
+async function effectiveReadRoots(task: any, extra: string[] = []) {
+  const raw = [...(task?.supportingReadRoots || []), ...extra]
+    .map((x) => String(x || "").trim())
+    .filter(Boolean)
+    .map(resolveSupportPath);
+  return resolveReadRoots([...new Set(raw)]);
+}
+
+async function durablePackContext(
+  workspace: string | undefined,
+  taskId: string | undefined,
+  text: string,
+  options: { includeLatest?: boolean; maxEach?: number } = {},
+) {
+  if (!taskId) return "- None.";
+  const maxEach = options.maxEach ?? 6000;
+  const ids = new Set<string>();
+  for (const match of String(text || "").matchAll(/\b(?:EVID|VALID)-[A-Za-z0-9_-]+\b/g)) ids.add(match[0]);
+
+  if (options.includeLatest !== false) {
+    const latestEvidence = await latestEvidencePackForTask(workspace, taskId);
+    const latestValidation = await latestValidationPackForTask(workspace, taskId);
+    if (latestEvidence?.id) ids.add(latestEvidence.id);
+    if (latestValidation?.id) ids.add(latestValidation.id);
+  }
+
+  const sections: string[] = [];
+  for (const id of ids) {
+    const pack = id.startsWith("EVID-")
+      ? await loadEvidencePack(workspace, id)
+      : id.startsWith("VALID-")
+        ? await loadValidationPack(workspace, id)
+        : null;
+    if (!pack || pack.taskId !== taskId) continue;
+    sections.push(`[${id}]\n${clip(pack.content || "", maxEach)}`);
+  }
+  return sections.length ? sections.join("\n\n---\n\n") : "- None.";
+}
+
 function requireObjectiveMatch(
   task: { id: string; objectiveKey?: string | null },
   objectiveKey: string | undefined,
