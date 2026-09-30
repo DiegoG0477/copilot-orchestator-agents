@@ -1498,9 +1498,10 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         acceptanceCriteria: z.array(z.string()).default([]),
         allowWithoutEvidenceReason: z.string().optional().describe("Required only when deliberately validating a precisely known target without a prior scout pack."),
         routingDecisionId: z.string().optional().describe("Resolved user decision with resolutionCode='route_validator' when overriding a scout route that did not recommend validator."),
+        finalValidation: z.boolean().default(false).describe("When true, Validator must cover every current durable task acceptance criterion in FINAL_COVERAGE_JSON. Required before finalize_task for non-documentation work."),
       }),
     },
-    async ({ workspace, repo, taskId, taskTitle, objectiveKey, instruction, capabilities, acceptanceCriteria, allowWithoutEvidenceReason, routingDecisionId }) => {
+    async ({ workspace, repo, taskId, taskTitle, objectiveKey, instruction, capabilities, acceptanceCriteria, allowWithoutEvidenceReason, routingDecisionId, finalValidation }) => {
       const resolvedRepo = resolveRepoPath(repo);
       const validatorProfile = await resolveModelProfile("validator");
       const resolvedMaxAiCredits = Math.max(30, validatorProfile.maxAiCredits ?? 30);
@@ -1594,10 +1595,13 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
 
       const usageBefore = await safeUsageSnapshot(session);
       const telemetryCollector = attachTurnTelemetry(session);
+      const effectiveAcceptanceCriteria = finalValidation ? durableTask.acceptanceCriteria : acceptanceCriteria;
       const prompt = `${VALIDATOR_POLICY}
 
 TASK ID: ${durableTask.id}
 OBJECTIVE: ${durableTask.objectiveKey || "(legacy/unset)"}
+REQUIREMENT VERSION: ${durableTask.requirementVersion || 1}
+${finalValidation ? "FINAL VALIDATION: YES — cover every current durable acceptance criterion exactly once." : "FINAL VALIDATION: no"}
 
 GRANTED CAPABILITIES
 ${validatorCaps.map((x) => `- ${x}`).join("\n")}
@@ -1618,7 +1622,7 @@ VALIDATION INSTRUCTION
 ${instruction}
 
 ACCEPTANCE CRITERIA
-${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n") : "- Produce bounded deterministic validation evidence only."}
+${effectiveAcceptanceCriteria.length ? effectiveAcceptanceCriteria.map((x, i) => `${i + 1}. ${x}`).join("\n") : "- Produce bounded deterministic validation evidence only."}
 
 COST TARGET
 - SDK hard cap: ${resolvedMaxAiCredits}
