@@ -883,7 +883,7 @@ async function persistApprovalDecision(workspace: string | undefined, taskId: st
 
 function buildServer() {
   const server = new McpServer(
-    { name: "copilot-workers", version: "1.4.6" },
+    { name: "copilot-workers", version: "1.4.7" },
     {
       instructions: `
 Technology-agnostic control plane. The supervisor manages sprint memory and delegates implementation to Copilot worker sessions.
@@ -904,7 +904,7 @@ For read-only investigation, code archaeology, commit/log inspection, test-cover
 A completed scout is not a competing implementation lane; a later implementation worker for the SAME task should consume the evidence pack instead of repeating discovery.
 For deterministic runtime/image inspection or focused tests that require local commands but no source edits, use spawn_validator. Do not spend Sonnet merely to drive shell/test commands after a scout.
 For documentation-only/report/handoff work, use spawn_writer. Do not use default/deep implementation workers merely to turn an evidence/validation pack into Markdown. The writer profile is cheap and documentation-scoped.
-For a precise evidence/validation-backed code change, prefer cheap implementation first. V4.5.1: breadth is not complexity. If Validator returns decompose, execute its bounded cheap slices; if it returns premium_probe, obtain fresh user approval and call the read-only bounded spawn_premium_probe before any default implementation. Broad default/Sonnet implementation requires a current PLAN-* with decision=default_required. Direct default without a PLAN is reserved for a localized root-known failure that materially survived cheap. Deep remains a further exceptional escalation.
+For a precise evidence/validation-backed code change, prefer cheap implementation first. V4.5.2: planning is driven by coordination risk, not task/repo size. When Scout reports needsPreimplementationPlan/high coordination risk, run bounded read-only spawn_premium_probe(mode=preimplementation) before ANY implementation lane. PLAN may contain 0..N open decisions; materialize and resolve all of them, then delta-plan before implementation. Execute cheap_slices in dependency order. Requirement revisions make older PLANs stale and require mode=delta. Broad default/Sonnet still requires a current PLAN-* with decision=default_required.
 Treat cheap as a bounded-slice implementer, not a monolithic coworker. If a cheap turn returns CHEAP_TURN_GOVERNOR_HANDOFF, preserve its edits, validate the current slice, and continue/roll over cheap only for the exact remainder; do not restart broad discovery.
 Scout follow-ups are incremental by default: latest EVID/VALID/PLAN packs are prior knowledge. Use forceFullRescan only when that evidence is actually invalidated. Instructions that name EVID-*, VALID-*, or PLAN-* are automatically hydrated from durable state; workers should never spend a turn saying a named pack is unavailable.
 Routing codes describe the actual tier: route_cheap=cheap, route_validator=Validator, route_default=default/Sonnet, route_deep=deep. A fresh scope/architecture/workflow answer that resolved a Scout user_decision may be passed directly; do not create a fake route_default token for cheap.
@@ -4828,4 +4828,4 @@ process.once("SIGHUP", () => shutdown("SIGHUP"));
 void serveStdio(buildServer);
 const startupRepo = process.env.ORCHESTRATOR_REPO || null;
 const startupContextRoot = process.env.ORCHESTRATOR_CONTEXT_ROOT || process.env.ORCHESTRATOR_LAUNCH_CWD || process.cwd();
-console.error(`copilot-workers MCP v1.4.6 ready; instance=${MCP_INSTANCE_ID}; repo=${startupRepo || "(unselected)"}; contextRoot=${startupContextRoot}; workspace=${resolveWorkspace()}; models=${modelProfilesPath()}`);
+console.error(`copilot-workers MCP v1.4.7 ready; instance=${MCP_INSTANCE_ID}; repo=${startupRepo || "(unselected)"}; contextRoot=${startupContextRoot}; workspace=${resolveWorkspace()}; models=${modelProfilesPath()}`);
