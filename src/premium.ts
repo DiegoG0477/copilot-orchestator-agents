@@ -15,7 +15,9 @@ Cost discipline:
 - Stop as soon as an executable plan or a precise decision set is justified.
 - "Large/broad" is not by itself a reason for default implementation.
 - Prefer cheap_slices whenever independently verifiable bounded changes can execute the plan.
-- default_required is valid only for a concrete semantic/security/architecture remainder that cannot safely be decomposed.
+- default_required is valid only for a concrete semantic/security/architecture remainder that cannot safely be decomposed AND is implementation-ready from the evidence already available.
+- If implementation still depends on an unknown external runtime/CLI/API/device contract that the repository cannot establish, use external_evidence_required. Do NOT send an implementation worker to research that unknown.
+- implementationReady=true is mandatory for default_required. It means the editor has enough verified evidence to make its first bounded edit without open-ended discovery.
 - stop when no implementation remains justified.
 
 Planning modes:
@@ -24,14 +26,15 @@ Planning modes:
 - delta: revise an existing PLAN after a user requirement/architecture correction. Preserve unaffected slices and explicitly name invalidated ones; do not reread/replan everything.
 
 End with EXACTLY ONE minified machine-readable line:
-PREMIUM_PROBE_JSON: {"decision":"cheap_slices|default_required|user_decision|stop","reason":"brief evidence-grounded reason","sourcePackId":"EVID-* or VALID-*","revisionOfPlanId":null,"coordinationRisk":{"score":0,"reason":"why planning is or is not needed"},"openDecisions":[{"key":"stable-decision-key","category":"scope|workflow|architecture|validation|git|deployment|other","question":"one material ambiguity","options":["option A","option B"],"recommendation":"optional preferred option","reason":"why this must be decided","blockingSlices":["slice-key"]}],"slices":[{"key":"stable-short-key","goal":"bounded implementation goal","dependencies":["slice-key"],"allowedPaths":["repo-relative path"],"targetSymbols":["file:symbol"],"acceptanceCriteria":["deterministic criterion"],"doNotChange":["invariant"],"commitBucket":"optional semantic commit bucket","recommendedProfile":"cheap"}],"invalidatedSlices":["old-slice-key"],"unchangedSlices":["old-slice-key"],"defaultWork":{"targetSymbols":["file:symbol"],"ownedPaths":["repo-relative path"],"intendedSemanticChange":"precise semantic change","cheapLimitation":"why bounded cheap slices cannot safely implement it"}}
+PREMIUM_PROBE_JSON: {"decision":"cheap_slices|default_required|external_evidence_required|user_decision|stop","reason":"brief evidence-grounded reason","sourcePackId":"EVID-* or VALID-*","revisionOfPlanId":null,"implementationReady":false,"coordinationRisk":{"score":0,"reason":"why planning is or is not needed"},"openDecisions":[{"key":"stable-decision-key","category":"scope|workflow|architecture|validation|git|deployment|other","question":"one material ambiguity","options":["option A","option B"],"recommendation":"optional preferred option","reason":"why this must be decided","blockingSlices":["slice-key"]}],"externalEvidence":[{"key":"stable-evidence-key","question":"external behavior/fact that must be established","acceptableSources":["official docs","source code","bounded runtime experiment"],"reason":"why repo-local reasoning is insufficient","blockingSlices":["slice-key"]}],"slices":[{"key":"stable-short-key","goal":"bounded implementation goal","dependencies":["slice-key"],"allowedPaths":["repo-relative path"],"targetSymbols":["file:symbol"],"acceptanceCriteria":["deterministic criterion"],"doNotChange":["invariant"],"commitBucket":"optional semantic commit bucket","recommendedProfile":"cheap"}],"invalidatedSlices":["old-slice-key"],"unchangedSlices":["old-slice-key"],"defaultWork":{"targetSymbols":["file:symbol"],"ownedPaths":["repo-relative path"],"intendedSemanticChange":"precise semantic change","cheapLimitation":"why bounded cheap slices cannot safely implement it"}}
 
 Rules:
 - openDecisions is an ARRAY and may contain zero, one, or many independent decisions.
 - If any unresolved openDecisions exist, decision MUST be user_decision. List every known material ambiguity, not only the first one.
 - user_decision requires at least one openDecisions item.
-- cheap_slices requires at least one slice and no unresolved open decisions; defaultWork must be null.
-- default_required requires non-empty defaultWork and no unresolved open decisions; slices may contain cheap preparatory/follow-up work.
+- cheap_slices requires at least one slice, no unresolved open decisions, no externalEvidence blockers, implementationReady=true, and defaultWork=null.
+- external_evidence_required requires at least one externalEvidence item and implementationReady=false. It may include safe cheap preparatory slices, but defaultWork must be null until the external contract is established by a later evidence/plan revision.
+- default_required requires non-empty defaultWork, no unresolved open decisions, no externalEvidence blockers, and implementationReady=true. slices may contain cheap preparatory work that MUST be validated before the default remainder starts.
 - stop requires no implementation slice/defaultWork.
 - In delta mode revisionOfPlanId must name the prior PLAN-*; invalidatedSlices/unchangedSlices must describe the impact of the correction.
 - Every slice should be independently understandable by a cheap worker and should normally fit one cheap turn/rollover.
@@ -40,7 +43,7 @@ Rules:
 - Never recommend deep here. A later Validator/user decision may justify deep separately.
 `.trim();
 
-export type PremiumProbeDecision = "cheap_slices" | "default_required" | "user_decision" | "stop" | "unknown";
+export type PremiumProbeDecision = "cheap_slices" | "default_required" | "external_evidence_required" | "user_decision" | "stop" | "unknown";
 
 export type PremiumOpenDecision = {
   key: string;
@@ -51,6 +54,15 @@ export type PremiumOpenDecision = {
   reason: string;
   blockingSlices: string[];
 };
+
+export type PremiumExternalEvidence = {
+  key: string;
+  question: string;
+  acceptableSources: string[];
+  reason: string;
+  blockingSlices: string[];
+};
+
 
 export type PremiumProbeSlice = {
   key: string;
@@ -69,8 +81,10 @@ export type PremiumProbePlan = {
   reason: string;
   sourcePackId: string;
   revisionOfPlanId: string | null;
+  implementationReady: boolean;
   coordinationRisk: { score: number; reason: string } | null;
   openDecisions: PremiumOpenDecision[];
+  externalEvidence: PremiumExternalEvidence[];
   slices: PremiumProbeSlice[];
   invalidatedSlices: string[];
   unchangedSlices: string[];
@@ -94,7 +108,7 @@ export function parsePremiumProbePlan(content: string): PremiumProbePlan | null 
   try {
     const raw = JSON.parse(match[1]);
     const decision = String(raw?.decision || "").toLowerCase() as PremiumProbeDecision;
-    if (!["cheap_slices", "default_required", "user_decision", "stop"].includes(decision)) return null;
+    if (!["cheap_slices", "default_required", "external_evidence_required", "user_decision", "stop"].includes(decision)) return null;
     const reason = String(raw?.reason || "").trim();
     const sourcePackId = String(raw?.sourcePackId || "").trim();
     if (!reason || !/^(EVID|VALID)-[A-Za-z0-9_-]+$/.test(sourcePackId)) return null;
@@ -102,6 +116,8 @@ export function parsePremiumProbePlan(content: string): PremiumProbePlan | null 
     const revisionRaw = String(raw?.revisionOfPlanId || "").trim();
     const revisionOfPlanId = revisionRaw ? (/^PLAN-[A-Za-z0-9_-]+$/.test(revisionRaw) ? revisionRaw : null) : null;
     if (revisionRaw && !revisionOfPlanId) return null;
+
+    const implementationReady = raw?.implementationReady === true;
 
     const riskRaw = raw?.coordinationRisk;
     const coordinationRisk = riskRaw && typeof riskRaw === "object"
@@ -125,6 +141,16 @@ export function parsePremiumProbePlan(content: string): PremiumProbePlan | null 
             blockingSlices: strings(item?.blockingSlices, 20),
           };
         }).filter((item: PremiumOpenDecision) => item.key && item.question && item.reason)
+      : [];
+
+    const externalEvidence: PremiumExternalEvidence[] = Array.isArray(raw?.externalEvidence)
+      ? raw.externalEvidence.slice(0, 20).map((item: any) => ({
+          key: String(item?.key || "").trim().slice(0, 120),
+          question: String(item?.question || "").trim().slice(0, 1800),
+          acceptableSources: strings(item?.acceptableSources, 12),
+          reason: String(item?.reason || "").trim().slice(0, 1800),
+          blockingSlices: strings(item?.blockingSlices, 20),
+        })).filter((item: PremiumExternalEvidence) => item.key && item.question && item.reason && item.acceptableSources.length)
       : [];
 
     const slices: PremiumProbeSlice[] = Array.isArray(raw?.slices)
@@ -156,8 +182,15 @@ export function parsePremiumProbePlan(content: string): PremiumProbePlan | null 
 
     if (openDecisions.length && decision !== "user_decision") return null;
     if (decision === "user_decision" && !openDecisions.length) return null;
-    if (decision === "cheap_slices" && (!slices.length || defaultWork)) return null;
-    if (decision === "default_required" && (!defaultWork?.intendedSemanticChange || !defaultWork?.cheapLimitation || !defaultWork.ownedPaths.length)) return null;
+    if (decision === "cheap_slices" && (!implementationReady || !slices.length || defaultWork || externalEvidence.length)) return null;
+    if (decision === "external_evidence_required" && (implementationReady || !externalEvidence.length || defaultWork)) return null;
+    if (decision === "default_required" && (
+      !implementationReady ||
+      externalEvidence.length ||
+      !defaultWork?.intendedSemanticChange ||
+      !defaultWork?.cheapLimitation ||
+      !defaultWork.ownedPaths.length
+    )) return null;
     if (decision === "stop" && (slices.length || defaultWork)) return null;
 
     return {
@@ -165,8 +198,10 @@ export function parsePremiumProbePlan(content: string): PremiumProbePlan | null 
       reason,
       sourcePackId,
       revisionOfPlanId,
+      implementationReady,
       coordinationRisk,
       openDecisions,
+      externalEvidence,
       slices,
       invalidatedSlices,
       unchangedSlices,
