@@ -1,6 +1,122 @@
-# Copilot Orchestrator V4.5.1
+# Copilot Orchestrator V4.5.2
 
 A technology-agnostic MCP control plane for delegating coding work from a lightweight supervisor (Antigravity or Codex) to autonomous GitHub Copilot workers.
+
+## V4.5.2 / 1.4.7 — adaptive planning by coordination risk
+
+V4.5.2 adds a **planner-before-implementation** path for work that is not necessarily technically hard but coordinates many semantic contracts at once.
+
+The gate is based on coordination risk, not repository size or task length.
+
+Scout emits `COORDINATION_RISK_JSON`; the orchestrator deterministically scores signals such as:
+- schema/entity ownership;
+- API contract;
+- service/repository boundary;
+- event/outbox/bitacora semantics;
+- migration/DDL;
+- test restructuring;
+- external read-only requirement sources;
+- contradictory sources;
+- explicit multi-commit partitioning;
+- unresolved architecture/domain decisions;
+- cross-subsystem fan-out.
+
+Default threshold: **5**.
+
+```text
+Scout
+  ↓
+coordination risk < threshold
+  └── normal cheap/validator routing
+
+coordination risk >= threshold
+  ↓
+premium planner (~6 target / ~8 guard)
+  ↓
+PLAN-*
+  ├── 0..N open decisions
+  ├── dependency-ordered cheap slices
+  ├── doNotChange invariants
+  ├── optional commit buckets
+  └── optional default-required remainder
+```
+
+A high-risk Scout pack blocks the first implementation worker until `spawn_premium_probe(mode="preimplementation")` produces a current PLAN. This bounded read-only planner does not require a separate premium-escalation decision; its hard guard is the protection against runaway premium planning.
+
+### Zero to N open decisions
+
+Planner output now contains `openDecisions[]`, not a single architecture question.
+
+Each decision carries:
+- stable key;
+- category;
+- question;
+- options;
+- recommendation;
+- reason;
+- blocking slice keys.
+
+If one or more material ambiguities exist, PLAN decision must be `user_decision`. `materialize_plan_decisions` persists every question as a DEC-* so the supervisor can present all of them—batched when sensible—and resolve each answer separately.
+
+After answers, use:
+
+```text
+spawn_premium_probe(
+  mode="delta",
+  priorPlanId="PLAN-..."
+)
+```
+
+to create a coherent revised plan.
+
+### Delta planning instead of replanning everything
+
+A PLAN stores the task requirement version. If `revise_task_requirements` changes the task, the previous plan becomes stale and implementation is blocked until a delta plan is produced.
+
+Delta plans explicitly record:
+- `revisionOfPlanId`;
+- `invalidatedSlices`;
+- `unchangedSlices`.
+
+The planner receives the old PLAN plus the new durable requirements and resolved decisions. It should preserve unaffected slices rather than rereading/replanning the whole objective.
+
+### Structured execution policy
+
+New `set_execution_policy` persists independent task capabilities:
+
+```text
+editProduction
+editTests
+runTests
+runBuild
+commit
+```
+
+This prevents handoff ambiguity such as interpreting “do not run tests/builds” as “do not edit”. The structured policy is propagated through implementation continuations and rollovers.
+
+### Local worker waiting
+
+New `wait_worker` waits locally for a persisted worker to leave `running` state. It replaces repeated `worker_status → task_usage → worker_status` polling loops without consuming model credits.
+
+### Task-wide trace
+
+New `task_trace` ignores supervisor message boundaries and aggregates every persisted worker run for a durable task.
+
+Commands:
+
+```text
+Codex
+$orch-trace task GT-001 full
+$orch-trace objective pausas-genericas-modelo full
+
+Antigravity
+/orch-trace task GT-001 full
+/orch-trace objective pausas-genericas-modelo full
+```
+
+In V4.5.2, `full` through the installed trace skills also enables result excerpts (up to 8k characters per worker run) in addition to token/cache/tool/rework/planner telemetry.
+
+
 
 ## V4.5.1 / 1.4.6 — premium amplification control
 
