@@ -1005,11 +1005,16 @@ When the user changes to a materially different technical objective (for example
         acceptanceCriteria: z.array(z.string()).default([]),
         constraints: z.array(z.string()).default([]).describe("Task-specific enforceable worker constraints."),
         approvedScopeChanges: z.array(z.string()).default([]).describe("Scope expansions explicitly approved by the user."),
+        supportingReadRoots: z.array(z.string()).default([]).describe("Explicit read-only supporting files/directories or sibling repos relevant to this task. They are not implementation targets."),
         objectiveKey: z.string().optional().describe("Stable semantic objective key, e.g. airplay-audio or youtube-playback."),
         workKind: z.enum(["investigation","validation","documentation","implementation","mixed"]).default("mixed"),
       }),
     },
-    async (input) => textResult(await createTask({ ...input, repo: input.repo ? resolveRepoPath(input.repo) : resolveRepoPath() })),
+    async (input) => textResult(await createTask({
+      ...input,
+      repo: input.repo ? resolveRepoPath(input.repo) : resolveRepoPath(),
+      supportingReadRoots: input.supportingReadRoots.map(resolveSupportPath),
+    })),
   );
 
   server.registerTool(
@@ -1025,11 +1030,13 @@ When the user changes to a materially different technical objective (for example
         workKind: z.enum(["investigation","validation","documentation","implementation","mixed"]).default("mixed"),
         acceptanceCriteria: z.array(z.string()).default([]),
         constraints: z.array(z.string()).default([]),
+        supportingReadRoots: z.array(z.string()).default([]).describe("Explicit read-only supporting files/directories or sibling repos needed across this objective."),
       }),
     },
     async (input) => textResult(await startObjective({
       ...input,
       repo: input.repo ? resolveRepoPath(input.repo) : resolveRepoPath(),
+      supportingReadRoots: input.supportingReadRoots.map(resolveSupportPath),
     })),
   );
 
@@ -1049,6 +1056,8 @@ When the user changes to a materially different technical objective (for example
         approvedScopeChangesToRemove: z.array(z.string()).default([]),
         objectiveKey: z.string().nullable().optional(),
         workKind: z.enum(["investigation","validation","documentation","implementation","mixed"]).optional(),
+        supportingReadRootsToAdd: z.array(z.string()).default([]).describe("Persist explicit read-only supporting context roots for later workers."),
+        supportingReadRootsToRemove: z.array(z.string()).default([]),
       }),
     },
     async (input) => {
@@ -1059,7 +1068,11 @@ When the user changes to a materially different technical objective (for example
           throw new Error("Engineering/investigation/validation tasks cannot be marked completed with update_task. Use finalize_task so the latest post-change validation gate is checked.");
         }
       }
-      return textResult(await updateTask(input));
+      return textResult(await updateTask({
+        ...input,
+        supportingReadRootsToAdd: input.supportingReadRootsToAdd.map(resolveSupportPath),
+        supportingReadRootsToRemove: input.supportingReadRootsToRemove.map(resolveSupportPath),
+      }));
     },
   );
 
