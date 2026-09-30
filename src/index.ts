@@ -42,11 +42,12 @@ import { aggregateRunTelemetry, attachTurnTelemetry, recommendRollover, safeUsag
 import { ensureCodegraph, makeCodegraphTool } from "./codegraph.js";
 import { makeReadonlyGitTool, parseScoutRoutingDecision, SCOUT_POLICY } from "./scout.js";
 import { makeWriterFileTool, WRITER_POLICY } from "./writer.js";
-import { makeValidatorExecTool, parseFinalCoverage, parseValidationDecision, VALIDATOR_POLICY, type ValidatorCapability } from "./validator.js";
+import { makeValidatorExecTool, parseFinalCoverage, parseValidationDecision, parseValidationFailure, VALIDATOR_POLICY, type ValidatorCapability } from "./validator.js";
 import { commitScoped, prepareScopedCommit, pushScoped, releaseReceipt, tagAnnotated } from "./gitops.js";
 import { loadPluginOverlay, normalizePluginIds, pluginCatalog } from "./plugins.js";
 import { CODE_PROFILE_POLICY } from "./style.js";
 import { describeReadRoots, makeContextReadTool, resolveReadRoots, type ReadRootSpec } from "./readroots.js";
+import { buildSessionTrace } from "./trace.js";
 
 const MCP_INSTANCE_ID = `mcp-${randomUUID()}`;
 const MCP_STARTED_AT = new Date().toISOString();
@@ -1884,6 +1885,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       const attachedReadRoots = await effectiveReadRoots(durableTask, readRoots);
       const attachedPackContext = await durablePackContext(workspace, durableTask.id, instruction, { includeLatest: true, maxEach: 6500 });
       const scoutEvidence = await latestEvidencePackForTask(workspace, durableTask.id);
+      const priorValidation = await latestValidationPackForTask(workspace, durableTask.id);
       const validationAuthorization = await validationAuthorizationStatus(workspace, durableTask, capabilities);
       if (validationAuthorization.auth?.enabled && !validationAuthorization.allowed && validationAuthorization.reason === "task_validation_budget_exhausted") {
         throw new Error(`Task-level validation authorization is exhausted (${validationAuthorization.spent.toFixed(2)} / ${validationAuthorization.auth.maxTaskAiCredits.toFixed(2)} AI credits). Ask the user whether to renew/increase the validation authorization before spawning another Validator.`);
@@ -1995,6 +1997,14 @@ These packs are injected automatically, including any EVID-/VALID-* ids explicit
 SCOUT EVIDENCE PACK
 ${scoutEvidence ? clip(scoutEvidence.content, 8000) : `- None. Direct-validation reason: ${allowWithoutEvidenceReason}`}
 
+PRIOR VALIDATION DELTA
+${priorValidation ? clip(priorValidation.content, 6500) : "- None."}
+${priorValidation && !finalValidation
+  ? "V4.5 delta-validation rule: treat the prior validation as established evidence. Re-run only the failing/changed checks needed for this instruction, then expand to adjacent checks only if the focused result passes or invalidates prior evidence. Do not repeat an unchanged broad suite by default."
+  : finalValidation
+    ? "Final validation is criterion-complete; delta-validation does not replace required final coverage."
+    : ""}
+
 VALIDATION INSTRUCTION
 ${instruction}
 
@@ -2034,6 +2044,15 @@ COST TARGET
             };
           }
         }
+        const validationDecision = parseValidationDecision(answer);
+        const validationFailure = parseValidationFailure(answer);
+        const priorTaskRuns = await listRuns(workspace);
+        const repeatedFailureCount = validationFailure
+          ? priorTaskRuns.filter((run) =>
+              run.taskId === durableTask!.id &&
+              (run.validationFailure?.fingerprint || run.failure?.fingerprint) === validationFailure.fingerprint
+            ).length
+          : 0;
         const validation = await saveValidationPack(workspace, {
           taskId: durableTask.id,
           sessionId,
@@ -2041,7 +2060,10 @@ COST TARGET
           profile: "validator",
           content: answer,
           usage: compactTelemetry(telemetry),
-          recommendedAction: parseValidationDecision(answer),
+          recommendedAction: validationDecision,
+          failure: validationFailure,
+          repeatedFailureCount,
+          priorValidationPackId: priorValidation?.id || null,
           finalCoverage,
         });
 
@@ -2085,6 +2107,10 @@ COST TARGET
           telemetry,
           evidencePackId: scoutEvidence?.id || null,
           validationPackId: validation.id,
+          recommendedAction: validation.recommendedAction,
+          validationFailure,
+          repeatedFailureCount,
+          priorValidationPackId: priorValidation?.id || null,
           answer,
           createdAt,
           finishedAt: new Date().toISOString(),
@@ -2104,6 +2130,8 @@ COST TARGET
           evidencePackId: scoutEvidence?.id || null,
           validationPackId: validation.id,
           recommendedAction: validation.recommendedAction,
+          validationFailure,
+          repeatedFailureCount,
           readRoots: attachedReadRoots.map((r) => r.path),
           finalValidation,
           finalCoverageComplete: Boolean(validation.finalCoverage),
@@ -2119,7 +2147,11 @@ COST TARGET
               ? "Stop unless the user explicitly changes direction."
               : validation.recommendedAction === "user_decision"
                 ? "Ask/resolve the user before implementation."
-                : "If implementation is justified, route from this validation pack; do not repeat the deterministic validation in Sonnet.",
+                : validation.recommendedAction === "cheap" && validationFailure?.localized && validationFailure?.rootCauseKnown
+                  ? repeatedFailureCount >= 1
+                    ? `Route directly to cheap with this FIX_PACK; the same failure fingerprint has already appeared ${repeatedFailureCount} prior time(s). Do not re-scout the same cause. If the next bounded cheap correction leaves the fingerprint unchanged, request escalation instead of looping.`
+                    : "Route directly to cheap with this localized FIX_PACK. Do not spawn another Scout unless implementation finds contradictory evidence or the root cause becomes unknown."
+                  : "If implementation is justified, route from this validation pack; do not repeat deterministic validation or broad Scout discovery.",
         });
       } catch (error) {
         const usageAfter = await safeUsageSnapshot(session);
@@ -3620,6 +3652,65 @@ ${message}`, {
   );
 
   server.registerTool(
+    "mark_supervisor_turn",
+    {
+      description: "Persist a lightweight boundary for one user/supervisor message so later V4.5 traces can select work since the last, previous, or Nth previous message. Local state only; no AI call and no raw message text is required.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        client: z.string().min(1).describe("Supervisor client, e.g. codex or antigravity."),
+        label: z.string().max(240).optional().describe("Optional short user-request label/snippet for trace identification. Do not store the full conversation."),
+      }),
+    },
+    async ({ workspace, client, label }) => {
+      const allRuns = await listRuns(workspace);
+      const lastMarker = [...allRuns].reverse().find((run) => run.kind === "supervisor.turn");
+      const normalizedLabel = label?.trim() || null;
+      const now = Date.now();
+      const lastAt = Date.parse(String(lastMarker?.createdAt || ""));
+      if (
+        lastMarker &&
+        lastMarker.client === client &&
+        (lastMarker.label || null) === normalizedLabel &&
+        Number.isFinite(lastAt) &&
+        now - lastAt < 30_000
+      ) {
+        return textResult({ reused: true, marker: lastMarker });
+      }
+      const createdAt = new Date(now).toISOString();
+      const marker = {
+        runId: `turn-${randomUUID()}`,
+        kind: "supervisor.turn",
+        client,
+        label: normalizedLabel,
+        createdAt,
+        finishedAt: createdAt,
+      };
+      await saveRun(workspace, marker);
+      return textResult({ reused: false, marker });
+    },
+  );
+
+  server.registerTool(
+    "session_trace",
+    {
+      description: "Return a compact, message-scoped V4.5 performance trace from durable run telemetry. messagesBack=1 means the last marked user work message, 2 the penultimate, N the Nth previous. No AI call.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        messagesBack: z.number().int().min(1).max(200).default(1),
+        detail: z.enum(["compact", "full"]).default("compact"),
+        includeResults: z.boolean().default(false).describe("Include clipped worker-result excerpts. Default false to keep traces small and performance-focused."),
+      }),
+    },
+    async ({ workspace, messagesBack, detail, includeResults }) => {
+      const allRuns = await listRuns(workspace);
+      return textResult({
+        workspace: resolveWorkspace(workspace),
+        ...buildSessionTrace(allRuns, messagesBack, detail, includeResults),
+      });
+    },
+  );
+
+  server.registerTool(
     "task_usage",
     {
       description: "Summarize observed AI-credit, token, cache, model-call, tool-call, context, and duration telemetry for a task/session. If no task/session is supplied, use the most recently updated task for the current repo.",
@@ -3788,4 +3879,4 @@ process.once("SIGINT", () => shutdown("SIGINT"));
 process.once("SIGHUP", () => shutdown("SIGHUP"));
 
 void serveStdio(buildServer);
-console.error(`copilot-workers MCP v1.3.0 ready; instance=${MCP_INSTANCE_ID}; repo=${resolveRepoPath()}; workspace=${resolveWorkspace()}; models=${modelProfilesPath()}`);
+console.error(`copilot-workers MCP v1.4.5 ready; instance=${MCP_INSTANCE_ID}; repo=${resolveRepoPath()}; workspace=${resolveWorkspace()}; models=${modelProfilesPath()}`);
