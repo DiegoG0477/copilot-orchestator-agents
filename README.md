@@ -1,6 +1,91 @@
-# Copilot Orchestrator V4.5
+# Copilot Orchestrator V4.5.1
 
 A technology-agnostic MCP control plane for delegating coding work from a lightweight supervisor (Antigravity or Codex) to autonomous GitHub Copilot workers.
+
+## V4.5.1 / 1.4.6 — premium amplification control
+
+V4.5.1 is an incremental Copilot-only scheduler release based on measured V4.5 ZombieBox sessions. It keeps the existing MAI/Luna soft targets and changes what happens **before a broad task is allowed to become a full default/Sonnet implementation lane**.
+
+```text
+Validator
+   ↓
+localized + known root cause
+   └── cheap FIX_PACK
+
+broad + decomposable
+   └── decompose → bounded cheap slices → Validator
+
+architecture/security uncertainty
+   └── premium_probe (read-only, ~5–8 credits)
+          ├── cheap_slices → cheap
+          ├── default_required → fresh user approval → default
+          ├── user_decision
+          └── stop
+```
+
+### Decompose before default
+
+Validator now records `scopeShape` as `localized`, `broad_decomposable`, or `non_decomposable`, plus a stable `criterionKeys` list for repair-chain telemetry.
+
+A `decompose` result includes `VALIDATION_DECOMPOSITION_JSON` with bounded, independently verifiable cheap slices. Multiple files or subsystems are no longer sufficient evidence for a premium implementation lane.
+
+### Bounded premium probe
+
+New MCP tools/state:
+- `spawn_premium_probe`
+- `premium_probe_pack`
+- durable `PLAN-*` artifacts under `.orchestrator/premium-plans`
+
+The probe:
+- uses the `premium_probe` profile (Sonnet-first by default);
+- is read-only and cannot edit, shell, test or build;
+- targets ~6 AI credits and is steered/aborted around an ~8-credit orchestrator guard;
+- consumes the current EVID/VALID evidence instead of repeating broad discovery;
+- is one-shot: no continuation or rollover;
+- reuses an existing PLAN for the same source pack.
+
+Broad `default` implementation is blocked unless a current PLAN says `default_required`. A localized root-known failure may still go directly to default only after a material cheap attempt/repeated failure.
+
+### Preauthorized cheap rollover envelope
+
+New `set_rollover_authorization` can persist a user-approved SAME-TASK cheap rollover envelope with:
+- maximum rollovers;
+- maximum task AI credits;
+- concrete stopping condition.
+
+At a cheap soft target, an active envelope returns `needsAuthorizedRollover` and permits `rollover_worker` without another micro-decision. The envelope never authorizes default/deep, cap increases, new objectives or scope expansion.
+
+### Rich FIX_PACK contract
+
+`VALIDATION_FAILURE_JSON` can now include `testHarness`:
+- exact reproduction commands;
+- fixture requirements;
+- already-proven invariants;
+- do-not-change rules;
+- expected intermediate behavior;
+- suggested test seam.
+
+This is intended to avoid repeated cheap cycles caused by rediscovering bearer/auth fixtures, synthetic bridges, or other test-harness assumptions.
+
+### Repair-chain and failure telemetry
+
+`orch-trace` format v2 adds:
+- `validatorToCheapCycles`;
+- `repairChainDepth`;
+- `creditsInRepairChains`;
+- `acceptanceCriterionReworkCount`;
+- `criterionOccurrences`;
+- `preauthorizedRolloverRuns`.
+
+Tool failures are split into validation-check failures, infrastructure failures, edit failures and timeouts. Expected failing Validator checks no longer generate the same warning signal as an MCP/tool infrastructure problem.
+
+### Account reconciliation and timestamps
+
+Every new supervisor turn attempts to persist the current `premium_interactions` quota snapshot. `session_trace` compares that account counter with locally attributed worker credits and surfaces an unattributed delta when possible. The report explicitly treats this as a reconciliation signal because SDK quota-counter units are not guaranteed to equal local AI-credit telemetry on every plan/runtime.
+
+Continuation runs now persist their start timestamp as well as finish/duration, so session timelines no longer rely on `startedAt: null`.
+
+
 
 ## V4.5 / 1.4.5 — bounded rework + cross-day session traces
 
