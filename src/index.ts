@@ -5346,11 +5346,14 @@ process.once("SIGTERM", () => shutdown("SIGTERM"));
 process.once("SIGINT", () => shutdown("SIGINT"));
 process.once("SIGHUP", () => shutdown("SIGHUP"));
 
-void serveStdio(buildServer).catch((error) => {
-  recordDiagnosticCrash("mcp.serve_stdio_failed", error, { instanceId: MCP_INSTANCE_ID });
-  console.error("copilot-workers MCP serveStdio failed:", error);
-  process.exitCode = 1;
+const stdioHandle = serveStdio(buildServer);
+process.stdin.on("error", (error) => {
+  recordDiagnosticCrash("mcp.stdin_error", error, { instanceId: MCP_INSTANCE_ID });
 });
+process.stdout.on("error", (error) => {
+  recordDiagnosticCrash("mcp.stdout_error", error, { instanceId: MCP_INSTANCE_ID });
+});
+void stdioHandle;
 const startupRepo = process.env.ORCHESTRATOR_REPO || null;
 const startupContextRoot = process.env.ORCHESTRATOR_CONTEXT_ROOT || process.env.ORCHESTRATOR_LAUNCH_CWD || process.cwd();
 console.error(`copilot-workers MCP v1.4.7 ready; instance=${MCP_INSTANCE_ID}; repo=${startupRepo || "(unselected)"}; contextRoot=${startupContextRoot}; workspace=${resolveWorkspace()}; models=${modelProfilesPath()}`);
