@@ -59,14 +59,14 @@ const EXPENSIVE_NO_EDIT_WARN_CALLS = Math.max(3, Number(process.env.ORCHESTRATOR
 const EXPENSIVE_NO_EDIT_ABORT_CALLS = Math.max(EXPENSIVE_NO_EDIT_WARN_CALLS + 1, Number(process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_CALLS || 7));
 const EXPENSIVE_NO_EDIT_WARN_MS = Math.max(15_000, Number(process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_MS || 20_000));
 const EXPENSIVE_NO_EDIT_ABORT_MS = Math.max(EXPENSIVE_NO_EDIT_WARN_MS + 15_000, Number(process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_MS || 55_000));
-const CHEAP_TURN_WARN_CALLS = Math.max(8, Number(process.env.ORCHESTRATOR_CHEAP_TURN_WARN_CALLS || 20));
-const CHEAP_TURN_ABORT_CALLS = Math.max(CHEAP_TURN_WARN_CALLS + 4, Number(process.env.ORCHESTRATOR_CHEAP_TURN_ABORT_CALLS || 36));
-const CHEAP_TURN_WARN_MS = Math.max(45_000, Number(process.env.ORCHESTRATOR_CHEAP_TURN_WARN_MS || 90_000));
-const CHEAP_TURN_ABORT_MS = Math.max(CHEAP_TURN_WARN_MS + 60_000, Number(process.env.ORCHESTRATOR_CHEAP_TURN_ABORT_MS || 210_000));
-const CHEAP_TURN_ABORT_CONTEXT_PCT = Math.min(95, Math.max(65, Number(process.env.ORCHESTRATOR_CHEAP_TURN_ABORT_CONTEXT_PCT || 82)));
-const CHEAP_TURN_COMPACTION_ABORT_CALLS = Math.max(12, Number(process.env.ORCHESTRATOR_CHEAP_TURN_COMPACTION_ABORT_CALLS || 28));
-const CHEAP_TURN_WARN_TOOL_CALLS = Math.max(20, Number(process.env.ORCHESTRATOR_CHEAP_TURN_WARN_TOOL_CALLS || 45));
-const CHEAP_TURN_ABORT_TOOL_CALLS = Math.max(CHEAP_TURN_WARN_TOOL_CALLS + 10, Number(process.env.ORCHESTRATOR_CHEAP_TURN_ABORT_TOOL_CALLS || 75));
+const CHEAP_TURN_WARN_CALLS = Math.max(8, Number(process.env.ORCHESTRATOR_CHEAP_TURN_WARN_CALLS || 16));
+const CHEAP_TURN_ABORT_CALLS = Math.max(CHEAP_TURN_WARN_CALLS + 4, Number(process.env.ORCHESTRATOR_CHEAP_TURN_ABORT_CALLS || 28));
+const CHEAP_TURN_WARN_MS = Math.max(45_000, Number(process.env.ORCHESTRATOR_CHEAP_TURN_WARN_MS || 60_000));
+const CHEAP_TURN_ABORT_MS = Math.max(CHEAP_TURN_WARN_MS + 60_000, Number(process.env.ORCHESTRATOR_CHEAP_TURN_ABORT_MS || 150_000));
+const CHEAP_TURN_ABORT_CONTEXT_PCT = Math.min(95, Math.max(65, Number(process.env.ORCHESTRATOR_CHEAP_TURN_ABORT_CONTEXT_PCT || 78)));
+const CHEAP_TURN_COMPACTION_ABORT_CALLS = Math.max(12, Number(process.env.ORCHESTRATOR_CHEAP_TURN_COMPACTION_ABORT_CALLS || 22));
+const CHEAP_TURN_WARN_TOOL_CALLS = Math.max(20, Number(process.env.ORCHESTRATOR_CHEAP_TURN_WARN_TOOL_CALLS || 35));
+const CHEAP_TURN_ABORT_TOOL_CALLS = Math.max(CHEAP_TURN_WARN_TOOL_CALLS + 10, Number(process.env.ORCHESTRATOR_CHEAP_TURN_ABORT_TOOL_CALLS || 60));
 
 let client: CopilotClient | null = null;
 let clientStart: Promise<CopilotClient> | null = null;
@@ -2746,7 +2746,7 @@ IMPLEMENTATION COST TARGET
 - Soft target for this implementation lane: ${resolvedTargetAiCredits} AI credits.
 - Keep the task bounded. If substantial work remains near the soft target, leave a precise handoff rather than broadening scope.
 ${resolvedProfileName === "cheap"
-  ? `- V4.4.4 cheap-turn rule: implement ONE smallest coherent slice, not the whole objective. Around ${CHEAP_TURN_WARN_CALLS} model calls / ${Math.round(CHEAP_TURN_WARN_MS / 1000)}s the orchestrator may steer you to close the slice; severe context/call pressure will abort the turn while preserving edits. Prefer an early exact handoff over a 50+ call loop.`
+  ? `- V4.5 cheap-turn rule: implement ONE smallest coherent slice, not the whole objective. Around ${CHEAP_TURN_WARN_CALLS} model calls / ${Math.round(CHEAP_TURN_WARN_MS / 1000)}s the orchestrator may steer you to close the slice; severe context/call pressure will abort the turn while preserving edits. Prefer an early exact handoff over a 50+ call loop.`
   : ""}
 
 SCOUT EVIDENCE PACK
