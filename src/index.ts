@@ -1037,6 +1037,10 @@ Use repo_snapshot before the first worker on a dirty repository so pre-existing 
 Do not expand scope into infrastructure/deploy/migrations/auth/architecture without explicit user approval; record approvals on the task before continuing.
 If a spawn_worker call times out or the client reports Transport closed, NEVER infer that the worker failed and NEVER spawn a replacement. The worker may still be running. After reconnecting, use mcp_diagnostics plus worker_status/worker_registry/wait_worker; a duplicate lane will be rejected.
 One user-requested engineering objective should normally map to ONE durable task and ONE worker lane. Auditing, gap analysis, implementation, validation, git-log inspection, and follow-up corrections belong in the same worker session unless the user explicitly requests independent parallel review.
+If the user says continue/resume/same work in a new or compacted conversation, call project_context + sprint_context and REUSE the matching durable task before creating anything. create_task reuses an existing non-cancelled task with the same objectiveKey. Do not create GT-002/ZB-007 merely because the chat is new.
+Requirement source authority is: current explicit user correction > fresh resolved DEC-* and current task acceptance criteria > explicitly-authoritative HU/design/spec > current implementation > supporting/stale README/history. Lower-authority docs may be stale documentation work; they must not reopen a choice the user just made.
+Follow-up Scout work is delta-first. If the current user correction already decides the behavior, revise durable requirements and do not Scout merely to re-litigate stale docs. When new evidence is actually needed, use spawn_scout(mode='delta'); use full only when prior evidence is genuinely invalid/corrupt.
+If Premium Planner aborts before PLAN and Scout has decisionFallback, call materialize_evidence_decisions and preserve ALL Scout decisions/external-evidence gaps rather than improvising one question or immediately rerunning Planner.
 Identify reusable workflow choices (build policy, push/commit policy, validation commands, commit-message style, package manager, deployment conventions). If the user has not clearly made them durable, ask once—preferably batching related choices—and persist accepted hard rules as constraints and style conventions as preferences.
 When a technical choice materially changes architecture, infrastructure, data model, deployment, security, external dependencies/services, or operational behavior, ask the user before implementation. Use request_decision to preserve the question when useful.
 Do not increase a worker AI-credit cap autonomously. Budget increases require explicit user approval through the budget-approval tool.
@@ -2065,7 +2069,11 @@ When the user changes to a materially different technical objective (for example
       }),
     },
     async ({ workspace, repo, taskId, taskTitle, objectiveKey, question, acceptanceCriteria, maxAiCredits, newLaneReason, plugins, readRoots, mode, forceFullRescan }) => {
-      const resolvedRepo = resolveRepoPath(repo);
+      let durableTask = taskId ? await loadTask(workspace, taskId) : null;
+      if (taskId && !durableTask) throw new Error(`Unknown task ${taskId}`);
+      const hydratedRepo = repo?.trim() || durableTask?.repo || undefined;
+      const hydratedObjectiveKey = objectiveKey?.trim() || durableTask?.objectiveKey || undefined;
+      const resolvedRepo = resolveRepoPath(hydratedRepo);
       const resolvedScout = await resolveModelProfile("scout");
       // Copilot SDK rejects sessionLimits.maxAiCredits below 30. Keep the
       // SDK ceiling valid and treat the lower scout budget as an advisory
@@ -2080,17 +2088,15 @@ When the user changes to a materially different technical objective (for example
         throw new Error(`Scout SDK maxAiCredits must be between 30 and 500; got ${resolvedMaxAiCredits}`);
       }
 
-      let durableTask = taskId ? await loadTask(workspace, taskId) : null;
-      if (taskId && !durableTask) throw new Error(`Unknown task ${taskId}`);
       if (durableTask) {
-        requireObjectiveMatch(durableTask, objectiveKey, "spawn_scout");
+        requireObjectiveMatch(durableTask, hydratedObjectiveKey, "spawn_scout");
       } else {
-        requireObjectiveForNewTask(objectiveKey, "spawn_scout");
+        requireObjectiveForNewTask(hydratedObjectiveKey, "spawn_scout");
         durableTask = await createTask({
           workspace,
           title: taskTitle || question.split("\n")[0].slice(0, 90),
           goal: question,
-          objectiveKey,
+          objectiveKey: hydratedObjectiveKey,
           repo: resolvedRepo,
           status: "active",
           acceptanceCriteria,
