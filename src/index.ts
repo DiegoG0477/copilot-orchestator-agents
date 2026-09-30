@@ -1884,8 +1884,20 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       if (scoutEvidence && scoutEvidence.recommendedAction !== "validator" && !validationAuthorization.allowed) {
         const sprintForRoute = await loadSprint(workspace);
         const decision = routingDecisionId ? sprintForRoute?.pendingDecisions?.find((d) => d.id === routingDecisionId) : null;
-        if (!decision || decision.status !== "resolved" || decision.taskId !== durableTask.id || decision.resolutionCode !== "route_validator") {
-          throw new Error(`Scout evidence ${scoutEvidence.id} recommends '${scoutEvidence.recommendedAction}'. Validator is not the automatic next route. Ask the user and resolve a route_validator decision before overriding it.`);
+        const explicitValidatorRoute =
+          Boolean(decision) &&
+          decision.status === "resolved" &&
+          decision.taskId === durableTask.id &&
+          decision.resolutionCode === "route_validator";
+        const originalFreshUserDecision =
+          scoutEvidence.recommendedAction === "user_decision" &&
+          Boolean(decision) &&
+          decision.status === "resolved" &&
+          decision.taskId === durableTask.id &&
+          ["scope", "architecture", "workflow"].includes(decision.category || "") &&
+          decision.freshUserReplyConfirmed === true;
+        if (!explicitValidatorRoute && !originalFreshUserDecision) {
+          throw new Error(`Scout evidence ${scoutEvidence.id} recommends '${scoutEvidence.recommendedAction}'. Validator is not the automatic next route. If the Scout requested a user decision, pass the ORIGINAL resolved fresh scope/architecture/workflow decision. Otherwise resolve route_validator, or establish a durable validation authorization.`);
         }
       }
 
