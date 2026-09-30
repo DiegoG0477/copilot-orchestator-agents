@@ -1381,6 +1381,43 @@ When the user changes to a materially different technical objective (for example
   );
 
   server.registerTool(
+    "set_execution_policy",
+    {
+      description: "Persist structured task capabilities so 'do not run tests/builds' cannot be misread as 'do not edit'. Local/free; call when the user gives execution constraints.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        taskId: z.string().min(1),
+        editProduction: z.boolean(),
+        editTests: z.boolean(),
+        runTests: z.boolean(),
+        runBuild: z.boolean(),
+        commit: z.boolean(),
+        note: z.string().optional(),
+      }),
+    },
+    async ({ workspace, taskId, editProduction, editTests, runTests, runBuild, commit, note }) => {
+      const task = await loadTask(workspace, taskId);
+      if (!task) throw new Error(`Unknown task ${taskId}`);
+      const executionPolicy = {
+        editProduction,
+        editTests,
+        runTests,
+        runBuild,
+        commit,
+        note: note?.trim() || null,
+        updatedAt: new Date().toISOString(),
+      };
+      const updated = await updateTask({ workspace, id: taskId, executionPolicy });
+      return textResult({
+        taskId,
+        executionPolicy,
+        guidance: "Capabilities are independent. In particular, runTests=false or runBuild=false never implies editProduction=false/editTests=false.",
+        task: updated,
+      });
+    },
+  );
+
+  server.registerTool(
     "set_validation_authorization",
     {
       description: "Persist task-level authorization for repeated bounded Validator checks so the supervisor does not ask again after every tiny test run. Call only after the user explicitly authorizes this validation scope/budget.",
@@ -3694,6 +3731,10 @@ ${sprintConstraints.length ? sprintConstraints.map((x) => `- ${x}`).join("\n") :
 TASK CONSTRAINTS:
 ${taskConstraints.length ? taskConstraints.map((x) => `- ${x}`).join("\n") : "- None."}
 
+STRUCTURED EXECUTION POLICY:
+${task.executionPolicy ? JSON.stringify(task.executionPolicy, null, 2) : "- Not set."}
+runTests/runBuild govern execution only; they do not disable editing. Respect editProduction/editTests independently.
+
 SPRINT PREFERENCES:
 ${sprintPreferences.length ? sprintPreferences.map((x) => `- ${x}`).join("\n") : "- None."}
 
@@ -4240,6 +4281,10 @@ ${sprintConstraints.length ? sprintConstraints.map((x) => `- ${x}`).join("\n") :
 
 TASK CONSTRAINTS
 ${taskConstraints.length ? taskConstraints.map((x) => `- ${x}`).join("\n") : "- None."}
+
+STRUCTURED EXECUTION POLICY
+${durableTask?.executionPolicy ? JSON.stringify(durableTask.executionPolicy, null, 2) : "- Not set."}
+runTests/runBuild govern execution only; they do not disable editing. Respect editProduction/editTests independently.
 
 SPRINT PREFERENCES
 ${sprintPreferences.length ? sprintPreferences.map((x) => `- ${x}`).join("\n") : "- None."}
