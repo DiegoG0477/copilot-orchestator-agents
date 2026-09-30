@@ -490,6 +490,7 @@ async function sendWorkerTurn(
         const modelCalls = Number(live?.modelCalls || 0);
         const contextPct = Number(live?.maxContextUtilizationPct || 0);
         const compactions = Number(live?.compactions || 0);
+        const toolCalls = Number(live?.toolCalls || 0);
 
         if (options.expensiveImplementation) {
           if (!expensiveSteeringSent && edits === 0 && modelCalls >= EXPENSIVE_NO_EDIT_WARN_CALLS && elapsedMs >= EXPENSIVE_NO_EDIT_WARN_MS) {
@@ -510,6 +511,7 @@ async function sendWorkerTurn(
         if (options.cheapImplementation) {
           const pressureWarning =
             (modelCalls >= CHEAP_TURN_WARN_CALLS && elapsedMs >= CHEAP_TURN_WARN_MS) ||
+            (toolCalls >= CHEAP_TURN_WARN_TOOL_CALLS && elapsedMs >= CHEAP_TURN_WARN_MS) ||
             (compactions >= 1 && modelCalls >= 16) ||
             (contextPct >= 70 && modelCalls >= 16);
           if (!cheapSteeringSent && pressureWarning) {
@@ -517,13 +519,14 @@ async function sendWorkerTurn(
             try {
               await session.send({
                 mode: "immediate",
-                prompt: `V4.4.4 cheap-turn governor: this bounded implementation turn is becoming too large (${modelCalls} model calls, ${Math.round(elapsedMs / 1000)}s, context ${contextPct.toFixed(1)}%, compactions ${compactions}). Finish the CURRENT smallest coherent edit/test-fixture slice now. Do not open new discovery fronts or add another subsystem. If material work remains, stop with a precise handoff: exact files/symbols changed, current invariant, remaining slice, and Validator commands. Preserve partial edits; do not try to finish the whole objective in one turn.`,
+                prompt: `V4.4.4 cheap-turn governor: this bounded implementation turn is becoming too large (${modelCalls} model calls, ${toolCalls} tool calls, ${Math.round(elapsedMs / 1000)}s, context ${contextPct.toFixed(1)}%, compactions ${compactions}). Finish the CURRENT smallest coherent edit/test-fixture slice now. Do not open new discovery fronts or add another subsystem. If material work remains, stop with a precise handoff: exact files/symbols changed, current invariant, remaining slice, and Validator commands. Preserve partial edits; do not try to finish the whole objective in one turn.`,
               });
             } catch {}
           }
 
           const severePressure =
             (modelCalls >= CHEAP_TURN_ABORT_CALLS && elapsedMs >= CHEAP_TURN_ABORT_MS) ||
+            (toolCalls >= CHEAP_TURN_ABORT_TOOL_CALLS && elapsedMs >= CHEAP_TURN_WARN_MS) ||
             (compactions >= 1 && modelCalls >= CHEAP_TURN_COMPACTION_ABORT_CALLS) ||
             (contextPct >= CHEAP_TURN_ABORT_CONTEXT_PCT && modelCalls >= CHEAP_TURN_COMPACTION_ABORT_CALLS);
           if (!abortKind && severePressure) {
