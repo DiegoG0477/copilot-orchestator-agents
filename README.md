@@ -1,6 +1,103 @@
-# Copilot Orchestrator V4.4
+# Copilot Orchestrator V4.5
 
 A technology-agnostic MCP control plane for delegating coding work from a lightweight supervisor (Antigravity or Codex) to autonomous GitHub Copilot workers.
+
+## V4.5 / 1.4.5 — bounded rework + cross-day session traces
+
+V4.5 is a Copilot-only efficiency release based on real V4.4.4 workloads. Claude/multi-provider support is intentionally deferred to optional V5 work.
+
+The main goal is to reduce repeated cheap work without reducing validation quality:
+
+```text
+Validator finds a localized failure
+        ↓
+VALIDATION_FAILURE_JSON / FIX_PACK
+        ↓
+cheap implementation directly
+        ↓
+delta Validator
+
+same fingerprint still failing?
+        ↓
+stop repeating Scout/cheap loops
+        ↓
+request justified escalation
+```
+
+### Structured Validator fix packs
+
+Validator may now return:
+
+```text
+VALIDATION_FAILURE_JSON: {...}
+VALIDATION_DECISION: cheap
+```
+
+The persisted failure includes classification, a stable fingerprint, target symbols/checks, expected/actual behavior, localization/root-cause confidence, and the recommended implementation profile.
+
+When the failure is localized and the root cause is known, the normal path is **Validator → cheap**. Another Scout pass is reserved for contradictory evidence or an unknown root cause.
+
+### Delta validation
+
+A new Validator turn receives the prior VALIDATION_PACK. Non-final validation starts from the failing/changed checks instead of blindly re-running an unchanged broad suite. FINAL_VALIDATION remains criterion-complete.
+
+### Stronger cheap rollover
+
+Implementation rollover now scores the lane's **soft target** before the SDK hard cap. Installer/runtime defaults also steer/abort monolithic cheap turns earlier:
+
+```text
+warn:   ~16 model calls / 60s / 35 tool calls
+abort:  ~28 model calls / 150s / 60 tool calls
+context hard pressure: ~78%
+```
+
+These are guards, not spending goals. Existing edits are preserved and the worker must leave a focused handoff.
+
+### Message-scoped durable traces
+
+V4.5 records a lightweight `supervisor.turn` marker once per new user work message. The marker stores a short label/boundary, not the full chat.
+
+New local/free MCP tools:
+
+```text
+mark_supervisor_turn
+session_trace
+```
+
+Installed supervisor commands:
+
+Antigravity:
+
+```text
+/orch-trace last
+/orch-trace previous
+/orch-trace 3
+/orch-trace 2 full
+```
+
+Codex:
+
+```text
+$orch-trace last
+$orch-trace previous
+$orch-trace 3
+$orch-trace 2 full
+```
+
+`last` means work since the last marked user work message; `previous` means the penultimate; integer N means the Nth previous message. Selection ends at the next marker, so traces remain comparable across restarts and different days.
+
+Compact traces include:
+- total AI credits/duration/model calls;
+- per-model, role and profile credit distribution;
+- tool calls/failures and context/compaction pressure;
+- Validator→Scout bounce count;
+- cheap-governor and rollover counts;
+- repeated validation failure fingerprints;
+- per-run model/profile/credits/outcome.
+
+Raw worker answers are omitted by default. Use `full` for token/cache/tool detail; result excerpts remain opt-in.
+
+
 
 ## Architecture
 
