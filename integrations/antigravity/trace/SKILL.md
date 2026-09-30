@@ -1,23 +1,34 @@
 ---
 name: orch-trace
-description: Exporta una traza compacta de rendimiento del Copilot Orchestrator desde el último, penúltimo o N-ésimo mensaje de trabajo del usuario.
+description: Exporta trazas de rendimiento del Copilot Orchestrator por mensaje o para toda una tarea/objetivo durable.
 ---
 
-Usa exclusivamente el MCP `copilot-workers`.
+Usa sólo el MCP `copilot-workers`. Es diagnóstico: NO llames `mark_supervisor_turn` y no inicies workers.
 
-1. Llama `project_context` para obtener el workspace actual.
-2. NO llames `mark_supervisor_turn`: este comando de diagnóstico no debe convertirse en un nuevo boundary.
-3. Interpreta el argumento:
-   - `last`, vacío o `1` => `messagesBack=1`
-   - `previous`, `prev` o `2` => `messagesBack=2`
-   - entero N => `messagesBack=N`
-4. Llama `session_trace(workspace=..., messagesBack=N, detail="compact", includeResults=false)`.
-5. Devuelve el JSON/estructura resultante sin reescribir ni resumir campos. Puede añadirse una sola línea introductoria.
-6. Si el usuario pide "full", "verbose" o resultados, usa `detail="full"`; sólo usa `includeResults=true` si pide explícitamente excerpts/resultados.
-7. No inicies workers, no ejecutes tests y no consumas AI credits.
+Interpreta:
+
+Por mensaje:
+- vacío, `last`, `1` => `session_trace(messagesBack=1)`
+- `previous`, `prev`, `2` => `session_trace(messagesBack=2)`
+- entero N => `session_trace(messagesBack=N)`
+
+Por tarea/objetivo:
+- `task GT-001` => `task_trace(taskId="GT-001")`
+- `objective pausas-genericas-modelo` => `task_trace(objectiveKey="pausas-genericas-modelo")`
+
+Detalle:
+- default => `detail="compact", includeResults=false`
+- `full` / `verbose` => `detail="full", includeResults=true`
+- `full no-results` => `detail="full", includeResults=false`
+
+Semántica:
+- El scope por mensaje sólo cubre entre un marker y el siguiente.
+- El scope `task` ignora markers e incluye TODOS los runs persistidos de esa tarea, aunque haya rollovers, correcciones, compactions y varios mensajes.
+- En V4.5.2, `full` incluye excerpts de resultado de hasta 8k por run, tokens/cache/tools y telemetría de planner/rework. No es un transcript raw del terminal.
+- Para analizar una tarea larga, prefiere `task ... full` en vez de adivinar un N grande.
 
 Ejemplos:
 - `/orch-trace last`
-- `/orch-trace previous`
-- `/orch-trace 3`
-- `/orch-trace 2 full`
+- `/orch-trace 3 full`
+- `/orch-trace task GT-001 full`
+- `/orch-trace objective pausas-genericas-modelo full`
