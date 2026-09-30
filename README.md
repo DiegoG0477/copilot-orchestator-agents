@@ -78,6 +78,10 @@ Delta plans explicitly record:
 - `invalidatedSlices`;
 - `unchangedSlices`.
 
+`revise_task_requirements` accepts `planImpact="local"|"structural"`:
+- `local` preserves the existing PLAN for bounded corrections inside a slice;
+- `structural` marks the PLAN stale and blocks further implementation until delta planning completes.
+
 The planner receives the old PLAN plus the new durable requirements and resolved decisions. It should preserve unaffected slices rather than rereading/replanning the whole objective.
 
 ### Structured execution policy
