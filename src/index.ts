@@ -43,7 +43,7 @@ import { loadModelProfiles, modelProfilesPath, resolveModelProfile } from "./mod
 import { snapshotRepo } from "./git.js";
 import { aggregateRunTelemetry, attachTurnTelemetry, recommendRollover, safeUsageSnapshot } from "./telemetry.js";
 import { ensureCodegraph, makeCodegraphTool } from "./codegraph.js";
-import { makeReadonlyGitTool, parseScoutRoutingDecision, parseScoutCoordinationRisk, SCOUT_POLICY } from "./scout.js";
+import { makeReadonlyGitTool, parseScoutRoutingDecision, parseScoutCoordinationRisk, parseScoutDecisionFallback, SCOUT_POLICY } from "./scout.js";
 import { makeWriterFileTool, WRITER_POLICY } from "./writer.js";
 import { makeValidatorExecTool, parseFinalCoverage, parseValidationDecision, parseValidationFailure, parseValidationDecomposition, VALIDATOR_POLICY, type ValidatorCapability } from "./validator.js";
 import { commitScoped, prepareScopedCommit, pushScoped, releaseReceipt, tagAnnotated } from "./gitops.js";
@@ -80,6 +80,11 @@ const PREMIUM_PROBE_ABORT_AI_CREDITS = Math.max(PREMIUM_PROBE_TARGET_AI_CREDITS 
 const PREMIUM_PROBE_WARN_CALLS = Math.max(2, Number(process.env.ORCHESTRATOR_PREMIUM_PROBE_WARN_CALLS || 3));
 const PREMIUM_PROBE_ABORT_CALLS = Math.max(PREMIUM_PROBE_WARN_CALLS + 1, Number(process.env.ORCHESTRATOR_PREMIUM_PROBE_ABORT_CALLS || 5));
 const COORDINATION_PLANNER_THRESHOLD = Math.max(3, Math.min(12, Number(process.env.ORCHESTRATOR_COORDINATION_PLANNER_THRESHOLD || 5)));
+
+const SCOUT_DELTA_TARGET_AI_CREDITS = Math.max(0.5, Number(process.env.ORCHESTRATOR_SCOUT_DELTA_TARGET_AI_CREDITS || 2));
+const SCOUT_DELTA_ABORT_AI_CREDITS = Math.max(SCOUT_DELTA_TARGET_AI_CREDITS + 0.5, Number(process.env.ORCHESTRATOR_SCOUT_DELTA_ABORT_AI_CREDITS || 4));
+const SCOUT_DELTA_WARN_TOOL_CALLS = Math.max(8, Number(process.env.ORCHESTRATOR_SCOUT_DELTA_WARN_TOOL_CALLS || 15));
+const SCOUT_DELTA_ABORT_TOOL_CALLS = Math.max(SCOUT_DELTA_WARN_TOOL_CALLS + 5, Number(process.env.ORCHESTRATOR_SCOUT_DELTA_ABORT_TOOL_CALLS || 25));
 
 
 const EXPENSIVE_NO_EDIT_WARN_AI_CREDITS = Math.max(1, Number(process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_AI_CREDITS || 5));
@@ -623,6 +628,7 @@ async function sendWorkerTurn(
     expensiveImplementation?: boolean;
     cheapImplementation?: boolean;
     premiumProbe?: boolean;
+    scoutDelta?: boolean;
     usageBaselineNanoAiu?: number;
     profile?: string | null;
   } = {},
@@ -639,12 +645,13 @@ async function sendWorkerTurn(
   });
 
   let watchdogTimer: ReturnType<typeof setInterval> | null = null;
-  let abortKind: "expensive-no-edit" | "cheap-turn-governor" | "premium-probe-budget" | null = null;
+  let abortKind: "expensive-no-edit" | "cheap-turn-governor" | "premium-probe-budget" | "scout-delta-budget" | null = null;
   let expensiveSteeringSent = false;
   let cheapSteeringSent = false;
   let premiumProbeSteeringSent = false;
+  let scoutDeltaSteeringSent = false;
 
-  if ((options.expensiveImplementation || options.cheapImplementation || options.premiumProbe) && options.telemetry?.liveSnapshot) {
+  if ((options.expensiveImplementation || options.cheapImplementation || options.premiumProbe || options.scoutDelta) && options.telemetry?.liveSnapshot) {
     watchdogTimer = setInterval(async () => {
       try {
         const live = options.telemetry!.liveSnapshot!();
@@ -655,7 +662,7 @@ async function sendWorkerTurn(
         const compactions = Number(live?.compactions || 0);
         const toolCalls = Number(live?.toolCalls || 0);
         let currentTurnCredits = 0;
-        if (options.expensiveImplementation || options.premiumProbe) {
+        if (options.expensiveImplementation || options.premiumProbe || options.scoutDelta) {
           try {
             const usage = await safeUsageSnapshot(session);
             currentTurnCredits = Math.max(0, usage.totalNanoAiu - Number(options.usageBaselineNanoAiu || 0)) / 1e9;
@@ -711,6 +718,28 @@ async function sendWorkerTurn(
           }
         }
 
+        if (options.scoutDelta) {
+          if (
+            !scoutDeltaSteeringSent &&
+            (currentTurnCredits >= SCOUT_DELTA_TARGET_AI_CREDITS || toolCalls >= SCOUT_DELTA_WARN_TOOL_CALLS)
+          ) {
+            scoutDeltaSteeringSent = true;
+            try {
+              await session.send({
+                mode: "immediate",
+                prompt: `V4.5.3.1 delta-Scout governor: this follow-up has spent about ${currentTurnCredits.toFixed(2)} AI credits / ${toolCalls} tool calls. Stop broad discovery now. Answer only the new/changed questions using prior EVID/VALID/PLAN as authoritative prior knowledge. Emit SCOUT_OPEN_DECISIONS_JSON and ROUTING_DECISION from current evidence; do not remap the whole repository.`,
+              });
+            } catch {}
+          }
+          if (
+            !abortKind &&
+            (currentTurnCredits >= SCOUT_DELTA_ABORT_AI_CREDITS || toolCalls >= SCOUT_DELTA_ABORT_TOOL_CALLS)
+          ) {
+            abortKind = "scout-delta-budget";
+            try { await session.abort(); } catch {}
+          }
+        }
+
         if (options.cheapImplementation) {
           const pressureWarning =
             (modelCalls >= CHEAP_TURN_WARN_CALLS && elapsedMs >= CHEAP_TURN_WARN_MS) ||
@@ -749,6 +778,9 @@ async function sendWorkerTurn(
     if (abortKind === "premium-probe-budget") {
       throw new Error(`PREMIUM_PROBE_BUDGET_GUARD: bounded premium planning exceeded the V4.5.3 ceiling (${PREMIUM_PROBE_ABORT_AI_CREDITS} credits or ${PREMIUM_PROBE_ABORT_CALLS} model calls). No implementation edits were possible in this lane. Use existing evidence/partial plan; do not auto-start a full default worker.`);
     }
+    if (abortKind === "scout-delta-budget") {
+      throw new Error(`SCOUT_DELTA_BUDGET_GUARD: bounded follow-up Scout exceeded ${SCOUT_DELTA_ABORT_AI_CREDITS} credits or ${SCOUT_DELTA_ABORT_TOOL_CALLS} tool calls. Reuse prior evidence and the partial Scout result; do not start another broad Scout.`);
+    }
     if (abortKind === "cheap-turn-governor") {
       const live = options.telemetry?.liveSnapshot?.() || {};
       return {
@@ -785,6 +817,9 @@ Do not restart broad discovery. Run Validator/read-only diff inspection on the c
     }
     if (abortKind === "premium-probe-budget") {
       throw new Error(`PREMIUM_PROBE_BUDGET_GUARD: bounded premium planning exceeded the V4.5.3 ceiling (${PREMIUM_PROBE_ABORT_AI_CREDITS} credits or ${PREMIUM_PROBE_ABORT_CALLS} model calls). Preserve the latest validation/evidence packs and ask before any full default implementation. Original error: ${message}`);
+    }
+    if (abortKind === "scout-delta-budget") {
+      throw new Error(`SCOUT_DELTA_BUDGET_GUARD: bounded follow-up Scout exceeded ${SCOUT_DELTA_ABORT_AI_CREDITS} credits or ${SCOUT_DELTA_ABORT_TOOL_CALLS} tool calls. Preserve prior EVID/VALID/PLAN; do not repeat broad discovery. Original error: ${message}`);
     }
     if (abortKind === "cheap-turn-governor") {
       const live = options.telemetry?.liveSnapshot?.() || {};
