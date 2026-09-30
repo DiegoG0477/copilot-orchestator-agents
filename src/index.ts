@@ -3564,6 +3564,8 @@ BUDGET
         const probeConfirmsDefault = Boolean(
           currentPremiumPlan &&
           premiumPlanDecision === "default_required" &&
+          currentPremiumPlan.plan?.implementationReady === true &&
+          !(Array.isArray(currentPremiumPlan.plan?.externalEvidence) && currentPremiumPlan.plan.externalEvidence.length) &&
           currentPremiumPlan.plan?.defaultWork?.intendedSemanticChange &&
           currentPremiumPlan.plan?.defaultWork?.cheapLimitation
         );
@@ -3584,42 +3586,62 @@ BUDGET
       }
 
       const expensiveProfile = ["default", "deep", "fallback", "explicit"].includes(resolvedProfileName);
+      const premiumEnvelopeStatus = resolvedProfileName === "default" && currentPremiumPlan
+        ? await premiumExecutionAuthorizationStatus(workspace, durableTask, currentPremiumPlan)
+        : null;
+      let premiumEnvelopeUsed = false;
       let verifiedEscalationContract: typeof escalationContract | null = null;
       if (expensiveProfile) {
         const expectedCode = resolvedProfileName === "deep" ? "route_deep" : "route_default";
         if (!routingDecision) {
-          throw new Error(`Starting a new expensive implementation lane (${resolvedProfileName}) requires a NEW user decision. Create request_decision(category='escalation', requiresFreshUserReply=true), present it to the user, wait for a new reply, then resolve it with ${expectedCode} and pass routingDecisionId.`);
+          if (resolvedProfileName === "default" && premiumEnvelopeStatus?.allowed) {
+            premiumEnvelopeUsed = true;
+          } else {
+            throw new Error(`Starting a new expensive implementation lane (${resolvedProfileName}) requires a NEW user decision, unless a still-valid default envelope exists for the exact current PLAN. Create request_decision(category='escalation', requiresFreshUserReply=true), or explicitly authorize an envelope with resolutionCode='authorize_default_envelope'.`);
+          }
         }
-        if (routingDecision.category !== "escalation" || routingDecision.requiresFreshUserReply !== true || routingDecision.freshUserReplyConfirmed !== true) {
-          throw new Error("Expensive implementation lanes require an escalation decision explicitly marked and confirmed from a fresh user reply. Earlier/general authorization is not reusable.");
-        }
-        if (routingDecision.resolutionCode !== expectedCode) {
-          throw new Error(`Expensive profile ${resolvedProfileName} requires resolutionCode='${expectedCode}', got '${routingDecision.resolutionCode || "none"}'.`);
-        }
-        const latestPriorImplementation = [...implementationWorkers]
-          .sort((a, b) => Date.parse(b.updatedAt || "") - Date.parse(a.updatedAt || ""))[0];
-        if (latestPriorImplementation && Date.parse(routingDecision.createdAt || "") <= Date.parse(latestPriorImplementation.updatedAt || "")) {
-          throw new Error(`Escalation decision ${routingDecision.id} predates the latest implementation result. Ask the user again after showing the latest cheap/default outcome; each NEW expensive lane needs a fresh decision.`);
+        if (routingDecision) {
+          if (routingDecision.category !== "escalation" || routingDecision.requiresFreshUserReply !== true || routingDecision.freshUserReplyConfirmed !== true) {
+            throw new Error("Expensive implementation lanes require an escalation decision explicitly marked and confirmed from a fresh user reply. Earlier/general authorization is not reusable.");
+          }
+          if (routingDecision.resolutionCode !== expectedCode) {
+            throw new Error(`Expensive profile ${resolvedProfileName} requires resolutionCode='${expectedCode}', got '${routingDecision.resolutionCode || "none"}'.`);
+          }
+          const latestPriorImplementation = [...implementationWorkers]
+            .sort((a, b) => Date.parse(b.updatedAt || "") - Date.parse(a.updatedAt || ""))[0];
+          if (latestPriorImplementation && Date.parse(routingDecision.createdAt || "") <= Date.parse(latestPriorImplementation.updatedAt || "")) {
+            throw new Error(`Escalation decision ${routingDecision.id} predates the latest implementation result. Ask the user again after showing the latest outcome, or use an explicitly authorized PLAN-scoped premium envelope.`);
+          }
         }
 
-        if (!escalationContract) {
-          throw new Error("Expensive implementation requires escalationContract with sourcePackId, targetSymbols, ownedPaths, intendedSemanticChange, and cheapLimitation. Sonnet/default/deep must not be used for open-ended discovery.");
+        let effectiveEscalationContract = escalationContract;
+        if (!effectiveEscalationContract && resolvedProfileName === "default" && currentPremiumPlan?.plan?.defaultWork) {
+          effectiveEscalationContract = {
+            sourcePackId: currentPremiumPlan.id,
+            targetSymbols: currentPremiumPlan.plan.defaultWork.targetSymbols || [],
+            ownedPaths: currentPremiumPlan.plan.defaultWork.ownedPaths || [],
+            intendedSemanticChange: currentPremiumPlan.plan.defaultWork.intendedSemanticChange || "",
+            cheapLimitation: currentPremiumPlan.plan.defaultWork.cheapLimitation || "",
+          };
         }
-        const sourcePack = escalationContract.sourcePackId.startsWith("VALID-")
-          ? await loadValidationPack(workspace, escalationContract.sourcePackId)
-          : escalationContract.sourcePackId.startsWith("EVID-")
-            ? await loadEvidencePack(workspace, escalationContract.sourcePackId)
-            : escalationContract.sourcePackId.startsWith("PLAN-")
-              ? await loadPremiumProbePack(workspace, escalationContract.sourcePackId)
+        if (!effectiveEscalationContract) {
+          throw new Error("Expensive implementation requires an escalation contract. A current implementation-ready PLAN can auto-hydrate it; otherwise pass sourcePackId/targetSymbols/ownedPaths/intendedSemanticChange/cheapLimitation explicitly.");
+        }
+        const sourcePack = effectiveEscalationContract.sourcePackId.startsWith("VALID-")
+          ? await loadValidationPack(workspace, effectiveEscalationContract.sourcePackId)
+          : effectiveEscalationContract.sourcePackId.startsWith("EVID-")
+            ? await loadEvidencePack(workspace, effectiveEscalationContract.sourcePackId)
+            : effectiveEscalationContract.sourcePackId.startsWith("PLAN-")
+              ? await loadPremiumProbePack(workspace, effectiveEscalationContract.sourcePackId)
               : null;
         if (!sourcePack || sourcePack.taskId !== durableTask.id) {
-          throw new Error(`Escalation source pack ${escalationContract.sourcePackId} is missing or does not belong to task ${durableTask.id}.`);
+          throw new Error(`Escalation source pack ${effectiveEscalationContract.sourcePackId} is missing or does not belong to task ${durableTask.id}.`);
         }
         const currentPackIds = new Set([validationPack?.id, scoutEvidence?.id, currentPremiumPlan?.id].filter(Boolean));
-        if (!currentPackIds.has(escalationContract.sourcePackId)) {
-          throw new Error(`Escalation source pack ${escalationContract.sourcePackId} is stale. Use the current evidence/validation pack before spending an expensive lane.`);
+        if (!currentPackIds.has(effectiveEscalationContract.sourcePackId)) {
+          throw new Error(`Escalation source pack ${effectiveEscalationContract.sourcePackId} is stale. Use the current evidence/validation/PLAN before spending an expensive lane.`);
         }
-        verifiedEscalationContract = escalationContract;
+        verifiedEscalationContract = effectiveEscalationContract;
       }
 
       const resolvedAllowShell = allowShell ?? !expensiveProfile;
@@ -3648,6 +3670,20 @@ BUDGET
       const sessionId = `worker-${randomUUID()}`;
       const runId = `run-${randomUUID()}`;
       const createdAt = new Date().toISOString();
+
+      if (premiumEnvelopeUsed && durableTask.premiumExecutionAuthorization) {
+        durableTask = await updateTask({
+          workspace,
+          id: durableTask.id,
+          premiumExecutionAuthorization: {
+            ...durableTask.premiumExecutionAuthorization,
+            consumedLanes: Math.max(
+              Number(durableTask.premiumExecutionAuthorization.consumedLanes || 0) + 1,
+              Number(premiumEnvelopeStatus?.consumedLanes || 0) + 1,
+            ),
+          },
+        });
+      }
 
       await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, targetAiCredits: resolvedTargetAiCredits, plugins: pluginBundle.ids, readRoots: attachedReadRoots.map((r) => r.path), allowShell: resolvedAllowShell, planId: currentPremiumPlan?.id || null, planSliceKey: planSliceKey || null, escalationContract: verifiedEscalationContract, status: "running", createdAt, updatedAt: createdAt, lastCredits: 0, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
       await updateTask({ workspace, id: durableTask.id, workerSessionId: sessionId, status: "active" });
@@ -3757,7 +3793,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
           latestCredits: aiCredits,
           workerSessionId: sessionId,
         });
-        await saveRun(workspace, { runId, kind: "worker.spawn", sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", profile: resolvedProfileName, model: resolvedModel, aiCredits, telemetry, planId: currentPremiumPlan?.id || null, planSliceKey: planSliceKey || null, needsApproval, cheapGovernorTriggered, pendingDecisionId: pendingDecision?.id || null, baselineSnapshotId: baseline, answer, createdAt, finishedAt: new Date().toISOString() });
+        await saveRun(workspace, { runId, kind: "worker.spawn", sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", profile: resolvedProfileName, model: resolvedModel, aiCredits, telemetry, planId: currentPremiumPlan?.id || null, planSliceKey: planSliceKey || null, premiumExecutionAuthorizationUsed: premiumEnvelopeUsed, premiumExecutionAuthorizationDecisionId: premiumEnvelopeUsed ? durableTask.premiumExecutionAuthorization?.decisionId || null : null, needsApproval, cheapGovernorTriggered, pendingDecisionId: pendingDecision?.id || null, baselineSnapshotId: baseline, answer, createdAt, finishedAt: new Date().toISOString() });
         return textResult({ taskId: durableTask.id, sessionId, runId, profile: resolvedProfileName, model: resolvedModel, repo: resolvedRepo, targetAiCredits: resolvedTargetAiCredits, plugins: pluginBundle.ids, readRoots: attachedReadRoots.map((r) => r.path), aiCredits, usage: compactTelemetry(telemetry), cheapGovernorTriggered, needsApproval, pendingDecision, baselineSnapshotId: baseline, guidance: cheapGovernorTriggered ? "Cheap turn was intentionally bounded. Validate the current slice before any continuation; do not restart discovery." : null, result: answer });
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
