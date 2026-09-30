@@ -467,6 +467,7 @@ async function sendWorkerTurn(
   options: {
     telemetry?: { liveSnapshot?: () => any } | null;
     expensiveImplementation?: boolean;
+    cheapImplementation?: boolean;
     profile?: string | null;
   } = {},
 ) {
@@ -474,30 +475,59 @@ async function sendWorkerTurn(
   if (sessionId) liveWorkerSessions.set(sessionId, session);
 
   let watchdogTimer: ReturnType<typeof setInterval> | null = null;
-  let watchdogAborted = false;
-  let steeringSent = false;
+  let abortKind: "expensive-no-edit" | "cheap-turn-governor" | null = null;
+  let expensiveSteeringSent = false;
+  let cheapSteeringSent = false;
 
-  if (options.expensiveImplementation && options.telemetry?.liveSnapshot) {
+  if ((options.expensiveImplementation || options.cheapImplementation) && options.telemetry?.liveSnapshot) {
     watchdogTimer = setInterval(async () => {
       try {
         const live = options.telemetry!.liveSnapshot!();
         const edits = Number(live?.toolCallsByName?.edit || 0) + Number(live?.toolCallsByName?.apply_patch || 0);
         const elapsedMs = Number(live?.elapsedMs || 0);
         const modelCalls = Number(live?.modelCalls || 0);
+        const contextPct = Number(live?.maxContextUtilizationPct || 0);
+        const compactions = Number(live?.compactions || 0);
 
-        if (!steeringSent && edits === 0 && modelCalls >= EXPENSIVE_NO_EDIT_WARN_CALLS && elapsedMs >= EXPENSIVE_NO_EDIT_WARN_MS) {
-          steeringSent = true;
-          try {
-            await session.send({
-              mode: "immediate",
-              prompt: `V4.4 expensive-worker watchdog: you have used ${modelCalls} model calls without any source edit. Do not continue broad discovery. Either make the already-justified bounded edit now, or stop and return a concise handoff with exact symbols/files and the concrete unresolved blocker. Do not run tests/builds just to consume the remaining budget.`,
-            });
-          } catch {}
+        if (options.expensiveImplementation) {
+          if (!expensiveSteeringSent && edits === 0 && modelCalls >= EXPENSIVE_NO_EDIT_WARN_CALLS && elapsedMs >= EXPENSIVE_NO_EDIT_WARN_MS) {
+            expensiveSteeringSent = true;
+            try {
+              await session.send({
+                mode: "immediate",
+                prompt: `V4.4 expensive-worker watchdog: you have used ${modelCalls} model calls without any source edit. Do not continue broad discovery. Either make the already-justified bounded edit now, or stop and return a concise handoff with exact symbols/files and the concrete unresolved blocker. Do not run tests/builds just to consume the remaining budget.`,
+              });
+            } catch {}
+          }
+          if (!abortKind && edits === 0 && modelCalls >= EXPENSIVE_NO_EDIT_ABORT_CALLS && elapsedMs >= EXPENSIVE_NO_EDIT_ABORT_MS) {
+            abortKind = "expensive-no-edit";
+            try { await session.abort(); } catch {}
+          }
         }
 
-        if (!watchdogAborted && edits === 0 && modelCalls >= EXPENSIVE_NO_EDIT_ABORT_CALLS && elapsedMs >= EXPENSIVE_NO_EDIT_ABORT_MS) {
-          watchdogAborted = true;
-          try { await session.abort(); } catch {}
+        if (options.cheapImplementation) {
+          const pressureWarning =
+            (modelCalls >= CHEAP_TURN_WARN_CALLS && elapsedMs >= CHEAP_TURN_WARN_MS) ||
+            (compactions >= 1 && modelCalls >= 16) ||
+            (contextPct >= 70 && modelCalls >= 16);
+          if (!cheapSteeringSent && pressureWarning) {
+            cheapSteeringSent = true;
+            try {
+              await session.send({
+                mode: "immediate",
+                prompt: `V4.4.4 cheap-turn governor: this bounded implementation turn is becoming too large (${modelCalls} model calls, ${Math.round(elapsedMs / 1000)}s, context ${contextPct.toFixed(1)}%, compactions ${compactions}). Finish the CURRENT smallest coherent edit/test-fixture slice now. Do not open new discovery fronts or add another subsystem. If material work remains, stop with a precise handoff: exact files/symbols changed, current invariant, remaining slice, and Validator commands. Preserve partial edits; do not try to finish the whole objective in one turn.`,
+              });
+            } catch {}
+          }
+
+          const severePressure =
+            (modelCalls >= CHEAP_TURN_ABORT_CALLS && elapsedMs >= CHEAP_TURN_ABORT_MS) ||
+            (compactions >= 1 && modelCalls >= CHEAP_TURN_COMPACTION_ABORT_CALLS) ||
+            (contextPct >= CHEAP_TURN_ABORT_CONTEXT_PCT && modelCalls >= CHEAP_TURN_COMPACTION_ABORT_CALLS);
+          if (!abortKind && severePressure) {
+            abortKind = "cheap-turn-governor";
+            try { await session.abort(); } catch {}
+          }
         }
       } catch {}
     }, 1500);
@@ -505,14 +535,20 @@ async function sendWorkerTurn(
 
   try {
     const result = await session.sendAndWait({ prompt }, WORKER_TURN_TIMEOUT_MS);
-    if (watchdogAborted) {
-      throw new Error(`Expensive implementation watchdog aborted profile '${options.profile || "unknown"}' after prolonged no-edit exploration. Re-route to Scout/cheap or ask the user before starting another expensive lane.`);
+    if (abortKind === "expensive-no-edit") {
+      throw new Error(`EXPENSIVE_NO_EDIT_WATCHDOG: profile '${options.profile || "unknown"}' was aborted after prolonged no-edit exploration. Re-route to Scout/cheap or ask the user before another expensive lane.`);
+    }
+    if (abortKind === "cheap-turn-governor") {
+      throw new Error(`CHEAP_TURN_GOVERNOR: profile '${options.profile || "cheap"}' was stopped after excessive single-turn model/context pressure. Preserve current edits, validate the current slice, then continue or roll over cheap with the durable handoff instead of restarting discovery.`);
     }
     return result;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    if (watchdogAborted) {
-      throw new Error(`Expensive implementation watchdog aborted profile '${options.profile || "unknown"}' after prolonged no-edit exploration. Preserve the handoff/state; do not auto-spawn or auto-rollover another Sonnet/default/deep lane. Original error: ${message}`);
+    if (abortKind === "expensive-no-edit") {
+      throw new Error(`EXPENSIVE_NO_EDIT_WATCHDOG: profile '${options.profile || "unknown"}' was aborted after prolonged no-edit exploration. Preserve state; do not auto-spawn or auto-rollover another expensive lane. Original error: ${message}`);
+    }
+    if (abortKind === "cheap-turn-governor") {
+      throw new Error(`CHEAP_TURN_GOVERNOR: cheap implementation was aborted to prevent a monolithic 50+ call turn. Existing repository edits are intentionally preserved. Run Validator/inspect the current slice before another cheap continuation. Original error: ${message}`);
     }
     if (/timeout|timed out/i.test(message)) {
       try { await session.abort(); } catch {}
