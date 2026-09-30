@@ -233,3 +233,68 @@ When the user corrects behavior while a worker is still running:
 1. `revise_task_requirements` with the COMPLETE authoritative acceptance criteria;
 2. `steer_worker` the exact live session immediately;
 3. do not wait for stale expensive work to finish and then pay another cleanup lane.
+
+
+# V4.4.3 deterministic operations hardening
+
+## Expanded safe Validator vocabulary
+Validator may now run additional deterministic read-only/check commands without generic shell:
+- Git: `remote -v`, `branch -vv`, read-only `tag --list/--sort`, `rev-list`, `ls-remote`, `show-ref`, `for-each-ref` in addition to existing status/diff/log/show/rev-parse/ls-files.
+- Formatting/static checks under `focused_tests`: `gofmt -d`; `ruff check` without `--fix`; `ruff format --check`; and exactly `make format-check`, `make architecture-check`, `make workspace-check`.
+
+Validator still cannot mutate refs, format files in-place, run arbitrary Make targets, install/package/deploy, or use generic shell.
+
+### Negative-result rule
+Before claiming a tag/image/file/ref does not exist, Validator must use two independent read-only checks. If a second check is unavailable, report UNRESOLVED rather than FAIL. If checks disagree, reconcile narrowly before concluding.
+
+## Deterministic Git / Release lane
+Do not use supervisor shell or an AI worker for routine authorized Git mutations when the deterministic tools can express the operation.
+
+Flow:
+```text
+Scout → exact path/hunk manifest
+Validator → staged/test evidence
+git_prepare_commit
+git_commit_scoped
+git_tag_annotated
+git_push_scoped
+Validator(finalValidation=true)
+git_release_receipt
+```
+
+The Git operator has no LLM call. It:
+- requires task-level durable authorization for commit/tag/push;
+- requires an exact expected HEAD;
+- rejects pre-existing staged changes, `git add .`, globs and paths outside the manifest;
+- supports exact full paths or exact one-path unified-diff hunks;
+- hashes the staged patch and refuses commit if the index changes after preparation;
+- never moves local/remote tags;
+- never force pushes;
+- preflights remote branch ancestry and verifies branch/tag refs after push;
+- writes every operation to `.orchestrator/git-operations.jsonl`.
+
+Use `git_release_receipt` for the authoritative list of commits/tags/pushes performed by this control plane.
+
+## Criterion-complete task finalization
+A narrow Validator STOP result is no longer sufficient to close engineering/mixed/investigation work.
+
+Run:
+```text
+spawn_validator(finalValidation=true, ...)
+```
+
+The final Validator must emit `FINAL_COVERAGE_JSON` with every current durable acceptance criterion exactly once as:
+- `pass` + concrete evidence;
+- `deferred` + evidence + explicit reason/dependency;
+- `fail` + evidence/reason.
+
+`finalize_task` rejects:
+- ordinary/narrow validation packs without final coverage;
+- stale requirement versions;
+- omitted criteria;
+- failed criteria;
+- deferred criteria without reasons;
+- validation older than the latest implementation or deterministic Git mutation;
+- running workers or pending task decisions.
+
+This prevents a final narrow check such as "image tag exists" from accidentally accepting a multi-front release task.
