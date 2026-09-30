@@ -13,6 +13,14 @@ function clip(value: unknown, max = 18000) {
   return text.length <= max ? text : text.slice(0, max) + "\n...[validator output truncated; narrow the command]";
 }
 
+function sanitizeOutput(program: string, args: string[], value: unknown) {
+  let text = String(value ?? "");
+  if (path.basename(program) === "git" && args[0] === "remote") {
+    text = text.replace(/(https?:\/\/)([^\s/@]+(?::[^\s/@]*)?)@/g, "$1***@");
+  }
+  return clip(text);
+}
+
 function safeRepoCwd(repo: string, relative?: string | null) {
   const root = path.resolve(repo);
   const cwd = relative ? path.resolve(root, relative) : root;
@@ -219,8 +227,8 @@ export function makeValidatorExecTool(repo: string, capabilities: ValidatorCapab
           program,
           args,
           cwd: runCwd,
-          stdout: clip(stdout),
-          stderr: clip(stderr),
+          stdout: sanitizeOutput(program, args, stdout),
+          stderr: sanitizeOutput(program, args, stderr),
         };
       } catch (error: any) {
         return {
@@ -231,8 +239,8 @@ export function makeValidatorExecTool(repo: string, capabilities: ValidatorCapab
           program,
           args,
           cwd: runCwd,
-          stdout: clip(error?.stdout),
-          stderr: clip(error?.stderr || error?.message),
+          stdout: sanitizeOutput(program, args, error?.stdout),
+          stderr: sanitizeOutput(program, args, error?.stderr || error?.message),
         };
       }
     },
