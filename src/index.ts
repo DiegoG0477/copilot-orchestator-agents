@@ -53,9 +53,24 @@ import { describeReadRoots, makeContextReadTool, resolveReadRoots, type ReadRoot
 import { buildSessionTrace, buildTaskTrace } from "./trace.js";
 import { buildGlobalUsageReport } from "./usage.js";
 import { PREMIUM_PROBE_POLICY, parsePremiumProbePlan } from "./premium.js";
+import { readMcpDiagnostics, recordDiagnosticCrash, recordDiagnosticEvent } from "./diagnostics.js";
 
 const MCP_INSTANCE_ID = `mcp-${randomUUID()}`;
 const MCP_STARTED_AT = new Date().toISOString();
+recordDiagnosticEvent("mcp.process.start", {
+  instanceId: MCP_INSTANCE_ID,
+  startedAt: MCP_STARTED_AT,
+  cwd: process.cwd(),
+  launchCwd: process.env.ORCHESTRATOR_LAUNCH_CWD || null,
+  contextRoot: process.env.ORCHESTRATOR_CONTEXT_ROOT || null,
+});
+process.on("uncaughtExceptionMonitor", (error) => {
+  recordDiagnosticCrash("mcp.uncaught_exception", error, { instanceId: MCP_INSTANCE_ID });
+});
+process.on("exit", (code) => {
+  recordDiagnosticEvent("mcp.process.exit", { instanceId: MCP_INSTANCE_ID, code });
+});
+
 const WORKER_TURN_TIMEOUT_MS = Math.max(60_000, Number(process.env.ORCHESTRATOR_WORKER_TURN_TIMEOUT_MS || 60 * 60 * 1000));
 const WORKER_BUDGET_RESERVE_CREDITS = Math.max(0.5, Number(process.env.ORCHESTRATOR_BUDGET_RESERVE_CREDITS || 2));
 const SCOUT_OUTPUT_MAX_CHARS = Math.max(6000, Number(process.env.ORCHESTRATOR_SCOUT_OUTPUT_MAX_CHARS || 18000));
@@ -91,11 +106,14 @@ async function getClient(): Promise<CopilotClient> {
   if (!clientStart) {
     clientStart = (async () => {
       const next = new CopilotClient();
+      recordDiagnosticEvent("copilot.client.starting", { instanceId: MCP_INSTANCE_ID });
       await next.start();
       client = next;
+      recordDiagnosticEvent("copilot.client.started", { instanceId: MCP_INSTANCE_ID });
       return next;
     })().catch((error) => {
       clientStart = null;
+      recordDiagnosticCrash("copilot.client.start_failed", error, { instanceId: MCP_INSTANCE_ID });
       throw error;
     });
   }
@@ -611,6 +629,14 @@ async function sendWorkerTurn(
 ) {
   const sessionId = String(session?.sessionId || "");
   if (sessionId) liveWorkerSessions.set(sessionId, session);
+  recordDiagnosticEvent("worker.turn.start", {
+    instanceId: MCP_INSTANCE_ID,
+    sessionId: sessionId || null,
+    profile: options.profile || null,
+    expensiveImplementation: Boolean(options.expensiveImplementation),
+    cheapImplementation: Boolean(options.cheapImplementation),
+    premiumProbe: Boolean(options.premiumProbe),
+  });
 
   let watchdogTimer: ReturnType<typeof setInterval> | null = null;
   let abortKind: "expensive-no-edit" | "cheap-turn-governor" | "premium-probe-budget" | null = null;
@@ -738,9 +764,22 @@ Do not restart broad discovery. Run Validator/read-only diff inspection on the c
         },
       };
     }
+    recordDiagnosticEvent("worker.turn.finish", {
+      instanceId: MCP_INSTANCE_ID,
+      sessionId: sessionId || null,
+      profile: options.profile || null,
+      abortKind,
+    });
     return result;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+    recordDiagnosticEvent("worker.turn.error", {
+      instanceId: MCP_INSTANCE_ID,
+      sessionId: sessionId || null,
+      profile: options.profile || null,
+      abortKind,
+      message: message.slice(0, 4000),
+    });
     if (abortKind === "expensive-no-edit") {
       throw new Error(`EXPENSIVE_NO_EDIT_WATCHDOG: profile '${options.profile || "unknown"}' was aborted after prolonged no-edit exploration. Preserve state; do not auto-spawn or auto-rollover another expensive lane. Original error: ${message}`);
     }
@@ -5080,6 +5119,22 @@ ${message}`, {
   );
 
   server.registerTool(
+    "mcp_diagnostics",
+    {
+      description: "Read durable MCP/process/transport diagnostics from ~/.local/state/copilot-orchestrator. Local/free; use after Transport closed or an MCP restart.",
+      inputSchema: z.object({
+        limit: z.number().int().min(1).max(500).default(80),
+      }),
+    },
+    async ({ limit }) => textResult({
+      currentInstanceId: MCP_INSTANCE_ID,
+      currentStartedAt: MCP_STARTED_AT,
+      liveWorkerSessionIds: [...liveWorkerSessions.keys()],
+      ...readMcpDiagnostics(limit),
+    }),
+  );
+
+  server.registerTool(
     "model_profiles",
     { description: "Show logical worker profiles configured for the orchestrator and the config file path. Does not start a worker.", inputSchema: z.object({}) },
     async () => {
@@ -5138,6 +5193,7 @@ function shutdown(signal: string) {
   // during /mcp reload. Do not await Copilot SDK teardown here: the durable
   // worker/session IDs can be resumed after the MCP process restarts, and a
   // synchronous exit guarantees the stdio pipe closes immediately.
+  recordDiagnosticEvent("mcp.signal_exit", { instanceId: MCP_INSTANCE_ID, signal, liveWorkerSessionIds: [...liveWorkerSessions.keys()] });
   console.error(`copilot-workers MCP exiting immediately on ${signal}`);
   process.exit(0);
 }
@@ -5145,7 +5201,11 @@ process.once("SIGTERM", () => shutdown("SIGTERM"));
 process.once("SIGINT", () => shutdown("SIGINT"));
 process.once("SIGHUP", () => shutdown("SIGHUP"));
 
-void serveStdio(buildServer);
+void serveStdio(buildServer).catch((error) => {
+  recordDiagnosticCrash("mcp.serve_stdio_failed", error, { instanceId: MCP_INSTANCE_ID });
+  console.error("copilot-workers MCP serveStdio failed:", error);
+  process.exitCode = 1;
+});
 const startupRepo = process.env.ORCHESTRATOR_REPO || null;
 const startupContextRoot = process.env.ORCHESTRATOR_CONTEXT_ROOT || process.env.ORCHESTRATOR_LAUNCH_CWD || process.cwd();
 console.error(`copilot-workers MCP v1.4.7 ready; instance=${MCP_INSTANCE_ID}; repo=${startupRepo || "(unselected)"}; contextRoot=${startupContextRoot}; workspace=${resolveWorkspace()}; models=${modelProfilesPath()}`);
