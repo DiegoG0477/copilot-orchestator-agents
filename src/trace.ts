@@ -22,13 +22,14 @@ function clip(value: unknown, max = 600) {
 
 function validationDecision(run: AnyRun) {
   if (run.recommendedAction) return String(run.recommendedAction);
-  const match = String(run.answer || "").match(/^VALIDATION_DECISION:\s*(stop|writer|cheap|default|deep|user_decision)\s*$/gim);
+  const match = String(run.answer || "").match(/^VALIDATION_DECISION:\s*(stop|writer|cheap|decompose|premium_probe|default|deep|user_decision)\s*$/gim);
   return match?.at(-1)?.split(":").at(-1)?.trim().toLowerCase() || null;
 }
 
 function runOutcome(run: AnyRun) {
   if (run.error) return "error";
   if (run.cheapGovernorTriggered) return "cheap_governor";
+  if (run.kind === "worker.premium_probe") return run.premiumProbeDecision || "planned";
   if (run.kind?.startsWith("worker.validator")) return validationDecision(run) || "validated";
   if (/rollover/.test(String(run.kind || ""))) return "rollover";
   return "completed";
@@ -38,11 +39,25 @@ function workerLike(run: AnyRun) {
   return String(run.kind || "").startsWith("worker.");
 }
 
+function quotaSnapshotUsed(snapshot: AnyRun | null | undefined) {
+  if (!snapshot) return null;
+  const premium = snapshot.premiumInteractions || snapshot.premium_interactions || snapshot["premium_interactions"];
+  const used = premium?.usedRequests;
+  return typeof used === "number" && Number.isFinite(used) ? used : null;
+}
+
+function quotaSnapshotReset(snapshot: AnyRun | null | undefined) {
+  if (!snapshot) return null;
+  const premium = snapshot.premiumInteractions || snapshot.premium_interactions || snapshot["premium_interactions"];
+  return premium?.resetDate ? String(premium.resetDate) : null;
+}
+
 export function buildSessionTrace(
   allRuns: AnyRun[],
   messagesBack = 1,
   detail: "compact" | "full" = "compact",
   includeResults = false,
+  currentAccountQuota: AnyRun | null = null,
 ) {
   const markers = allRuns
     .filter((run) => run.kind === "supervisor.turn")
@@ -51,7 +66,7 @@ export function buildSessionTrace(
   if (!markers.length) {
     return {
       found: false,
-      error: "No V4.5 supervisor turn markers exist yet. Start new work through the V4.5 orchestrate skill/agent, then trace it.",
+      error: "No V4.5+ supervisor turn markers exist yet. Start new work through the orchestrate skill/agent, then trace it.",
       messagesBack,
       markerCount: 0,
     };
@@ -89,9 +104,15 @@ export function buildSessionTrace(
   let scoutAfterValidator = 0;
   let cheapGovernorTriggers = 0;
   let rolloverRuns = 0;
+  let preauthorizedRolloverRuns = 0;
   let failedRuns = 0;
   let repeatedFailureFingerprints = 0;
+  let validatorToCheapCycles = 0;
+  let repairChainDepth = 0;
+  let currentRepairChainDepth = 0;
+  let creditsInRepairChains = 0;
   const failureFingerprints: Record<string, number> = {};
+  const criterionOccurrences: Record<string, number> = {};
 
   for (let i = 0; i < workerRuns.length; i++) {
     const run = workerRuns[i];
@@ -101,20 +122,41 @@ export function buildSessionTrace(
     if (run.error) failedRuns += 1;
     if (run.cheapGovernorTriggered) cheapGovernorTriggers += 1;
     if (/rollover/.test(String(run.kind || ""))) rolloverRuns += 1;
+    if (run.rolloverAuthorizationUsed) preauthorizedRolloverRuns += 1;
 
     if (run.kind?.startsWith("worker.validator")) {
       const action = validationDecision(run);
-      if (["cheap", "default", "deep"].includes(String(action))) validatorImplementationRoutes += 1;
+      if (["cheap", "decompose", "premium_probe", "default", "deep"].includes(String(action))) validatorImplementationRoutes += 1;
       const next = workerRuns[i + 1];
       if (next?.role === "scout") scoutAfterValidator += 1;
       const fingerprint = String(run.validationFailure?.fingerprint || run.failure?.fingerprint || "").trim();
       if (fingerprint) add(failureFingerprints, fingerprint, 1);
+      for (const key of (run.validationFailure?.criterionKeys || run.failure?.criterionKeys || [])) {
+        const normalized = String(key || "").trim();
+        if (normalized) add(criterionOccurrences, normalized, 1);
+      }
+
+      const nextIsCheapImplementation =
+        next &&
+        (next.role === "implementation" || (!next.role && next.profile === "cheap")) &&
+        next.profile === "cheap" &&
+        ["cheap", "decompose"].includes(String(action));
+      if (nextIsCheapImplementation) {
+        validatorToCheapCycles += 1;
+        currentRepairChainDepth += 1;
+        repairChainDepth = Math.max(repairChainDepth, currentRepairChainDepth);
+        creditsInRepairChains += credits + n(next.telemetry?.usage?.aiCredits ?? next.aiCredits);
+      } else {
+        currentRepairChainDepth = 0;
+      }
     }
   }
 
   for (const count of Object.values(failureFingerprints)) {
     if (count > 1) repeatedFailureFingerprints += count - 1;
   }
+  const acceptanceCriterionReworkCount = Object.values(criterionOccurrences)
+    .reduce((sum, count) => sum + Math.max(0, count - 1), 0);
 
   const runs = workerRuns.map((run) => {
     const base: Record<string, any> = {
@@ -122,7 +164,7 @@ export function buildSessionTrace(
       kind: run.kind ?? null,
       taskId: run.taskId ?? null,
       sessionId: run.sessionId ?? null,
-      role: run.role ?? (run.profile === "validator" ? "validator" : run.profile === "scout" ? "scout" : run.profile === "writer" ? "writer" : "implementation"),
+      role: run.role ?? (run.profile === "validator" ? "validator" : run.profile === "scout" ? "scout" : run.profile === "writer" ? "writer" : run.profile === "premium_probe" ? "planner" : "implementation"),
       profile: run.profile ?? null,
       model: run.model ?? null,
       startedAt: run.createdAt ?? null,
@@ -132,10 +174,18 @@ export function buildSessionTrace(
       modelCalls: run.telemetry?.usage?.modelCalls ?? null,
       toolCalls: run.telemetry?.tools?.total ?? null,
       toolFailures: run.telemetry?.tools?.failures ?? null,
+      validationCheckFailures: run.telemetry?.tools?.validationCheckFailures ?? null,
+      toolInfrastructureFailures: run.telemetry?.tools?.infrastructureFailures ?? null,
+      editFailures: run.telemetry?.tools?.editFailures ?? null,
+      toolTimeouts: run.telemetry?.tools?.timeouts ?? null,
       contextPct: run.telemetry?.context?.maxUtilizationPct ?? null,
       compactions: run.telemetry?.context?.compactions ?? null,
       outcome: runOutcome(run),
       validationFailure: run.validationFailure ?? run.failure ?? null,
+      validationDecomposition: run.validationDecomposition ?? null,
+      premiumProbeDecision: run.premiumProbeDecision ?? null,
+      premiumProbePackId: run.premiumProbePackId ?? null,
+      rolloverAuthorizationUsed: run.rolloverAuthorizationUsed ?? false,
     };
     if (detail === "full") {
       base.inputTokens = run.telemetry?.usage?.inputTokens ?? null;
@@ -153,15 +203,56 @@ export function buildSessionTrace(
     return base;
   });
 
+  const startQuota = startMarker.accountQuota || null;
+  const endQuota = nextMarker?.accountQuota || (!nextMarker ? currentAccountQuota : null);
+  const startUsed = quotaSnapshotUsed(startQuota);
+  const endUsed = quotaSnapshotUsed(endQuota);
+  const startReset = quotaSnapshotReset(startQuota);
+  const endReset = quotaSnapshotReset(endQuota);
+  let quotaReconciliation: AnyRun = {
+    available: false,
+    reason: startUsed == null
+      ? "start_marker_has_no_account_quota_snapshot"
+      : endUsed == null
+        ? "end_account_quota_snapshot_unavailable"
+        : startReset && endReset && startReset !== endReset
+          ? "quota_reset_changed_inside_selection"
+          : "unknown",
+  };
+  if (
+    startUsed != null &&
+    endUsed != null &&
+    (!startReset || !endReset || startReset === endReset)
+  ) {
+    const accountDeltaUnits = endUsed - startUsed;
+    quotaReconciliation = {
+      available: true,
+      quotaKey: "premium_interactions",
+      sdkCounterField: "usedRequests",
+      startUsed,
+      endUsed,
+      accountDeltaUnits,
+      locallyAttributedCredits: aggregate.totals.aiCredits,
+      unattributedUnits: accountDeltaUnits - aggregate.totals.aiCredits,
+      resetDate: endReset || startReset || null,
+      note: "SDK account quota names this counter premium_interactions.usedRequests. Compare it with local AI-credit attribution as a reconciliation signal; do not assume units are interchangeable on every Copilot plan/runtime.",
+    };
+  }
+
   const flags: string[] = [];
   if (scoutAfterValidator > 0) flags.push(`${scoutAfterValidator} Validator→Scout bounce(s): inspect whether FIX_PACK could route directly to cheap.`);
-  if (repeatedFailureFingerprints > 0) flags.push(`${repeatedFailureFingerprints} repeated validation failure fingerprint(s): possible rework loop.`);
+  if (repeatedFailureFingerprints > 0) flags.push(`${repeatedFailureFingerprints} repeated validation failure fingerprint(s): possible same-root-cause loop.`);
   if (cheapGovernorTriggers > 0) flags.push(`${cheapGovernorTriggers} cheap governor trigger(s): slice may still be too broad.`);
-  if (aggregate.totals.toolFailures > 0) flags.push(`${aggregate.totals.toolFailures} tool failure(s) observed.`);
+  if (aggregate.totals.toolInfrastructureFailures > 0) flags.push(`${aggregate.totals.toolInfrastructureFailures} tool infrastructure failure(s) observed.`);
+  if (aggregate.totals.editFailures > 0) flags.push(`${aggregate.totals.editFailures} edit/write failure(s) observed.`);
+  if (aggregate.totals.toolTimeouts > 0) flags.push(`${aggregate.totals.toolTimeouts} tool timeout(s) observed.`);
+  if (quotaReconciliation.available && Math.abs(n(quotaReconciliation.unattributedUnits)) >= 1) {
+    flags.push(`Account/local usage mismatch: ${n(quotaReconciliation.unattributedUnits).toFixed(2)} quota units are not locally attributed in this trace window.`);
+  }
 
   return {
     found: true,
-    formatVersion: 1,
+    formatVersion: 2,
     selection: {
       messagesBack: depth,
       markerId: startMarker.runId,
@@ -175,18 +266,25 @@ export function buildSessionTrace(
     models: aggregate.models,
     creditsByRole,
     creditsByProfile,
+    quotaReconciliation,
     efficiency: {
       validatorImplementationRoutes,
       scoutAfterValidator,
       cheapGovernorTriggers,
       rolloverRuns,
+      preauthorizedRolloverRuns,
       failedRuns,
       repeatedFailureFingerprints,
+      validatorToCheapCycles,
+      repairChainDepth,
+      creditsInRepairChains,
+      acceptanceCriterionReworkCount,
+      criterionOccurrences,
       flags,
     },
     runs,
     note: detail === "compact"
-      ? "Compact V4.5 trace omits raw worker answers and high-cardinality tool/model detail. Re-run with detail=full or includeResults=true only when diagnosis needs it."
-      : "Full V4.5 trace includes token/cache/tool breakdown but still avoids full raw worker transcripts unless includeResults=true.",
+      ? "Compact V4.5.1 trace omits raw worker answers and high-cardinality tool/model detail. Validation-check failures are separated from infrastructure/edit/timeouts. Re-run with detail=full or includeResults=true only when diagnosis needs it."
+      : "Full V4.5.1 trace includes token/cache/tool breakdown but still avoids full raw worker transcripts unless includeResults=true.",
   };
 }
