@@ -1811,9 +1811,10 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         allowWithoutEvidenceReason: z.string().optional().describe("Required only when deliberately validating a precisely known target without a prior scout pack."),
         routingDecisionId: z.string().optional().describe("Resolved user decision with resolutionCode='route_validator' when overriding a scout route that did not recommend validator."),
         finalValidation: z.boolean().default(false).describe("When true, Validator must cover every current durable task acceptance criterion in FINAL_COVERAGE_JSON. Required before finalize_task for non-documentation work."),
+        readRoots: z.array(z.string()).default([]).describe("Optional explicit READ-ONLY supporting files/directories/sibling repos available through context_read."),
       }),
     },
-    async ({ workspace, repo, taskId, taskTitle, objectiveKey, instruction, capabilities, acceptanceCriteria, allowWithoutEvidenceReason, routingDecisionId, finalValidation }) => {
+    async ({ workspace, repo, taskId, taskTitle, objectiveKey, instruction, capabilities, acceptanceCriteria, allowWithoutEvidenceReason, routingDecisionId, finalValidation, readRoots }) => {
       const resolvedRepo = resolveRepoPath(repo);
       const validatorProfile = await resolveModelProfile("validator");
       const resolvedMaxAiCredits = Math.max(30, validatorProfile.maxAiCredits ?? 30);
@@ -1834,9 +1835,19 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
           repo: resolvedRepo,
           status: "active",
           acceptanceCriteria,
+          supportingReadRoots: readRoots.map(resolveSupportPath),
+        });
+      }
+      if (readRoots.length) {
+        durableTask = await updateTask({
+          workspace,
+          id: durableTask.id,
+          supportingReadRootsToAdd: readRoots.map(resolveSupportPath),
         });
       }
 
+      const attachedReadRoots = await effectiveReadRoots(durableTask, readRoots);
+      const attachedPackContext = await durablePackContext(workspace, durableTask.id, instruction, { includeLatest: true, maxEach: 6500 });
       const scoutEvidence = await latestEvidencePackForTask(workspace, durableTask.id);
       const validationAuthorization = await validationAuthorizationStatus(workspace, durableTask, capabilities);
       if (validationAuthorization.auth?.enabled && !validationAuthorization.allowed && validationAuthorization.reason === "task_validation_budget_exhausted") {
@@ -1883,6 +1894,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         maxAiCredits: resolvedMaxAiCredits,
         targetAiCredits: validatorTargetAiCredits,
         validatorCapabilities: validatorCaps,
+        readRoots: attachedReadRoots.map((r) => r.path),
         status: "running",
         createdAt,
         updatedAt: createdAt,
@@ -1893,7 +1905,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       await updateTask({ workspace, id: durableTask.id, workerSessionId: sessionId, status: "active" });
 
       const copilot = await getClient();
-      const capability = workerSessionTools("validator", resolvedRepo, [], validatorCaps);
+      const capability = workerSessionTools("validator", resolvedRepo, [], validatorCaps, true, attachedReadRoots);
       const session = await copilot.createSession({
         sessionId,
         model: validatorProfile.model,
@@ -1927,8 +1939,16 @@ ${(durableTask.constraints || []).map((x) => `- ${x}`).join("\n") || "- None."}
 REPOSITORY BASELINE
 ${baseline || "None."}
 
+READ-ONLY SUPPORT ROOTS
+${describeReadRoots(attachedReadRoots)}
+${attachedReadRoots.length ? "Use context_read only for these attached supporting roots. Validator remains non-mutating." : ""}
+
+DURABLE EVIDENCE / VALIDATION PACKS
+${attachedPackContext}
+These packs are injected automatically, including any EVID-/VALID-* ids explicitly named in the validation instruction.
+
 SCOUT EVIDENCE PACK
-${scoutEvidence ? clip(scoutEvidence.content, 10000) : `- None. Direct-validation reason: ${allowWithoutEvidenceReason}`}
+${scoutEvidence ? clip(scoutEvidence.content, 8000) : `- None. Direct-validation reason: ${allowWithoutEvidenceReason}`}
 
 VALIDATION INSTRUCTION
 ${instruction}
@@ -1990,6 +2010,7 @@ COST TARGET
           maxAiCredits: resolvedMaxAiCredits,
           targetAiCredits: validatorTargetAiCredits,
           validatorCapabilities: validatorCaps,
+          readRoots: attachedReadRoots.map((r) => r.path),
           status: "completed",
           createdAt,
           updatedAt: new Date().toISOString(),
@@ -2038,6 +2059,7 @@ COST TARGET
           evidencePackId: scoutEvidence?.id || null,
           validationPackId: validation.id,
           recommendedAction: validation.recommendedAction,
+          readRoots: attachedReadRoots.map((r) => r.path),
           finalValidation,
           finalCoverageComplete: Boolean(validation.finalCoverage),
           validationAuthorization: validationAuthorization.auth ? {
@@ -2068,6 +2090,7 @@ COST TARGET
           maxAiCredits: resolvedMaxAiCredits,
           targetAiCredits: validatorTargetAiCredits,
           validatorCapabilities: validatorCaps,
+          readRoots: attachedReadRoots.map((r) => r.path),
           status: "failed",
           createdAt,
           updatedAt: new Date().toISOString(),
