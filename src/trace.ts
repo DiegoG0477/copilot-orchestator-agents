@@ -105,6 +105,9 @@ export function buildSessionTrace(
   let cheapGovernorTriggers = 0;
   let rolloverRuns = 0;
   let preauthorizedRolloverRuns = 0;
+  let premiumEnvelopeRuns = 0;
+  let externalEvidencePlannerRuns = 0;
+  let implementationReadyPlannerRuns = 0;
   let failedRuns = 0;
   let repeatedFailureFingerprints = 0;
   let validatorToCheapCycles = 0;
@@ -123,6 +126,9 @@ export function buildSessionTrace(
     if (run.cheapGovernorTriggered) cheapGovernorTriggers += 1;
     if (/rollover/.test(String(run.kind || ""))) rolloverRuns += 1;
     if (run.rolloverAuthorizationUsed) preauthorizedRolloverRuns += 1;
+    if (run.premiumExecutionAuthorizationUsed) premiumEnvelopeRuns += 1;
+    if (run.kind === "worker.premium_probe" && run.premiumProbeDecision === "external_evidence_required") externalEvidencePlannerRuns += 1;
+    if (run.kind === "worker.premium_probe" && run.implementationReady === true) implementationReadyPlannerRuns += 1;
 
     if (run.kind?.startsWith("worker.validator")) {
       const action = validationDecision(run);
@@ -185,7 +191,13 @@ export function buildSessionTrace(
       validationDecomposition: run.validationDecomposition ?? null,
       premiumProbeDecision: run.premiumProbeDecision ?? null,
       premiumProbePackId: run.premiumProbePackId ?? null,
+      implementationReady: run.implementationReady ?? null,
+      externalEvidenceCount: run.externalEvidenceCount ?? null,
+      planningMode: run.planningMode ?? null,
+      planId: run.planId ?? null,
+      planSliceKey: run.planSliceKey ?? null,
       rolloverAuthorizationUsed: run.rolloverAuthorizationUsed ?? false,
+      premiumExecutionAuthorizationUsed: run.premiumExecutionAuthorizationUsed ?? false,
     };
     if (detail === "full") {
       base.inputTokens = run.telemetry?.usage?.inputTokens ?? null;
@@ -283,6 +295,9 @@ export function buildSessionTrace(
       cheapGovernorTriggers,
       rolloverRuns,
       preauthorizedRolloverRuns,
+      premiumEnvelopeRuns,
+      externalEvidencePlannerRuns,
+      implementationReadyPlannerRuns,
       failedRuns,
       repeatedFailureFingerprints,
       validatorToCheapCycles,
