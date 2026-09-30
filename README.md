@@ -2012,3 +2012,142 @@ The operator refuses broad staging, unexpected HEAD/index changes, force pushes,
 `spawn_validator(finalValidation=true)` must cover every current acceptance criterion in structured `FINAL_COVERAGE_JSON`. `finalize_task` accepts only a criterion-complete current pack and also checks that it is newer than the latest implementation and deterministic Git operation.
 
 V4.4.3 exposes **40 MCP tools**.
+
+
+## V4.4.4 / 1.4.4 — bounded small-model scaling
+
+V4.4.4 is based on the ~90–100 minute Spotify Soloist run in which Sonnet was no longer the dominant expense, but cheap/MAI accumulated most of the AI credits. The largest cheap turn grew to dozens of model calls and millions of input tokens. This patch focuses on keeping small models inside the high-signal conditions where they perform best.
+
+### Cheap-turn governor
+
+Cheap implementation remains the default tier, but a single cheap turn is no longer expected to finish a broad objective.
+
+Default governor thresholds:
+
+```text
+steer around:
+  20 model calls
+  90 seconds
+  or early context/compaction pressure
+
+hard stop around:
+  36 model calls + 210 seconds
+  or compaction/context pressure around the configured boundary
+```
+
+The first threshold injects an immediate instruction to close the CURRENT coherent slice and return an exact remainder. Severe pressure aborts the turn while preserving edits and returns `CHEAP_TURN_GOVERNOR_HANDOFF`; telemetry is still persisted.
+
+The follow-up workflow is:
+
+```text
+cheap bounded slice
+→ Validator/read-only diff
+→ PASS/precise failure
+→ continue or fresh cheap rollover for exact remainder
+```
+
+not:
+
+```text
+cheap
+→ 70+ model-call monolithic loop
+```
+
+Environment overrides:
+```text
+ORCHESTRATOR_CHEAP_TURN_WARN_CALLS=20
+ORCHESTRATOR_CHEAP_TURN_ABORT_CALLS=36
+ORCHESTRATOR_CHEAP_TURN_WARN_MS=90000
+ORCHESTRATOR_CHEAP_TURN_ABORT_MS=210000
+ORCHESTRATOR_CHEAP_TURN_ABORT_CONTEXT_PCT=82
+ORCHESTRATOR_CHEAP_TURN_COMPACTION_ABORT_CALLS=28
+```
+
+### Incremental Scout
+
+Later Scout passes on the same task automatically receive the latest EVIDENCE_PACK and VALIDATION_PACK and are explicitly instructed to inspect only the new/unresolved delta.
+
+`forceFullRescan=true` is reserved for evidence known to be stale/corrupt or invalidated by a material architectural change.
+
+This reduces repeated repo archaeology as tasks become larger and longer-lived.
+
+### Automatic durable-pack injection
+
+The orchestrator now resolves durable pack ids rather than relying on physical Copilot-session memory.
+
+If a continuation/rollover/Validator/implementation instruction mentions an `EVID-*` or `VALID-*`, its contents are injected into the prompt when it belongs to that task. Latest packs are also included where appropriate.
+
+This prevents wasting a worker turn on “I cannot see EVID-xxxx”.
+
+### Correct routing semantics
+
+Routing now distinguishes authorization from model tier:
+
+```text
+route_cheap      → cheap implementation
+route_validator  → deterministic Validator override
+route_default    → default/Sonnet
+route_deep       → deep
+```
+
+`route_default` is no longer the fake token for a worker that actually uses cheap.
+
+When Scout returns `user_decision`, the original fresh user-resolved scope/architecture/workflow decision can satisfy the gate directly for cheap or Validator. Default/deep retain V4.4.2's separate fresh escalation requirement.
+
+### Read-only multi-repo supporting roots
+
+Tasks can persist `supportingReadRoots`; worker calls can add `readRoots`.
+
+Supporting roots are made available through a worker-local custom tool:
+
+```text
+context_read
+```
+
+It supports bounded read/list/grep over explicitly attached files/directories while enforcing canonical-path containment. It cannot edit or execute anything in those roots.
+
+Example:
+
+```text
+primary repo:
+  gateway-core
+
+READ-ONLY support:
+  /home/diego/zombie-tv-project/resources/spotify-proposal.md
+  /home/diego/zombie-tv-project/gateway-full
+  /home/diego/zombie-tv-project/gateway-edge
+```
+
+The worker still edits only its primary repository. This is intended for real multi-repo workspaces where specifications, packaging and sibling implementations are relevant context but not edit targets.
+
+### Durable validation envelopes
+
+For a user-authorized validation phase, prefer `set_validation_authorization` with exact capabilities and a task-level AI-credit ceiling. Validator can then perform the bounded test/read-only loop without repeated micro-decisions until the envelope is exhausted.
+
+### Combined V4.4.4 path
+
+```text
+project_context / objective
+↓
+CODE_PROFILE
+↓
+Scout (incremental + support roots)
+↓
+Validator when deterministic evidence is needed
+↓
+cheap ONE bounded implementation slice
+↓
+Validator
+↓
+repeat exact cheap slice if necessary
+↓
+fresh user-approved Sonnet only for a demonstrated cheap limitation
+↓
+deterministic Git operator
+↓
+Validator(finalValidation=true)
+↓
+finalize_task
+```
+
+V4.4.4 keeps **40 MCP control-plane tools**. `context_read` is a worker-local restricted tool and therefore does not increase the `/mcp` control-plane count.
