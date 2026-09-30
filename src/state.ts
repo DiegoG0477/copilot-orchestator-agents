@@ -161,6 +161,7 @@ export function statePaths(workspace?: string) {
     baselines: path.join(root, "baselines"),
     evidence: path.join(root, "evidence"),
     validations: path.join(root, "validations"),
+    gitOps: path.join(root, "git-operations.jsonl"),
     codeProfile: path.join(root, "code-profile.json"),
   };
 }
@@ -191,6 +192,7 @@ export async function ensureStateDirs(workspace?: string) {
   await mkdir(p.validations, { recursive: true });
   if (!(await exists(p.workers))) await writeJson(p.workers, { workers: [] });
   if (!(await exists(p.taskEvents))) await writeFile(p.taskEvents, "", "utf8");
+  if (!(await exists(p.gitOps))) await writeFile(p.gitOps, "", "utf8");
   if (!(await exists(p.decisions))) await writeFile(p.decisions, "# Sprint decisions\n\n", "utf8");
   return p;
 }
@@ -590,6 +592,7 @@ export async function saveEvidencePack(workspace: string | undefined, input: {
     content: input.content,
     usage: input.usage ?? null,
     recommendedAction: input.recommendedAction || "unknown",
+    finalCoverage: input.finalCoverage ?? null,
   };
   await writeJson(path.join(p.evidence, `${evidenceId}.json`), value);
   await updateTask({ workspace, id: input.taskId, latestEvidencePackId: evidenceId });
@@ -609,6 +612,43 @@ export async function latestEvidencePackForTask(workspace: string | undefined, t
   return loadEvidencePack(workspace, task.latestEvidencePackId);
 }
 
+export type GitOperationReceipt = {
+  id: string;
+  taskId?: string | null;
+  kind: "prepare_commit" | "commit" | "tag" | "push";
+  repo: string;
+  createdAt: string;
+  data: Record<string, unknown>;
+};
+
+export async function recordGitOperation(workspace: string | undefined, input: Omit<GitOperationReceipt, "id" | "createdAt">) {
+  const p = await ensureStateDirs(workspace);
+  const receipt: GitOperationReceipt = {
+    id: `GITOP-${randomUUID().slice(0, 8)}`,
+    createdAt: now(),
+    ...input,
+  };
+  await appendFile(p.gitOps, JSON.stringify(receipt) + "\n", "utf8");
+  return receipt;
+}
+
+export async function listGitOperations(workspace?: string, taskId?: string) {
+  const p = await ensureStateDirs(workspace);
+  const raw = await readFile(p.gitOps, "utf8");
+  const out: GitOperationReceipt[] = [];
+  for (const line of raw.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    try {
+      const value = JSON.parse(trimmed) as GitOperationReceipt;
+      if (!taskId || value.taskId === taskId) out.push(value);
+    } catch {
+      // Ignore malformed historical receipt lines rather than breaking the ledger.
+    }
+  }
+  return out.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
 export async function saveValidationPack(workspace: string | undefined, input: {
   taskId: string;
   sessionId: string;
@@ -617,6 +657,16 @@ export async function saveValidationPack(workspace: string | undefined, input: {
   content: string;
   usage?: Record<string, unknown> | null;
   recommendedAction?: "stop" | "writer" | "default" | "deep" | "user_decision" | "unknown";
+  finalCoverage?: {
+    requirementVersion: number;
+    criteria: Array<{
+      index: number;
+      criterion: string;
+      status: "pass" | "deferred" | "fail";
+      evidence: string;
+      reason?: string | null;
+    }>;
+  } | null;
 }) {
   const p = await ensureStateDirs(workspace);
   const validationId = `VALID-${randomUUID().slice(0, 8)}`;
