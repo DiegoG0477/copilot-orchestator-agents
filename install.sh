@@ -95,9 +95,10 @@ AG_MCP="$HOME/.gemini/config/mcp_config.json"
 AG_AGENT="$HOME/.gemini/config/agents/copilot-orchestrator/agent.md"
 AG_SKILL="$HOME/.gemini/antigravity-cli/skills/orchestrate/SKILL.md"
 AG_TRACE_SKILL="$HOME/.gemini/antigravity-cli/skills/orch-trace/SKILL.md"
+AG_USAGE_SKILL="$HOME/.gemini/antigravity-cli/skills/orch-usage/SKILL.md"
 AG_SETTINGS="$HOME/.gemini/antigravity-cli/settings.json"
-mkdir -p "$(dirname "$AG_MCP")" "$(dirname "$AG_AGENT")" "$(dirname "$AG_SKILL")" "$(dirname "$AG_TRACE_SKILL")" "$(dirname "$AG_SETTINGS")"
-backup "$AG_MCP"; backup "$AG_AGENT"; backup "$AG_SKILL"; backup "$AG_TRACE_SKILL"; backup "$AG_SETTINGS"
+mkdir -p "$(dirname "$AG_MCP")" "$(dirname "$AG_AGENT")" "$(dirname "$AG_SKILL")" "$(dirname "$AG_TRACE_SKILL")" "$(dirname "$AG_USAGE_SKILL")" "$(dirname "$AG_SETTINGS")"
+backup "$AG_MCP"; backup "$AG_AGENT"; backup "$AG_SKILL"; backup "$AG_TRACE_SKILL"; backup "$AG_USAGE_SKILL"; backup "$AG_SETTINGS"
 python3 - "$AG_MCP" "$MCP_BIN" "$SPRINTS_ROOT" "$MODELS_CONFIG" <<'PY'
 import json, os, sys
 p, command, sprints_root, models = sys.argv[1:]
@@ -143,6 +144,7 @@ PY
 cp "$INSTALL_DIR/integrations/antigravity/agent.md" "$AG_AGENT"
 cp "$INSTALL_DIR/integrations/antigravity/SKILL.md" "$AG_SKILL"
 cp "$INSTALL_DIR/integrations/antigravity/trace/SKILL.md" "$AG_TRACE_SKILL"
+cp "$INSTALL_DIR/integrations/antigravity/usage/SKILL.md" "$AG_USAGE_SKILL"
 python3 - "$AG_SETTINGS" <<'PY'
 import json, os, sys
 p=sys.argv[1]
@@ -160,7 +162,7 @@ if 'mcp(*)' in perms.get('ask',[]):
 PY
 # Generated MCP schemas are only a cache; delete this server's old cache so V4.5 is rediscovered.
 rm -rf "$HOME/.gemini/antigravity-cli/mcp/copilot-workers" 2>/dev/null || true
-ok "Antigravity MCP + agent + /orchestrate + /orch-trace skills configured"
+ok "Antigravity MCP + agent + /orchestrate + /orch-trace + /orch-usage skills configured"
 
 log "6/9 Configuring Codex profile-only mode"
 CODEX_HOME_DIR="${CODEX_HOME:-$HOME/.codex}"
@@ -168,8 +170,9 @@ CODEX_MAIN="$CODEX_HOME_DIR/config.toml"
 CODEX_PROFILE="$CODEX_HOME_DIR/orchestrator.config.toml"
 CODEX_SKILL="$CODEX_HOME_DIR/skills/orchestrate/SKILL.md"
 CODEX_TRACE_SKILL="$CODEX_HOME_DIR/skills/orch-trace/SKILL.md"
-mkdir -p "$(dirname "$CODEX_PROFILE")" "$(dirname "$CODEX_SKILL")" "$(dirname "$CODEX_TRACE_SKILL")"
-backup "$CODEX_MAIN"; backup "$CODEX_PROFILE"; backup "$CODEX_SKILL"; backup "$CODEX_TRACE_SKILL"
+CODEX_USAGE_SKILL="$CODEX_HOME_DIR/skills/orch-usage/SKILL.md"
+mkdir -p "$(dirname "$CODEX_PROFILE")" "$(dirname "$CODEX_SKILL")" "$(dirname "$CODEX_TRACE_SKILL")" "$(dirname "$CODEX_USAGE_SKILL")"
+backup "$CODEX_MAIN"; backup "$CODEX_PROFILE"; backup "$CODEX_SKILL"; backup "$CODEX_TRACE_SKILL"; backup "$CODEX_USAGE_SKILL"
 # Remove only a legacy global copilot-workers definition so `codex` is normal and
 # `codex-orchestrator` is the explicit toggle.
 if [[ -f "$CODEX_MAIN" ]]; then
@@ -217,7 +220,8 @@ ORCHESTRATOR_CHEAP_TURN_ABORT_TOOL_CALLS = "60"
 EOM
 cp "$INSTALL_DIR/integrations/codex/SKILL.md" "$CODEX_SKILL"
 cp "$INSTALL_DIR/integrations/codex/trace/SKILL.md" "$CODEX_TRACE_SKILL"
-ok "Codex profile + \$orchestrate + \$orch-trace skills configured"
+cp "$INSTALL_DIR/integrations/codex/usage/SKILL.md" "$CODEX_USAGE_SKILL"
+ok "Codex profile + \$orchestrate + \$orch-trace + \$orch-usage skills configured"
 
 log "7/9 Cleaning old live MCP workers"
 # Do not kill Antigravity/Codex themselves; only old orchestrator children.
