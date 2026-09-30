@@ -456,3 +456,87 @@ For performance analysis of a whole engineering task use:
 - Antigravity: `/orch-trace task <TASK-ID> full`
 
 Do not use a large messagesBack number as a substitute for task scope.
+
+
+# V4.5.3 — evidence-ready premium work and recovery
+
+## Evidence readiness before premium implementation
+A premium/default lane is not justified merely because the remainder is broad or non-decomposable.
+
+A current PLAN must satisfy ALL of:
+- `decision="default_required"`
+- `implementationReady=true`
+- `externalEvidence=[]`
+- every listed preparatory cheap slice has been implemented, Validator-clean, and persisted with `complete_plan_slice`
+
+If the planner returns `external_evidence_required`:
+- do NOT open default/Sonnet;
+- present/gather the exact `externalEvidence[]` items from one of the PLAN's acceptable sources (official docs, source code, or bounded runtime experiment);
+- safe PLAN cheap prep slices may still run using `planSliceKey`;
+- attach/persist the new evidence and use `spawn_premium_probe(mode="delta", priorPlanId=...)`.
+
+Do not send a premium implementation worker to discover an unknown external CLI/API/device contract.
+
+## Hybrid PLAN execution
+A `default_required` PLAN may also include `slices[]`.
+That means:
+
+```text
+cheap prep slice
+→ Validator
+→ complete_plan_slice
+→ next dependency-ready cheap prep
+→ Validator
+→ complete_plan_slice
+→ default remainder
+```
+
+Never skip listed prep slices and never interpret `default_required` as “ignore the cheap slices”.
+
+When spawning a planned cheap worker, pass the exact `planSliceKey`. The MCP enforces dependencies and rejects completed/unknown slices.
+
+## Localized post-default defects
+When Validator finds a defect with `localized=true` and `rootCauseKnown=true`, route the FIX_PACK directly to `cheap`, even if the global PLAN still has a default remainder.
+
+Examples:
+- argv secret exposure in one launcher symbol;
+- one readiness/fail-closed check;
+- fixture/auth error;
+- bounded composition regression.
+
+Do NOT run another premium planner for a localized/root-known repair.
+
+## Premium no-edit guard
+Default/Sonnet implementation is governed by actual turn-local credits as well as calls/time.
+With zero source edits, the MCP steers around ~5 credits and abort-watches around ~8. If the worker discovers missing external evidence instead of an editable implementation boundary, preserve the handoff and return to evidence/planning rather than rolling premium discovery indefinitely.
+
+## Optional default execution envelope
+If the user explicitly wants repeated default contexts for one exact implementation-ready PLAN, create a fresh escalation decision with:
+
+`resolutionCode="authorize_default_envelope"`
+
+then call `set_premium_execution_authorization`.
+
+The envelope may bound:
+- maxDefaultLanes
+- maxAiCredits
+- an explicit stopping condition
+
+Within it, default soft-target/cap pressure should produce an authorized fresh rollover instead of another approval prompt.
+
+The envelope is invalid if the PLAN changes, external evidence becomes required, the route stops being default-ready, or its lane/credit limits are exhausted. It never authorizes deep or new scope.
+
+## Durable task hydration
+For an existing taskId, do not redundantly reconstruct repo/objective after context compaction. `spawn_worker` hydrates omitted repo/objectiveKey from the durable task and rejects only conflicting values.
+
+## Transport closed
+After `Transport closed`:
+- never spawn a duplicate worker;
+- reconnect/restart the MCP/client as needed;
+- call `mcp_diagnostics`;
+- then inspect `worker_status`, `worker_registry`, or `wait_worker`.
+
+Diagnostics are persisted under `~/.local/state/copilot-orchestrator/` as `mcp-events.jsonl` and `last-crash.json`.
+
+## Account quota telemetry
+Do not subtract `premium_interactions.usedRequests` from local AI credits. They are not guaranteed to be synchronous or the same unit. Use `reconciliationStatus` only as a correlation/observability signal.
