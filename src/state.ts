@@ -592,7 +592,6 @@ export async function saveEvidencePack(workspace: string | undefined, input: {
     content: input.content,
     usage: input.usage ?? null,
     recommendedAction: input.recommendedAction || "unknown",
-    finalCoverage: input.finalCoverage ?? null,
   };
   await writeJson(path.join(p.evidence, `${evidenceId}.json`), value);
   await updateTask({ workspace, id: input.taskId, latestEvidencePackId: evidenceId });
