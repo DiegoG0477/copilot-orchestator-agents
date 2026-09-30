@@ -1980,3 +1980,35 @@ fallback    30 → 45
 ```
 
 For expensive lanes, an extension itself requires a fresh escalation decision. The goal is to preserve a healthy cached session when worthwhile without exposing the first Sonnet call to an automatic 45–50 credit runaway.
+
+
+## V4.4.3 / 1.4.3 — deterministic operations hardening
+
+V4.4.3 comes from a 40-minute real multi-repo run that used ~14 Copilot AI credits but exposed control-plane friction: safe Git/format checks were rejected by Validator, a negative Docker lookup briefly contradicted the actual image inventory, supervisor shell performed commit/tag/push, and a narrow final validation pack could technically close a much broader task.
+
+### Safe Validator expansion
+Read-only Git now includes remote/branch/tag/ref inventory, plus `rev-list` and `ls-remote`. Focused checks now include `gofmt -d`, Ruff check/format-check, and the exact Make targets `format-check`, `architecture-check`, and `workspace-check`.
+
+Negative absence claims require two independent checks or remain UNRESOLVED.
+
+### Zero-AI deterministic Git operator
+New MCP tools:
+```text
+git_prepare_commit
+git_commit_scoped
+git_tag_annotated
+git_push_scoped
+git_release_receipt
+```
+
+These tools perform deterministic Git mutations directly; no Copilot model is called.
+
+The operator refuses broad staging, unexpected HEAD/index changes, force pushes, moving tags, and unapproved task scope. Operations are durably recorded in:
+```text
+<workspace>/.orchestrator/git-operations.jsonl
+```
+
+### Complete final validation
+`spawn_validator(finalValidation=true)` must cover every current acceptance criterion in structured `FINAL_COVERAGE_JSON`. `finalize_task` accepts only a criterion-complete current pack and also checks that it is newer than the latest implementation and deterministic Git operation.
+
+V4.4.3 exposes **40 MCP tools**.
