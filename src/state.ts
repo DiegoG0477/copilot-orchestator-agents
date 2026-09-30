@@ -664,6 +664,7 @@ export async function saveEvidencePack(workspace: string | undefined, input: {
   usage?: Record<string, unknown> | null;
   recommendedAction?: "stop" | "writer" | "validator" | "default" | "deep" | "user_decision" | "unknown";
   coordinationRisk?: Record<string, unknown> | null;
+  decisionFallback?: Record<string, unknown> | null;
 }) {
   const p = await ensureStateDirs(workspace);
   const evidenceId = `EVID-${randomUUID().slice(0, 8)}`;
@@ -680,6 +681,7 @@ export async function saveEvidencePack(workspace: string | undefined, input: {
     usage: input.usage ?? null,
     recommendedAction: input.recommendedAction || "unknown",
     coordinationRisk: input.coordinationRisk ?? null,
+    decisionFallback: input.decisionFallback ?? null,
   };
   await writeJson(path.join(p.evidence, `${evidenceId}.json`), value);
   await updateTask({ workspace, id: input.taskId, latestEvidencePackId: evidenceId });
