@@ -1676,8 +1676,12 @@ When the user changes to a materially different technical objective (for example
       if (!slice) throw new Error(`Slice '${sliceKey}' is not present in PLAN ${planId}`);
       const validation = await loadValidationPack(workspace, validationPackId);
       if (!validation || validation.taskId !== taskId) throw new Error(`Unknown validation pack ${validationPackId} for task ${taskId}`);
-      if (!["stop", "writer"].includes(String(validation.recommendedAction || ""))) {
-        throw new Error(`Validation ${validationPackId} recommends '${validation.recommendedAction || "unknown"}'; slice cannot be marked complete.`);
+      const validationAction = String(validation.recommendedAction || "");
+      const successfulSliceValidation =
+        !validation.failure &&
+        !["cheap", "deep", "user_decision", "unknown"].includes(validationAction);
+      if (!successfulSliceValidation) {
+        throw new Error(`Validation ${validationPackId} does not establish a clean slice boundary (action='${validationAction || "unknown"}', failure=${validation.failure ? "present" : "none"}).`);
       }
       const sliceRuns = (await listRuns(workspace)).filter((run) =>
         run.taskId === taskId &&
@@ -3703,6 +3707,9 @@ BUDGET
 
       const turnTelemetry = attachTurnTelemetry(session);
       const usageBefore = await safeUsageSnapshot(session);
+      const selectedPlanSlice = currentPremiumPlan && planSliceKey
+        ? (currentPremiumPlan.plan?.slices || []).find((item: any) => item.key === planSliceKey) || null
+        : null;
 
       try {
         const prompt = `${WORKER_POLICY}
@@ -3748,10 +3755,19 @@ VALIDATION PACK
 ${validationPack ? clip(validationPack.content, 6500) : "- None."}
 
 IMPLEMENTATION PLAN
-${currentPremiumPlan ? clip(currentPremiumPlan.content, 8500) : "- None."}
-${currentPremiumPlan && premiumPlanDecision === "cheap_slices"
-  ? "V4.5.2: implement ONLY one PLAN slice that matches TASK. Preserve dependencies, doNotChange invariants and commitBucket. Do not reinterpret the whole objective."
-  : ""}
+${currentPremiumPlan ? JSON.stringify({
+  id: currentPremiumPlan.id,
+  decision: currentPremiumPlan.plan?.decision,
+  implementationReady: currentPremiumPlan.plan?.implementationReady ?? null,
+  selectedSlice: selectedPlanSlice,
+  defaultWork: resolvedProfileName === "default" ? currentPremiumPlan.plan?.defaultWork || null : null,
+  completedSlices: [...completedSliceKeys],
+}, null, 2) : "- None."}
+${selectedPlanSlice
+  ? "V4.5.3: implement ONLY selectedSlice. Dependencies are already validated. Preserve doNotChange and commitBucket; do not reinterpret the whole objective."
+  : localizedValidatorFix
+    ? "V4.5.3: this is a localized Validator FIX_PACK after prior implementation. Fix exactly the localized root cause; the global PLAN remains valid and does not need another premium probe."
+    : ""}
 
 EXPLICITLY REFERENCED DURABLE PACKS
 ${explicitlyReferencedPacks}
