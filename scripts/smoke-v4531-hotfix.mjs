@@ -1,0 +1,39 @@
+#!/usr/bin/env node
+import { strict as assert } from "node:assert";
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+import { parseScoutDecisionFallback } from "../dist/scout.js";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, "..");
+const install = await readFile(path.join(root, "install.sh"), "utf8");
+const launcher = await readFile(path.join(root, "bin", "mcp-launcher.mjs"), "utf8");
+
+const heredoc = install.match(/cat > "\$CODEX_PROFILE" <<EOM\n([\s\S]*?)\nEOM/);
+assert.ok(heredoc, "Codex profile heredoc not found");
+const envSection = heredoc[1].split("[mcp_servers.copilot-workers.env]")[1] || "";
+const tomlKeys = [...envSection.matchAll(/^([A-Z0-9_]+)\s*=/gm)].map((m) => m[1]);
+assert.equal(new Set(tomlKeys).size, tomlKeys.length, "duplicate Codex TOML env key");
+assert.match(heredoc[1], /env_vars = \["ORCHESTRATOR_SESSION_CWD"\]/);
+assert.match(heredoc[1], /ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_CALLS = "3"/);
+assert.match(heredoc[1], /ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_CALLS = "5"/);
+assert.doesNotMatch(heredoc[1], /ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_CALLS = "4"/);
+assert.doesNotMatch(heredoc[1], /ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_CALLS = "7"/);
+
+const agEnv = install.match(/'env':\{\n([\s\S]*?)\n  \},/);
+assert.ok(agEnv, "Antigravity env dictionary not found");
+const agKeys = [...agEnv[1].matchAll(/'([A-Z0-9_]+)'\s*:/g)].map((m) => m[1]);
+assert.equal(new Set(agKeys).size, agKeys.length, "duplicate Antigravity env key");
+
+assert.match(install, /export ORCHESTRATOR_SESSION_CWD=/);
+assert.match(launcher, /sessionCwd \|\| inheritedPwd \|\| processCwd/);
+
+const fallback = parseScoutDecisionFallback(
+  'SCOUT_OPEN_DECISIONS_JSON: {"decisions":[{"key":"event-contract","category":"architecture","question":"Use generic pause events?","options":["generic","scheduled+origin"],"recommendation":"generic","reason":"quick pause currently masquerades as scheduled"},{"key":"legacy-route","category":"workflow","question":"Remove legacy finalize route now?","options":["remove","defer"],"recommendation":"defer","reason":"client usage is not verified"}],"externalEvidence":[{"key":"realtime-consumer","question":"Which event fields does realtime consume?","acceptableSources":["source code","official contract"],"reason":"downstream source is outside current read roots"}]}'
+);
+assert.ok(fallback);
+assert.equal(fallback.decisions.length, 2);
+assert.equal(fallback.externalEvidence.length, 1);
+
+process.stdout.write("V4.5.3.1 hotfix smoke passed\n");
