@@ -259,11 +259,73 @@ ORCHESTRATOR_CHEAP_TURN_WARN_TOOL_CALLS = "35"
 ORCHESTRATOR_CHEAP_TURN_ABORT_TOOL_CALLS = "60"
 EOM
 python3 - "$CODEX_PROFILE" <<'PY'
-import sys, tomllib
+import re, sys
 p=sys.argv[1]
-with open(p, "rb") as f:
-    tomllib.load(f)
-print(f"Validated TOML: {p}")
+lines=open(p,encoding='utf-8').read().splitlines()
+section=None
+seen={}
+for n,line in enumerate(lines,1):
+    m=re.match(r'^\s*\[([^]]+)\]\s*
+cp "$INSTALL_DIR/integrations/codex/SKILL.md" "$CODEX_SKILL"
+cp "$INSTALL_DIR/integrations/codex/trace/SKILL.md" "$CODEX_TRACE_SKILL"
+cp "$INSTALL_DIR/integrations/codex/usage/SKILL.md" "$CODEX_USAGE_SKILL"
+ok "Codex profile + \$orchestrate + \$orch-trace + \$orch-usage skills configured"
+
+log "7/9 Cleaning old live MCP workers"
+# Do not kill Antigravity/Codex themselves; only old orchestrator children.
+pkill -KILL -f 'copilot-orchestrator-demo-v2.*src/index\.ts' 2>/dev/null || true
+pkill -KILL -f 'copilot-orchestrator-v3.*bin/mcp-launcher\.mjs' 2>/dev/null || true
+pkill -KILL -f 'copilot-orchestrator-v3.*dist/index\.js' 2>/dev/null || true
+pkill -KILL -f 'copilot-orchestrator-v4.*bin/mcp-launcher\.mjs' 2>/dev/null || true
+pkill -KILL -f 'copilot-orchestrator-v4.*dist/index\.js' 2>/dev/null || true
+rm -rf "$HOME/.gemini/antigravity-cli/mcp/copilot-workers" 2>/dev/null || true
+ok "Killed stale orchestrator MCP processes and cleared only the copilot-workers Antigravity schema cache"
+
+log "8/9 Local smoke checks"
+python3 -m json.tool "$AG_MCP" >/dev/null
+python3 -m json.tool "$AG_SETTINGS" >/dev/null
+(
+ cd "$INSTALL_DIR"
+ npm run smoke:compact >/dev/null
+ npm run smoke:v451 >/dev/null
+ npm run smoke:v452 >/dev/null
+ npm run smoke:v453 >/dev/null
+ npm run smoke:v4531 >/dev/null
+)
+ok "JSON/TOML configs and V4.5.1–V4.5.3.1 regression smokes are valid"
+
+log "9/9 Finished"
+printf '\nCopilot Orchestrator V4.5.3.1 (%s) installed.\n' "$VERSION"
+printf '  Code:           %s\n' "$INSTALL_DIR"
+printf '  MCP:            %s\n' "$MCP_BIN"
+printf '  Profiles:       %s\n' "$MODELS_CONFIG"
+printf '  Sprint root:    %s\n' "$SPRINTS_ROOT"
+printf '  Backups:        %s\n' "$BACKUP_ROOT"
+printf '\nNext steps on a NEW laptop:\n'
+printf '  1) If Copilot is not logged in: run `copilot`, then `/login`.\n'
+printf '  2) Run: copilot-orchestrator configure-models\n'
+printf '  3) Run: copilot-orchestrator doctor\n'
+printf '  4) Fully restart `agy` and Codex sessions.\n'
+printf '\nAntigravity: launch `agy-orchestrator` for copilot-orchestrator + auto-approved permissions, or use normal agy + /agents.\n'
+printf 'Codex:       launch `codex-orchestrator` (Full Access), verify /mcp, then use $orchestrate for explicit delegation.\n'
+printf '\nIf Antigravity hits the old exit-status-143 reload bug, V4.5.3.1 uses the signal-aware launcher and clears only the copilot-workers MCP schema cache.\n'
+, line)
+    if m:
+        section=m.group(1).strip()
+        seen.setdefault(section,set())
+        continue
+    m=re.match(r'^\s*([A-Za-z0-9_.-]+)\s*=', line)
+    if not m or section is None:
+        continue
+    key=m.group(1)
+    bucket=seen.setdefault(section,set())
+    if key in bucket:
+        raise SystemExit(f"Duplicate TOML key in [{section}] at line {n}: {key}")
+    bucket.add(key)
+required='mcp_servers.copilot-workers.env'
+if required not in seen:
+    raise SystemExit(f"Missing TOML section [{required}]")
+print(f"Validated generated TOML keys: {p}")
 PY
 cp "$INSTALL_DIR/integrations/codex/SKILL.md" "$CODEX_SKILL"
 cp "$INSTALL_DIR/integrations/codex/trace/SKILL.md" "$CODEX_TRACE_SKILL"
