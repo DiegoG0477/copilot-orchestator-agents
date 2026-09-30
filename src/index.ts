@@ -4140,6 +4140,7 @@ ${message}`, {
             content: answer,
             usage: compactTelemetry(telemetry),
             recommendedAction: parseScoutRoutingDecision(answer),
+            coordinationRisk: parseScoutCoordinationRisk(answer, COORDINATION_PLANNER_THRESHOLD),
           })
         : null;
       const priorValidationForContinue = workerRole === "validator" && durableTaskId
