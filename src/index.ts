@@ -1373,9 +1373,13 @@ When the user changes to a materially different technical objective (for example
         status: "active",
         blockedReason: null,
       });
+      const existingPlan = await latestPremiumProbePackForTask(workspace, taskId);
       return textResult({
         task,
-        guidance: "Requirements reconciled and versioned. If a worker turn is currently running, call steer_worker immediately with the exact sessionId so it receives the correction mid-turn instead of finishing stale work.",
+        stalePlanId: existingPlan?.id || null,
+        guidance: existingPlan
+          ? `Requirements reconciled to v${task.requirementVersion}. PLAN ${existingPlan.id} is now stale. If a worker is live, steer only to stop/avoid conflicting edits; then run spawn_premium_probe(mode='delta', priorPlanId='${existingPlan.id}') so unchanged slices are preserved and invalidated slices are replanned.`
+          : "Requirements reconciled and versioned. If a worker turn is currently running, call steer_worker immediately with the exact sessionId so it receives the correction mid-turn instead of finishing stale work.",
       });
     },
   );
@@ -3196,6 +3200,13 @@ BUDGET
       const currentPlan = planIsCurrent ? premiumProbePack : null;
       const currentPlanDecision = String(currentPlan?.plan?.decision || "");
       const currentPlanOpenDecisions = Array.isArray(currentPlan?.plan?.openDecisions) ? currentPlan.plan.openDecisions : [];
+
+      if (
+        premiumProbePack &&
+        Number(premiumProbePack.requirementVersion || 0) < Number(durableTask.requirementVersion || 1)
+      ) {
+        throw new Error(`V4.5.2 plan-staleness gate: PLAN ${premiumProbePack.id} was created for requirement v${premiumProbePack.requirementVersion || "unknown"}, current task is v${durableTask.requirementVersion || 1}. Run spawn_premium_probe(mode='delta', priorPlanId='${premiumProbePack.id}') before further implementation.`);
+      }
 
       if (coordinationRisk?.requiresPlanning && !validationPack && !currentPlan) {
         throw new Error(`V4.5.2 planning gate: Scout coordination risk ${coordinationRisk.score} >= ${coordinationRisk.threshold}. Run spawn_premium_probe(mode='preimplementation') on EVID ${scoutEvidence?.id} before starting ANY implementation worker.`);
