@@ -17,8 +17,11 @@ await mkdir(sprints, { recursive: true });
 execFileSync("git", ["init", "-q", childRepo]);
 
 let stderr = "";
+let stdoutBuffer = "";
 let exited = false;
 let exitCode = null;
+const responses = new Map();
+
 const child = spawn(process.execPath, [path.join(root, "bin", "mcp-launcher.mjs")], {
   cwd: container,
   env: {
@@ -28,28 +31,80 @@ const child = spawn(process.execPath, [path.join(root, "bin", "mcp-launcher.mjs"
   },
   stdio: ["pipe", "pipe", "pipe"],
 });
+
 child.stderr.setEncoding("utf8");
+child.stdout.setEncoding("utf8");
 child.stderr.on("data", (chunk) => { stderr += chunk; });
+child.stdout.on("data", (chunk) => {
+  stdoutBuffer += chunk;
+  for (;;) {
+    const nl = stdoutBuffer.indexOf("\n");
+    if (nl < 0) break;
+    const line = stdoutBuffer.slice(0, nl).trim();
+    stdoutBuffer = stdoutBuffer.slice(nl + 1);
+    if (!line) continue;
+    try {
+      const message = JSON.parse(line);
+      if (message.id !== undefined) responses.set(String(message.id), message);
+    } catch {}
+  }
+});
 child.on("exit", (code) => { exited = true; exitCode = code; });
 
-await new Promise((resolve) => setTimeout(resolve, 900));
+function send(message) {
+  child.stdin.write(JSON.stringify(message) + "\n");
+}
+
+async function waitFor(predicate, timeoutMs, label) {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    if (predicate()) return;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  throw new Error(`Timed out waiting for ${label}. stderr:\n${stderr}\nstdout:\n${stdoutBuffer}`);
+}
 
 try {
-  if (exited) {
-    throw new Error(`MCP exited during non-repo startup with code ${exitCode}. stderr:\n${stderr}`);
+  await waitFor(() => exited || stderr.includes("copilot-workers MCP v1.4.5 ready"), 2500, "ready banner");
+  if (exited) throw new Error(`MCP exited during non-repo startup with code ${exitCode}. stderr:\n${stderr}`);
+  if (!stderr.includes("repo=(unselected)")) throw new Error(`MCP startup did not preserve unselected repo state. stderr:\n${stderr}`);
+  if (!stderr.includes("contextRoot=" + container)) throw new Error(`MCP startup lost container context root. stderr:\n${stderr}`);
+
+  send({
+    jsonrpc: "2.0",
+    id: 1,
+    method: "initialize",
+    params: {
+      protocolVersion: "2025-06-18",
+      capabilities: {},
+      clientInfo: { name: "v4.5-multirepo-smoke", version: "1.0.0" }
+    }
+  });
+  await waitFor(() => responses.has("1") || exited, 2500, "initialize response");
+  if (exited) throw new Error(`MCP exited during initialize with code ${exitCode}. stderr:\n${stderr}`);
+  const initialize = responses.get("1");
+  if (initialize?.error) throw new Error(`MCP initialize returned error: ${JSON.stringify(initialize.error)}`);
+  if (!initialize?.result?.serverInfo) throw new Error(`MCP initialize returned no serverInfo: ${JSON.stringify(initialize)}`);
+
+  send({ jsonrpc: "2.0", method: "notifications/initialized", params: {} });
+  send({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} });
+  await waitFor(() => responses.has("2") || exited, 2500, "tools/list response");
+  if (exited) throw new Error(`MCP exited during tools/list with code ${exitCode}. stderr:\n${stderr}`);
+
+  const listed = responses.get("2");
+  if (listed?.error) throw new Error(`tools/list returned error: ${JSON.stringify(listed.error)}`);
+  const tools = listed?.result?.tools;
+  if (!Array.isArray(tools) || tools.length < 40) {
+    throw new Error(`Expected >=40 tools from non-repo context, got ${Array.isArray(tools) ? tools.length : "invalid response"}: ${JSON.stringify(listed)}`);
   }
-  if (!stderr.includes("copilot-workers MCP v1.4.5 ready")) {
-    throw new Error(`MCP did not emit ready banner. stderr:\n${stderr}`);
-  }
-  if (!stderr.includes("repo=(unselected)")) {
-    throw new Error(`MCP startup did not preserve unselected repo state. stderr:\n${stderr}`);
-  }
-  if (!stderr.includes("contextRoot=" + container)) {
-    throw new Error(`MCP startup lost container context root. stderr:\n${stderr}`);
+  const names = new Set(tools.map((tool) => tool.name));
+  for (const required of ["project_context", "global_usage", "session_trace"]) {
+    if (!names.has(required)) throw new Error(`tools/list missing required tool '${required}'`);
   }
 
-  process.stdout.write("non-repo multi-repo startup smoke test passed\n");
+  process.stdout.write(`non-repo MCP handshake passed with ${tools.length} tools\n`);
 } finally {
+  try { child.stdin.end(); } catch {}
   if (!exited) child.kill("SIGTERM");
   await new Promise((resolve) => {
     if (exited) return resolve();
