@@ -788,3 +788,48 @@ Diagnostics are persisted under `~/.local/state/copilot-orchestrator/` as `mcp-e
 
 ## Account quota telemetry
 Do not subtract `premium_interactions.usedRequests` from local AI credits. They are not guaranteed to be synchronous or the same unit. Use `reconciliationStatus` only as a correlation/observability signal.
+
+
+# V4.5.3.1 — continuation/task reuse, source authority and delta Scout
+
+## Continuing work in a new/compacted conversation
+When the user says continue/resume/same work:
+1. call `project_context`;
+2. call `sprint_context` with the explicit returned workspace;
+3. inspect active/blocked/completed tasks before creating anything;
+4. reuse the task whose `objectiveKey` matches the same semantic objective;
+5. if the task is completed but the user is correcting the SAME objective, reopen/update it rather than creating a duplicate;
+6. create a new task only for a materially different objective.
+
+`create_task` now reuses a non-cancelled task with the same objectiveKey instead of duplicating it.
+
+## Source authority
+For requirement conflicts use this order:
+1. current explicit user requirement/correction;
+2. fresh resolved DEC-* and current task acceptance criteria;
+3. explicitly-authoritative HU/design/spec named by the user;
+4. current implementation;
+5. supporting README/history/older docs.
+
+A lower-authority stale README/design may create a documentation-alignment action, but MUST NOT reopen a choice the user just explicitly made.
+
+Example: if the user explicitly says body empty = quick pause and body with pausaProgramadaId = scheduled pause, an older README path/body contract is stale evidence, not a new user_decision.
+
+## Delta Scout
+Do not run a broad Scout merely because requirements changed.
+
+- If the user's current correction itself fully decides the behavior, persist/revise requirements and route implementation directly from existing evidence/PLAN when safe.
+- If new evidence is actually required, use `spawn_scout(mode="delta")`.
+- Delta Scout treats prior EVID/VALID/PLAN as stable prior knowledge, reads only changed/unresolved facts, and has tighter credit/tool-call governors.
+- Use `mode="full"` only when prior evidence is genuinely invalid/corrupt.
+
+## Planner abort fallback
+Scout emits `SCOUT_OPEN_DECISIONS_JSON` with ALL unresolved decisions and external-evidence gaps.
+
+If Premium Planner hits `PREMIUM_PROBE_BUDGET_GUARD` before producing PLAN:
+- do not immediately rerun Planner;
+- do not improvise one question from prose;
+- use `materialize_evidence_decisions` on the EVID pack;
+- present all material decisions together when sensible;
+- resolve each DEC-*;
+- only retry planning if the resolved answers still leave coordination work that needs a PLAN.
