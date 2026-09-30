@@ -2458,7 +2458,7 @@ COST TARGET
         Boolean(routingDecision) &&
         routeAction === "user_decision" &&
         ["scope", "architecture", "workflow"].includes(routingDecision.category || "") &&
-        (routingDecision.freshUserReplyConfirmed === true || routingDecision.requiresFreshUserReply !== true);
+        routingDecision.freshUserReplyConfirmed === true;
 
       if (!validationPack && evidenceAction === "validator") {
         throw new Error(`Scout evidence ${scoutEvidence?.id} recommends deterministic validation. Use spawn_validator before invoking an implementation model.`);
