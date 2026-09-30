@@ -238,6 +238,57 @@ async function cheapRolloverAuthorizationStatus(workspace: string | undefined, t
   };
 }
 
+function completedPlanSliceKeys(task: any, planId: string) {
+  return new Set(
+    (task?.completedPlanSlices || [])
+      .filter((item: any) => item.planId === planId)
+      .map((item: any) => String(item.sliceKey || "").trim())
+      .filter(Boolean)
+  );
+}
+
+async function premiumExecutionAuthorizationStatus(
+  workspace: string | undefined,
+  task: any,
+  currentPlan: any,
+) {
+  const auth = task?.premiumExecutionAuthorization;
+  if (!auth?.enabled || auth.profile !== "default") {
+    return { allowed: false, reason: "not_authorized", spent: 0, remaining: 0, consumedLanes: 0, remainingLanes: 0, auth: null };
+  }
+  if (!currentPlan?.id || auth.planId !== currentPlan.id) {
+    return { allowed: false, reason: "plan_changed", spent: 0, remaining: 0, consumedLanes: Number(auth.consumedLanes || 0), remainingLanes: 0, auth };
+  }
+  if (currentPlan.plan?.decision !== "default_required" || currentPlan.plan?.implementationReady !== true) {
+    return { allowed: false, reason: "plan_not_default_ready", spent: 0, remaining: 0, consumedLanes: Number(auth.consumedLanes || 0), remainingLanes: 0, auth };
+  }
+  if (Array.isArray(currentPlan.plan?.externalEvidence) && currentPlan.plan.externalEvidence.length) {
+    return { allowed: false, reason: "external_evidence_blocking", spent: 0, remaining: 0, consumedLanes: Number(auth.consumedLanes || 0), remainingLanes: 0, auth };
+  }
+
+  const grantedAt = Date.parse(String(auth.grantedAt || "")) || 0;
+  const runs = (await listRuns(workspace)).filter((run) =>
+    run.taskId === task.id &&
+    run.role === "implementation" &&
+    run.profile === "default" &&
+    (Date.parse(String(run.finishedAt || run.createdAt || "")) || 0) >= grantedAt
+  );
+  const spent = runs.reduce((sum, run) => sum + Number(run.aiCredits || run.telemetry?.usage?.aiCredits || 0), 0);
+  const consumedLanes = Math.max(Number(auth.consumedLanes || 0), runs.filter((run) => run.kind === "worker.spawn").length);
+  const remaining = Math.max(0, Number(auth.maxAiCredits || 0) - spent);
+  const remainingLanes = Math.max(0, Number(auth.maxDefaultLanes || 0) - consumedLanes);
+  const allowed = remaining > 0 && remainingLanes > 0;
+  return {
+    allowed,
+    reason: allowed ? "authorized" : remainingLanes <= 0 ? "lane_limit_exhausted" : "credit_budget_exhausted",
+    spent,
+    remaining,
+    consumedLanes,
+    remainingLanes,
+    auth,
+  };
+}
+
 async function pluginContext(workspace: string | undefined, pluginIds: string[] | undefined | null) {
   const effectiveWorkspace = workspace || currentProjectContext().workspace;
   const ids = normalizePluginIds(pluginIds);
