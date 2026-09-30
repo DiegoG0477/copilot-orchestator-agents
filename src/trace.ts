@@ -211,31 +211,41 @@ export function buildSessionTrace(
   const endReset = quotaSnapshotReset(endQuota);
   let quotaReconciliation: AnyRun = {
     available: false,
-    reason: startUsed == null
-      ? "start_marker_has_no_account_quota_snapshot"
+    reconciliationStatus: startUsed == null
+      ? "start_snapshot_missing"
       : endUsed == null
-        ? "end_account_quota_snapshot_unavailable"
+        ? "end_snapshot_missing"
         : startReset && endReset && startReset !== endReset
-          ? "quota_reset_changed_inside_selection"
+          ? "reset_crossed"
           : "unknown",
+    note: "premium_interactions.usedRequests is an account quota counter, not guaranteed to be synchronous or denominated in local aiCredits.",
   };
   if (
     startUsed != null &&
     endUsed != null &&
     (!startReset || !endReset || startReset === endReset)
   ) {
-    const accountDeltaUnits = endUsed - startUsed;
+    const accountCounterDelta = endUsed - startUsed;
+    const localAiCredits = aggregate.totals.aiCredits;
+    const reconciliationStatus =
+      accountCounterDelta === 0 && localAiCredits > 0
+        ? "stale_counter_or_different_unit"
+        : accountCounterDelta > 0 && localAiCredits === 0
+          ? "account_activity_not_locally_observed"
+          : accountCounterDelta > 0 && localAiCredits > 0
+            ? "both_counters_moved"
+            : "no_activity_observed";
     quotaReconciliation = {
       available: true,
       quotaKey: "premium_interactions",
       sdkCounterField: "usedRequests",
       startUsed,
       endUsed,
-      accountDeltaUnits,
-      locallyAttributedCredits: aggregate.totals.aiCredits,
-      unattributedUnits: accountDeltaUnits - aggregate.totals.aiCredits,
+      accountCounterDelta,
+      localAiCredits,
+      reconciliationStatus,
       resetDate: endReset || startReset || null,
-      note: "SDK account quota names this counter premium_interactions.usedRequests. Compare it with local AI-credit attribution as a reconciliation signal; do not assume units are interchangeable on every Copilot plan/runtime.",
+      note: "Do not subtract these values or interpret them as 1:1 accounting. V4.5.3 only reports whether the account counter and local aiCredit telemetry moved in the same trace window.",
     };
   }
 
@@ -246,13 +256,13 @@ export function buildSessionTrace(
   if (aggregate.totals.toolInfrastructureFailures > 0) flags.push(`${aggregate.totals.toolInfrastructureFailures} tool infrastructure failure(s) observed.`);
   if (aggregate.totals.editFailures > 0) flags.push(`${aggregate.totals.editFailures} edit/write failure(s) observed.`);
   if (aggregate.totals.toolTimeouts > 0) flags.push(`${aggregate.totals.toolTimeouts} tool timeout(s) observed.`);
-  if (quotaReconciliation.available && Math.abs(n(quotaReconciliation.unattributedUnits)) >= 1) {
-    flags.push(`Account/local usage mismatch: ${n(quotaReconciliation.unattributedUnits).toFixed(2)} quota units are not locally attributed in this trace window.`);
+  if (quotaReconciliation.available && quotaReconciliation.reconciliationStatus === "account_activity_not_locally_observed") {
+    flags.push("Account quota counter moved while no local worker credits were observed in this trace window; inspect other Copilot activity or missing run telemetry.");
   }
 
   return {
     found: true,
-    formatVersion: 2,
+    formatVersion: 3,
     selection: {
       messagesBack: depth,
       markerId: startMarker.runId,
@@ -284,8 +294,8 @@ export function buildSessionTrace(
     },
     runs,
     note: detail === "compact"
-      ? "Compact V4.5.1 trace omits raw worker answers and high-cardinality tool/model detail. Validation-check failures are separated from infrastructure/edit/timeouts. Re-run with detail=full or includeResults=true only when diagnosis needs it."
-      : "Full V4.5.1 trace includes token/cache/tool breakdown but still avoids full raw worker transcripts unless includeResults=true.",
+      ? "Compact V4.5.3 trace omits raw worker answers and high-cardinality tool/model detail. Validation-check failures are separated from infrastructure/edit/timeouts. Re-run with detail=full or includeResults=true only when diagnosis needs it."
+      : "Full V4.5.3 trace includes token/cache/tool breakdown but still avoids full raw worker transcripts unless includeResults=true.",
   };
 }
 
