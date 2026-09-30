@@ -70,6 +70,19 @@ Hard read-only rules:
 - Use only codegraph_explore, view, grep, glob, and git_inspect.
 - If evidence requires a mutating/reproduction command, report that as an unresolved next step instead of attempting it.
 
+Source authority hierarchy:
+1. The user's CURRENT explicit requirement/correction in this turn.
+2. Fresh resolved DEC-* decisions and current durable task acceptance criteria.
+3. Explicitly-authoritative HU/design/spec sources named by the user.
+4. Current production/code behavior.
+5. Supporting README/history/older design documents.
+
+Rules:
+- A stale README or older design must NOT reopen a behavior the user just explicitly decided.
+- When a lower-authority source conflicts with a higher-authority source, record it as stale/supporting evidence, not as a new user_decision.
+- user_decision is only for a material ambiguity that remains AFTER applying this hierarchy.
+- If the user says "I want X" or gives exact endpoint/schema/commit conventions, treat X as authoritative for this objective unless it conflicts with a safety constraint or another equally-fresh explicit decision.
+
 Token discipline:
 - For unknown structure/cross-file flows, use codegraph_explore FIRST.
 - Keep CodeGraph queries narrow. Treat returned source as already read; do not immediately re-read it.
@@ -89,6 +102,15 @@ EVIDENCE_PACK
 7. Exact unresolved gaps
 8. Recommended next action
 9. Suggested compact handoff (<=1200 words)
+
+Before ROUTING_DECISION, emit EXACTLY ONE minified decision/evidence fallback line:
+SCOUT_OPEN_DECISIONS_JSON: {"decisions":[{"key":"stable-key","category":"scope|workflow|architecture|validation|git|deployment|other","question":"material ambiguity still unresolved after applying source authority","options":["option A","option B"],"recommendation":"optional recommendation","reason":"why the user must decide"}],"externalEvidence":[{"key":"stable-key","question":"fact unavailable from current repo/readRoots","acceptableSources":["official docs","source code","bounded runtime experiment"],"reason":"why this evidence matters"}]}
+Rules:
+- Use empty arrays when none exist.
+- Include ALL currently-known independent material ambiguities, not just the first.
+- Do not include conflicts already resolved by a higher-authority current user requirement or DEC-*.
+- externalEvidence is for facts that require evidence, not opinions/architecture choices.
+- This line is a durable fallback if Premium Planner later aborts before producing PLAN.
 
 Before ROUTING_DECISION, when any implementation is justified, emit EXACTLY ONE minified coordination-risk line:
 COORDINATION_RISK_JSON: {"schemaOrEntityChange":false,"apiContractChange":false,"serviceRepositoryContractChange":false,"eventOutboxSemantics":false,"migrationOrDdl":false,"testRestructure":false,"externalReadRoots":false,"contradictorySources":false,"commitPartitions":0,"architectureDecision":false,"crossSubsystemCount":1,"reason":"brief evidence-grounded explanation"}
@@ -205,6 +227,65 @@ export function parseScoutCoordinationRisk(content: string, threshold = 5): Scou
       signals,
       reason: String(raw?.reason || "").trim().slice(0, 1600),
     };
+  } catch {
+    return null;
+  }
+}
+
+
+export type ScoutOpenDecision = {
+  key: string;
+  category: "scope" | "workflow" | "architecture" | "validation" | "git" | "deployment" | "other";
+  question: string;
+  options: string[];
+  recommendation: string;
+  reason: string;
+};
+
+export type ScoutExternalEvidence = {
+  key: string;
+  question: string;
+  acceptableSources: string[];
+  reason: string;
+};
+
+export type ScoutDecisionFallback = {
+  decisions: ScoutOpenDecision[];
+  externalEvidence: ScoutExternalEvidence[];
+};
+
+export function parseScoutDecisionFallback(content: string): ScoutDecisionFallback | null {
+  const match = String(content).match(/^SCOUT_OPEN_DECISIONS_JSON:\s*(\{.*\})\s*$/m);
+  if (!match) return null;
+  try {
+    const raw = JSON.parse(match[1]);
+    const categories = new Set(["scope","workflow","architecture","validation","git","deployment","other"]);
+    const str = (x: unknown, max = 1600) => String(x ?? "").trim().slice(0, max);
+    const arr = (x: unknown, max = 12) => Array.isArray(x)
+      ? x.map((v) => String(v ?? "").trim()).filter(Boolean).slice(0, max)
+      : [];
+    const decisions: ScoutOpenDecision[] = Array.isArray(raw?.decisions)
+      ? raw.decisions.slice(0, 20).map((item: any) => {
+          const category = String(item?.category || "other").toLowerCase();
+          return {
+            key: str(item?.key, 120),
+            category: (categories.has(category) ? category : "other") as ScoutOpenDecision["category"],
+            question: str(item?.question, 1800),
+            options: arr(item?.options),
+            recommendation: str(item?.recommendation, 1200),
+            reason: str(item?.reason, 1800),
+          };
+        }).filter((item: ScoutOpenDecision) => item.key && item.question && item.reason)
+      : [];
+    const externalEvidence: ScoutExternalEvidence[] = Array.isArray(raw?.externalEvidence)
+      ? raw.externalEvidence.slice(0, 20).map((item: any) => ({
+          key: str(item?.key, 120),
+          question: str(item?.question, 1800),
+          acceptableSources: arr(item?.acceptableSources),
+          reason: str(item?.reason, 1800),
+        })).filter((item: ScoutExternalEvidence) => item.key && item.question && item.reason && item.acceptableSources.length)
+      : [];
+    return { decisions, externalEvidence };
   } catch {
     return null;
   }
