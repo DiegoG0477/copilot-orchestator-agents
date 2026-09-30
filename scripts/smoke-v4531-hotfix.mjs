@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { strict as assert } from "node:assert";
+import { spawnSync } from "node:child_process";
 import { readFile, mkdtemp, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
@@ -10,6 +11,29 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
 const install = await readFile(path.join(root, "install.sh"), "utf8");
 const launcher = await readFile(path.join(root, "bin", "mcp-launcher.mjs"), "utf8");
+
+const installPath = path.join(root, "install.sh");
+const bashSyntax = spawnSync("bash", ["-n", installPath], { encoding: "utf8" });
+assert.equal(
+  bashSyntax.status,
+  0,
+  `install.sh failed bash -n:\n${bashSyntax.stderr || bashSyntax.stdout}`
+);
+
+const pythonHeredocs = [...install.matchAll(/<<'PY'\n([\s\S]*?)\nPY/g)].map((m) => m[1]);
+assert.ok(pythonHeredocs.length >= 3, "expected Python heredocs in install.sh");
+for (const [index, source] of pythonHeredocs.entries()) {
+  const pythonSyntax = spawnSync(
+    "python3",
+    ["-c", "import sys; compile(sys.stdin.read(), sys.argv[1], 'exec')", `install.sh heredoc ${index + 1}`],
+    { input: source, encoding: "utf8" },
+  );
+  assert.equal(
+    pythonSyntax.status,
+    0,
+    `invalid Python heredoc #${index + 1} in install.sh:\n${pythonSyntax.stderr || pythonSyntax.stdout}`
+  );
+}
 
 const heredoc = install.match(/cat > "\$CODEX_PROFILE" <<EOM\n([\s\S]*?)\nEOM/);
 assert.ok(heredoc, "Codex profile heredoc not found");
