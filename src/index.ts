@@ -1267,11 +1267,28 @@ When the user changes to a materially different technical objective (for example
         workKind: z.enum(["investigation","validation","documentation","implementation","mixed"]).default("mixed"),
       }),
     },
-    async (input) => textResult(await createTask({
-      ...input,
-      repo: input.repo ? resolveRepoPath(input.repo) : resolveRepoPath(),
-      supportingReadRoots: input.supportingReadRoots.map(resolveSupportPath),
-    })),
+    async (input) => {
+      const key = input.objectiveKey?.trim().toLowerCase() || "";
+      if (key) {
+        const existing = (await listTasks(input.workspace)).find((task) =>
+          (task.objectiveKey || "").trim().toLowerCase() === key &&
+          task.status !== "cancelled"
+        );
+        if (existing) {
+          return textResult({
+            ...existing,
+            reused: true,
+            guidance: `Objective '${key}' already belongs to durable task ${existing.id}. Reuse/reopen that task instead of creating a duplicate. If the user's request is materially different, use start_objective with a different objectiveKey.`,
+          });
+        }
+      }
+      const created = await createTask({
+        ...input,
+        repo: input.repo ? resolveRepoPath(input.repo) : resolveRepoPath(),
+        supportingReadRoots: input.supportingReadRoots.map(resolveSupportPath),
+      });
+      return textResult({ ...created, reused: false });
+    },
   );
 
   server.registerTool(
