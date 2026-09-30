@@ -200,6 +200,8 @@ fi
 cat > "$CODEX_PROFILE" <<EOM
 [mcp_servers.copilot-workers]
 command = "$MCP_BIN"
+cwd = "$INSTALL_DIR"
+env_vars = ["PWD"]
 enabled = true
 startup_timeout_sec = 20
 tool_timeout_sec = 21600
