@@ -681,7 +681,7 @@ If a task already has PLAN-* and the user changes a material requirement:
 5. preserve unchanged slices and replace only invalidated/dependent slices;
 6. resume/roll over cheap from the revised PLAN.
 
-Small local corrections that do not invalidate the PLAN may stay in the current slice. Structural/domain ownership changes require delta planning.
+Small local corrections that do not invalidate the PLAN may stay in the current slice. When calling `revise_task_requirements`, pass `planImpact="local"` for those bounded corrections. For domain ownership/schema/event/API architecture changes, pass `planImpact="structural"`; this marks the PLAN stale and requires delta planning.
 
 ## Structured execution policy
 When the user states execution restrictions, persist them with `set_execution_policy`.
