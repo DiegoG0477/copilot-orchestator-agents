@@ -3041,7 +3041,7 @@ BUDGET
       const routeSource = validationPack ? `validation ${validationPack.id}` : scoutEvidence ? `scout evidence ${scoutEvidence.id}` : "no preparatory pack";
       const needsExplicitRoute =
         Boolean(validationPack || scoutEvidence) &&
-        (routeAction === "writer" || routeAction === "stop" || routeAction === "decompose" || routeAction === "premium_probe" || routeAction === "user_decision" || routeAction === "unknown");
+        (routeAction === "writer" || routeAction === "stop" || routeAction === "user_decision" || routeAction === "unknown");
       const expectedImplementationRoute = resolvedProfileName === "cheap"
         ? "route_cheap"
         : resolvedProfileName === "deep"
@@ -4444,6 +4444,24 @@ ${message}`, {
       if (!validation && taskId) validation = await latestValidationPackForTask(workspace, taskId);
       if (!validation) return textResult({ found: false, taskId: taskId ?? null, validationId: validationId ?? null });
       return textResult({ found: true, validation });
+    },
+  );
+
+  server.registerTool(
+    "premium_probe_pack",
+    {
+      description: "Read the latest persisted V4.5.1 premium planning probe for a durable task, or a specific PLAN-* id. Local state only; no AI call.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        taskId: z.string().optional(),
+        planId: z.string().optional(),
+      }),
+    },
+    async ({ workspace, taskId, planId }) => {
+      let plan = planId ? await loadPremiumProbePack(workspace, planId) : null;
+      if (!plan && taskId) plan = await latestPremiumProbePackForTask(workspace, taskId);
+      if (!plan) return textResult({ found: false, taskId: taskId ?? null, planId: planId ?? null });
+      return textResult({ found: true, plan });
     },
   );
 
