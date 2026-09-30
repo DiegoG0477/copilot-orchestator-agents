@@ -3378,7 +3378,7 @@ BUDGET
           finishedAt: new Date().toISOString(),
         });
         const fallback = evidencePack?.decisionFallback || null;
-        if (/PREMIUM_PROBE_BUDGET_GUARD/.test(message) && fallback) {
+        if (/PREMIUM_PROBE_BUDGET_GUARD/.test(message) && fallback && evidencePack) {
           await updateTask({
             workspace,
             id: taskId,
