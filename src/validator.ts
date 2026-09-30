@@ -297,9 +297,20 @@ Rules:
 - FAIL requires evidence/reason and prevents task completion;
 - do not silently omit a criterion or treat a narrow final check as coverage of unrelated criteria.
 
+When implementation is justified, emit ONE minified machine-readable failure line before the routing decision:
+VALIDATION_FAILURE_JSON: {"classification":"production_regression|test_regression|fixture|infra|stale_expectation|contract|unknown","localized":true,"rootCauseKnown":true,"fingerprint":"stable-short-description","targetSymbols":["file:symbol"],"failingChecks":["exact check/test"],"expected":"brief expected behavior","actual":"brief observed behavior","recommendedProfile":"cheap|default|deep"}
+Rules:
+- Emit this line only when implementation is justified.
+- classification must describe the concrete failure, not the model or worker.
+- fingerprint must remain stable across retries of the same root cause so the orchestrator can measure rework.
+- localized=true only when the failing file/symbol/fixture is sufficiently identified to implement without another broad Scout pass.
+- rootCauseKnown=true only when evidence establishes the cause rather than a symptom.
+- recommendedProfile=cheap for a narrow evidence-backed fix, default for a materially broader implementation after cheap is unsuitable, and deep only for genuinely hard debugging/architecture.
+
 End with EXACTLY ONE machine-readable line:
 VALIDATION_DECISION: stop
 VALIDATION_DECISION: writer
+VALIDATION_DECISION: cheap
 VALIDATION_DECISION: default
 VALIDATION_DECISION: deep
 VALIDATION_DECISION: user_decision
@@ -307,16 +318,57 @@ VALIDATION_DECISION: user_decision
 Use:
 - stop: no further action currently justified;
 - writer: validation is complete and only durable documentation remains;
-- default: bounded normal implementation is justified;
+- cheap: a localized evidence-backed correction is justified and should go directly to cheap implementation without another Scout pass;
+- default: bounded normal implementation is justified after cheap is unsuitable or has materially failed;
 - deep: genuinely hard implementation/debugging is justified;
 - user_decision: material next-step choice requires the user.
 `.trim();
 
-export type ValidationDecision = "stop" | "writer" | "default" | "deep" | "user_decision" | "unknown";
+export type ValidationDecision = "stop" | "writer" | "cheap" | "default" | "deep" | "user_decision" | "unknown";
+
+export type ValidationFailure = {
+  classification: "production_regression" | "test_regression" | "fixture" | "infra" | "stale_expectation" | "contract" | "unknown";
+  localized: boolean;
+  rootCauseKnown: boolean;
+  fingerprint: string;
+  targetSymbols: string[];
+  failingChecks: string[];
+  expected: string;
+  actual: string;
+  recommendedProfile: "cheap" | "default" | "deep";
+};
 
 export function parseValidationDecision(content: string): ValidationDecision {
-  const matches = [...String(content).matchAll(/^VALIDATION_DECISION:\s*(stop|writer|default|deep|user_decision)\s*$/gim)];
+  const matches = [...String(content).matchAll(/^VALIDATION_DECISION:\s*(stop|writer|cheap|default|deep|user_decision)\s*$/gim)];
   return matches.length ? matches.at(-1)![1].toLowerCase() as ValidationDecision : "unknown";
+}
+
+export function parseValidationFailure(content: string): ValidationFailure | null {
+  const match = String(content).match(/^VALIDATION_FAILURE_JSON:\s*(\{.*\})\s*$/m);
+  if (!match) return null;
+  try {
+    const value = JSON.parse(match[1]);
+    const classification = String(value?.classification || "").toLowerCase();
+    const recommendedProfile = String(value?.recommendedProfile || "").toLowerCase();
+    const allowedClassifications = new Set(["production_regression", "test_regression", "fixture", "infra", "stale_expectation", "contract", "unknown"]);
+    if (!allowedClassifications.has(classification)) return null;
+    if (!["cheap", "default", "deep"].includes(recommendedProfile)) return null;
+    const fingerprint = String(value?.fingerprint || "").trim();
+    if (!fingerprint) return null;
+    return {
+      classification: classification as ValidationFailure["classification"],
+      localized: value?.localized === true,
+      rootCauseKnown: value?.rootCauseKnown === true,
+      fingerprint,
+      targetSymbols: Array.isArray(value?.targetSymbols) ? value.targetSymbols.map((x: unknown) => String(x).trim()).filter(Boolean).slice(0, 16) : [],
+      failingChecks: Array.isArray(value?.failingChecks) ? value.failingChecks.map((x: unknown) => String(x).trim()).filter(Boolean).slice(0, 16) : [],
+      expected: String(value?.expected || "").trim().slice(0, 1200),
+      actual: String(value?.actual || "").trim().slice(0, 1200),
+      recommendedProfile: recommendedProfile as ValidationFailure["recommendedProfile"],
+    };
+  } catch {
+    return null;
+  }
 }
 
 
