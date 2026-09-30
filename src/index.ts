@@ -2572,6 +2572,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         const response = await sendWorkerTurn(session, prompt, {
           telemetry: turnTelemetry,
           expensiveImplementation: ["default", "deep", "fallback", "explicit"].includes(resolvedProfileName),
+          cheapImplementation: resolvedProfileName === "cheap",
           profile: resolvedProfileName,
         });
         const usageAfter = await safeUsageSnapshot(session);
@@ -2862,6 +2863,7 @@ ${message}`;
           telemetry: telemetryCollector,
           expensiveImplementation: (workerRole === "implementation" || workerRole === "reviewer") &&
             ["default", "deep", "fallback", "explicit"].includes(resolvedProfileName),
+          cheapImplementation: (workerRole === "implementation" || workerRole === "reviewer") && resolvedProfileName === "cheap",
           profile: resolvedProfileName,
         });
         const usageAfter = await safeUsageSnapshot(session);
@@ -3293,6 +3295,7 @@ ${recoveryHandoff}FOLLOW-UP
 ${message}`, {
         telemetry: turnTelemetry,
         expensiveImplementation: (workerRole === "implementation" || workerRole === "reviewer") && ["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"),
+        cheapImplementation: (workerRole === "implementation" || workerRole === "reviewer") && prior.profile === "cheap",
         profile: prior.profile || "explicit",
       });
       const usageAfter = await safeUsageSnapshot(session);
