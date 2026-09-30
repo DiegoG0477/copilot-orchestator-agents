@@ -225,32 +225,35 @@ function workerSessionTools(
   allowedPaths: string[] = [],
   validatorCapabilities: ValidatorCapability[] = [],
   implementationAllowShell = true,
+  readRoots: ReadRootSpec[] = [],
 ) {
+  const readTools = readRoots.length ? [makeContextReadTool(readRoots)] : [];
+  const readNames = readRoots.length ? ["context_read"] : [];
   if (role === "scout") {
     return {
-      tools: [makeCodegraphTool(repo), makeReadonlyGitTool(repo)],
-      availableTools: ["view", "grep", "glob", "codegraph_explore", "git_inspect"],
+      tools: [makeCodegraphTool(repo), makeReadonlyGitTool(repo), ...readTools],
+      availableTools: ["view", "grep", "glob", "codegraph_explore", "git_inspect", ...readNames],
     };
   }
   if (role === "validator") {
     if (!validatorCapabilities.length) throw new Error("Validator session requires at least one explicit capability.");
     return {
-      tools: [makeValidatorExecTool(repo, validatorCapabilities)],
-      availableTools: ["view", "grep", "glob", "validator_exec"],
+      tools: [makeValidatorExecTool(repo, validatorCapabilities), ...readTools],
+      availableTools: ["view", "grep", "glob", "validator_exec", ...readNames],
     };
   }
   if (role === "writer") {
     if (!allowedPaths.length) throw new Error("Writer session requires a non-empty allowedPaths allowlist.");
     return {
-      tools: [makeWriterFileTool(repo, allowedPaths)],
-      availableTools: ["view", "grep", "glob", "docs_write_file"],
+      tools: [makeWriterFileTool(repo, allowedPaths), ...readTools],
+      availableTools: ["view", "grep", "glob", "docs_write_file", ...readNames],
     };
   }
   return {
-    tools: [makeCodegraphTool(repo)],
+    tools: [makeCodegraphTool(repo), ...readTools],
     availableTools: implementationAllowShell
-      ? ["bash", "edit", "view", "grep", "glob", "codegraph_explore"]
-      : ["edit", "view", "grep", "glob", "codegraph_explore"],
+      ? ["bash", "edit", "view", "grep", "glob", "codegraph_explore", ...readNames]
+      : ["edit", "view", "grep", "glob", "codegraph_explore", ...readNames],
   };
 }
 
