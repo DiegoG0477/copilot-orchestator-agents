@@ -50,7 +50,7 @@ import { commitScoped, prepareScopedCommit, pushScoped, releaseReceipt, tagAnnot
 import { loadPluginOverlay, normalizePluginIds, pluginCatalog } from "./plugins.js";
 import { CODE_PROFILE_POLICY } from "./style.js";
 import { describeReadRoots, makeContextReadTool, resolveReadRoots, type ReadRootSpec } from "./readroots.js";
-import { buildSessionTrace } from "./trace.js";
+import { buildSessionTrace, buildTaskTrace } from "./trace.js";
 import { buildGlobalUsageReport } from "./usage.js";
 import { PREMIUM_PROBE_POLICY, parsePremiumProbePlan } from "./premium.js";
 
@@ -4451,6 +4451,48 @@ ${message}`, {
   );
 
   server.registerTool(
+    "wait_worker",
+    {
+      description: "Wait locally for one persisted worker to leave running state, avoiding repeated worker_status/task_usage polling. No AI call.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        sessionId: z.string().min(1),
+        timeoutSeconds: z.number().int().min(1).max(300).default(60),
+        pollMs: z.number().int().min(100).max(5000).default(500),
+      }),
+    },
+    async ({ workspace, sessionId, timeoutSeconds, pollMs }) => {
+      const started = Date.now();
+      for (;;) {
+        const worker = (await listWorkers(workspace)).find((w) => w.sessionId === sessionId);
+        if (!worker) return textResult({ found: false, sessionId });
+        if (worker.status !== "running") {
+          const task = worker.taskId ? await loadTask(workspace, worker.taskId) : null;
+          return textResult({
+            found: true,
+            completedWait: true,
+            waitedMs: Date.now() - started,
+            worker,
+            latestResult: task?.latestResult || null,
+            guidance: "Worker left running state. Inspect its persisted result/validation route; do not spawn a replacement just because a prior client call timed out.",
+          });
+        }
+        if (Date.now() - started >= timeoutSeconds * 1000) {
+          return textResult({
+            found: true,
+            completedWait: false,
+            timedOut: true,
+            waitedMs: Date.now() - started,
+            worker,
+            guidance: "Worker is still running. Call wait_worker again if useful; avoid repeated status/model turns.",
+          });
+        }
+        await new Promise((resolve) => setTimeout(resolve, pollMs));
+      }
+    },
+  );
+
+  server.registerTool(
     "worker_registry",
     {
       description: "List persisted worker sessions for the sprint workspace; survives MCP restarts.",
@@ -4517,6 +4559,34 @@ ${message}`, {
       return textResult({
         workspace: resolveWorkspace(workspace),
         ...buildSessionTrace(allRuns, messagesBack, detail, includeResults, currentAccountQuota),
+      });
+    },
+  );
+
+  server.registerTool(
+    "task_trace",
+    {
+      description: "Return a task-wide performance trace across ALL persisted worker runs for one durable task, independent of user-message markers. Local/free.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        taskId: z.string().optional(),
+        objectiveKey: z.string().optional(),
+        detail: z.enum(["compact", "full"]).default("compact"),
+        includeResults: z.boolean().default(false),
+      }),
+    },
+    async ({ workspace, taskId, objectiveKey, detail, includeResults }) => {
+      let resolvedTaskId = taskId;
+      if (!resolvedTaskId && objectiveKey) {
+        const key = objectiveKey.trim().toLowerCase();
+        const task = (await listTasks(workspace)).find((x) => (x.objectiveKey || "").trim().toLowerCase() === key);
+        resolvedTaskId = task?.id;
+      }
+      if (!resolvedTaskId) throw new Error("task_trace requires taskId or objectiveKey.");
+      const allRuns = await listRuns(workspace);
+      return textResult({
+        workspace: resolveWorkspace(workspace),
+        ...buildTaskTrace(allRuns, resolvedTaskId, detail, includeResults),
       });
     },
   );
