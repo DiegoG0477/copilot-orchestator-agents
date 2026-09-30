@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-VERSION="1.4.4"
+VERSION="1.4.5"
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INSTALL_DIR="${ORCH_HOME:-$HOME/.local/share/copilot-orchestrator-v4}"
 SPRINTS_ROOT="${ORCHESTRATOR_SPRINTS_ROOT:-$HOME/ai-sprints}"
@@ -27,7 +27,7 @@ NODE_MAJOR="$(node -p 'Number(process.versions.node.split(".")[0])')"
 (( NODE_MAJOR >= 22 )) || die "Node 22+ required; found $(node -v)."
 mkdir -p "$BACKUP_ROOT" "$BIN_DIR" "$SPRINTS_ROOT" "$(dirname "$MODELS_CONFIG")"
 
-log "1/9 Installing Copilot Orchestrator V4.4.4"
+log "1/9 Installing Copilot Orchestrator V4.5"
 if [[ "$SRC_DIR" != "$INSTALL_DIR" ]]; then
   mkdir -p "$INSTALL_DIR"
   tar -C "$SRC_DIR" --exclude='./node_modules' --exclude='./dist' --exclude='./.git' -cf - . | tar -C "$INSTALL_DIR" -xf -
@@ -94,9 +94,10 @@ log "5/9 Configuring Antigravity CLI"
 AG_MCP="$HOME/.gemini/config/mcp_config.json"
 AG_AGENT="$HOME/.gemini/config/agents/copilot-orchestrator/agent.md"
 AG_SKILL="$HOME/.gemini/antigravity-cli/skills/orchestrate/SKILL.md"
+AG_TRACE_SKILL="$HOME/.gemini/antigravity-cli/skills/orch-trace/SKILL.md"
 AG_SETTINGS="$HOME/.gemini/antigravity-cli/settings.json"
-mkdir -p "$(dirname "$AG_MCP")" "$(dirname "$AG_AGENT")" "$(dirname "$AG_SKILL")" "$(dirname "$AG_SETTINGS")"
-backup "$AG_MCP"; backup "$AG_AGENT"; backup "$AG_SKILL"; backup "$AG_SETTINGS"
+mkdir -p "$(dirname "$AG_MCP")" "$(dirname "$AG_AGENT")" "$(dirname "$AG_SKILL")" "$(dirname "$AG_TRACE_SKILL")" "$(dirname "$AG_SETTINGS")"
+backup "$AG_MCP"; backup "$AG_AGENT"; backup "$AG_SKILL"; backup "$AG_TRACE_SKILL"; backup "$AG_SETTINGS"
 python3 - "$AG_MCP" "$MCP_BIN" "$SPRINTS_ROOT" "$MODELS_CONFIG" <<'PY'
 import json, os, sys
 p, command, sprints_root, models = sys.argv[1:]
@@ -124,14 +125,14 @@ server.update({
     'ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_CALLS':'7',
     'ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_MS':'20000',
     'ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_MS':'55000',
-    'ORCHESTRATOR_CHEAP_TURN_WARN_CALLS':'20',
-    'ORCHESTRATOR_CHEAP_TURN_ABORT_CALLS':'36',
-    'ORCHESTRATOR_CHEAP_TURN_WARN_MS':'90000',
-    'ORCHESTRATOR_CHEAP_TURN_ABORT_MS':'210000',
-    'ORCHESTRATOR_CHEAP_TURN_ABORT_CONTEXT_PCT':'82',
-    'ORCHESTRATOR_CHEAP_TURN_COMPACTION_ABORT_CALLS':'28',
-    'ORCHESTRATOR_CHEAP_TURN_WARN_TOOL_CALLS':'45',
-    'ORCHESTRATOR_CHEAP_TURN_ABORT_TOOL_CALLS':'75'
+    'ORCHESTRATOR_CHEAP_TURN_WARN_CALLS':'16',
+    'ORCHESTRATOR_CHEAP_TURN_ABORT_CALLS':'28',
+    'ORCHESTRATOR_CHEAP_TURN_WARN_MS':'60000',
+    'ORCHESTRATOR_CHEAP_TURN_ABORT_MS':'150000',
+    'ORCHESTRATOR_CHEAP_TURN_ABORT_CONTEXT_PCT':'78',
+    'ORCHESTRATOR_CHEAP_TURN_COMPACTION_ABORT_CALLS':'22',
+    'ORCHESTRATOR_CHEAP_TURN_WARN_TOOL_CALLS':'35',
+    'ORCHESTRATOR_CHEAP_TURN_ABORT_TOOL_CALLS':'60'
   },
   'disabled':False
 })
@@ -141,6 +142,7 @@ json.dump(data,open(p,'w',encoding='utf-8'),indent=2,ensure_ascii=False); open(p
 PY
 cp "$INSTALL_DIR/integrations/antigravity/agent.md" "$AG_AGENT"
 cp "$INSTALL_DIR/integrations/antigravity/SKILL.md" "$AG_SKILL"
+cp "$INSTALL_DIR/integrations/antigravity/trace/SKILL.md" "$AG_TRACE_SKILL"
 python3 - "$AG_SETTINGS" <<'PY'
 import json, os, sys
 p=sys.argv[1]
@@ -156,17 +158,18 @@ with open(p,'w',encoding='utf-8') as f: json.dump(data,f,indent=2,ensure_ascii=F
 if 'mcp(*)' in perms.get('ask',[]):
     print('WARNING: settings contains ask rule mcp(*); Ask has precedence over Allow, so MCP may still prompt.', file=sys.stderr)
 PY
-# Generated MCP schemas are only a cache; delete this server's old cache so V4.4.4 is rediscovered.
+# Generated MCP schemas are only a cache; delete this server's old cache so V4.5 is rediscovered.
 rm -rf "$HOME/.gemini/antigravity-cli/mcp/copilot-workers" 2>/dev/null || true
-ok "Antigravity MCP + agent + /orchestrate skill configured"
+ok "Antigravity MCP + agent + /orchestrate + /orch-trace skills configured"
 
 log "6/9 Configuring Codex profile-only mode"
 CODEX_HOME_DIR="${CODEX_HOME:-$HOME/.codex}"
 CODEX_MAIN="$CODEX_HOME_DIR/config.toml"
 CODEX_PROFILE="$CODEX_HOME_DIR/orchestrator.config.toml"
 CODEX_SKILL="$CODEX_HOME_DIR/skills/orchestrate/SKILL.md"
-mkdir -p "$(dirname "$CODEX_PROFILE")" "$(dirname "$CODEX_SKILL")"
-backup "$CODEX_MAIN"; backup "$CODEX_PROFILE"; backup "$CODEX_SKILL"
+CODEX_TRACE_SKILL="$CODEX_HOME_DIR/skills/orch-trace/SKILL.md"
+mkdir -p "$(dirname "$CODEX_PROFILE")" "$(dirname "$CODEX_SKILL")" "$(dirname "$CODEX_TRACE_SKILL")"
+backup "$CODEX_MAIN"; backup "$CODEX_PROFILE"; backup "$CODEX_SKILL"; backup "$CODEX_TRACE_SKILL"
 # Remove only a legacy global copilot-workers definition so `codex` is normal and
 # `codex-orchestrator` is the explicit toggle.
 if [[ -f "$CODEX_MAIN" ]]; then
@@ -203,17 +206,18 @@ ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_CALLS = "4"
 ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_CALLS = "7"
 ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_MS = "20000"
 ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_MS = "55000"
-ORCHESTRATOR_CHEAP_TURN_WARN_CALLS = "20"
-ORCHESTRATOR_CHEAP_TURN_ABORT_CALLS = "36"
-ORCHESTRATOR_CHEAP_TURN_WARN_MS = "90000"
-ORCHESTRATOR_CHEAP_TURN_ABORT_MS = "210000"
-ORCHESTRATOR_CHEAP_TURN_ABORT_CONTEXT_PCT = "82"
-ORCHESTRATOR_CHEAP_TURN_COMPACTION_ABORT_CALLS = "28"
-ORCHESTRATOR_CHEAP_TURN_WARN_TOOL_CALLS = "45"
-ORCHESTRATOR_CHEAP_TURN_ABORT_TOOL_CALLS = "75"
+ORCHESTRATOR_CHEAP_TURN_WARN_CALLS = "16"
+ORCHESTRATOR_CHEAP_TURN_ABORT_CALLS = "28"
+ORCHESTRATOR_CHEAP_TURN_WARN_MS = "60000"
+ORCHESTRATOR_CHEAP_TURN_ABORT_MS = "150000"
+ORCHESTRATOR_CHEAP_TURN_ABORT_CONTEXT_PCT = "78"
+ORCHESTRATOR_CHEAP_TURN_COMPACTION_ABORT_CALLS = "22"
+ORCHESTRATOR_CHEAP_TURN_WARN_TOOL_CALLS = "35"
+ORCHESTRATOR_CHEAP_TURN_ABORT_TOOL_CALLS = "60"
 EOM
 cp "$INSTALL_DIR/integrations/codex/SKILL.md" "$CODEX_SKILL"
-ok "Codex profile + \$orchestrate skill configured"
+cp "$INSTALL_DIR/integrations/codex/trace/SKILL.md" "$CODEX_TRACE_SKILL"
+ok "Codex profile + \$orchestrate + \$orch-trace skills configured"
 
 log "7/9 Cleaning old live MCP workers"
 # Do not kill Antigravity/Codex themselves; only old orchestrator children.
@@ -235,7 +239,7 @@ python3 -m json.tool "$AG_SETTINGS" >/dev/null
 ok "JSON configs and compact-run are valid"
 
 log "9/9 Finished"
-printf '\nCopilot Orchestrator V4.4.4 (%s) installed.\n' "$VERSION"
+printf '\nCopilot Orchestrator V4.5 (%s) installed.\n' "$VERSION"
 printf '  Code:           %s\n' "$INSTALL_DIR"
 printf '  MCP:            %s\n' "$MCP_BIN"
 printf '  Profiles:       %s\n' "$MODELS_CONFIG"
@@ -248,4 +252,4 @@ printf '  3) Run: copilot-orchestrator doctor\n'
 printf '  4) Fully restart `agy` and Codex sessions.\n'
 printf '\nAntigravity: launch `agy-orchestrator` for copilot-orchestrator + auto-approved permissions, or use normal agy + /agents.\n'
 printf 'Codex:       launch `codex-orchestrator` (Full Access), verify /mcp, then use $orchestrate for explicit delegation.\n'
-printf '\nIf Antigravity hits the old exit-status-143 reload bug, V4.4.4 uses the signal-aware launcher and clears only the copilot-workers MCP schema cache.\n'
+printf '\nIf Antigravity hits the old exit-status-143 reload bug, V4.5 uses the signal-aware launcher and clears only the copilot-workers MCP schema cache.\n'
