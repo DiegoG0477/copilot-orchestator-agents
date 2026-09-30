@@ -3183,16 +3183,20 @@ BUDGET
           lastRunId: runId,
           ownerInstanceId: MCP_INSTANCE_ID,
         });
+        const externalEvidenceCount = plan.externalEvidence?.length || 0;
+        const blockOnExternalEvidence = plan.decision === "external_evidence_required" && !plan.slices.length;
         await updateTask({
           workspace,
           id: taskId,
           latestPremiumProbePackId: saved.id,
-          latestResult: `Planner ${saved.id} (${mode}): ${plan.decision}; open decisions=${plan.openDecisions.length}.`,
+          latestResult: `Planner ${saved.id} (${mode}): ${plan.decision}; implementationReady=${plan.implementationReady}; open decisions=${plan.openDecisions.length}; external evidence=${externalEvidenceCount}.`,
           latestCredits: telemetry.usage.aiCredits,
-          status: plan.openDecisions.length ? "blocked" : "active",
+          status: plan.openDecisions.length || blockOnExternalEvidence ? "blocked" : "active",
           blockedReason: plan.openDecisions.length
             ? `Plan ${saved.id} has ${plan.openDecisions.length} unresolved material decision(s). Materialize and resolve them before implementation.`
-            : null,
+            : blockOnExternalEvidence
+              ? `Plan ${saved.id} requires ${externalEvidenceCount} external evidence item(s) before implementation can continue.`
+              : null,
         });
         await saveRun(workspace, {
           runId,
@@ -3211,6 +3215,8 @@ BUDGET
           planningMode: mode,
           revisionOfPlanId: plan.revisionOfPlanId,
           openDecisionCount: plan.openDecisions.length,
+          externalEvidenceCount: plan.externalEvidence?.length || 0,
+          implementationReady: plan.implementationReady,
           answer,
           createdAt,
           finishedAt: new Date().toISOString(),
@@ -3218,11 +3224,15 @@ BUDGET
 
         const guidance = plan.openDecisions.length
           ? `Plan has ${plan.openDecisions.length} open decision(s). Call materialize_plan_decisions(planId='${saved.id}'), present ALL decisions to the user (batch when sensible), resolve each, then run spawn_premium_probe(mode='delta', priorPlanId='${saved.id}') before implementation.`
-          : plan.decision === "cheap_slices"
-            ? "Execute PLAN slices in dependency order with profile=cheap. Do not ask each cheap worker to rediscover the whole objective; give it the exact slice goal/paths/invariants/commitBucket."
-            : plan.decision === "default_required"
-              ? "The plan proves a concrete non-decomposable default remainder. A NEW fresh default escalation decision is still required before Sonnet implementation."
-              : "Stop; no implementation is justified.";
+          : plan.decision === "external_evidence_required"
+            ? `Do NOT start default/Sonnet implementation. Gather the ${plan.externalEvidence.length} external evidence item(s) from an acceptable source (official docs/source/bounded runtime experiment). Safe listed cheap prep slices may run first; after evidence is attached to the task/readRoots, run a delta planner.`
+            : plan.decision === "cheap_slices"
+              ? "Execute PLAN slices in dependency order with profile=cheap. Use planSliceKey and complete_plan_slice after Validator confirms each material slice."
+              : plan.decision === "default_required"
+                ? plan.slices.length
+                  ? `Execute and validate all ${plan.slices.length} preparatory cheap slice(s) first. Only after complete_plan_slice marks every slice done may the implementation-ready default remainder start.`
+                  : "The plan is implementation-ready and proves a concrete non-decomposable default remainder. A NEW fresh default escalation decision (or explicit PLAN-scoped premium envelope) is required before Sonnet implementation."
+                : "Stop; no implementation is justified.";
 
         return textResult({
           taskId,
