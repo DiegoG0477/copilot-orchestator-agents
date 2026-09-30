@@ -2168,9 +2168,10 @@ COST TARGET
         instruction: z.string().min(1).describe("Documentation deliverable only. Do not request product-code implementation."),
         allowedPaths: z.array(z.string().min(1)).min(1).describe("Only these repo-relative documentation/config paths may be edited."),
         acceptanceCriteria: z.array(z.string()).default([]),
+        readRoots: z.array(z.string()).default([]).describe("Optional explicit READ-ONLY supporting files/directories/sibling repos for documentation context."),
       }),
     },
-    async ({ workspace, repo, taskId, taskTitle, objectiveKey, instruction, allowedPaths, acceptanceCriteria }) => {
+    async ({ workspace, repo, taskId, taskTitle, objectiveKey, instruction, allowedPaths, acceptanceCriteria, readRoots }) => {
       const resolvedRepo = resolveRepoPath(repo);
       const writerProfile = await resolveModelProfile("writer");
       const resolvedMaxAiCredits = Math.max(30, writerProfile.maxAiCredits ?? 30);
@@ -2191,8 +2192,18 @@ COST TARGET
           repo: resolvedRepo,
           status: "active",
           acceptanceCriteria,
+          supportingReadRoots: readRoots.map(resolveSupportPath),
         });
       }
+      if (readRoots.length) {
+        durableTask = await updateTask({
+          workspace,
+          id: durableTask.id,
+          supportingReadRootsToAdd: readRoots.map(resolveSupportPath),
+        });
+      }
+      const attachedReadRoots = await effectiveReadRoots(durableTask, readRoots);
+      const explicitlyReferencedPacks = await durablePackContext(workspace, durableTask.id, instruction, { includeLatest: false, maxEach: 5500 });
 
       const workers = await listWorkers(workspace);
       const liveWriter = durableTask.workerSessions
@@ -2225,6 +2236,7 @@ COST TARGET
         maxAiCredits: resolvedMaxAiCredits,
         targetAiCredits: writerTargetAiCredits,
         allowedPaths,
+        readRoots: attachedReadRoots.map((r) => r.path),
         status: "running",
         createdAt,
         updatedAt: createdAt,
@@ -2235,7 +2247,7 @@ COST TARGET
       await updateTask({ workspace, id: durableTask.id, workerSessionId: sessionId, status: "active" });
 
       const copilot = await getClient();
-      const capability = workerSessionTools("writer", resolvedRepo, allowedPaths);
+      const capability = workerSessionTools("writer", resolvedRepo, allowedPaths, [], true, attachedReadRoots);
       const session = await copilot.createSession({
         sessionId,
         model: writerProfile.model,
@@ -2263,6 +2275,13 @@ ${(sprint?.constraints || []).map((x) => `- ${x}`).join("\n") || "- None."}
 
 TASK CONSTRAINTS
 ${(durableTask.constraints || []).map((x) => `- ${x}`).join("\n") || "- None."}
+
+READ-ONLY SUPPORT ROOTS
+${describeReadRoots(attachedReadRoots)}
+${attachedReadRoots.length ? "Use context_read only for explicitly attached supporting context. docs_write_file remains restricted to ALLOWED PATHS in the primary repo." : ""}
+
+EXPLICITLY REFERENCED DURABLE PACKS
+${explicitlyReferencedPacks}
 
 EVIDENCE PACK
 ${scoutEvidence ? clip(scoutEvidence.content, 7000) : "- No scout evidence pack. Do not invent technical facts; use only durable task context and tiny exact-file reads."}
@@ -2298,6 +2317,7 @@ COST TARGET
           maxAiCredits: resolvedMaxAiCredits,
           targetAiCredits: writerTargetAiCredits,
           allowedPaths,
+          readRoots: attachedReadRoots.map((r) => r.path),
           status: "completed",
           createdAt,
           updatedAt: new Date().toISOString(),
@@ -2344,6 +2364,7 @@ COST TARGET
           usage: compactTelemetry(telemetry),
           evidencePackId: scoutEvidence?.id || null,
           validationPackId: validationPack?.id || null,
+          readRoots: attachedReadRoots.map((r) => r.path),
           result: answer,
         });
       } catch (error) {
@@ -2360,6 +2381,7 @@ COST TARGET
           maxAiCredits: resolvedMaxAiCredits,
           targetAiCredits: writerTargetAiCredits,
           allowedPaths,
+          readRoots: attachedReadRoots.map((r) => r.path),
           status: "failed",
           createdAt,
           updatedAt: new Date().toISOString(),
