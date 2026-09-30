@@ -5,6 +5,8 @@ description: Exporta trazas de rendimiento del Copilot Orchestrator por mensaje 
 
 Usa sólo el MCP `copilot-workers`. Es diagnóstico: NO llames `mark_supervisor_turn` y no inicies workers.
 
+Antes de CUALQUIER trace llama `project_context()` y pasa explícitamente el workspace devuelto. Esto es obligatorio tras compaction/restart para no caer por accidente en el workspace de instalación del orchestrator. Si un trace por mensaje devuelve cero markers desde un workspace inesperado/context-*, vuelve a resolver `project_context()` y reintenta una vez con el workspace repo-específico.
+
 Interpreta:
 
 Por mensaje:
@@ -24,7 +26,7 @@ Detalle:
 Semántica:
 - El scope por mensaje sólo cubre entre un marker y el siguiente.
 - El scope `task` ignora markers e incluye TODOS los runs persistidos de esa tarea, aunque haya rollovers, correcciones, compactions y varios mensajes.
-- En V4.5.2, `full` incluye excerpts de resultado de hasta 8k por run, tokens/cache/tools y telemetría de planner/rework. No es un transcript raw del terminal.
+- En V4.5.3.1, `full` incluye excerpts de resultado de hasta 8k por run, tokens/cache/tools y telemetría de planner/rework. No es un transcript raw del terminal.
 - Para analizar una tarea larga, prefiere `task ... full` en vez de adivinar un N grande.
 
 Ejemplos:
