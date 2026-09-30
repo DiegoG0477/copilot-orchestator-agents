@@ -20,7 +20,15 @@ function git(args, cwd) {
   }
 }
 
-const launchCwd = process.cwd();
+const processCwd = process.cwd();
+// Codex may intentionally launch the MCP from a stable configured cwd to avoid
+// non-Git workspace-root bugs. When PWD is explicitly forwarded by the client,
+// it remains the logical user/session context root even though process.cwd()
+// points at the orchestrator installation directory.
+const inheritedPwd = process.env.PWD && path.isAbsolute(process.env.PWD) ? path.normalize(process.env.PWD) : "";
+const launchCwd = process.env.ORCHESTRATOR_LAUNCH_CWD
+  ? path.resolve(process.env.ORCHESTRATOR_LAUNCH_CWD)
+  : inheritedPwd || processCwd;
 const detectedRepoRoot = git(["rev-parse", "--show-toplevel"], launchCwd);
 const contextRoot = launchCwd;
 const sprintsRoot = path.resolve(process.env.ORCHESTRATOR_SPRINTS_ROOT || path.join(os.homedir(), "ai-sprints"));
