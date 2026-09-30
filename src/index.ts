@@ -2670,6 +2670,9 @@ IMPLEMENTATION COST TARGET
 - SDK hard cap: ${resolvedMaxAiCredits} AI credits.
 - Soft target for this implementation lane: ${resolvedTargetAiCredits} AI credits.
 - Keep the task bounded. If substantial work remains near the soft target, leave a precise handoff rather than broadening scope.
+${resolvedProfileName === "cheap"
+  ? `- V4.4.4 cheap-turn rule: implement ONE smallest coherent slice, not the whole objective. Around ${CHEAP_TURN_WARN_CALLS} model calls / ${Math.round(CHEAP_TURN_WARN_MS / 1000)}s the orchestrator may steer you to close the slice; severe context/call pressure will abort the turn while preserving edits. Prefer an early exact handoff over a 50+ call loop.`
+  : ""}
 
 SCOUT EVIDENCE PACK
 ${scoutEvidence ? clip(scoutEvidence.content, 6500) : "- None. If discovery is needed, use CodeGraph first and keep it targeted."}
