@@ -1,6 +1,6 @@
 {
   "name": "copilot-orchestrator-v4",
-  "version": "1.4.5",
+  "version": "1.4.6",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,7 +10,8 @@
     "configure-models": "node scripts/configure-models.mjs",
     "doctor": "node scripts/doctor.mjs",
     "smoke:compact": "node bin/compact-run.mjs -- bash -lc 'printf \"hello\\n\"; printf \"err\\n\" >&2'",
-    "smoke:multirepo": "node scripts/smoke-multirepo-startup.mjs"
+    "smoke:multirepo": "node scripts/smoke-multirepo-startup.mjs",
+    "smoke:v451": "node scripts/smoke-v451-routing.mjs"
   },
   "dependencies": {
     "@github/copilot-sdk": "latest",
