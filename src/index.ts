@@ -427,13 +427,15 @@ async function durablePackContext(
   if (!taskId) return "- None.";
   const maxEach = options.maxEach ?? 6000;
   const ids = new Set<string>();
-  for (const match of String(text || "").matchAll(/\b(?:EVID|VALID)-[A-Za-z0-9_-]+\b/g)) ids.add(match[0]);
+  for (const match of String(text || "").matchAll(/\b(?:EVID|VALID|PLAN)-[A-Za-z0-9_-]+\b/g)) ids.add(match[0]);
 
   if (options.includeLatest !== false) {
     const latestEvidence = await latestEvidencePackForTask(workspace, taskId);
     const latestValidation = await latestValidationPackForTask(workspace, taskId);
+    const latestPremiumPlan = await latestPremiumProbePackForTask(workspace, taskId);
     if (latestEvidence?.id) ids.add(latestEvidence.id);
     if (latestValidation?.id) ids.add(latestValidation.id);
+    if (latestPremiumPlan?.id) ids.add(latestPremiumPlan.id);
   }
 
   const sections: string[] = [];
@@ -442,7 +444,9 @@ async function durablePackContext(
       ? await loadEvidencePack(workspace, id)
       : id.startsWith("VALID-")
         ? await loadValidationPack(workspace, id)
-        : null;
+        : id.startsWith("PLAN-")
+          ? await loadPremiumProbePack(workspace, id)
+          : null;
     if (!pack || pack.taskId !== taskId) continue;
     sections.push(`[${id}]\n${clip(pack.content || "", maxEach)}`);
   }
@@ -2895,6 +2899,7 @@ BUDGET
       const approvedScopeChanges = durableTask.approvedScopeChanges || [];
       const scoutEvidence = await latestEvidencePackForTask(workspace, durableTask.id);
       const validationPack = await latestValidationPackForTask(workspace, durableTask.id);
+      const premiumProbePack = await latestPremiumProbePackForTask(workspace, durableTask.id);
       const explicitlyReferencedPacks = await durablePackContext(workspace, durableTask.id, task, { includeLatest: false, maxEach: 6000 });
       const evidenceAction = scoutEvidence?.recommendedAction || "unknown";
       const validationAction = validationPack?.recommendedAction || "unknown";
@@ -2925,7 +2930,7 @@ BUDGET
       const routeSource = validationPack ? `validation ${validationPack.id}` : scoutEvidence ? `scout evidence ${scoutEvidence.id}` : "no preparatory pack";
       const needsExplicitRoute =
         Boolean(validationPack || scoutEvidence) &&
-        (routeAction === "writer" || routeAction === "stop" || routeAction === "user_decision" || routeAction === "unknown");
+        (routeAction === "writer" || routeAction === "stop" || routeAction === "decompose" || routeAction === "premium_probe" || routeAction === "user_decision" || routeAction === "unknown");
       const expectedImplementationRoute = resolvedProfileName === "cheap"
         ? "route_cheap"
         : resolvedProfileName === "deep"
@@ -2939,6 +2944,21 @@ BUDGET
         if (!routeDecisionIsDirectUserAnswer && routeCode !== expectedImplementationRoute) {
           throw new Error(`Routing override for profile '${resolvedProfileName}' requires resolutionCode='${expectedImplementationRoute}', got '${routeCode || "none"}'. user_decision packs may instead use the original resolved fresh scope/architecture/workflow decision.`);
         }
+      }
+
+      if (routeAction === "decompose" && resolvedProfileName !== "cheap") {
+        throw new Error(`${routeSource} recommends 'decompose'. Broad known-cause work must be executed as bounded cheap slices from VALIDATION_DECOMPOSITION_JSON before any default/deep implementation.`);
+      }
+      if (routeAction === "premium_probe") {
+        throw new Error(`${routeSource} recommends 'premium_probe'. Do not open an implementation lane yet. Create a fresh route_premium_probe escalation decision and call spawn_premium_probe.`);
+      }
+
+      const currentPremiumPlan = premiumProbePack?.sourcePackId === (validationPack?.id || scoutEvidence?.id)
+        ? premiumProbePack
+        : null;
+      const premiumPlanDecision = String(currentPremiumPlan?.plan?.decision || "");
+      if (resolvedProfileName === "default" && currentPremiumPlan && premiumPlanDecision === "cheap_slices") {
+        throw new Error(`Premium probe ${currentPremiumPlan.id} decomposed this remainder into cheap slices. Default/Sonnet implementation is blocked until a newer validation pack establishes a genuinely non-decomposable remainder.`);
       }
 
       if (profile === "deep" && (validationPack || scoutEvidence) && routeAction !== "deep") {
@@ -2958,9 +2978,27 @@ BUDGET
         w.taskId === durableTask!.id && w.role === "implementation"
       );
       const hasCheapAttempt = implementationWorkers.some((w) => w.profile === "cheap");
-      if (profile === "default" && (scoutEvidence || validationPack) && routeAction === "default" && !hasCheapAttempt) {
-        if (!routingDecision || routingDecision.resolutionCode !== "route_default") {
-          throw new Error(`V4.4 cheap-first routing: ${routeSource} recommends a bounded normal implementation. Start with profile='cheap'. Escalate to default/Sonnet only after a material cheap-worker limitation/failure or an explicit user route_default decision.`);
+      if (resolvedProfileName === "default") {
+        const validationScopeShape = String(validationPack?.failure?.scopeShape || "");
+        const probeConfirmsDefault = Boolean(
+          currentPremiumPlan &&
+          premiumPlanDecision === "default_required" &&
+          currentPremiumPlan.plan?.defaultWork?.intendedSemanticChange &&
+          currentPremiumPlan.plan?.defaultWork?.cheapLimitation
+        );
+        const validatorConfirmsNonDecomposable =
+          routeAction === "default" &&
+          validationPack?.failure?.rootCauseKnown === true &&
+          validationScopeShape === "non_decomposable";
+
+        if (!probeConfirmsDefault && !validatorConfirmsNonDecomposable) {
+          const suggestion = routeAction === "decompose"
+            ? "execute VALIDATION_DECOMPOSITION_JSON with cheap workers"
+            : "run a bounded premium_probe first";
+          throw new Error(`V4.5.1 default gate: breadth alone does not justify Sonnet. No current plan/validation proves a non-decomposable default remainder; ${suggestion}.`);
+        }
+        if (!hasCheapAttempt && !probeConfirmsDefault) {
+          throw new Error("V4.5.1 default gate: no cheap implementation attempt exists and the premium probe did not confirm default_required. Try the bounded cheap route first.");
         }
       }
 
@@ -2990,11 +3028,13 @@ BUDGET
           ? await loadValidationPack(workspace, escalationContract.sourcePackId)
           : escalationContract.sourcePackId.startsWith("EVID-")
             ? await loadEvidencePack(workspace, escalationContract.sourcePackId)
-            : null;
+            : escalationContract.sourcePackId.startsWith("PLAN-")
+              ? await loadPremiumProbePack(workspace, escalationContract.sourcePackId)
+              : null;
         if (!sourcePack || sourcePack.taskId !== durableTask.id) {
           throw new Error(`Escalation source pack ${escalationContract.sourcePackId} is missing or does not belong to task ${durableTask.id}.`);
         }
-        const currentPackIds = new Set([validationPack?.id, scoutEvidence?.id].filter(Boolean));
+        const currentPackIds = new Set([validationPack?.id, scoutEvidence?.id, currentPremiumPlan?.id].filter(Boolean));
         if (!currentPackIds.has(escalationContract.sourcePackId)) {
           throw new Error(`Escalation source pack ${escalationContract.sourcePackId} is stale. Use the current evidence/validation pack before spending an expensive lane.`);
         }
@@ -3090,9 +3130,12 @@ ${scoutEvidence ? clip(scoutEvidence.content, 6500) : "- None. If discovery is n
 VALIDATION PACK
 ${validationPack ? clip(validationPack.content, 6500) : "- None."}
 
+PREMIUM PROBE PLAN
+${currentPremiumPlan ? clip(currentPremiumPlan.content, 6500) : "- None."}
+
 EXPLICITLY REFERENCED DURABLE PACKS
 ${explicitlyReferencedPacks}
-If TASK names an EVID-* or VALID-* id above, its contents are attached here. Do not spend a model turn claiming the pack is unavailable; use it as prior evidence.
+If TASK names an EVID-*, VALID-*, or PLAN-* id above, its contents are attached here. Do not spend a model turn claiming the pack is unavailable; use it as prior evidence.
 
 ${scoutEvidence || validationPack || explicitlyReferencedPacks !== "- None." ? "Treat these packs as prior evidence. Do not repeat broad discovery or deterministic validation; verify only exact details needed for implementation." : ""}
 
