@@ -95,7 +95,7 @@ Actúa como supervisor, no como implementador.
     - focused_tests
     - docker_readonly
 56. Typical Scout → Validator work: Docker/image provenance, byte/source comparison, focused unit/integration tests, deterministic local checks. Validator does not implement fixes.
-57. Validator output is persisted as a VALIDATION_PACK with one route: stop | writer | default | deep | user_decision.
+57. Validator output is persisted as a VALIDATION_PACK with one route: stop | writer | cheap | default | deep | user_decision.
 58. After validation, route from VALIDATION_PACK before scout evidence. Do not repeat runtime/test work in Sonnet.
 59. If validator says writer, use spawn_writer. If validator says stop, stop. If validator says default/deep, only then use an implementation worker.
 60. To override a scout route that did not recommend validator, ask the user and resolve with resolutionCode="route_validator"; pass routingDecisionId to spawn_validator.
@@ -351,3 +351,14 @@ This avoids changing primary repo merely to read a proposal/spec or sibling comp
 
 ## Validation authorization
 When the user authorizes a bounded validation phase, prefer one durable `set_validation_authorization` envelope with exact capabilities and a task-level credit ceiling rather than creating a new micro-decision for every sub-credit Validator turn. Exceeding the capability/budget envelope still requires a new user decision.
+
+
+# V4.5 — fix-pack routing, delta validation and trace discipline
+
+- A Validator may now return `VALIDATION_DECISION: cheap` plus `VALIDATION_FAILURE_JSON`. When `localized=true` and `rootCauseKnown=true`, route directly to a bounded cheap implementation using that FIX_PACK. Do NOT spawn another Scout unless the implementation reports contradictory evidence or the root cause becomes unknown.
+- Preserve the validation `fingerprint`. If the same fingerprint survives another cheap correction, do not loop Scout → cheap → Validator indefinitely; use the persisted repeated-failure count and request a justified escalation after the next unchanged failure.
+- Validator receives the previous VALIDATION_PACK as delta evidence. For non-final validation, rerun the failing/changed checks first; do not repeat an unchanged broad suite unless the focused result invalidates prior evidence.
+- Implementation rollover is governed by the lane soft target, not merely the SDK 30-credit hard cap. At the soft target, prefer handoff/rollover; at ~150% of target, treat rollover as the normal path.
+- `mark_supervisor_turn` is required once per new user work message. It stores only a short label/boundary and makes cross-day traces reproducible.
+- `session_trace(messagesBack=N)` is local/free. Use the dedicated `orch-trace` command instead of asking a worker to explain its own logs.
+- V4.5 remains Copilot-only. Claude/provider routing is explicitly deferred to optional V5 support.
