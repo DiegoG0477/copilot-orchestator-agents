@@ -817,7 +817,7 @@ When the user changes to a materially different technical objective (for example
       const maxAiCredits = Math.max(30, styleProfile.maxAiCredits ?? 30);
       const sessionId = `style-${randomUUID()}`;
       const runId = `run-${randomUUID()}`;
-      const capability = workerSessionTools("scout", resolvedRepo);
+      const capability = workerSessionTools("scout", resolvedRepo, [], [], true, attachedReadRoots);
       const copilot = await getClient();
       const session = await copilot.createSession({
         sessionId,
@@ -1140,6 +1140,17 @@ When the user changes to a materially different technical objective (for example
           throw new Error(`Acceptance criterion ${i + 1} has unsupported final status '${item.status}'.`);
         }
       }
+
+      if (readRoots.length && durableTask) {
+        durableTask = await updateTask({
+          workspace,
+          id: durableTask.id,
+          supportingReadRootsToAdd: readRoots.map(resolveSupportPath),
+        });
+      }
+      const priorEvidence = forceFullRescan ? null : await latestEvidencePackForTask(workspace, durableTask.id);
+      const priorValidation = forceFullRescan ? null : await latestValidationPackForTask(workspace, durableTask.id);
+      const attachedReadRoots = await effectiveReadRoots(durableTask, readRoots);
 
       const workers = await listWorkers(workspace);
       const running = task.workerSessions
@@ -1511,9 +1522,11 @@ When the user changes to a materially different technical objective (for example
         maxAiCredits: z.number().min(30).max(500).optional().describe("Optional SDK session cap. Copilot SDK currently requires >=30. Scout cost control uses a separate soft target."),
         newLaneReason: z.string().optional().describe("Required only when this task already has a non-scout worker and a new read-only review lane is intentionally requested."),
         plugins: z.array(z.string()).default([]).describe("Optional read-only review plugins, e.g. ui, security-owasp, performance, dry, functional, solid, repo-style."),
+        readRoots: z.array(z.string()).default([]).describe("Explicit extra READ-ONLY supporting files/directories/sibling repos. Persisted onto the task and exposed only through context_read."),
+        forceFullRescan: z.boolean().default(false).describe("Normally false. When prior EVID/VALID packs exist, Scout runs incrementally instead of rediscovering stable facts. Set true only when prior evidence is known stale/corrupt."),
       }),
     },
-    async ({ workspace, repo, taskId, taskTitle, objectiveKey, question, acceptanceCriteria, maxAiCredits, newLaneReason, plugins }) => {
+    async ({ workspace, repo, taskId, taskTitle, objectiveKey, question, acceptanceCriteria, maxAiCredits, newLaneReason, plugins, readRoots, forceFullRescan }) => {
       const resolvedRepo = resolveRepoPath(repo);
       const resolvedScout = await resolveModelProfile("scout");
       // Copilot SDK rejects sessionLimits.maxAiCredits below 30. Keep the
@@ -1543,6 +1556,7 @@ When the user changes to a materially different technical objective (for example
           repo: resolvedRepo,
           status: "active",
           acceptanceCriteria,
+          supportingReadRoots: readRoots.map(resolveSupportPath),
           workKind: "investigation",
         });
       }
@@ -1586,6 +1600,7 @@ When the user changes to a materially different technical objective (for example
         maxAiCredits: resolvedMaxAiCredits,
         targetAiCredits: scoutTargetAiCredits,
         plugins: pluginBundle.ids,
+        readRoots: attachedReadRoots.map((r) => r.path),
         status: "running",
         createdAt,
         updatedAt: createdAt,
@@ -1626,6 +1641,17 @@ ${sprintPreferences.length ? sprintPreferences.map((x) => `- ${x}`).join("\n") :
 ENGINEERING REVIEW PLUGINS
 ${pluginBundle.text || "- None."}
 
+READ-ONLY SUPPORT ROOTS
+${describeReadRoots(attachedReadRoots)}
+${attachedReadRoots.length ? "Use context_read for these explicit supporting roots. They are evidence sources only; never treat them as edit targets." : ""}
+
+INCREMENTAL SCOUT MODE
+${priorEvidence || priorValidation
+  ? `Enabled. Stable prior discovery already exists. Answer the NEW question by inspecting only changed/unresolved evidence; do not re-derive the whole architecture.\n\nPRIOR EVIDENCE:\n${priorEvidence ? clip(priorEvidence.content, 7000) : "- None."}\n\nLATEST VALIDATION:\n${priorValidation ? clip(priorValidation.content, 5000) : "- None."}`
+  : forceFullRescan
+    ? "Disabled explicitly: full rescan requested because prior evidence is known stale/corrupt."
+    : "No prior pack exists; perform the minimum first-pass discovery."}
+
 REPOSITORY BASELINE
 ${baseline || "None."}
 
@@ -1664,6 +1690,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
           maxAiCredits: resolvedMaxAiCredits,
           targetAiCredits: scoutTargetAiCredits,
           plugins: pluginBundle.ids,
+          readRoots: attachedReadRoots.map((r) => r.path),
           status: "completed",
           createdAt,
           updatedAt: new Date().toISOString(),
@@ -1706,6 +1733,8 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
           maxAiCredits: resolvedMaxAiCredits,
           targetAiCredits: scoutTargetAiCredits,
           plugins: pluginBundle.ids,
+          readRoots: attachedReadRoots.map((r) => r.path),
+          incremental: Boolean(priorEvidence || priorValidation) && !forceFullRescan,
           softTargetExceeded: telemetry.usage.aiCredits >= scoutTargetAiCredits,
           aiCredits: telemetry.usage.aiCredits,
           usage: compactTelemetry(telemetry),
@@ -1738,6 +1767,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
           maxAiCredits: resolvedMaxAiCredits,
           targetAiCredits: scoutTargetAiCredits,
           plugins: pluginBundle.ids,
+          readRoots: attachedReadRoots.map((r) => r.path),
           status: "failed",
           createdAt,
           updatedAt: new Date().toISOString(),
