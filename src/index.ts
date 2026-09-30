@@ -1209,6 +1209,111 @@ When the user changes to a materially different technical objective (for example
   );
 
   server.registerTool(
+    "git_prepare_commit",
+    {
+      description: "Deterministically stage an exact reviewed path/hunk manifest for one commit. No LLM call. Requires expected HEAD, rejects pre-existing staged changes, git add '.', globs, path escape, and any staged path outside the manifest.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        taskId: z.string().min(1),
+        repo: z.string().min(1),
+        expectedHead: z.string().min(4),
+        message: z.string().min(1),
+        paths: z.array(z.string().min(1)).default([]).describe("Exact repo-relative paths only; directories/globs/dot are rejected."),
+        patches: z.array(z.object({
+          path: z.string().min(1),
+          patch: z.string().min(1).describe("Exact unified diff hunk(s) for this one declared path, applied to the Git index only."),
+        })).default([]),
+      }),
+    },
+    async (input) => {
+      const task = await loadTask(input.workspace, input.taskId);
+      if (!task) throw new Error(`Unknown task ${input.taskId}`);
+      if (task.status === "completed" || task.status === "cancelled") throw new Error(`Task ${input.taskId} is ${task.status}; reopen/replace the objective before mutating Git.`);
+      return textResult(await prepareScopedCommit({ ...input, repo: resolveRepoPath(input.repo) }));
+    },
+  );
+
+  server.registerTool(
+    "git_commit_scoped",
+    {
+      description: "Create a commit from an exact git_prepare_commit receipt. No LLM call. Verifies HEAD and staged-patch hash have not changed before commit.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        taskId: z.string().min(1),
+        repo: z.string().min(1),
+        prepareId: z.string().min(1),
+      }),
+    },
+    async (input) => {
+      const task = await loadTask(input.workspace, input.taskId);
+      if (!task) throw new Error(`Unknown task ${input.taskId}`);
+      return textResult(await commitScoped({ ...input, repo: resolveRepoPath(input.repo) }));
+    },
+  );
+
+  server.registerTool(
+    "git_tag_annotated",
+    {
+      description: "Create one non-moving annotated local Git tag on an exact commit. No LLM call. Existing tags are never overwritten/moved.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        taskId: z.string().min(1),
+        repo: z.string().min(1),
+        tag: z.string().min(1),
+        expectedCommit: z.string().min(4),
+        message: z.string().min(1),
+      }),
+    },
+    async (input) => {
+      const task = await loadTask(input.workspace, input.taskId);
+      if (!task) throw new Error(`Unknown task ${input.taskId}`);
+      return textResult(await tagAnnotated({ ...input, repo: resolveRepoPath(input.repo) }));
+    },
+  );
+
+  server.registerTool(
+    "git_push_scoped",
+    {
+      description: "Push one exact local branch commit and optional exact tags with deterministic fast-forward/tag preflight and post-push ls-remote verification. No LLM call, no force push, no tag moves.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        taskId: z.string().min(1),
+        repo: z.string().min(1),
+        remote: z.string().min(1),
+        branch: z.string().min(1),
+        expectedCommit: z.string().min(4),
+        tags: z.array(z.object({
+          name: z.string().min(1),
+          expectedCommit: z.string().min(4),
+        })).default([]),
+        fetchFirst: z.boolean().default(true),
+        allowCreateBranch: z.boolean().default(false).describe("False by default. Set true only when the user explicitly requested creation of a new remote branch."),
+      }),
+    },
+    async (input) => {
+      const task = await loadTask(input.workspace, input.taskId);
+      if (!task) throw new Error(`Unknown task ${input.taskId}`);
+      return textResult(await pushScoped({ ...input, repo: resolveRepoPath(input.repo) }));
+    },
+  );
+
+  server.registerTool(
+    "git_release_receipt",
+    {
+      description: "Read the durable deterministic Git operation ledger for a task/repo and enumerate prepared commits, actual commits, tags and verified pushes. Local state only; no AI call and no Git mutation.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        taskId: z.string().optional(),
+        repo: z.string().optional(),
+      }),
+    },
+    async (input) => textResult(await releaseReceipt({
+      ...input,
+      repo: input.repo ? resolveRepoPath(input.repo) : undefined,
+    })),
+  );
+
+  server.registerTool(
     "repo_snapshot",
     {
       description: "Create a deterministic Git baseline before workers modify a dirty repo. Stores HEAD/branch/status, a binary patch for tracked changes, and hashes for untracked files. Does not modify the repo.",
