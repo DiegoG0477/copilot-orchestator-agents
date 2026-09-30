@@ -3042,6 +3042,7 @@ DURABLE EVIDENCE / VALIDATION PACKS:
 ${automaticPackContext}
 The pack contents above are attached automatically. Do not spend this fresh context claiming an EVID/VALID id is unavailable; continue from it and inspect only the delta.
 ${workerRole === "scout" ? "SCOUT ROLLOVER MODE: prior evidence is the starting point. Re-investigate only facts invalidated by new changes or the focused follow-up; do not repeat broad archaeology." : ""}
+${workerRole === "validator" ? "VALIDATOR ROLLOVER MODE (V4.5): prior VALIDATION_PACK is established delta evidence. Re-run the concrete failing/changed checks first; do not repeat an unchanged broad suite unless focused evidence invalidates it." : ""}
 
 EXPENSIVE ESCALATION CONTRACT:
 ${prior.escalationContract ? JSON.stringify(prior.escalationContract, null, 2) : "- None."}
@@ -3097,6 +3098,17 @@ ${message}`;
               recommendedAction: parseScoutRoutingDecision(answer),
             })
           : null;
+        const priorValidationForRollover = workerRole === "validator"
+          ? await latestValidationPackForTask(workspace, taskId)
+          : null;
+        const rolloverValidationFailure = workerRole === "validator" ? parseValidationFailure(answer) : null;
+        const rolloverPriorRuns = rolloverValidationFailure ? await listRuns(workspace) : [];
+        const rolloverRepeatedFailureCount = rolloverValidationFailure
+          ? rolloverPriorRuns.filter((run) =>
+              run.taskId === taskId &&
+              (run.validationFailure?.fingerprint || run.failure?.fingerprint) === rolloverValidationFailure.fingerprint
+            ).length
+          : 0;
         const validationPack = workerRole === "validator"
           ? await saveValidationPack(workspace, {
               taskId,
@@ -3106,6 +3118,9 @@ ${message}`;
               content: answer,
               usage: compactTelemetry(telemetry),
               recommendedAction: parseValidationDecision(answer),
+              failure: rolloverValidationFailure,
+              repeatedFailureCount: rolloverRepeatedFailureCount,
+              priorValidationPackId: priorValidationForRollover?.id || null,
             })
           : null;
         const cheapGovernorTriggered = /^CHEAP_TURN_GOVERNOR_HANDOFF\b/.test(answer);
@@ -3174,6 +3189,9 @@ ${message}`;
           cheapGovernorTriggered,
           needsApproval,
           pendingDecisionId: pendingDecision?.id || null,
+          validationFailure: rolloverValidationFailure,
+          repeatedFailureCount: rolloverRepeatedFailureCount,
+          priorValidationPackId: priorValidationForRollover?.id || null,
           answer,
           createdAt,
           finishedAt: new Date().toISOString(),
@@ -3513,6 +3531,7 @@ DURABLE EVIDENCE / VALIDATION PACKS
 ${automaticPackContext}
 These packs are attached automatically. If FOLLOW-UP names an EVID-* or VALID-* id above, treat its content as present; do not spend a turn merely reporting that the pack is unavailable. Use it as prior evidence and inspect only the delta.
 ${workerRole === "scout" ? "SCOUT CONTINUATION MODE: this is incremental investigation. Preserve stable conclusions from prior packs and inspect only the new question, changed code, contradiction, or unresolved gap. Do not re-map the whole repository." : ""}
+${workerRole === "validator" ? "VALIDATOR CONTINUATION MODE (V4.5): prior VALIDATION_PACK is established delta evidence. Start with the exact changed/failing checks; avoid unchanged broad-suite repetition unless focused evidence requires expansion." : ""}
 
 EXPENSIVE ESCALATION CONTRACT
 ${prior.escalationContract ? JSON.stringify(prior.escalationContract, null, 2) : "- None."}
@@ -3543,6 +3562,17 @@ ${message}`, {
             recommendedAction: parseScoutRoutingDecision(answer),
           })
         : null;
+      const priorValidationForContinue = workerRole === "validator" && durableTaskId
+        ? await latestValidationPackForTask(workspace, durableTaskId)
+        : null;
+      const continueValidationFailure = workerRole === "validator" ? parseValidationFailure(answer) : null;
+      const continuePriorRuns = continueValidationFailure ? await listRuns(workspace) : [];
+      const continueRepeatedFailureCount = continueValidationFailure && durableTaskId
+        ? continuePriorRuns.filter((run) =>
+            run.taskId === durableTaskId &&
+            (run.validationFailure?.fingerprint || run.failure?.fingerprint) === continueValidationFailure.fingerprint
+          ).length
+        : 0;
       const validationPack = workerRole === "validator" && durableTaskId
         ? await saveValidationPack(workspace, {
             taskId: durableTaskId,
@@ -3552,6 +3582,9 @@ ${message}`, {
             content: answer,
             usage: compactTelemetry(telemetry),
             recommendedAction: parseValidationDecision(answer),
+            failure: continueValidationFailure,
+            repeatedFailureCount: continueRepeatedFailureCount,
+            priorValidationPackId: priorValidationForContinue?.id || null,
           })
         : null;
       const createdAt = prior?.createdAt || new Date().toISOString();
@@ -3580,7 +3613,7 @@ ${message}`, {
         latestEvidencePackId: scoutEvidence?.id,
         latestValidationPackId: validationPack?.id,
       });
-      await saveRun(workspace, { runId, kind: workerRole === "scout" ? "worker.scout.continue" : workerRole === "validator" ? "worker.validator.continue" : workerRole === "writer" ? "worker.writer.continue" : "worker.continue", sessionId: activeSessionId, recoveredFromSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, profile: prior?.profile ?? null, model: prior?.model || "unknown", aiCredits, telemetry, cheapGovernorTriggered, needsApproval, pendingDecisionId: pendingDecision?.id || null, answer, finishedAt: new Date().toISOString() });
+      await saveRun(workspace, { runId, kind: workerRole === "scout" ? "worker.scout.continue" : workerRole === "validator" ? "worker.validator.continue" : workerRole === "writer" ? "worker.writer.continue" : "worker.continue", sessionId: activeSessionId, recoveredFromSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, role: workerRole, profile: prior?.profile ?? null, model: prior?.model || "unknown", aiCredits, telemetry, cheapGovernorTriggered, needsApproval, pendingDecisionId: pendingDecision?.id || null, validationFailure: continueValidationFailure, repeatedFailureCount: continueRepeatedFailureCount, priorValidationPackId: priorValidationForContinue?.id || null, answer, finishedAt: new Date().toISOString() });
       return textResult({ taskId: durableTaskId ?? null, sessionId: activeSessionId, recoveredFromSessionId, runId, role: workerRole, evidencePackId: scoutEvidence?.id || null, validationPackId: validationPack?.id || null, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, aiCredits, usage: compactTelemetry(telemetry), cheapGovernorTriggered, needsApproval, pendingDecision, guidance: cheapGovernorTriggered ? "Cheap turn was intentionally bounded. Validate the current slice before continuing or rolling over cheap." : null, result: answer });
     },
   );
