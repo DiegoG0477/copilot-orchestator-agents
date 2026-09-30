@@ -48,6 +48,7 @@ import { loadPluginOverlay, normalizePluginIds, pluginCatalog } from "./plugins.
 import { CODE_PROFILE_POLICY } from "./style.js";
 import { describeReadRoots, makeContextReadTool, resolveReadRoots, type ReadRootSpec } from "./readroots.js";
 import { buildSessionTrace } from "./trace.js";
+import { buildGlobalUsageReport } from "./usage.js";
 
 const MCP_INSTANCE_ID = `mcp-${randomUUID()}`;
 const MCP_STARTED_AT = new Date().toISOString();
@@ -3739,6 +3740,43 @@ ${message}`, {
       return textResult({
         workspace: resolveWorkspace(workspace),
         ...buildSessionTrace(allRuns, messagesBack, detail, includeResults),
+      });
+    },
+  );
+
+  server.registerTool(
+    "global_usage",
+    {
+      description: "Aggregate Copilot AI-credit usage across ALL orchestrator workspaces/projects under ORCHESTRATOR_SPRINTS_ROOT. Supports one day, rolling 7/30 days, or a calendar month. Local run telemetry only; does not spend AI credits.",
+      inputSchema: z.object({
+        period: z.enum(["day", "7d", "30d", "month"]),
+        date: z.string().optional().describe("YYYY-MM-DD. For day this is the selected day; for 7d/30d it is the inclusive end date. Defaults to today in the report timezone."),
+        month: z.string().optional().describe("YYYY-MM for period=month. Defaults to the current calendar month."),
+        timeZone: z.string().optional().describe("IANA timezone, e.g. America/Merida. Defaults to ORCHESTRATOR_USAGE_TIME_ZONE or the host timezone."),
+        detail: z.enum(["auto", "summary", "full"]).default("auto").describe("auto=full for a single day, summary for multi-day ranges. full includes all task/session details."),
+        includeQuota: z.boolean().default(true).describe("Also attach the current Copilot account quota snapshot. This is an account snapshot, not historical usage attribution."),
+      }),
+    },
+    async ({ period, date, month, timeZone, detail, includeQuota }) => {
+      const report = await buildGlobalUsageReport({ period, date, month, timeZone, detail });
+      let quotaNow: any = null;
+      let quotaError: string | null = null;
+      if (includeQuota) {
+        try {
+          const copilot = await getClient();
+          const quota = await copilot.rpc.account.getQuota({});
+          quotaNow = quota.quotaSnapshots;
+        } catch (error) {
+          quotaError = error instanceof Error ? error.message : String(error);
+        }
+      }
+      return textResult({
+        ...report,
+        quotaNow,
+        quotaNote: includeQuota
+          ? "quotaNow is the current Copilot account snapshot. Historical/day/model attribution comes from orchestrator-local run telemetry."
+          : null,
+        quotaError,
       });
     },
   );
