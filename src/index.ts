@@ -2718,6 +2718,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         const aiCredits = telemetry.usage.aiCredits;
         const answer = clip(response?.data?.content ?? null, 12000);
         const cheapGovernorTriggered = /^CHEAP_TURN_GOVERNOR_HANDOFF\b/.test(answer);
+        const cheapGovernorTriggered = /^CHEAP_TURN_GOVERNOR_HANDOFF\b/.test(answer);
         const needsApproval = /\bNEEDS_APPROVAL\b/.test(answer);
         const pendingDecision = needsApproval
           ? await persistApprovalDecision(workspace, durableTask.id, sessionId, answer)
@@ -3107,6 +3108,7 @@ ${message}`;
           aiCredits,
           telemetry,
           rolloverRecommendation: recommendation,
+          cheapGovernorTriggered,
           needsApproval,
           pendingDecisionId: pendingDecision?.id || null,
           answer,
@@ -3125,6 +3127,7 @@ ${message}`;
           aiCredits,
           usage: compactTelemetry(telemetry),
           rolloverRecommendation: recommendation,
+          cheapGovernorTriggered,
           needsApproval,
           pendingDecision,
           result: answer,
@@ -3488,6 +3491,7 @@ ${message}`, {
           })
         : null;
       const createdAt = prior?.createdAt || new Date().toISOString();
+      const cheapGovernorTriggered = /^CHEAP_TURN_GOVERNOR_HANDOFF\b/.test(answer);
       const needsApproval = /\bNEEDS_APPROVAL\b/.test(answer);
       const pendingDecision = needsApproval && durableTaskId
         ? await persistApprovalDecision(workspace, durableTaskId, activeSessionId, answer)
@@ -3512,8 +3516,8 @@ ${message}`, {
         latestEvidencePackId: scoutEvidence?.id,
         latestValidationPackId: validationPack?.id,
       });
-      await saveRun(workspace, { runId, kind: workerRole === "scout" ? "worker.scout.continue" : workerRole === "validator" ? "worker.validator.continue" : workerRole === "writer" ? "worker.writer.continue" : "worker.continue", sessionId: activeSessionId, recoveredFromSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, profile: prior?.profile ?? null, model: prior?.model || "unknown", aiCredits, telemetry, needsApproval, pendingDecisionId: pendingDecision?.id || null, answer, finishedAt: new Date().toISOString() });
-      return textResult({ taskId: durableTaskId ?? null, sessionId: activeSessionId, recoveredFromSessionId, runId, role: workerRole, evidencePackId: scoutEvidence?.id || null, validationPackId: validationPack?.id || null, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, aiCredits, usage: compactTelemetry(telemetry), needsApproval, pendingDecision, result: answer });
+      await saveRun(workspace, { runId, kind: workerRole === "scout" ? "worker.scout.continue" : workerRole === "validator" ? "worker.validator.continue" : workerRole === "writer" ? "worker.writer.continue" : "worker.continue", sessionId: activeSessionId, recoveredFromSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, profile: prior?.profile ?? null, model: prior?.model || "unknown", aiCredits, telemetry, cheapGovernorTriggered, needsApproval, pendingDecisionId: pendingDecision?.id || null, answer, finishedAt: new Date().toISOString() });
+      return textResult({ taskId: durableTaskId ?? null, sessionId: activeSessionId, recoveredFromSessionId, runId, role: workerRole, evidencePackId: scoutEvidence?.id || null, validationPackId: validationPack?.id || null, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, aiCredits, usage: compactTelemetry(telemetry), cheapGovernorTriggered, needsApproval, pendingDecision, guidance: cheapGovernorTriggered ? "Cheap turn was intentionally bounded. Validate the current slice before continuing or rolling over cheap." : null, result: answer });
     },
   );
 
