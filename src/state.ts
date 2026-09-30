@@ -99,6 +99,7 @@ export type TaskState = {
   latestEvidencePackId?: string | null;
   latestValidationPackId?: string | null;
   validationAuthorization?: ValidationAuthorization | null;
+  supportingReadRoots?: string[];
 };
 
 export type WorkerState = {
@@ -119,6 +120,7 @@ export type WorkerState = {
   allowedPaths?: string[];
   validatorCapabilities?: Array<"readonly" | "focused_tests" | "docker_readonly">;
   plugins?: string[];
+  readRoots?: string[];
   allowShell?: boolean;
   escalationContract?: {
     sourcePackId: string;
@@ -388,6 +390,7 @@ export async function createTask(input: {
   acceptanceCriteria?: string[];
   constraints?: string[];
   approvedScopeChanges?: string[];
+  supportingReadRoots?: string[];
   objectiveKey?: string;
   workKind?: TaskWorkKind;
 }) {
@@ -407,6 +410,7 @@ export async function createTask(input: {
     requirementHistory: [],
     constraints: input.constraints || [],
     approvedScopeChanges: input.approvedScopeChanges || [],
+    supportingReadRoots: [...new Set((input.supportingReadRoots || []).map((x) => path.resolve(x)))],
     baselineSnapshotId: null,
     createdAt: now(),
     updatedAt: now(),
@@ -431,6 +435,7 @@ export async function startObjective(input: {
   workKind?: TaskWorkKind;
   acceptanceCriteria?: string[];
   constraints?: string[];
+  supportingReadRoots?: string[];
 }) {
   const sprint = await loadSprint(input.workspace);
   if (!sprint) throw new Error("No active sprint. Call ensure_sprint first.");
@@ -458,6 +463,7 @@ export async function startObjective(input: {
     status: "active",
     acceptanceCriteria: input.acceptanceCriteria || [],
     constraints: input.constraints || [],
+    supportingReadRoots: input.supportingReadRoots || [],
     objectiveKey: key,
     workKind: input.workKind || "mixed",
   });
@@ -504,6 +510,8 @@ export async function updateTask(input: {
   acceptanceCriteriaReplace?: string[];
   requirementRevisionSummary?: string;
   validationAuthorization?: ValidationAuthorization | null;
+  supportingReadRootsToAdd?: string[];
+  supportingReadRootsToRemove?: string[];
 }) {
   const task = await loadTask(input.workspace, input.id);
   if (!task) throw new Error(`Unknown task ${input.id}`);
@@ -545,6 +553,13 @@ export async function updateTask(input: {
   if (input.objectiveKey !== undefined) task.objectiveKey = input.objectiveKey?.trim() || null;
   if (input.workKind !== undefined) task.workKind = input.workKind;
   if (input.validationAuthorization !== undefined) task.validationAuthorization = input.validationAuthorization;
+  task.supportingReadRoots ||= [];
+  for (const root of input.supportingReadRootsToAdd || []) {
+    const value = path.resolve(root);
+    if (!task.supportingReadRoots.includes(value)) task.supportingReadRoots.push(value);
+  }
+  const removeRoots = new Set((input.supportingReadRootsToRemove || []).map((x) => path.resolve(x)));
+  if (removeRoots.size) task.supportingReadRoots = task.supportingReadRoots.filter((x) => !removeRoots.has(x));
   if (input.workerSessionId && !task.workerSessions.includes(input.workerSessionId)) task.workerSessions.push(input.workerSessionId);
   task.updatedAt = now();
   const p = statePaths(input.workspace);
