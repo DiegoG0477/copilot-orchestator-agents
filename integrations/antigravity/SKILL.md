@@ -62,3 +62,14 @@ Engineering tasks stay active after implementation. Use post-change Validator ev
 If the user authorizes repeated bounded host checks, use `set_validation_authorization` once so Validator can continue inside that capability/credit envelope without repeated tiny approval prompts.
 
 If the user corrects requirements while work is live, use `revise_task_requirements` followed immediately by `steer_worker` on the exact session.
+
+
+# V4.5 — fix-pack routing, delta validation and trace discipline
+
+- A Validator may now return `VALIDATION_DECISION: cheap` plus `VALIDATION_FAILURE_JSON`. When `localized=true` and `rootCauseKnown=true`, route directly to a bounded cheap implementation using that FIX_PACK. Do NOT spawn another Scout unless the implementation reports contradictory evidence or the root cause becomes unknown.
+- Preserve the validation `fingerprint`. If the same fingerprint survives another cheap correction, do not loop Scout → cheap → Validator indefinitely; use the persisted repeated-failure count and request a justified escalation after the next unchanged failure.
+- Validator receives the previous VALIDATION_PACK as delta evidence. For non-final validation, rerun the failing/changed checks first; do not repeat an unchanged broad suite unless the focused result invalidates prior evidence.
+- Implementation rollover is governed by the lane soft target, not merely the SDK 30-credit hard cap. At the soft target, prefer handoff/rollover; at ~150% of target, treat rollover as the normal path.
+- `mark_supervisor_turn` is required once per new user work message. It stores only a short label/boundary and makes cross-day traces reproducible.
+- `session_trace(messagesBack=N)` is local/free. Use the dedicated `orch-trace` command instead of asking a worker to explain its own logs.
+- V4.5 remains Copilot-only. Claude/provider routing is explicitly deferred to optional V5 support.
