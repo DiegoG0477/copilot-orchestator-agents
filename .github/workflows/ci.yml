@@ -30,5 +30,8 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: V4.5.1 routing smoke
+        run: npm run smoke:v451
+
       - name: Multi-repo startup smoke
         run: npm run smoke:multirepo
