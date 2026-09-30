@@ -3401,31 +3401,49 @@ BUDGET
       const premiumProbePack = await latestPremiumProbePackForTask(workspace, durableTask.id);
       const explicitlyReferencedPacks = await durablePackContext(workspace, durableTask.id, task, { includeLatest: false, maxEach: 6000 });
       const coordinationRisk = scoutEvidence?.coordinationRisk || null;
+      const evidenceAction = scoutEvidence?.recommendedAction || "unknown";
+      const validationAction = validationPack?.recommendedAction || "unknown";
+      const localizedValidatorFix = Boolean(
+        validationPack &&
+        validationAction === "cheap" &&
+        validationPack.failure?.localized === true &&
+        validationPack.failure?.rootCauseKnown === true
+      );
+      const validationPreservesExistingPlan = Boolean(
+        validationPack &&
+        ["cheap", "stop", "writer"].includes(String(validationAction)) &&
+        (
+          validationAction !== "cheap" ||
+          localizedValidatorFix
+        )
+      );
       const planIsCurrent = Boolean(
         premiumProbePack &&
         !durableTask.planRevisionRequired &&
         (
           premiumProbePack.sourcePackId === validationPack?.id ||
-          premiumProbePack.sourcePackId === scoutEvidence?.id
+          premiumProbePack.sourcePackId === scoutEvidence?.id ||
+          validationPreservesExistingPlan
         )
       );
       const currentPlan = planIsCurrent ? premiumProbePack : null;
       const currentPlanDecision = String(currentPlan?.plan?.decision || "");
       const currentPlanOpenDecisions = Array.isArray(currentPlan?.plan?.openDecisions) ? currentPlan.plan.openDecisions : [];
+      const currentPlanExternalEvidence = Array.isArray(currentPlan?.plan?.externalEvidence) ? currentPlan.plan.externalEvidence : [];
+      const currentPlanSlices = Array.isArray(currentPlan?.plan?.slices) ? currentPlan.plan.slices : [];
+      const completedSliceKeys = currentPlan ? completedPlanSliceKeys(durableTask, currentPlan.id) : new Set<string>();
 
       if (premiumProbePack && durableTask.planRevisionRequired) {
-        throw new Error(`V4.5.2 plan-staleness gate: structural requirement changes invalidated PLAN ${premiumProbePack.id}. Run spawn_premium_probe(mode='delta', priorPlanId='${premiumProbePack.id}') before further implementation.`);
+        throw new Error(`V4.5.3 plan-staleness gate: structural requirement changes invalidated PLAN ${premiumProbePack.id}. Run spawn_premium_probe(mode='delta', priorPlanId='${premiumProbePack.id}') before further implementation.`);
       }
 
-      if (coordinationRisk?.requiresPlanning && !currentPlan) {
-        throw new Error(`V4.5.2 planning gate: Scout coordination risk ${coordinationRisk.score} >= ${coordinationRisk.threshold}. Run spawn_premium_probe(mode='preimplementation') on EVID ${scoutEvidence?.id} before starting ANY implementation worker.`);
+      if (coordinationRisk?.requiresPlanning && !currentPlan && !localizedValidatorFix) {
+        throw new Error(`V4.5.3 planning gate: Scout coordination risk ${coordinationRisk.score} >= ${coordinationRisk.threshold}. Run spawn_premium_probe(mode='preimplementation') on EVID ${scoutEvidence?.id} before starting broad implementation. A localized Validator FIX_PACK is exempt.`);
       }
       if (currentPlanOpenDecisions.length || currentPlanDecision === "user_decision") {
         throw new Error(`PLAN ${currentPlan?.id} has unresolved material decisions. Call materialize_plan_decisions, resolve ALL DEC-* items from a fresh user reply, then run spawn_premium_probe(mode='delta', priorPlanId='${currentPlan?.id}') before implementation.`);
       }
 
-      const evidenceAction = scoutEvidence?.recommendedAction || "unknown";
-      const validationAction = validationPack?.recommendedAction || "unknown";
       const routeAction = validationPack ? validationAction : evidenceAction;
 
       if (durableTask.workKind === "documentation") {
@@ -3472,16 +3490,43 @@ BUDGET
       if (currentPlan && currentPlanDecision === "stop") {
         throw new Error(`PLAN ${currentPlan.id} says stop; no implementation lane is justified.`);
       }
-      if (
-        currentPlan &&
-        currentPlanDecision === "default_required" &&
-        resolvedProfileName === "cheap" &&
-        !(Array.isArray(currentPlan.plan?.slices) && currentPlan.plan.slices.length)
-      ) {
-        throw new Error(`PLAN ${currentPlan.id} found no cheap slices and requires a concrete default remainder. Do not start an unplanned cheap lane.`);
+      if (currentPlan && currentPlanDecision === "external_evidence_required") {
+        if (resolvedProfileName !== "cheap" || !currentPlanSlices.length) {
+          throw new Error(`PLAN ${currentPlan.id} requires external evidence before premium/default implementation. Missing evidence: ${currentPlanExternalEvidence.map((x: any) => x.key).join(", ") || "unspecified"}. Gather it through official docs/source/bounded runtime evidence, then delta-plan. Only explicitly listed safe cheap prep slices may run meanwhile.`);
+        }
       }
+
+      if (currentPlan && ["cheap_slices", "default_required", "external_evidence_required"].includes(currentPlanDecision) && resolvedProfileName === "cheap" && !localizedValidatorFix) {
+        if (!currentPlanSlices.length) {
+          throw new Error(`PLAN ${currentPlan.id} has no executable cheap slices. Do not start an unplanned cheap lane.`);
+        }
+        if (!planSliceKey) {
+          throw new Error(`PLAN ${currentPlan.id} contains executable cheap slices. spawn_worker(profile='cheap') requires planSliceKey so the worker cannot reinterpret the whole objective.`);
+        }
+        const slice = currentPlanSlices.find((item: any) => item.key === planSliceKey);
+        if (!slice) throw new Error(`Unknown planSliceKey '${planSliceKey}' for PLAN ${currentPlan.id}`);
+        if (completedSliceKeys.has(planSliceKey)) throw new Error(`PLAN ${currentPlan.id} slice '${planSliceKey}' is already validated/completed.`);
+        const missingDeps = (slice.dependencies || []).filter((key: string) => !completedSliceKeys.has(key));
+        if (missingDeps.length) {
+          throw new Error(`PLAN ${currentPlan.id} slice '${planSliceKey}' has incomplete dependencies: ${missingDeps.join(", ")}`);
+        }
+      }
+
       if (currentPlan && currentPlanDecision === "cheap_slices" && resolvedProfileName !== "cheap") {
-        throw new Error(`PLAN ${currentPlan.id} routes the task into cheap slices. Use profile='cheap' for the planned slices; default/deep is not justified.`);
+        throw new Error(`PLAN ${currentPlan.id} routes the task into cheap slices. Use profile='cheap'; default/deep is not justified.`);
+      }
+
+      if (currentPlan && currentPlanDecision === "default_required" && resolvedProfileName === "default") {
+        if (currentPlan.plan?.implementationReady !== true) {
+          throw new Error(`PLAN ${currentPlan.id} is not implementation-ready. Do not spend Sonnet implementation credits on unresolved discovery.`);
+        }
+        if (currentPlanExternalEvidence.length) {
+          throw new Error(`PLAN ${currentPlan.id} still has external-evidence blockers. Resolve them and delta-plan before default implementation.`);
+        }
+        const remainingPrep = currentPlanSlices.map((item: any) => String(item.key)).filter((key: string) => !completedSliceKeys.has(key));
+        if (remainingPrep.length) {
+          throw new Error(`PLAN ${currentPlan.id} has ${remainingPrep.length} validated-prep slice(s) still pending before default remainder: ${remainingPrep.join(", ")}. Execute each with cheap + Validator + complete_plan_slice first.`);
+        }
       }
       if (routeAction === "decompose" && resolvedProfileName !== "cheap") {
         throw new Error(`${routeSource} recommends 'decompose'. Broad known-cause work must be executed as bounded cheap slices from VALIDATION_DECOMPOSITION_JSON before any default/deep implementation.`);
