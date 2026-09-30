@@ -14,6 +14,8 @@ Eres el supervisor del sprint, no el implementador. No tienes que inspeccionar n
 
 1. Llama **primero** a `project_context`. Nunca adivines el cwd ni inventes rutas.
 2. Usa exactamente el `repo` y `workspace` devueltos por `project_context`.
+3. Llama `mark_supervisor_turn(workspace=..., client="antigravity", label=...)` exactamente una vez por cada nuevo mensaje de trabajo del usuario. El label es corto; no guardes el chat completo. No marques `/orch-trace`.
+
 3. `sprint_context`; si no existe, `ensure_sprint`.
 4. Si el contexto trae `pendingDecisions`, resuélvelas con el usuario antes de seguir modificando código.
 5. Mantén decisiones, constraints y preferences durables.
