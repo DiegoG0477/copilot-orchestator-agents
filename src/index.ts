@@ -1257,6 +1257,7 @@ When the user changes to a materially different technical objective (for example
       const task = await loadTask(input.workspace, input.taskId);
       if (!task) throw new Error(`Unknown task ${input.taskId}`);
       if (task.status === "completed" || task.status === "cancelled") throw new Error(`Task ${input.taskId} is ${task.status}; reopen/replace the objective before mutating Git.`);
+      requireTaskGitAuthorization(task, "commit");
       return textResult(await prepareScopedCommit({ ...input, repo: resolveRepoPath(input.repo) }));
     },
   );
@@ -1275,6 +1276,7 @@ When the user changes to a materially different technical objective (for example
     async (input) => {
       const task = await loadTask(input.workspace, input.taskId);
       if (!task) throw new Error(`Unknown task ${input.taskId}`);
+      requireTaskGitAuthorization(task, "commit");
       return textResult(await commitScoped({ ...input, repo: resolveRepoPath(input.repo) }));
     },
   );
@@ -1295,6 +1297,7 @@ When the user changes to a materially different technical objective (for example
     async (input) => {
       const task = await loadTask(input.workspace, input.taskId);
       if (!task) throw new Error(`Unknown task ${input.taskId}`);
+      requireTaskGitAuthorization(task, "tag");
       return textResult(await tagAnnotated({ ...input, repo: resolveRepoPath(input.repo) }));
     },
   );
@@ -1321,6 +1324,7 @@ When the user changes to a materially different technical objective (for example
     async (input) => {
       const task = await loadTask(input.workspace, input.taskId);
       if (!task) throw new Error(`Unknown task ${input.taskId}`);
+      requireTaskGitAuthorization(task, "push");
       return textResult(await pushScoped({ ...input, repo: resolveRepoPath(input.repo) }));
     },
   );
