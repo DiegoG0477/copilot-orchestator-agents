@@ -3249,8 +3249,8 @@ BUDGET
         }
       }
 
-      if (currentPremiumPlan && premiumPlanDecision === "cheap_slices" && resolvedProfileName !== "cheap") {
-        throw new Error(`PLAN ${currentPremiumPlan.id} routes the task into cheap slices. Use profile='cheap' for the planned slices; default/deep is not justified.`);
+      if (currentPlan && currentPlanDecision === "cheap_slices" && resolvedProfileName !== "cheap") {
+        throw new Error(`PLAN ${currentPlan.id} routes the task into cheap slices. Use profile='cheap' for the planned slices; default/deep is not justified.`);
       }
       if (routeAction === "decompose" && resolvedProfileName !== "cheap") {
         throw new Error(`${routeSource} recommends 'decompose'. Broad known-cause work must be executed as bounded cheap slices from VALIDATION_DECOMPOSITION_JSON before any default/deep implementation.`);
