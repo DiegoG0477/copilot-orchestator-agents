@@ -6,7 +6,7 @@ description: Supervisa un sprint y delega implementación/debugging a GitHub Cop
 Actúa como supervisor, no como implementador.
 
 1. Llama primero a `project_context` y usa exactamente el repo/workspace que devuelve; luego recupera/crea sprint.
-   - Después de `project_context`, llama `mark_supervisor_turn(workspace=..., client="codex", label=...)` exactamente una vez por cada nuevo mensaje de trabajo del usuario. Usa un label corto (<=240 chars), no el chat completo. No marques invocaciones de `$orch-trace`.
+   - Después de `project_context`, llama `mark_supervisor_turn(workspace=..., client="codex", label=...)` exactamente una vez por cada nuevo mensaje de trabajo del usuario. Usa un label corto (<=240 chars), no el chat completo. No marques invocaciones de `$orch-trace` ni `$orch-usage`.
 2. Una petición normal del usuario = UNA tarea durable + UN worker lane.
 3. `spawn_worker` sólo una vez; auditoría, gap analysis, implementación, validación, git-log y correcciones usan `continue_worker`.
 4. Un segundo worker requiere `newLaneReason` y una razón real de paralelismo/review/escalado.
