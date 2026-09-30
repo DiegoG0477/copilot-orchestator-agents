@@ -3950,4 +3950,6 @@ process.once("SIGINT", () => shutdown("SIGINT"));
 process.once("SIGHUP", () => shutdown("SIGHUP"));
 
 void serveStdio(buildServer);
-console.error(`copilot-workers MCP v1.4.5 ready; instance=${MCP_INSTANCE_ID}; repo=${resolveRepoPath()}; workspace=${resolveWorkspace()}; models=${modelProfilesPath()}`);
+const startupRepo = process.env.ORCHESTRATOR_REPO || null;
+const startupContextRoot = process.env.ORCHESTRATOR_CONTEXT_ROOT || process.env.ORCHESTRATOR_LAUNCH_CWD || process.cwd();
+console.error(`copilot-workers MCP v1.4.5 ready; instance=${MCP_INSTANCE_ID}; repo=${startupRepo || "(unselected)"}; contextRoot=${startupContextRoot}; workspace=${resolveWorkspace()}; models=${modelProfilesPath()}`);
