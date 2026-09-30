@@ -1890,17 +1890,15 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         const sprintForRoute = await loadSprint(workspace);
         const decision = routingDecisionId ? sprintForRoute?.pendingDecisions?.find((d) => d.id === routingDecisionId) : null;
         const explicitValidatorRoute =
-          Boolean(decision) &&
-          decision.status === "resolved" &&
-          decision.taskId === durableTask.id &&
-          decision.resolutionCode === "route_validator";
+          decision?.status === "resolved" &&
+          decision?.taskId === durableTask.id &&
+          decision?.resolutionCode === "route_validator";
         const originalFreshUserDecision =
           scoutEvidence.recommendedAction === "user_decision" &&
-          Boolean(decision) &&
-          decision.status === "resolved" &&
-          decision.taskId === durableTask.id &&
-          ["scope", "architecture", "workflow"].includes(decision.category || "") &&
-          decision.freshUserReplyConfirmed === true;
+          decision?.status === "resolved" &&
+          decision?.taskId === durableTask.id &&
+          ["scope", "architecture", "workflow"].includes(decision?.category || "") &&
+          decision?.freshUserReplyConfirmed === true;
         if (!explicitValidatorRoute && !originalFreshUserDecision) {
           throw new Error(`Scout evidence ${scoutEvidence.id} recommends '${scoutEvidence.recommendedAction}'. Validator is not the automatic next route. If the Scout requested a user decision, pass the ORIGINAL resolved fresh scope/architecture/workflow decision. Otherwise resolve route_validator, or establish a durable validation authorization.`);
         }
@@ -2745,7 +2743,6 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
         const aiCredits = telemetry.usage.aiCredits;
         const answer = clip(response?.data?.content ?? null, 12000);
         const cheapGovernorTriggered = /^CHEAP_TURN_GOVERNOR_HANDOFF\b/.test(answer);
-        const cheapGovernorTriggered = /^CHEAP_TURN_GOVERNOR_HANDOFF\b/.test(answer);
         const needsApproval = /\bNEEDS_APPROVAL\b/.test(answer);
         const pendingDecision = needsApproval
           ? await persistApprovalDecision(workspace, durableTask.id, sessionId, answer)
@@ -3073,6 +3070,7 @@ ${message}`;
               recommendedAction: parseValidationDecision(answer),
             })
           : null;
+        const cheapGovernorTriggered = /^CHEAP_TURN_GOVERNOR_HANDOFF\b/.test(answer);
         const needsApproval = /\bNEEDS_APPROVAL\b/.test(answer);
         const pendingDecision = needsApproval
           ? await persistApprovalDecision(workspace, taskId, newSessionId, answer)
