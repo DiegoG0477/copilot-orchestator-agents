@@ -15,9 +15,11 @@ import {
   ensureSprint,
   latestEvidencePackForTask,
   latestValidationPackForTask,
+  latestPremiumProbePackForTask,
   loadCodeProfile,
   loadEvidencePack,
   loadValidationPack,
+  loadPremiumProbePack,
   listGitOperations,
   listRuns,
   listTasks,
@@ -29,6 +31,7 @@ import {
   saveEvidencePack,
   saveRun,
   saveValidationPack,
+  savePremiumProbePack,
   startObjective,
   requestDecision,
   resolveDecision,
@@ -42,11 +45,14 @@ import { aggregateRunTelemetry, attachTurnTelemetry, recommendRollover, safeUsag
 import { ensureCodegraph, makeCodegraphTool } from "./codegraph.js";
 import { makeReadonlyGitTool, parseScoutRoutingDecision, SCOUT_POLICY } from "./scout.js";
 import { makeWriterFileTool, WRITER_POLICY } from "./writer.js";
-import { makeValidatorExecTool, parseFinalCoverage, parseValidationDecision, VALIDATOR_POLICY, type ValidatorCapability } from "./validator.js";
+import { makeValidatorExecTool, parseFinalCoverage, parseValidationDecision, parseValidationFailure, parseValidationDecomposition, VALIDATOR_POLICY, type ValidatorCapability } from "./validator.js";
 import { commitScoped, prepareScopedCommit, pushScoped, releaseReceipt, tagAnnotated } from "./gitops.js";
 import { loadPluginOverlay, normalizePluginIds, pluginCatalog } from "./plugins.js";
 import { CODE_PROFILE_POLICY } from "./style.js";
 import { describeReadRoots, makeContextReadTool, resolveReadRoots, type ReadRootSpec } from "./readroots.js";
+import { buildSessionTrace } from "./trace.js";
+import { buildGlobalUsageReport } from "./usage.js";
+import { PREMIUM_PROBE_POLICY, parsePremiumProbePlan } from "./premium.js";
 
 const MCP_INSTANCE_ID = `mcp-${randomUUID()}`;
 const MCP_STARTED_AT = new Date().toISOString();
@@ -54,18 +60,23 @@ const WORKER_TURN_TIMEOUT_MS = Math.max(60_000, Number(process.env.ORCHESTRATOR_
 const WORKER_BUDGET_RESERVE_CREDITS = Math.max(0.5, Number(process.env.ORCHESTRATOR_BUDGET_RESERVE_CREDITS || 2));
 const SCOUT_OUTPUT_MAX_CHARS = Math.max(6000, Number(process.env.ORCHESTRATOR_SCOUT_OUTPUT_MAX_CHARS || 18000));
 const CODE_PROFILE_TARGET_AI_CREDITS = Math.max(1, Number(process.env.ORCHESTRATOR_CODE_PROFILE_TARGET_AI_CREDITS || 6));
+const PREMIUM_PROBE_TARGET_AI_CREDITS = Math.max(1, Number(process.env.ORCHESTRATOR_PREMIUM_PROBE_TARGET_AI_CREDITS || 6));
+const PREMIUM_PROBE_ABORT_AI_CREDITS = Math.max(PREMIUM_PROBE_TARGET_AI_CREDITS + 1, Number(process.env.ORCHESTRATOR_PREMIUM_PROBE_ABORT_AI_CREDITS || 8));
+const PREMIUM_PROBE_WARN_CALLS = Math.max(2, Number(process.env.ORCHESTRATOR_PREMIUM_PROBE_WARN_CALLS || 5));
+const PREMIUM_PROBE_ABORT_CALLS = Math.max(PREMIUM_PROBE_WARN_CALLS + 2, Number(process.env.ORCHESTRATOR_PREMIUM_PROBE_ABORT_CALLS || 10));
+
 const EXPENSIVE_NO_EDIT_WARN_CALLS = Math.max(3, Number(process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_CALLS || 4));
 const EXPENSIVE_NO_EDIT_ABORT_CALLS = Math.max(EXPENSIVE_NO_EDIT_WARN_CALLS + 1, Number(process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_CALLS || 7));
 const EXPENSIVE_NO_EDIT_WARN_MS = Math.max(15_000, Number(process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_MS || 20_000));
 const EXPENSIVE_NO_EDIT_ABORT_MS = Math.max(EXPENSIVE_NO_EDIT_WARN_MS + 15_000, Number(process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_MS || 55_000));
-const CHEAP_TURN_WARN_CALLS = Math.max(8, Number(process.env.ORCHESTRATOR_CHEAP_TURN_WARN_CALLS || 20));
-const CHEAP_TURN_ABORT_CALLS = Math.max(CHEAP_TURN_WARN_CALLS + 4, Number(process.env.ORCHESTRATOR_CHEAP_TURN_ABORT_CALLS || 36));
-const CHEAP_TURN_WARN_MS = Math.max(45_000, Number(process.env.ORCHESTRATOR_CHEAP_TURN_WARN_MS || 90_000));
-const CHEAP_TURN_ABORT_MS = Math.max(CHEAP_TURN_WARN_MS + 60_000, Number(process.env.ORCHESTRATOR_CHEAP_TURN_ABORT_MS || 210_000));
-const CHEAP_TURN_ABORT_CONTEXT_PCT = Math.min(95, Math.max(65, Number(process.env.ORCHESTRATOR_CHEAP_TURN_ABORT_CONTEXT_PCT || 82)));
-const CHEAP_TURN_COMPACTION_ABORT_CALLS = Math.max(12, Number(process.env.ORCHESTRATOR_CHEAP_TURN_COMPACTION_ABORT_CALLS || 28));
-const CHEAP_TURN_WARN_TOOL_CALLS = Math.max(20, Number(process.env.ORCHESTRATOR_CHEAP_TURN_WARN_TOOL_CALLS || 45));
-const CHEAP_TURN_ABORT_TOOL_CALLS = Math.max(CHEAP_TURN_WARN_TOOL_CALLS + 10, Number(process.env.ORCHESTRATOR_CHEAP_TURN_ABORT_TOOL_CALLS || 75));
+const CHEAP_TURN_WARN_CALLS = Math.max(8, Number(process.env.ORCHESTRATOR_CHEAP_TURN_WARN_CALLS || 16));
+const CHEAP_TURN_ABORT_CALLS = Math.max(CHEAP_TURN_WARN_CALLS + 4, Number(process.env.ORCHESTRATOR_CHEAP_TURN_ABORT_CALLS || 28));
+const CHEAP_TURN_WARN_MS = Math.max(45_000, Number(process.env.ORCHESTRATOR_CHEAP_TURN_WARN_MS || 60_000));
+const CHEAP_TURN_ABORT_MS = Math.max(CHEAP_TURN_WARN_MS + 60_000, Number(process.env.ORCHESTRATOR_CHEAP_TURN_ABORT_MS || 150_000));
+const CHEAP_TURN_ABORT_CONTEXT_PCT = Math.min(95, Math.max(65, Number(process.env.ORCHESTRATOR_CHEAP_TURN_ABORT_CONTEXT_PCT || 78)));
+const CHEAP_TURN_COMPACTION_ABORT_CALLS = Math.max(12, Number(process.env.ORCHESTRATOR_CHEAP_TURN_COMPACTION_ABORT_CALLS || 22));
+const CHEAP_TURN_WARN_TOOL_CALLS = Math.max(20, Number(process.env.ORCHESTRATOR_CHEAP_TURN_WARN_TOOL_CALLS || 35));
+const CHEAP_TURN_ABORT_TOOL_CALLS = Math.max(CHEAP_TURN_WARN_TOOL_CALLS + 10, Number(process.env.ORCHESTRATOR_CHEAP_TURN_ABORT_TOOL_CALLS || 60));
 
 let client: CopilotClient | null = null;
 let clientStart: Promise<CopilotClient> | null = null;
@@ -85,6 +96,29 @@ async function getClient(): Promise<CopilotClient> {
     });
   }
   return clientStart;
+}
+
+async function currentAccountQuotaSnapshot() {
+  try {
+    const copilot = await getClient();
+    const quota = await copilot.rpc.account.getQuota({});
+    const premium = quota.quotaSnapshots?.["premium_interactions"] as any;
+    return {
+      capturedAt: new Date().toISOString(),
+      premiumInteractions: premium ? {
+        usedRequests: typeof premium.usedRequests === "number" ? premium.usedRequests : null,
+        entitlementRequests: typeof premium.entitlementRequests === "number" ? premium.entitlementRequests : null,
+        remainingPercentage: typeof premium.remainingPercentage === "number" ? premium.remainingPercentage : null,
+        resetDate: premium.resetDate ?? null,
+      } : null,
+    };
+  } catch (error) {
+    return {
+      capturedAt: new Date().toISOString(),
+      premiumInteractions: null,
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
 }
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -169,6 +203,37 @@ async function validationAuthorizationStatus(
   };
 }
 
+async function cheapRolloverAuthorizationStatus(workspace: string | undefined, task: any) {
+  const auth = task?.rolloverAuthorization;
+  if (!auth?.enabled || auth.profile !== "cheap") {
+    return { allowed: false, reason: "not_authorized", spent: 0, remaining: 0, consumedRollovers: 0, remainingRollovers: 0, auth: null };
+  }
+  const grantedAt = Date.parse(String(auth.grantedAt || "")) || 0;
+  const runs = (await listRuns(workspace)).filter((run) =>
+    run.taskId === task.id &&
+    run.role === "implementation" &&
+    run.profile === "cheap" &&
+    (Date.parse(String(run.finishedAt || run.createdAt || "")) || 0) >= grantedAt
+  );
+  const spent = runs.reduce((sum, run) => sum + Number(run.aiCredits || run.telemetry?.usage?.aiCredits || 0), 0);
+  const consumedRollovers = Math.max(
+    Number(auth.consumedRollovers || 0),
+    runs.filter((run) => String(run.kind || "") === "worker.rollover").length,
+  );
+  const remaining = Math.max(0, Number(auth.maxTaskAiCredits || 0) - spent);
+  const remainingRollovers = Math.max(0, Number(auth.maxRollovers || 0) - consumedRollovers);
+  const allowed = remaining > 0 && remainingRollovers > 0;
+  return {
+    allowed,
+    reason: allowed ? "authorized" : remainingRollovers <= 0 ? "rollover_limit_exhausted" : "task_credit_budget_exhausted",
+    spent,
+    remaining,
+    consumedRollovers,
+    remainingRollovers,
+    auth,
+  };
+}
+
 async function pluginContext(workspace: string | undefined, pluginIds: string[] | undefined | null) {
   const effectiveWorkspace = workspace || currentProjectContext().workspace;
   const ids = normalizePluginIds(pluginIds);
@@ -222,7 +287,7 @@ function clip(text: unknown, max = 12000) {
 }
 
 function workerSessionTools(
-  role: "scout" | "validator" | "writer" | "implementation" | "reviewer",
+  role: "scout" | "validator" | "writer" | "planner" | "implementation" | "reviewer",
   repo: string,
   allowedPaths: string[] = [],
   validatorCapabilities: ValidatorCapability[] = [],
@@ -232,6 +297,12 @@ function workerSessionTools(
   const readTools = readRoots.length ? [makeContextReadTool(readRoots)] : [];
   const readNames = readRoots.length ? ["context_read"] : [];
   if (role === "scout") {
+    return {
+      tools: [makeCodegraphTool(repo), makeReadonlyGitTool(repo), ...readTools],
+      availableTools: ["view", "grep", "glob", "codegraph_explore", "git_inspect", ...readNames],
+    };
+  }
+  if (role === "planner") {
     return {
       tools: [makeCodegraphTool(repo), makeReadonlyGitTool(repo), ...readTools],
       availableTools: ["view", "grep", "glob", "codegraph_explore", "git_inspect", ...readNames],
@@ -273,6 +344,10 @@ function compactTelemetry(telemetry: any) {
     cacheReadShare: telemetry?.usage?.cacheReadShare ?? null,
     toolCalls: telemetry?.tools?.total ?? null,
     toolFailures: telemetry?.tools?.failures ?? null,
+    validationCheckFailures: telemetry?.tools?.validationCheckFailures ?? null,
+    toolInfrastructureFailures: telemetry?.tools?.infrastructureFailures ?? null,
+    editFailures: telemetry?.tools?.editFailures ?? null,
+    toolTimeouts: telemetry?.tools?.timeouts ?? null,
     maxContextUtilizationPct: telemetry?.context?.maxContextUtilizationPct ?? null,
     compactions: telemetry?.context?.compactions ?? null,
   };
@@ -410,13 +485,15 @@ async function durablePackContext(
   if (!taskId) return "- None.";
   const maxEach = options.maxEach ?? 6000;
   const ids = new Set<string>();
-  for (const match of String(text || "").matchAll(/\b(?:EVID|VALID)-[A-Za-z0-9_-]+\b/g)) ids.add(match[0]);
+  for (const match of String(text || "").matchAll(/\b(?:EVID|VALID|PLAN)-[A-Za-z0-9_-]+\b/g)) ids.add(match[0]);
 
   if (options.includeLatest !== false) {
     const latestEvidence = await latestEvidencePackForTask(workspace, taskId);
     const latestValidation = await latestValidationPackForTask(workspace, taskId);
+    const latestPremiumPlan = await latestPremiumProbePackForTask(workspace, taskId);
     if (latestEvidence?.id) ids.add(latestEvidence.id);
     if (latestValidation?.id) ids.add(latestValidation.id);
+    if (latestPremiumPlan?.id) ids.add(latestPremiumPlan.id);
   }
 
   const sections: string[] = [];
@@ -425,7 +502,9 @@ async function durablePackContext(
       ? await loadEvidencePack(workspace, id)
       : id.startsWith("VALID-")
         ? await loadValidationPack(workspace, id)
-        : null;
+        : id.startsWith("PLAN-")
+          ? await loadPremiumProbePack(workspace, id)
+          : null;
     if (!pack || pack.taskId !== taskId) continue;
     sections.push(`[${id}]\n${clip(pack.content || "", maxEach)}`);
   }
@@ -470,6 +549,7 @@ async function sendWorkerTurn(
     telemetry?: { liveSnapshot?: () => any } | null;
     expensiveImplementation?: boolean;
     cheapImplementation?: boolean;
+    premiumProbe?: boolean;
     profile?: string | null;
   } = {},
 ) {
@@ -477,11 +557,12 @@ async function sendWorkerTurn(
   if (sessionId) liveWorkerSessions.set(sessionId, session);
 
   let watchdogTimer: ReturnType<typeof setInterval> | null = null;
-  let abortKind: "expensive-no-edit" | "cheap-turn-governor" | null = null;
+  let abortKind: "expensive-no-edit" | "cheap-turn-governor" | "premium-probe-budget" | null = null;
   let expensiveSteeringSent = false;
   let cheapSteeringSent = false;
+  let premiumProbeSteeringSent = false;
 
-  if ((options.expensiveImplementation || options.cheapImplementation) && options.telemetry?.liveSnapshot) {
+  if ((options.expensiveImplementation || options.cheapImplementation || options.premiumProbe) && options.telemetry?.liveSnapshot) {
     watchdogTimer = setInterval(async () => {
       try {
         const live = options.telemetry!.liveSnapshot!();
@@ -504,6 +585,33 @@ async function sendWorkerTurn(
           }
           if (!abortKind && edits === 0 && modelCalls >= EXPENSIVE_NO_EDIT_ABORT_CALLS && elapsedMs >= EXPENSIVE_NO_EDIT_ABORT_MS) {
             abortKind = "expensive-no-edit";
+            try { await session.abort(); } catch {}
+          }
+        }
+
+        if (options.premiumProbe) {
+          let currentCredits = 0;
+          try {
+            const usage = await safeUsageSnapshot(session);
+            currentCredits = usage.totalNanoAiu / 1e9;
+          } catch {}
+          if (
+            !premiumProbeSteeringSent &&
+            (currentCredits >= PREMIUM_PROBE_TARGET_AI_CREDITS || modelCalls >= PREMIUM_PROBE_WARN_CALLS)
+          ) {
+            premiumProbeSteeringSent = true;
+            try {
+              await session.send({
+                mode: "immediate",
+                prompt: `V4.5.1 premium-probe budget: you are at approximately ${currentCredits.toFixed(2)} AI credits / ${modelCalls} model calls. Stop further discovery. Produce PREMIUM_PROBE_JSON now using the evidence already gathered. Prefer cheap_slices unless a concrete non-decomposable semantic/security boundary truly requires default implementation.`,
+              });
+            } catch {}
+          }
+          if (
+            !abortKind &&
+            (currentCredits >= PREMIUM_PROBE_ABORT_AI_CREDITS || modelCalls >= PREMIUM_PROBE_ABORT_CALLS)
+          ) {
+            abortKind = "premium-probe-budget";
             try { await session.abort(); } catch {}
           }
         }
@@ -543,6 +651,9 @@ async function sendWorkerTurn(
     if (abortKind === "expensive-no-edit") {
       throw new Error(`EXPENSIVE_NO_EDIT_WATCHDOG: profile '${options.profile || "unknown"}' was aborted after prolonged no-edit exploration. Re-route to Scout/cheap or ask the user before another expensive lane.`);
     }
+    if (abortKind === "premium-probe-budget") {
+      throw new Error(`PREMIUM_PROBE_BUDGET_GUARD: bounded premium planning exceeded the V4.5.1 ceiling (${PREMIUM_PROBE_ABORT_AI_CREDITS} credits or ${PREMIUM_PROBE_ABORT_CALLS} model calls). No implementation edits were possible in this lane. Use existing evidence/partial plan; do not auto-start a full default worker.`);
+    }
     if (abortKind === "cheap-turn-governor") {
       const live = options.telemetry?.liveSnapshot?.() || {};
       return {
@@ -564,6 +675,9 @@ Do not restart broad discovery. Run Validator/read-only diff inspection on the c
     if (abortKind === "expensive-no-edit") {
       throw new Error(`EXPENSIVE_NO_EDIT_WATCHDOG: profile '${options.profile || "unknown"}' was aborted after prolonged no-edit exploration. Preserve state; do not auto-spawn or auto-rollover another expensive lane. Original error: ${message}`);
     }
+    if (abortKind === "premium-probe-budget") {
+      throw new Error(`PREMIUM_PROBE_BUDGET_GUARD: bounded premium planning exceeded the V4.5.1 ceiling (${PREMIUM_PROBE_ABORT_AI_CREDITS} credits or ${PREMIUM_PROBE_ABORT_CALLS} model calls). Preserve the latest validation/evidence packs and ask before any full default implementation. Original error: ${message}`);
+    }
     if (abortKind === "cheap-turn-governor") {
       const live = options.telemetry?.liveSnapshot?.() || {};
       return {
@@ -575,7 +689,7 @@ The cheap turn was explicitly aborted by V4.4.4 before it could grow into a very
 - Elapsed ms: ${live.elapsedMs ?? "unknown"}
 - Context utilization: ${live.maxContextUtilizationPct ?? "unknown"}%
 - Compactions: ${live.compactions ?? "unknown"}
-Next action: validate/inspect the current bounded slice, consume durable EVID/VALID packs, and continue or roll over cheap only for the exact remainder. Do not re-run broad archaeology.
+Next action: validate/inspect the current bounded slice, consume durable EVID/VALID/PLAN packs, and continue or roll over cheap only for the exact remainder. Do not re-run broad archaeology.
 Underlying SDK abort: ${message}`,
         },
       };
@@ -767,7 +881,7 @@ async function persistApprovalDecision(workspace: string | undefined, taskId: st
 
 function buildServer() {
   const server = new McpServer(
-    { name: "copilot-workers", version: "1.4.4" },
+    { name: "copilot-workers", version: "1.4.6" },
     {
       instructions: `
 Technology-agnostic control plane. The supervisor manages sprint memory and delegates implementation to Copilot worker sessions.
@@ -788,9 +902,9 @@ For read-only investigation, code archaeology, commit/log inspection, test-cover
 A completed scout is not a competing implementation lane; a later implementation worker for the SAME task should consume the evidence pack instead of repeating discovery.
 For deterministic runtime/image inspection or focused tests that require local commands but no source edits, use spawn_validator. Do not spend Sonnet merely to drive shell/test commands after a scout.
 For documentation-only/report/handoff work, use spawn_writer. Do not use default/deep implementation workers merely to turn an evidence/validation pack into Markdown. The writer profile is cheap and documentation-scoped.
-For a precise evidence/validation-backed code change, prefer cheap implementation first. Default/Sonnet is an escalation after cheap is unsuitable or has materially failed; deep remains a further escalation.
+For a precise evidence/validation-backed code change, prefer cheap implementation first. V4.5.1: breadth is not complexity. If Validator returns decompose, execute its bounded cheap slices; if it returns premium_probe, obtain fresh user approval and call the read-only bounded spawn_premium_probe before any default implementation. Broad default/Sonnet implementation requires a current PLAN-* with decision=default_required. Direct default without a PLAN is reserved for a localized root-known failure that materially survived cheap. Deep remains a further exceptional escalation.
 Treat cheap as a bounded-slice implementer, not a monolithic coworker. If a cheap turn returns CHEAP_TURN_GOVERNOR_HANDOFF, preserve its edits, validate the current slice, and continue/roll over cheap only for the exact remainder; do not restart broad discovery.
-Scout follow-ups are incremental by default: latest EVID/VALID packs are prior knowledge. Use forceFullRescan only when that evidence is actually invalidated. Instructions that name EVID-* or VALID-* are automatically hydrated from durable state; workers should never spend a turn saying a named pack is unavailable.
+Scout follow-ups are incremental by default: latest EVID/VALID/PLAN packs are prior knowledge. Use forceFullRescan only when that evidence is actually invalidated. Instructions that name EVID-*, VALID-*, or PLAN-* are automatically hydrated from durable state; workers should never spend a turn saying a named pack is unavailable.
 Routing codes describe the actual tier: route_cheap=cheap, route_validator=Validator, route_default=default/Sonnet, route_deep=deep. A fresh scope/architecture/workflow answer that resolved a Scout user_decision may be passed directly; do not create a fake route_default token for cheap.
 In multi-repo objectives, keep one primary edit repo and attach specs/sibling repos as supportingReadRoots/readRoots. Those roots are exposed only through read-only context_read and never imply edit permission.
 When the user authorizes a repeated bounded validation phase, prefer set_validation_authorization with exact capabilities and a task-level credit ceiling rather than repeated micro-decisions.
@@ -1300,6 +1414,63 @@ When the user changes to a materially different technical objective (for example
   );
 
   server.registerTool(
+    "set_rollover_authorization",
+    {
+      description: "Persist a user-approved envelope for repeated SAME-TASK cheap rollovers. It never authorizes default/deep/fallback/explicit, budget increases, new objectives, or scope changes.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        taskId: z.string().min(1),
+        decisionId: z.string().min(1).describe("Fresh user-approved budget decision resolved with resolutionCode='authorize_cheap_rollovers'."),
+        maxRollovers: z.number().int().min(1).max(20).default(4),
+        maxTaskAiCredits: z.number().min(1).max(300).default(60),
+        until: z.string().min(1).describe("Concrete stopping condition, e.g. 'handoff-ready for physical Vizio testing'."),
+        note: z.string().min(1),
+      }),
+    },
+    async ({ workspace, taskId, decisionId, maxRollovers, maxTaskAiCredits, until, note }) => {
+      const task = await loadTask(workspace, taskId);
+      if (!task) throw new Error(`Unknown task ${taskId}`);
+      const sprint = await loadSprint(workspace);
+      const decision = sprint?.pendingDecisions?.find((d) => d.id === decisionId);
+      if (
+        !decision ||
+        decision.status !== "resolved" ||
+        decision.taskId !== taskId ||
+        decision.category !== "budget" ||
+        decision.requiresFreshUserReply !== true ||
+        decision.freshUserReplyConfirmed !== true ||
+        decision.resolutionCode !== "authorize_cheap_rollovers"
+      ) {
+        throw new Error("set_rollover_authorization requires a fresh user-approved budget decision resolved with resolutionCode='authorize_cheap_rollovers'.");
+      }
+      const rolloverAuthorization = {
+        enabled: true,
+        profile: "cheap" as const,
+        maxRollovers,
+        maxTaskAiCredits,
+        until: until.trim(),
+        note: note.trim(),
+        grantedAt: new Date().toISOString(),
+        decisionId,
+        consumedRollovers: 0,
+      };
+      const updated = await updateTask({
+        workspace,
+        id: taskId,
+        rolloverAuthorization,
+        status: "active",
+        blockedReason: null,
+      });
+      return textResult({
+        taskId,
+        rolloverAuthorization,
+        guidance: "Fresh cheap rollovers may now proceed without another user decision while both envelope limits remain. This does NOT authorize Sonnet/default/deep or a higher SDK cap.",
+        task: updated,
+      });
+    },
+  );
+
+  server.registerTool(
     "steer_worker",
     {
       description: "Inject a user correction into a currently running Copilot worker turn using SDK immediate steering. Use for scope/contract corrections instead of waiting for the expensive turn to finish. Requires exact sessionId.",
@@ -1547,7 +1718,7 @@ When the user changes to a materially different technical objective (for example
         newLaneReason: z.string().optional().describe("Required only when this task already has a non-scout worker and a new read-only review lane is intentionally requested."),
         plugins: z.array(z.string()).default([]).describe("Optional read-only review plugins, e.g. ui, security-owasp, performance, dry, functional, solid, repo-style."),
         readRoots: z.array(z.string()).default([]).describe("Explicit extra READ-ONLY supporting files/directories/sibling repos. Persisted onto the task and exposed only through context_read."),
-        forceFullRescan: z.boolean().default(false).describe("Normally false. When prior EVID/VALID packs exist, Scout runs incrementally instead of rediscovering stable facts. Set true only when prior evidence is known stale/corrupt."),
+        forceFullRescan: z.boolean().default(false).describe("Normally false. When prior EVID/VALID/PLAN packs exist, Scout runs incrementally instead of rediscovering stable facts. Set true only when prior evidence is known stale/corrupt."),
       }),
     },
     async ({ workspace, repo, taskId, taskTitle, objectiveKey, question, acceptanceCriteria, maxAiCredits, newLaneReason, plugins, readRoots, forceFullRescan }) => {
@@ -1884,6 +2055,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       const attachedReadRoots = await effectiveReadRoots(durableTask, readRoots);
       const attachedPackContext = await durablePackContext(workspace, durableTask.id, instruction, { includeLatest: true, maxEach: 6500 });
       const scoutEvidence = await latestEvidencePackForTask(workspace, durableTask.id);
+      const priorValidation = await latestValidationPackForTask(workspace, durableTask.id);
       const validationAuthorization = await validationAuthorizationStatus(workspace, durableTask, capabilities);
       if (validationAuthorization.auth?.enabled && !validationAuthorization.allowed && validationAuthorization.reason === "task_validation_budget_exhausted") {
         throw new Error(`Task-level validation authorization is exhausted (${validationAuthorization.spent.toFixed(2)} / ${validationAuthorization.auth.maxTaskAiCredits.toFixed(2)} AI credits). Ask the user whether to renew/increase the validation authorization before spawning another Validator.`);
@@ -1995,6 +2167,14 @@ These packs are injected automatically, including any EVID-/VALID-* ids explicit
 SCOUT EVIDENCE PACK
 ${scoutEvidence ? clip(scoutEvidence.content, 8000) : `- None. Direct-validation reason: ${allowWithoutEvidenceReason}`}
 
+PRIOR VALIDATION DELTA
+${priorValidation ? clip(priorValidation.content, 6500) : "- None."}
+${priorValidation && !finalValidation
+  ? "V4.5 delta-validation rule: treat the prior validation as established evidence. Re-run only the failing/changed checks needed for this instruction, then expand to adjacent checks only if the focused result passes or invalidates prior evidence. Do not repeat an unchanged broad suite by default."
+  : finalValidation
+    ? "Final validation is criterion-complete; delta-validation does not replace required final coverage."
+    : ""}
+
 VALIDATION INSTRUCTION
 ${instruction}
 
@@ -2034,6 +2214,16 @@ COST TARGET
             };
           }
         }
+        const validationDecision = parseValidationDecision(answer);
+        const validationFailure = parseValidationFailure(answer);
+        const validationDecomposition = parseValidationDecomposition(answer);
+        const priorTaskRuns = await listRuns(workspace);
+        const repeatedFailureCount = validationFailure
+          ? priorTaskRuns.filter((run) =>
+              run.taskId === durableTask!.id &&
+              (run.validationFailure?.fingerprint || run.failure?.fingerprint) === validationFailure.fingerprint
+            ).length
+          : 0;
         const validation = await saveValidationPack(workspace, {
           taskId: durableTask.id,
           sessionId,
@@ -2041,7 +2231,11 @@ COST TARGET
           profile: "validator",
           content: answer,
           usage: compactTelemetry(telemetry),
-          recommendedAction: parseValidationDecision(answer),
+          recommendedAction: validationDecision,
+          failure: validationFailure,
+          decomposition: validationDecomposition,
+          repeatedFailureCount,
+          priorValidationPackId: priorValidation?.id || null,
           finalCoverage,
         });
 
@@ -2085,6 +2279,11 @@ COST TARGET
           telemetry,
           evidencePackId: scoutEvidence?.id || null,
           validationPackId: validation.id,
+          recommendedAction: validation.recommendedAction,
+          validationFailure,
+          validationDecomposition,
+          repeatedFailureCount,
+          priorValidationPackId: priorValidation?.id || null,
           answer,
           createdAt,
           finishedAt: new Date().toISOString(),
@@ -2104,6 +2303,9 @@ COST TARGET
           evidencePackId: scoutEvidence?.id || null,
           validationPackId: validation.id,
           recommendedAction: validation.recommendedAction,
+          validationFailure,
+          validationDecomposition,
+          repeatedFailureCount,
           readRoots: attachedReadRoots.map((r) => r.path),
           finalValidation,
           finalCoverageComplete: Boolean(validation.finalCoverage),
@@ -2119,7 +2321,19 @@ COST TARGET
               ? "Stop unless the user explicitly changes direction."
               : validation.recommendedAction === "user_decision"
                 ? "Ask/resolve the user before implementation."
-                : "If implementation is justified, route from this validation pack; do not repeat the deterministic validation in Sonnet.",
+                : validation.recommendedAction === "decompose"
+                  ? validationDecomposition
+                    ? "Execute the persisted decomposition slices sequentially with profile=cheap and validate each bounded slice. Do not open default/Sonnet merely because the remainder spans multiple files."
+                    : "Validator requested decomposition but did not emit a valid VALIDATION_DECOMPOSITION_JSON. Do not guess the slices or open default; request a focused re-validation."
+                  : validation.recommendedAction === "premium_probe"
+                    ? "Do not start default implementation. Ask for a fresh premium-probe escalation decision, then use spawn_premium_probe (read-only, 5-8 credit target)."
+                    : validation.recommendedAction === "default"
+                      ? "Default implementation is only justified when this pack marks a concrete non-decomposable remainder, or a later premium probe confirms default_required. Preserve the fresh-user escalation gate."
+                      : validation.recommendedAction === "cheap" && validationFailure?.localized && validationFailure?.rootCauseKnown
+                        ? repeatedFailureCount >= 1
+                          ? `Route directly to cheap with this FIX_PACK; the same failure fingerprint has already appeared ${repeatedFailureCount} prior time(s). Do not re-scout the same cause. If the next bounded cheap correction leaves the fingerprint unchanged, request escalation instead of looping.`
+                          : "Route directly to cheap with this localized FIX_PACK. Honor testHarness requirements; do not spawn another Scout unless implementation finds contradictory evidence or the root cause becomes unknown."
+                        : "If implementation is justified, route from this validation pack; do not repeat deterministic validation or broad Scout discovery.",
         });
       } catch (error) {
         const usageAfter = await safeUsageSnapshot(session);
@@ -2418,6 +2632,278 @@ COST TARGET
   );
 
   server.registerTool(
+    "spawn_premium_probe",
+    {
+      description: "Run one bounded READ-ONLY strong-model planning probe (soft target 5-8 AI credits) before a full default/Sonnet implementation. It can inspect exact code/evidence but cannot edit or run shell/tests. Its job is to decompose broad work back into cheap slices or prove a concrete non-decomposable default remainder.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        repo: z.string().optional(),
+        taskId: z.string().min(1),
+        objectiveKey: z.string().min(1),
+        instruction: z.string().min(1).describe("Focused architecture/security/decomposition question only; no implementation request."),
+        routingDecisionId: z.string().min(1).describe("Fresh resolved escalation decision with resolutionCode='route_premium_probe'."),
+        readRoots: z.array(z.string()).default([]),
+      }),
+    },
+    async ({ workspace, repo, taskId, objectiveKey, instruction, routingDecisionId, readRoots }) => {
+      const resolvedRepo = resolveRepoPath(repo);
+      const durableTask = await loadTask(workspace, taskId);
+      if (!durableTask) throw new Error(`Unknown task ${taskId}`);
+      requireObjectiveMatch(durableTask, objectiveKey, "spawn_premium_probe");
+
+      const sprint = await loadSprint(workspace);
+      const decision = sprint?.pendingDecisions?.find((d) => d.id === routingDecisionId);
+      if (
+        !decision ||
+        decision.status !== "resolved" ||
+        decision.taskId !== taskId ||
+        decision.category !== "escalation" ||
+        decision.requiresFreshUserReply !== true ||
+        decision.freshUserReplyConfirmed !== true ||
+        decision.resolutionCode !== "route_premium_probe"
+      ) {
+        throw new Error("spawn_premium_probe requires a NEW fresh-user escalation decision resolved with resolutionCode='route_premium_probe'. Earlier/general authorization is not reusable.");
+      }
+
+      const validationPack = await latestValidationPackForTask(workspace, taskId);
+      const evidencePack = await latestEvidencePackForTask(workspace, taskId);
+      const sourcePack = validationPack || evidencePack;
+      if (!sourcePack) {
+        throw new Error("premium_probe requires a current EVIDENCE_PACK or VALIDATION_PACK. Do not spend a strong model on open-ended discovery.");
+      }
+      const routeAction = String(validationPack?.recommendedAction || evidencePack?.recommendedAction || "unknown");
+      if (!["premium_probe", "decompose", "default"].includes(routeAction)) {
+        throw new Error(`Current pack recommends '${routeAction}', not premium planning. Use the cheaper/native route instead.`);
+      }
+
+      const latestPlan = await latestPremiumProbePackForTask(workspace, taskId);
+      if (latestPlan && latestPlan.sourcePackId === sourcePack.id) {
+        return textResult({
+          reused: true,
+          premiumProbePackId: latestPlan.id,
+          sourcePackId: sourcePack.id,
+          plan: latestPlan.plan,
+          guidance: "A premium probe already exists for the current source pack. Reuse it; do not pay Sonnet twice for the same planning boundary.",
+        });
+      }
+
+      const profile = await resolveModelProfile("premium_probe");
+      const maxAiCredits = Math.max(30, profile.maxAiCredits ?? 30);
+      const targetAiCredits = Math.max(1, Math.min(PREMIUM_PROBE_ABORT_AI_CREDITS, profile.targetAiCredits ?? PREMIUM_PROBE_TARGET_AI_CREDITS));
+      const attachedReadRoots = await effectiveReadRoots(durableTask, readRoots);
+      const packContext = await durablePackContext(workspace, taskId, instruction, { includeLatest: true, maxEach: 7500 });
+      const sessionId = `planner-${randomUUID()}`;
+      const runId = `run-${randomUUID()}`;
+      const createdAt = new Date().toISOString();
+
+      const copilot = await getClient();
+      const capability = workerSessionTools("planner", resolvedRepo, [], [], false, attachedReadRoots);
+      const session = await copilot.createSession({
+        sessionId,
+        model: profile.model,
+        workingDirectory: resolvedRepo,
+        streaming: true,
+        tools: capability.tools,
+        availableTools: capability.availableTools,
+        sessionLimits: { maxAiCredits },
+        onPermissionRequest: async () => ({ kind: "approve-once" }),
+      });
+
+      await upsertWorker(workspace, {
+        sessionId,
+        taskId,
+        repo: resolvedRepo,
+        role: "planner",
+        profile: "premium_probe",
+        model: profile.model,
+        maxAiCredits,
+        targetAiCredits,
+        readRoots: attachedReadRoots.map((r) => r.path),
+        allowShell: false,
+        status: "running",
+        createdAt,
+        updatedAt: createdAt,
+        lastCredits: 0,
+        lastRunId: runId,
+        ownerInstanceId: MCP_INSTANCE_ID,
+      });
+
+      const before = await safeUsageSnapshot(session);
+      const collector = attachTurnTelemetry(session);
+      try {
+        const prompt = `${PREMIUM_PROBE_POLICY}
+
+TASK ID: ${taskId}
+OBJECTIVE: ${durableTask.objectiveKey || "(legacy/unset)"}
+
+SPRINT CONSTRAINTS
+${(sprint?.constraints || []).map((x) => `- ${x}`).join("\n") || "- None."}
+
+TASK CONSTRAINTS
+${(durableTask.constraints || []).map((x) => `- ${x}`).join("\n") || "- None."}
+
+APPROVED SCOPE CHANGES
+${(durableTask.approvedScopeChanges || []).map((x) => `- ${x}`).join("\n") || "- None."}
+
+READ-ONLY SUPPORT ROOTS
+${describeReadRoots(attachedReadRoots)}
+
+CURRENT SOURCE PACK
+ID: ${sourcePack.id}
+Recommended action: ${routeAction}
+${clip(sourcePack.content, 9000)}
+
+DURABLE DELTA CONTEXT
+${packContext}
+
+PLANNING QUESTION
+${instruction}
+
+BUDGET
+- SDK safety cap: ${maxAiCredits}
+- V4.5.1 premium-probe soft target: ${targetAiCredits} AI credits
+- Hard orchestrator probe guard: approximately ${PREMIUM_PROBE_ABORT_AI_CREDITS} AI credits
+- No edits, shell, tests, builds, or implementation are permitted.
+`;
+
+        const response = await sendWorkerTurn(session, prompt, {
+          telemetry: collector,
+          premiumProbe: true,
+          profile: "premium_probe",
+        });
+        const after = await safeUsageSnapshot(session);
+        const telemetry = collector.finish(before, after);
+        const answer = clip(response?.data?.content ?? null, 14000);
+        const plan = parsePremiumProbePlan(answer);
+        if (!plan) {
+          throw new Error("Premium probe did not emit a valid PREMIUM_PROBE_JSON. Do not infer a default escalation from prose.");
+        }
+        if (plan.sourcePackId !== sourcePack.id) {
+          throw new Error(`Premium probe references stale/source pack ${plan.sourcePackId}; expected current ${sourcePack.id}.`);
+        }
+
+        const saved = await savePremiumProbePack(workspace, {
+          taskId,
+          sessionId,
+          model: profile.model,
+          content: answer,
+          usage: compactTelemetry(telemetry),
+          sourcePackId: sourcePack.id,
+          plan: plan as unknown as Record<string, unknown>,
+        });
+        await upsertWorker(workspace, {
+          sessionId,
+          taskId,
+          repo: resolvedRepo,
+          role: "planner",
+          profile: "premium_probe",
+          model: profile.model,
+          maxAiCredits,
+          targetAiCredits,
+          readRoots: attachedReadRoots.map((r) => r.path),
+          allowShell: false,
+          status: "completed",
+          createdAt,
+          updatedAt: new Date().toISOString(),
+          lastCredits: telemetry.usage.aiCredits,
+          lastRunId: runId,
+          ownerInstanceId: MCP_INSTANCE_ID,
+        });
+        await updateTask({
+          workspace,
+          id: taskId,
+          latestPremiumProbePackId: saved.id,
+          latestResult: `Premium probe ${saved.id}: ${plan.decision}.`,
+          latestCredits: telemetry.usage.aiCredits,
+          status: "active",
+          blockedReason: null,
+        });
+        await saveRun(workspace, {
+          runId,
+          kind: "worker.premium_probe",
+          taskId,
+          sessionId,
+          repo: resolvedRepo,
+          role: "planner",
+          profile: "premium_probe",
+          model: profile.model,
+          aiCredits: telemetry.usage.aiCredits,
+          telemetry,
+          sourcePackId: sourcePack.id,
+          premiumProbePackId: saved.id,
+          premiumProbeDecision: plan.decision,
+          answer,
+          createdAt,
+          finishedAt: new Date().toISOString(),
+        });
+
+        const guidance = plan.decision === "cheap_slices"
+          ? "Execute the plan slices sequentially with profile=cheap and Validator between material slices. A full default implementation is blocked for this source pack."
+          : plan.decision === "default_required"
+            ? "The probe found a concrete non-decomposable default remainder. If the user wants to spend it, create a NEW fresh default escalation decision and use this PLAN-* as the escalationContract source."
+            : plan.decision === "user_decision"
+              ? "Present the material decision to the user before implementation."
+              : "Stop; no further implementation is justified by this probe.";
+
+        return textResult({
+          taskId,
+          sessionId,
+          runId,
+          role: "planner",
+          profile: "premium_probe",
+          model: profile.model,
+          aiCredits: telemetry.usage.aiCredits,
+          targetAiCredits,
+          hardProbeGuardAiCredits: PREMIUM_PROBE_ABORT_AI_CREDITS,
+          sourcePackId: sourcePack.id,
+          premiumProbePackId: saved.id,
+          plan,
+          guidance,
+        });
+      } catch (error) {
+        const after = await safeUsageSnapshot(session);
+        const telemetry = collector.finish(before, after);
+        const message = error instanceof Error ? error.message : String(error);
+        await upsertWorker(workspace, {
+          sessionId,
+          taskId,
+          repo: resolvedRepo,
+          role: "planner",
+          profile: "premium_probe",
+          model: profile.model,
+          maxAiCredits,
+          targetAiCredits,
+          readRoots: attachedReadRoots.map((r) => r.path),
+          allowShell: false,
+          status: "failed",
+          createdAt,
+          updatedAt: new Date().toISOString(),
+          lastCredits: telemetry.usage.aiCredits,
+          lastRunId: runId,
+          ownerInstanceId: MCP_INSTANCE_ID,
+        });
+        await saveRun(workspace, {
+          runId,
+          kind: "worker.premium_probe",
+          taskId,
+          sessionId,
+          repo: resolvedRepo,
+          role: "planner",
+          profile: "premium_probe",
+          model: profile.model,
+          aiCredits: telemetry.usage.aiCredits,
+          telemetry,
+          sourcePackId: sourcePack.id,
+          error: message,
+          createdAt,
+          finishedAt: new Date().toISOString(),
+        });
+        throw error;
+      }
+    },
+  );
+
+  server.registerTool(
     "spawn_worker",
     {
       description: "Start one autonomous Copilot worker in a repository/worktree and wait for its concise result. The worker owns repo inspection, edits, shell commands, builds/tests, logs, and local reproduction.",
@@ -2435,7 +2921,7 @@ COST TARGET
         newLaneReason: z.string().optional().describe("Required to create an additional worker lane when this task already has a worker session, e.g. explicit model escalation or independent review."),
         routingDecisionId: z.string().optional().describe("Resolved routing/user decision id. Cheap overrides use route_cheap. If Scout/Validator says user_decision, pass the ORIGINAL resolved fresh scope/architecture/workflow decision instead of creating a fake route_default token. Expensive tiers still require their own fresh escalation decision."),
         escalationContract: z.object({
-          sourcePackId: z.string().min(1).describe("Exact EVID-* or VALID-* pack that justifies the expensive lane."),
+          sourcePackId: z.string().min(1).describe("Exact EVID-*, VALID-*, or PLAN-* pack that justifies the expensive lane."),
           targetSymbols: z.array(z.string().min(1)).min(1),
           ownedPaths: z.array(z.string().min(1)).min(1),
           intendedSemanticChange: z.string().min(1),
@@ -2528,6 +3014,7 @@ COST TARGET
       const approvedScopeChanges = durableTask.approvedScopeChanges || [];
       const scoutEvidence = await latestEvidencePackForTask(workspace, durableTask.id);
       const validationPack = await latestValidationPackForTask(workspace, durableTask.id);
+      const premiumProbePack = await latestPremiumProbePackForTask(workspace, durableTask.id);
       const explicitlyReferencedPacks = await durablePackContext(workspace, durableTask.id, task, { includeLatest: false, maxEach: 6000 });
       const evidenceAction = scoutEvidence?.recommendedAction || "unknown";
       const validationAction = validationPack?.recommendedAction || "unknown";
@@ -2574,6 +3061,21 @@ COST TARGET
         }
       }
 
+      if (routeAction === "decompose" && resolvedProfileName !== "cheap") {
+        throw new Error(`${routeSource} recommends 'decompose'. Broad known-cause work must be executed as bounded cheap slices from VALIDATION_DECOMPOSITION_JSON before any default/deep implementation.`);
+      }
+      if (routeAction === "premium_probe") {
+        throw new Error(`${routeSource} recommends 'premium_probe'. Do not open an implementation lane yet. Create a fresh route_premium_probe escalation decision and call spawn_premium_probe.`);
+      }
+
+      const currentPremiumPlan = premiumProbePack?.sourcePackId === (validationPack?.id || scoutEvidence?.id)
+        ? premiumProbePack
+        : null;
+      const premiumPlanDecision = String(currentPremiumPlan?.plan?.decision || "");
+      if (resolvedProfileName === "default" && currentPremiumPlan && premiumPlanDecision === "cheap_slices") {
+        throw new Error(`Premium probe ${currentPremiumPlan.id} decomposed this remainder into cheap slices. Default/Sonnet implementation is blocked until a newer validation pack establishes a genuinely non-decomposable remainder.`);
+      }
+
       if (profile === "deep" && (validationPack || scoutEvidence) && routeAction !== "deep") {
         if (!routingDecision || routingDecision.resolutionCode !== "route_deep") {
           throw new Error(`Deep escalation is not justified by ${routeSource} ('${routeAction}'). Ask the user and resolve a route_deep decision before using the deep profile.`);
@@ -2591,9 +3093,28 @@ COST TARGET
         w.taskId === durableTask!.id && w.role === "implementation"
       );
       const hasCheapAttempt = implementationWorkers.some((w) => w.profile === "cheap");
-      if (profile === "default" && (scoutEvidence || validationPack) && routeAction === "default" && !hasCheapAttempt) {
-        if (!routingDecision || routingDecision.resolutionCode !== "route_default") {
-          throw new Error(`V4.4 cheap-first routing: ${routeSource} recommends a bounded normal implementation. Start with profile='cheap'. Escalate to default/Sonnet only after a material cheap-worker limitation/failure or an explicit user route_default decision.`);
+      if (resolvedProfileName === "default") {
+        const validationScopeShape = String(validationPack?.failure?.scopeShape || "");
+        const repeatedFailureCount = Number(validationPack?.repeatedFailureCount || 0);
+        const probeConfirmsDefault = Boolean(
+          currentPremiumPlan &&
+          premiumPlanDecision === "default_required" &&
+          currentPremiumPlan.plan?.defaultWork?.intendedSemanticChange &&
+          currentPremiumPlan.plan?.defaultWork?.cheapLimitation
+        );
+        const localizedCheapFailureJustifiesDefault =
+          routeAction === "default" &&
+          validationPack?.failure?.localized === true &&
+          validationPack?.failure?.rootCauseKnown === true &&
+          validationScopeShape === "localized" &&
+          repeatedFailureCount >= 1 &&
+          hasCheapAttempt;
+
+        if (!probeConfirmsDefault && !localizedCheapFailureJustifiesDefault) {
+          const suggestion = routeAction === "decompose"
+            ? "execute VALIDATION_DECOMPOSITION_JSON with cheap workers"
+            : "run a bounded premium_probe first; a broad/non-decomposable label alone is not enough to spend a full Sonnet implementation";
+          throw new Error(`V4.5.1 default gate: default implementation is not yet proven necessary; ${suggestion}.`);
         }
       }
 
@@ -2623,11 +3144,13 @@ COST TARGET
           ? await loadValidationPack(workspace, escalationContract.sourcePackId)
           : escalationContract.sourcePackId.startsWith("EVID-")
             ? await loadEvidencePack(workspace, escalationContract.sourcePackId)
-            : null;
+            : escalationContract.sourcePackId.startsWith("PLAN-")
+              ? await loadPremiumProbePack(workspace, escalationContract.sourcePackId)
+              : null;
         if (!sourcePack || sourcePack.taskId !== durableTask.id) {
           throw new Error(`Escalation source pack ${escalationContract.sourcePackId} is missing or does not belong to task ${durableTask.id}.`);
         }
-        const currentPackIds = new Set([validationPack?.id, scoutEvidence?.id].filter(Boolean));
+        const currentPackIds = new Set([validationPack?.id, scoutEvidence?.id, currentPremiumPlan?.id].filter(Boolean));
         if (!currentPackIds.has(escalationContract.sourcePackId)) {
           throw new Error(`Escalation source pack ${escalationContract.sourcePackId} is stale. Use the current evidence/validation pack before spending an expensive lane.`);
         }
@@ -2714,7 +3237,7 @@ IMPLEMENTATION COST TARGET
 - Soft target for this implementation lane: ${resolvedTargetAiCredits} AI credits.
 - Keep the task bounded. If substantial work remains near the soft target, leave a precise handoff rather than broadening scope.
 ${resolvedProfileName === "cheap"
-  ? `- V4.4.4 cheap-turn rule: implement ONE smallest coherent slice, not the whole objective. Around ${CHEAP_TURN_WARN_CALLS} model calls / ${Math.round(CHEAP_TURN_WARN_MS / 1000)}s the orchestrator may steer you to close the slice; severe context/call pressure will abort the turn while preserving edits. Prefer an early exact handoff over a 50+ call loop.`
+  ? `- V4.5 cheap-turn rule: implement ONE smallest coherent slice, not the whole objective. Around ${CHEAP_TURN_WARN_CALLS} model calls / ${Math.round(CHEAP_TURN_WARN_MS / 1000)}s the orchestrator may steer you to close the slice; severe context/call pressure will abort the turn while preserving edits. Prefer an early exact handoff over a 50+ call loop.`
   : ""}
 
 SCOUT EVIDENCE PACK
@@ -2723,9 +3246,12 @@ ${scoutEvidence ? clip(scoutEvidence.content, 6500) : "- None. If discovery is n
 VALIDATION PACK
 ${validationPack ? clip(validationPack.content, 6500) : "- None."}
 
+PREMIUM PROBE PLAN
+${currentPremiumPlan ? clip(currentPremiumPlan.content, 6500) : "- None."}
+
 EXPLICITLY REFERENCED DURABLE PACKS
 ${explicitlyReferencedPacks}
-If TASK names an EVID-* or VALID-* id above, its contents are attached here. Do not spend a model turn claiming the pack is unavailable; use it as prior evidence.
+If TASK names an EVID-*, VALID-*, or PLAN-* id above, its contents are attached here. Do not spend a model turn claiming the pack is unavailable; use it as prior evidence.
 
 ${scoutEvidence || validationPack || explicitlyReferencedPacks !== "- None." ? "Treat these packs as prior evidence. Do not repeat broad discovery or deterministic validation; verify only exact details needed for implementation." : ""}
 
@@ -2825,12 +3351,12 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
   server.registerTool(
     "rollover_worker",
     {
-      description: "Retire the current Copilot session context and continue the SAME durable task in a fresh session with a compact handoff. Requires an explicitly resolved budget decision with resolutionCode='rollover'. Use when telemetry shows context/caching inefficiency or the user chooses fresh context instead of increasing the old session cap.",
+      description: "Retire the current Copilot session context and continue the SAME durable task in a fresh session with a compact handoff. Normally requires a resolved rollover decision; V4.5.1 may omit decisionId only for a SAME-TASK cheap implementation covered by an active user-approved rollover envelope.",
       inputSchema: z.object({
         workspace: workspaceField,
         taskId: z.string().min(1),
-        sourceSessionId: z.string().min(1).describe("Exact worker lane/session to roll over. Required in V4.4 so a task containing Scout/Validator/Writer/Implementation cannot accidentally roll over the latest wrong role."),
-        decisionId: z.string().min(1),
+        sourceSessionId: z.string().min(1).describe("Exact worker lane/session to roll over. Required so a task containing multiple roles cannot accidentally roll over the wrong lane."),
+        decisionId: z.string().min(1).optional().describe("Resolved rollover decision. May be omitted only when an active cheap rolloverAuthorization envelope covers this exact task/lane."),
         message: z.string().min(1).describe("The focused work to continue after rollover. Do not repeat the entire old prompt."),
         profile: z.string().optional().describe("Optional same-or-cheaper profile for the fresh session. Defaults to the prior worker profile/model."),
         reason: z.string().optional().describe("Short human-readable reason for the rollover."),
@@ -2838,24 +3364,18 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
     },
     async ({ workspace, taskId, sourceSessionId, decisionId, message, profile, reason }) => {
       const sprint = await loadSprint(workspace);
-      const decision = sprint?.pendingDecisions?.find((d) => d.id === decisionId);
-      if (!decision || decision.status !== "resolved" || decision.taskId !== taskId || decision.resolutionCode !== "rollover") {
-        throw new Error("rollover_worker requires a resolved decision for this task with resolutionCode='rollover'.");
-      }
-
       const task = await loadTask(workspace, taskId);
       if (!task) throw new Error(`Unknown task ${taskId}`);
       if (!task.workerSessions.includes(sourceSessionId)) {
         throw new Error(`sourceSessionId ${sourceSessionId} does not belong to task ${taskId}.`);
       }
-      if (decision.sourceWorkerSessionId && decision.sourceWorkerSessionId !== sourceSessionId) {
-        throw new Error(`Rollover decision ${decisionId} belongs to ${decision.sourceWorkerSessionId}, not ${sourceSessionId}.`);
-      }
       const previousSessionId = sourceSessionId;
-
       const workers = await listWorkers(workspace);
       const prior = workers.find((w) => w.sessionId === previousSessionId);
       if (!prior) throw new Error(`Worker ${previousSessionId} not found.`);
+      if (prior.role === "planner" || prior.profile === "premium_probe") {
+        throw new Error("Premium probes are bounded one-shot planning sessions and cannot be rolled over. Use the persisted PLAN-* result or request a new probe against a newer source pack.");
+      }
       if (prior.status === "running" && prior.ownerInstanceId === MCP_INSTANCE_ID) {
         throw new Error(`Worker ${previousSessionId} is still running in this MCP instance. Wait/abort that turn before rolling over context.`);
       }
@@ -2864,14 +3384,40 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       const priorIsExpensiveImplementation =
         (workerRole === "implementation" || workerRole === "reviewer") &&
         ["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit");
+      const isCheapImplementation =
+        (workerRole === "implementation" || workerRole === "reviewer") &&
+        prior.profile === "cheap";
+
+      let decision: any = null;
+      let authorizationUsed = false;
+      let rolloverAuthorizationStatus: any = null;
+      if (decisionId) {
+        decision = sprint?.pendingDecisions?.find((d) => d.id === decisionId);
+        if (!decision || decision.status !== "resolved" || decision.taskId !== taskId || decision.resolutionCode !== "rollover") {
+          throw new Error("rollover_worker decisionId must reference a resolved decision for this task with resolutionCode='rollover'.");
+        }
+        if (decision.sourceWorkerSessionId && decision.sourceWorkerSessionId !== sourceSessionId) {
+          throw new Error(`Rollover decision ${decisionId} belongs to ${decision.sourceWorkerSessionId}, not ${sourceSessionId}.`);
+        }
+      } else {
+        if (!isCheapImplementation) {
+          throw new Error("Omitting decisionId is allowed only for a cheap implementation rollover covered by rolloverAuthorization. Scout/Validator/Writer and all expensive profiles still require an explicit rollover decision.");
+        }
+        rolloverAuthorizationStatus = await cheapRolloverAuthorizationStatus(workspace, task);
+        if (!rolloverAuthorizationStatus.allowed) {
+          throw new Error(`Cheap rollover preauthorization is unavailable: ${rolloverAuthorizationStatus.reason}. Ask the user for a new budget decision or stop.`);
+        }
+        authorizationUsed = true;
+      }
+
       if (priorIsExpensiveImplementation) {
-        if (decision.category !== "escalation" || decision.requiresFreshUserReply !== true || decision.freshUserReplyConfirmed !== true) {
-          throw new Error("Every default/deep/fallback/explicit rollover requires a NEW escalation decision confirmed from a fresh user reply. A prior/general budget authorization cannot roll over Sonnet automatically.");
+        if (!decision || decision.category !== "escalation" || decision.requiresFreshUserReply !== true || decision.freshUserReplyConfirmed !== true) {
+          throw new Error("Every default/deep/fallback/explicit rollover requires a NEW escalation decision confirmed from a fresh user reply. Cheap rollover preauthorization can never authorize Sonnet.");
         }
         if (Date.parse(decision.createdAt || "") <= Date.parse(prior.updatedAt || "")) {
           throw new Error(`Rollover decision ${decision.id} predates the latest expensive worker result. Present that result to the user and ask again before starting another expensive session.`);
         }
-      } else if (decision.category !== "budget" && decision.category !== "validation") {
+      } else if (decision && decision.category !== "budget" && decision.category !== "validation") {
         throw new Error("Low-cost rollover requires a budget/validation decision; expensive implementation rollover requires an escalation decision.");
       }
       const rank: Record<string, number> = { scout: -1, validator: -1, writer: -1, cheap: 0, default: 1, deep: 2, fallback: 2, explicit: 2 };
@@ -3008,8 +3554,9 @@ ${attachedReadRoots.length ? "Use context_read for these supporting sources; the
 
 DURABLE EVIDENCE / VALIDATION PACKS:
 ${automaticPackContext}
-The pack contents above are attached automatically. Do not spend this fresh context claiming an EVID/VALID id is unavailable; continue from it and inspect only the delta.
+The pack contents above are attached automatically. Do not spend this fresh context claiming an EVID/VALID/PLAN id is unavailable; continue from it and inspect only the delta.
 ${workerRole === "scout" ? "SCOUT ROLLOVER MODE: prior evidence is the starting point. Re-investigate only facts invalidated by new changes or the focused follow-up; do not repeat broad archaeology." : ""}
+${workerRole === "validator" ? "VALIDATOR ROLLOVER MODE (V4.5): prior VALIDATION_PACK is established delta evidence. Re-run the concrete failing/changed checks first; do not repeat an unchanged broad suite unless focused evidence invalidates it." : ""}
 
 EXPENSIVE ESCALATION CONTRACT:
 ${prior.escalationContract ? JSON.stringify(prior.escalationContract, null, 2) : "- None."}
@@ -3065,6 +3612,18 @@ ${message}`;
               recommendedAction: parseScoutRoutingDecision(answer),
             })
           : null;
+        const priorValidationForRollover = workerRole === "validator"
+          ? await latestValidationPackForTask(workspace, taskId)
+          : null;
+        const rolloverValidationFailure = workerRole === "validator" ? parseValidationFailure(answer) : null;
+        const rolloverValidationDecomposition = workerRole === "validator" ? parseValidationDecomposition(answer) : null;
+        const rolloverPriorRuns = rolloverValidationFailure ? await listRuns(workspace) : [];
+        const rolloverRepeatedFailureCount = rolloverValidationFailure
+          ? rolloverPriorRuns.filter((run) =>
+              run.taskId === taskId &&
+              (run.validationFailure?.fingerprint || run.failure?.fingerprint) === rolloverValidationFailure.fingerprint
+            ).length
+          : 0;
         const validationPack = workerRole === "validator"
           ? await saveValidationPack(workspace, {
               taskId,
@@ -3074,6 +3633,10 @@ ${message}`;
               content: answer,
               usage: compactTelemetry(telemetry),
               recommendedAction: parseValidationDecision(answer),
+              failure: rolloverValidationFailure,
+              decomposition: rolloverValidationDecomposition,
+              repeatedFailureCount: rolloverRepeatedFailureCount,
+              priorValidationPackId: priorValidationForRollover?.id || null,
             })
           : null;
         const cheapGovernorTriggered = /^CHEAP_TURN_GOVERNOR_HANDOFF\b/.test(answer);
@@ -3131,7 +3694,9 @@ ${message}`;
           taskId,
           sessionId: newSessionId,
           rolloverFromSessionId: previousSessionId,
-          decisionId,
+          decisionId: decisionId || null,
+          rolloverAuthorizationUsed: authorizationUsed,
+          rolloverAuthorizationDecisionId: authorizationUsed ? task.rolloverAuthorization?.decisionId || null : null,
           repo: resolvedRepo,
           role: workerRole,
           profile: resolvedProfileName,
@@ -3142,10 +3707,27 @@ ${message}`;
           cheapGovernorTriggered,
           needsApproval,
           pendingDecisionId: pendingDecision?.id || null,
+          validationFailure: rolloverValidationFailure,
+          validationDecomposition: rolloverValidationDecomposition,
+          repeatedFailureCount: rolloverRepeatedFailureCount,
+          priorValidationPackId: priorValidationForRollover?.id || null,
           answer,
           createdAt,
           finishedAt: new Date().toISOString(),
         });
+        if (authorizationUsed && task.rolloverAuthorization) {
+          await updateTask({
+            workspace,
+            id: taskId,
+            rolloverAuthorization: {
+              ...task.rolloverAuthorization,
+              consumedRollovers: Math.max(
+                Number(task.rolloverAuthorization.consumedRollovers || 0) + 1,
+                Number(rolloverAuthorizationStatus?.consumedRollovers || 0) + 1,
+              ),
+            },
+          });
+        }
         return textResult({
           taskId,
           sessionId: newSessionId,
@@ -3161,6 +3743,8 @@ ${message}`;
           cheapGovernorTriggered,
           needsApproval,
           pendingDecision,
+          rolloverAuthorizationUsed: authorizationUsed,
+          rolloverAuthorizationStatus: authorizationUsed ? rolloverAuthorizationStatus : null,
           result: answer,
         });
       } catch (error) {
@@ -3205,7 +3789,9 @@ ${message}`;
           taskId,
           sessionId: newSessionId,
           rolloverFromSessionId: previousSessionId,
-          decisionId,
+          decisionId: decisionId || null,
+          rolloverAuthorizationUsed: authorizationUsed,
+          rolloverAuthorizationDecisionId: authorizationUsed ? task.rolloverAuthorization?.decisionId || null : null,
           repo: resolvedRepo,
           role: workerRole,
           profile: resolvedProfileName,
@@ -3237,6 +3823,7 @@ ${message}`;
     },
     async ({ workspace, sessionId, repo, taskId, message, maxAiCredits }) => {
       const runId = `run-${randomUUID()}`;
+      const turnStartedAt = new Date().toISOString();
       const workers = await listWorkers(workspace);
       let resolvedSessionId = sessionId;
       if (!resolvedSessionId && taskId) {
@@ -3260,6 +3847,9 @@ ${message}`;
       if (!resolvedSessionId) throw new Error("continue_worker requires sessionId or taskId unless exactly one worker exists for the current repo. Use sprint_context/worker_registry rather than guessing.");
       const prior = workers.find((w) => w.sessionId === resolvedSessionId);
       if (!prior) throw new Error(`Unknown worker session ${resolvedSessionId}`);
+      if (prior.role === "planner" || prior.profile === "premium_probe") {
+        throw new Error("Premium probes are one-shot and cannot be continued. Reuse the persisted PLAN-* result, or request a new probe only after the source validation/evidence pack changes.");
+      }
       if (prior.status === "running" && prior.ownerInstanceId === MCP_INSTANCE_ID) {
         throw new Error(`Worker ${resolvedSessionId} is still running in the current MCP instance. Do not start or continue another worker because of a client timeout. Use worker_status/worker_registry and wait for this lane to finish.`);
       }
@@ -3373,6 +3963,37 @@ ${message}`;
             workerRole,
           );
         if (usedBeforeCredits >= targetAiCredits && !approvedExtraTurn) {
+          const preauthorizedRollover =
+            workerRole === "implementation" &&
+            prior.profile === "cheap" &&
+            durableTask
+              ? await cheapRolloverAuthorizationStatus(workspace, durableTask)
+              : null;
+
+          if (preauthorizedRollover?.allowed) {
+            await updateTask({
+              workspace,
+              id: durableTaskId,
+              status: "blocked",
+              blockedReason: `Cheap implementation soft target reached: ${usedBeforeCredits.toFixed(2)} / ${targetAiCredits.toFixed(2)} credits. A fresh cheap rollover is already authorized; no additional model call or user decision is needed.`,
+            });
+            return textResult({
+              taskId: durableTaskId,
+              sessionId: activeSessionId,
+              role: workerRole,
+              profile: prior.profile,
+              model: prior.model,
+              aiCredits: 0,
+              sessionAiCreditsTotal: usedBeforeCredits,
+              targetAiCredits,
+              softTargetExceeded: true,
+              needsAuthorizedRollover: true,
+              rolloverAuthorization: preauthorizedRollover,
+              pendingDecision: null,
+              guidance: "No model call was made. Call rollover_worker on this exact session WITHOUT decisionId, preserving the SAME durable task and profile=cheap. The preauthorization envelope does not permit default/deep or a budget increase.",
+            });
+          }
+
           const pendingDecision = await persistLowCostTargetDecision(
             workspace,
             durableTaskId,
@@ -3479,8 +4100,9 @@ ${attachedReadRoots.length ? "Use context_read for these supporting sources; the
 
 DURABLE EVIDENCE / VALIDATION PACKS
 ${automaticPackContext}
-These packs are attached automatically. If FOLLOW-UP names an EVID-* or VALID-* id above, treat its content as present; do not spend a turn merely reporting that the pack is unavailable. Use it as prior evidence and inspect only the delta.
+These packs are attached automatically. If FOLLOW-UP names an EVID-*, VALID-*, or PLAN-* id above, treat its content as present; do not spend a turn merely reporting that the pack is unavailable. Use it as prior evidence and inspect only the delta.
 ${workerRole === "scout" ? "SCOUT CONTINUATION MODE: this is incremental investigation. Preserve stable conclusions from prior packs and inspect only the new question, changed code, contradiction, or unresolved gap. Do not re-map the whole repository." : ""}
+${workerRole === "validator" ? "VALIDATOR CONTINUATION MODE (V4.5): prior VALIDATION_PACK is established delta evidence. Start with the exact changed/failing checks; avoid unchanged broad-suite repetition unless focused evidence requires expansion." : ""}
 
 EXPENSIVE ESCALATION CONTRACT
 ${prior.escalationContract ? JSON.stringify(prior.escalationContract, null, 2) : "- None."}
@@ -3511,6 +4133,18 @@ ${message}`, {
             recommendedAction: parseScoutRoutingDecision(answer),
           })
         : null;
+      const priorValidationForContinue = workerRole === "validator" && durableTaskId
+        ? await latestValidationPackForTask(workspace, durableTaskId)
+        : null;
+      const continueValidationFailure = workerRole === "validator" ? parseValidationFailure(answer) : null;
+      const continueValidationDecomposition = workerRole === "validator" ? parseValidationDecomposition(answer) : null;
+      const continuePriorRuns = continueValidationFailure ? await listRuns(workspace) : [];
+      const continueRepeatedFailureCount = continueValidationFailure && durableTaskId
+        ? continuePriorRuns.filter((run) =>
+            run.taskId === durableTaskId &&
+            (run.validationFailure?.fingerprint || run.failure?.fingerprint) === continueValidationFailure.fingerprint
+          ).length
+        : 0;
       const validationPack = workerRole === "validator" && durableTaskId
         ? await saveValidationPack(workspace, {
             taskId: durableTaskId,
@@ -3520,6 +4154,10 @@ ${message}`, {
             content: answer,
             usage: compactTelemetry(telemetry),
             recommendedAction: parseValidationDecision(answer),
+            failure: continueValidationFailure,
+            decomposition: continueValidationDecomposition,
+            repeatedFailureCount: continueRepeatedFailureCount,
+            priorValidationPackId: priorValidationForContinue?.id || null,
           })
         : null;
       const createdAt = prior?.createdAt || new Date().toISOString();
@@ -3548,7 +4186,7 @@ ${message}`, {
         latestEvidencePackId: scoutEvidence?.id,
         latestValidationPackId: validationPack?.id,
       });
-      await saveRun(workspace, { runId, kind: workerRole === "scout" ? "worker.scout.continue" : workerRole === "validator" ? "worker.validator.continue" : workerRole === "writer" ? "worker.writer.continue" : "worker.continue", sessionId: activeSessionId, recoveredFromSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, profile: prior?.profile ?? null, model: prior?.model || "unknown", aiCredits, telemetry, cheapGovernorTriggered, needsApproval, pendingDecisionId: pendingDecision?.id || null, answer, finishedAt: new Date().toISOString() });
+      await saveRun(workspace, { runId, kind: workerRole === "scout" ? "worker.scout.continue" : workerRole === "validator" ? "worker.validator.continue" : workerRole === "writer" ? "worker.writer.continue" : "worker.continue", sessionId: activeSessionId, recoveredFromSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, role: workerRole, profile: prior?.profile ?? null, model: prior?.model || "unknown", aiCredits, telemetry, cheapGovernorTriggered, needsApproval, pendingDecisionId: pendingDecision?.id || null, validationFailure: continueValidationFailure, validationDecomposition: continueValidationDecomposition, repeatedFailureCount: continueRepeatedFailureCount, priorValidationPackId: priorValidationForContinue?.id || null, answer, createdAt: turnStartedAt, finishedAt: new Date().toISOString() });
       return textResult({ taskId: durableTaskId ?? null, sessionId: activeSessionId, recoveredFromSessionId, runId, role: workerRole, evidencePackId: scoutEvidence?.id || null, validationPackId: validationPack?.id || null, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, aiCredits, usage: compactTelemetry(telemetry), cheapGovernorTriggered, needsApproval, pendingDecision, guidance: cheapGovernorTriggered ? "Cheap turn was intentionally bounded. Validate the current slice before continuing or rolling over cheap." : null, result: answer });
     },
   );
@@ -3617,6 +4255,105 @@ ${message}`, {
       inputSchema: z.object({ workspace: workspaceField }),
     },
     async ({ workspace }) => textResult(await listWorkers(workspace)),
+  );
+
+  server.registerTool(
+    "mark_supervisor_turn",
+    {
+      description: "Persist a lightweight boundary for one user/supervisor message so later V4.5 traces can select work since the last, previous, or Nth previous message. Local state only; no AI call and no raw message text is required.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        client: z.string().min(1).describe("Supervisor client, e.g. codex or antigravity."),
+        label: z.string().max(240).optional().describe("Optional short user-request label/snippet for trace identification. Do not store the full conversation."),
+      }),
+    },
+    async ({ workspace, client, label }) => {
+      const allRuns = await listRuns(workspace);
+      const lastMarker = [...allRuns].reverse().find((run) => run.kind === "supervisor.turn");
+      const normalizedLabel = label?.trim() || null;
+      const now = Date.now();
+      const lastAt = Date.parse(String(lastMarker?.createdAt || ""));
+      if (
+        lastMarker &&
+        lastMarker.client === client &&
+        (lastMarker.label || null) === normalizedLabel &&
+        Number.isFinite(lastAt) &&
+        now - lastAt < 30_000
+      ) {
+        return textResult({ reused: true, marker: lastMarker });
+      }
+      const createdAt = new Date(now).toISOString();
+      const accountQuota = await currentAccountQuotaSnapshot();
+      const marker = {
+        runId: `turn-${randomUUID()}`,
+        kind: "supervisor.turn",
+        client,
+        label: normalizedLabel,
+        accountQuota,
+        createdAt,
+        finishedAt: createdAt,
+      };
+      await saveRun(workspace, marker);
+      return textResult({ reused: false, marker });
+    },
+  );
+
+  server.registerTool(
+    "session_trace",
+    {
+      description: "Return a compact, message-scoped V4.5 performance trace from durable run telemetry. messagesBack=1 means the last marked user work message, 2 the penultimate, N the Nth previous. No AI call.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        messagesBack: z.number().int().min(1).max(200).default(1),
+        detail: z.enum(["compact", "full"]).default("compact"),
+        includeResults: z.boolean().default(false).describe("Include clipped worker-result excerpts. Default false to keep traces small and performance-focused."),
+      }),
+    },
+    async ({ workspace, messagesBack, detail, includeResults }) => {
+      const allRuns = await listRuns(workspace);
+      const currentAccountQuota = await currentAccountQuotaSnapshot();
+      return textResult({
+        workspace: resolveWorkspace(workspace),
+        ...buildSessionTrace(allRuns, messagesBack, detail, includeResults, currentAccountQuota),
+      });
+    },
+  );
+
+  server.registerTool(
+    "global_usage",
+    {
+      description: "Aggregate Copilot AI-credit usage across ALL orchestrator workspaces/projects under ORCHESTRATOR_SPRINTS_ROOT. Supports one day, rolling 7/30 days, or a calendar month. Local run telemetry only; does not spend AI credits.",
+      inputSchema: z.object({
+        period: z.enum(["day", "7d", "30d", "month"]),
+        date: z.string().optional().describe("YYYY-MM-DD. For day this is the selected day; for 7d/30d it is the inclusive end date. Defaults to today in the report timezone."),
+        month: z.string().optional().describe("YYYY-MM for period=month. Defaults to the current calendar month."),
+        timeZone: z.string().optional().describe("IANA timezone, e.g. America/Merida. Defaults to ORCHESTRATOR_USAGE_TIME_ZONE or the host timezone."),
+        detail: z.enum(["auto", "summary", "full"]).default("auto").describe("auto=full for a single day, summary for multi-day ranges. full includes all task/session details."),
+        includeQuota: z.boolean().default(true).describe("Also attach the current Copilot account quota snapshot. This is an account snapshot, not historical usage attribution."),
+      }),
+    },
+    async ({ period, date, month, timeZone, detail, includeQuota }) => {
+      const report = await buildGlobalUsageReport({ period, date, month, timeZone, detail });
+      let quotaNow: any = null;
+      let quotaError: string | null = null;
+      if (includeQuota) {
+        try {
+          const copilot = await getClient();
+          const quota = await copilot.rpc.account.getQuota({});
+          quotaNow = quota.quotaSnapshots;
+        } catch (error) {
+          quotaError = error instanceof Error ? error.message : String(error);
+        }
+      }
+      return textResult({
+        ...report,
+        quotaNow,
+        quotaNote: includeQuota
+          ? "quotaNow is the current Copilot account snapshot. Historical/day/model attribution comes from orchestrator-local run telemetry."
+          : null,
+        quotaError,
+      });
+    },
   );
 
   server.registerTool(
@@ -3722,6 +4459,24 @@ ${message}`, {
   );
 
   server.registerTool(
+    "premium_probe_pack",
+    {
+      description: "Read the latest persisted V4.5.1 premium planning probe for a durable task, or a specific PLAN-* id. Local state only; no AI call.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        taskId: z.string().optional(),
+        planId: z.string().optional(),
+      }),
+    },
+    async ({ workspace, taskId, planId }) => {
+      let plan = planId ? await loadPremiumProbePack(workspace, planId) : null;
+      if (!plan && taskId) plan = await latestPremiumProbePackForTask(workspace, taskId);
+      if (!plan) return textResult({ found: false, taskId: taskId ?? null, planId: planId ?? null });
+      return textResult({ found: true, plan });
+    },
+  );
+
+  server.registerTool(
     "model_profiles",
     { description: "Show logical worker profiles configured for the orchestrator and the config file path. Does not start a worker.", inputSchema: z.object({}) },
     async () => {
@@ -3788,4 +4543,6 @@ process.once("SIGINT", () => shutdown("SIGINT"));
 process.once("SIGHUP", () => shutdown("SIGHUP"));
 
 void serveStdio(buildServer);
-console.error(`copilot-workers MCP v1.3.0 ready; instance=${MCP_INSTANCE_ID}; repo=${resolveRepoPath()}; workspace=${resolveWorkspace()}; models=${modelProfilesPath()}`);
+const startupRepo = process.env.ORCHESTRATOR_REPO || null;
+const startupContextRoot = process.env.ORCHESTRATOR_CONTEXT_ROOT || process.env.ORCHESTRATOR_LAUNCH_CWD || process.cwd();
+console.error(`copilot-workers MCP v1.4.6 ready; instance=${MCP_INSTANCE_ID}; repo=${startupRepo || "(unselected)"}; contextRoot=${startupContextRoot}; workspace=${resolveWorkspace()}; models=${modelProfilesPath()}`);

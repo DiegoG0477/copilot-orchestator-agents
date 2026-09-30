@@ -89,6 +89,10 @@ export function attachTurnTelemetry(session: any) {
     toolCalls: 0,
     toolSuccesses: 0,
     toolFailures: 0,
+    validationCheckFailures: 0,
+    toolInfrastructureFailures: 0,
+    editFailures: 0,
+    toolTimeouts: 0,
     maxContextTokens: 0,
     contextTokenLimit: 0,
     maxContextUtilizationPct: 0,
@@ -137,6 +141,16 @@ export function attachTurnTelemetry(session: any) {
     else {
       live.toolFailures += 1;
       addRecord(toolFailuresByName, toolName);
+      const failureText = JSON.stringify({
+        error: d.error ?? null,
+        message: d.message ?? null,
+        result: d.result ?? null,
+      });
+      const timedOut = /timed?\s*out|timeout|ETIMEDOUT/i.test(failureText) || d?.result?.timedOut === true;
+      if (timedOut) live.toolTimeouts += 1;
+      else if (toolName === "validator_exec") live.validationCheckFailures += 1;
+      else if (["edit", "apply_patch", "docs_write_file"].includes(toolName)) live.editFailures += 1;
+      else live.toolInfrastructureFailures += 1;
     }
     if (started) {
       addRecord(toolDurationMsByName, toolName, Math.max(0, Date.now() - started.at));
@@ -174,6 +188,10 @@ export function attachTurnTelemetry(session: any) {
         toolCalls: live.toolCalls,
         toolCallsByName: { ...toolCallsByName },
         toolFailures: live.toolFailures,
+        validationCheckFailures: live.validationCheckFailures,
+        toolInfrastructureFailures: live.toolInfrastructureFailures,
+        editFailures: live.editFailures,
+        toolTimeouts: live.toolTimeouts,
         inputTokens: live.inputTokens,
         outputTokens: live.outputTokens,
         reasoningTokens: live.reasoningTokens,
@@ -208,6 +226,10 @@ export function attachTurnTelemetry(session: any) {
           total: live.toolCalls,
           successes: live.toolSuccesses,
           failures: live.toolFailures,
+          validationCheckFailures: live.validationCheckFailures,
+          infrastructureFailures: live.toolInfrastructureFailures,
+          editFailures: live.editFailures,
+          timeouts: live.toolTimeouts,
           byName: toolCallsByName,
           failuresByName: toolFailuresByName,
           durationMsByName: toolDurationMsByName,
@@ -248,6 +270,10 @@ export function aggregateRunTelemetry(runs: Array<Record<string, any>>) {
     cacheWriteTokens: 0,
     toolCalls: 0,
     toolFailures: 0,
+    validationCheckFailures: 0,
+    toolInfrastructureFailures: 0,
+    editFailures: 0,
+    toolTimeouts: 0,
     compactions: 0,
   };
   const toolsByName: Record<string, number> = {};
@@ -274,6 +300,10 @@ export function aggregateRunTelemetry(runs: Array<Record<string, any>>) {
     totals.cacheWriteTokens += n(usage.cacheWriteTokens);
     totals.toolCalls += n(tools.total);
     totals.toolFailures += n(tools.failures);
+    totals.validationCheckFailures += n(tools.validationCheckFailures);
+    totals.toolInfrastructureFailures += n(tools.infrastructureFailures);
+    totals.editFailures += n(tools.editFailures);
+    totals.toolTimeouts += n(tools.timeouts);
     totals.compactions += n(context.compactions);
 
     for (const [name, count] of Object.entries(tools.byName || {})) {
@@ -318,13 +348,17 @@ export function aggregateRunTelemetry(runs: Array<Record<string, any>>) {
       cacheWriteTokens: run.telemetry?.usage?.cacheWriteTokens ?? null,
       toolCalls: run.telemetry?.tools?.total ?? null,
       toolFailures: run.telemetry?.tools?.failures ?? null,
+      validationCheckFailures: run.telemetry?.tools?.validationCheckFailures ?? null,
+      toolInfrastructureFailures: run.telemetry?.tools?.infrastructureFailures ?? null,
+      editFailures: run.telemetry?.tools?.editFailures ?? null,
+      toolTimeouts: run.telemetry?.tools?.timeouts ?? null,
       recoveredFromSessionId: run.recoveredFromSessionId ?? null,
     })),
   };
 }
 
 
-export type WorkerRole = "scout" | "validator" | "writer" | "implementation" | "reviewer";
+export type WorkerRole = "scout" | "validator" | "writer" | "planner" | "implementation" | "reviewer";
 
 export type RolloverRecommendation = {
   recommendation: "continue" | "rollover" | "ask";
@@ -362,7 +396,7 @@ export function recommendRollover(
 
   if (!observed.length) {
     return {
-      recommendation: (role === "scout" || role === "validator" || role === "writer") ? "continue" : "ask",
+      recommendation: (role === "scout" || role === "validator" || role === "writer" || role === "planner") ? "continue" : "ask",
       score: 0,
       role,
       targetAiCredits,
@@ -374,7 +408,7 @@ export function recommendRollover(
       recentToolCalls: 0,
       maxContextUtilizationPct: 0,
       compactions: 0,
-      reasons: [(role === "scout" || role === "validator" || role === "writer")
+      reasons: [(role === "scout" || role === "validator" || role === "writer" || role === "planner")
         ? `No observed ${role} telemetry yet; do not rotate cheap context preemptively.`
         : "No observed telemetry is available for this worker session yet."],
     };
@@ -413,27 +447,27 @@ export function recommendRollover(
   // quality alone must not trigger rollover while the scout is still well
   // below its advisory cost target. Otherwise a successful 1-credit Luna pass
   // gets treated like an expensive Sonnet session.
-  if (role === "scout" || role === "validator" || role === "writer") {
+  if (role === "scout" || role === "validator" || role === "writer" || role === "planner") {
     const target = targetAiCredits ?? (role === "scout" ? 12 : role === "validator" ? 8 : 6);
     const spent = sessionAiCreditsTotal ?? 0;
 
     if (compactions > 0) {
       score += 3;
-      reasons.push(`${role === "scout" ? "Scout" : role === "validator" ? "Validator" : "Writer"} compacted context ${compactions} time(s).`);
+      reasons.push(`${role === "scout" ? "Scout" : role === "validator" ? "Validator" : role === "planner" ? "Planner" : "Writer"} compacted context ${compactions} time(s).`);
     }
     if (maxContext >= 75) {
       score += 3;
-      reasons.push(`${role === "scout" ? "Scout" : role === "validator" ? "Validator" : "Writer"} context utilization reached ${maxContext.toFixed(1)}% (>=75%).`);
+      reasons.push(`${role === "scout" ? "Scout" : role === "validator" ? "Validator" : role === "planner" ? "Planner" : "Writer"} context utilization reached ${maxContext.toFixed(1)}% (>=75%).`);
     }
 
     if (spent >= target * 1.5) {
       score += 3;
-      reasons.push(`${role === "scout" ? "Scout" : role === "validator" ? "Validator" : "Writer"} spent ${spent.toFixed(2)} credits, >=150% of soft target ${target.toFixed(2)}.`);
+      reasons.push(`${role === "scout" ? "Scout" : role === "validator" ? "Validator" : role === "planner" ? "Planner" : "Writer"} spent ${spent.toFixed(2)} credits, >=150% of soft target ${target.toFixed(2)}.`);
     } else if (spent >= target) {
       score += 2;
-      reasons.push(`${role === "scout" ? "Scout" : role === "validator" ? "Validator" : "Writer"} reached/exceeded soft target: ${spent.toFixed(2)} / ${target.toFixed(2)} credits.`);
+      reasons.push(`${role === "scout" ? "Scout" : role === "validator" ? "Validator" : role === "planner" ? "Planner" : "Writer"} reached/exceeded soft target: ${spent.toFixed(2)} / ${target.toFixed(2)} credits.`);
     } else {
-      reasons.push(`${role === "scout" ? "Scout" : role === "validator" ? "Validator" : "Writer"} remains below soft target: ${spent.toFixed(2)} / ${target.toFixed(2)} credits.`);
+      reasons.push(`${role === "scout" ? "Scout" : role === "validator" ? "Validator" : role === "planner" ? "Planner" : "Writer"} remains below soft target: ${spent.toFixed(2)} / ${target.toFixed(2)} credits.`);
     }
 
     // Context-efficiency signals only matter for scouts after multiple turns.
@@ -450,11 +484,11 @@ export function recommendRollover(
       }
       if (inputPerCall >= 35_000) {
         score += 1;
-        reasons.push(`${role === "scout" ? "Scout" : role === "validator" ? "Validator" : "Writer"} model calls average ${Math.round(inputPerCall).toLocaleString()} fresh input tokens each.`);
+        reasons.push(`${role === "scout" ? "Scout" : role === "validator" ? "Validator" : role === "planner" ? "Planner" : "Writer"} model calls average ${Math.round(inputPerCall).toLocaleString()} fresh input tokens each.`);
       }
       if (modelCalls >= 6 && toolsPerCall < 0.5) {
         score += 1;
-        reasons.push(`${role === "scout" ? "Scout" : role === "validator" ? "Validator" : "Writer"} became context-heavy: ${modelCalls} model calls vs ${toolCalls} tool calls.`);
+        reasons.push(`${role === "scout" ? "Scout" : role === "validator" ? "Validator" : role === "planner" ? "Planner" : "Writer"} became context-heavy: ${modelCalls} model calls vs ${toolCalls} tool calls.`);
       }
     } else if ((cacheReadShare != null && cacheReadShare < 0.60) || inputTokens >= 150_000) {
       reasons.push(`Single-turn token/cache pressure is informational for a cheap ${role} and does not by itself justify rollover.`);
@@ -487,6 +521,17 @@ export function recommendRollover(
       compactions,
       reasons,
     };
+  }
+
+  // V4.5: implementation lanes are governed by their soft target before the
+  // much larger SDK hard cap. This prevents cheap workers from silently growing
+  // into 20-30 credit coworker sessions just because the account cap is 30.
+  if (sessionAiCreditsTotal != null && targetAiCredits != null && sessionAiCreditsTotal >= targetAiCredits * 1.5) {
+    score += 3;
+    reasons.push(`Implementation session spent ${sessionAiCreditsTotal.toFixed(2)} credits, >=150% of soft target ${targetAiCredits.toFixed(2)}.`);
+  } else if (sessionAiCreditsTotal != null && targetAiCredits != null && sessionAiCreditsTotal >= targetAiCredits) {
+    score += 2;
+    reasons.push(`Implementation session reached/exceeded soft target: ${sessionAiCreditsTotal.toFixed(2)} / ${targetAiCredits.toFixed(2)} credits.`);
   }
 
   // Implementation/reviewer sessions are materially more expensive, so token
@@ -526,7 +571,16 @@ export function recommendRollover(
 
   let recommendation: RolloverRecommendation["recommendation"];
   if (score >= 3) recommendation = "rollover";
-  else if (score <= 1 && (sessionAiCreditsTotal ?? 0) < (cap != null ? cap * 0.55 : 15)) recommendation = "continue";
+  else if (
+    score <= 1 &&
+    (sessionAiCreditsTotal ?? 0) < (
+      targetAiCredits != null
+        ? targetAiCredits * 0.75
+        : cap != null
+          ? cap * 0.55
+          : 15
+    )
+  ) recommendation = "continue";
   else recommendation = "ask";
 
   if (!reasons.length) reasons.push("No strong context-efficiency signal was detected.");
