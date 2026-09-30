@@ -299,3 +299,54 @@ The final Validator must emit `FINAL_COVERAGE_JSON` with every current durable a
 - running workers or pending task decisions.
 
 This prevents a final narrow check such as "image tag exists" from accidentally accepting a multi-front release task.
+
+
+# V4.4.4 bounded-small-model workflow
+
+## Cheap is a slice worker, not a monolithic coworker
+A cheap/MAI implementation turn should own ONE smallest coherent implementation slice. Do not ask it to finish a broad multi-subsystem objective in one `sendAndWait`.
+
+The control plane now has a cheap-turn governor. Around sustained model/time/context pressure it sends an immediate instruction to close the current slice and leave an exact handoff. Under severe pressure it aborts the turn while preserving repository edits and returns `CHEAP_TURN_GOVERNOR_HANDOFF`.
+
+When this happens:
+1. do not restart archaeology;
+2. use Validator/read-only diff inspection on the preserved current slice;
+3. consume the durable EVID/VALID packs already attached;
+4. continue or roll over cheap only for the exact remaining slice.
+
+## Incremental Scout
+A later Scout on the same durable task automatically receives the latest EVIDENCE_PACK and VALIDATION_PACK. Treat stable findings as known and investigate only the new/unresolved delta.
+
+Use `forceFullRescan=true` only when prior evidence is known stale, corrupt, or invalidated by a material architectural change. Do not repeatedly spend a million tokens rediscovering the same architecture.
+
+## Durable pack injection
+`continue_worker`, `rollover_worker`, Validator, and implementation automatically inject relevant durable packs. If the instruction names `EVID-*` or `VALID-*`, the orchestrator resolves and injects that pack. A worker must not spend a turn merely reporting that a referenced pack is unavailable.
+
+## Routing codes mean the actual tier
+Use:
+- `route_cheap` for cheap implementation;
+- `route_validator` for Validator when a separate route override is actually needed;
+- `route_default` for default/Sonnet;
+- `route_deep` for deep.
+
+Do not use `route_default` as a dummy token while actually launching cheap.
+
+If a Scout returned `user_decision`, the original fresh user-resolved scope/architecture/workflow decision can satisfy that gate directly for cheap/Validator. Expensive default/deep still require their own fresh escalation decision.
+
+## Multi-repo read-only supporting context
+Tasks may persist `supportingReadRoots`, and Scout/Validator/Writer/Implementation may receive `readRoots`.
+
+The primary `repo` is the worker's implementation/edit repository. Supporting roots are exposed only through the sandboxed `context_read` tool and are READ-ONLY. Use this for multi-repo systems such as:
+
+```text
+primary repo: gateway-core
+read-only context:
+  root/resources/spotify-proposal.md
+  gateway-full/
+  gateway-edge/
+```
+
+This avoids changing primary repo merely to read a proposal/spec or sibling component. Never infer edit permission from a supporting root.
+
+## Validation authorization
+When the user authorizes a bounded validation phase, prefer one durable `set_validation_authorization` envelope with exact capabilities and a task-level credit ceiling rather than creating a new micro-decision for every sub-credit Validator turn. Exceeding the capability/budget envelope still requires a new user decision.
