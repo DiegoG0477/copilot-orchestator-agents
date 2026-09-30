@@ -500,13 +500,14 @@ Do not use supervisor shell or an AI worker for routine authorized Git mutations
 Flow:
 ```text
 Scout → exact path/hunk manifest
-Validator → staged/test evidence
 git_prepare_commit
+Validator → staged diff/tests
 git_commit_scoped
 git_tag_annotated
 git_push_scoped
-Validator(finalValidation=true)
 git_release_receipt
+Validator(finalValidation=true)
+finalize_task
 ```
 
 The Git operator has no LLM call. It:
