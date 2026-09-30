@@ -4590,6 +4590,15 @@ ${message}`;
             durableTask
               ? await cheapRolloverAuthorizationStatus(workspace, durableTask)
               : null;
+          const currentPremiumPlan = durableTask?.latestPremiumProbePackId
+            ? await loadPremiumProbePack(workspace, durableTask.latestPremiumProbePackId)
+            : null;
+          const preauthorizedPremiumRollover =
+            workerRole === "implementation" &&
+            prior.profile === "default" &&
+            durableTask
+              ? await premiumExecutionAuthorizationStatus(workspace, durableTask, currentPremiumPlan)
+              : null;
 
           if (preauthorizedRollover?.allowed) {
             await updateTask({
@@ -4612,6 +4621,60 @@ ${message}`;
               rolloverAuthorization: preauthorizedRollover,
               pendingDecision: null,
               guidance: "No model call was made. Call rollover_worker on this exact session WITHOUT decisionId, preserving the SAME durable task and profile=cheap. The preauthorization envelope does not permit default/deep or a budget increase.",
+            });
+          }
+
+          if (preauthorizedPremiumRollover?.allowed) {
+            await updateTask({
+              workspace,
+              id: durableTaskId,
+              status: "blocked",
+              blockedReason: `Default implementation soft target reached: ${usedBeforeCredits.toFixed(2)} / ${targetAiCredits.toFixed(2)} credits. A fresh default rollover is already authorized by PLAN-scoped premium envelope.`,
+            });
+            return textResult({
+              taskId: durableTaskId,
+              sessionId: activeSessionId,
+              role: workerRole,
+              profile: prior.profile,
+              model: prior.model,
+              aiCredits: 0,
+              sessionAiCreditsTotal: usedBeforeCredits,
+              targetAiCredits,
+              softTargetExceeded: true,
+              needsAuthorizedPremiumRollover: true,
+              premiumExecutionAuthorization: preauthorizedPremiumRollover,
+              pendingDecision: null,
+              guidance: "No model call was made. Call rollover_worker on this exact default session WITHOUT decisionId. The PLAN-scoped premium envelope authorizes a fresh default context, not a cap increase or new scope.",
+            });
+          }
+
+          if (workerRole === "implementation" && prior.profile === "default") {
+            const pendingDecision = await persistBudgetDecision(
+              workspace,
+              durableTaskId,
+              activeSessionId,
+              usedBeforeCredits,
+              resolvedContinueCredits,
+            );
+            await updateTask({
+              workspace,
+              id: durableTaskId,
+              status: "blocked",
+              blockedReason: `Default implementation soft target reached: ${usedBeforeCredits.toFixed(2)} / ${targetAiCredits.toFixed(2)} credits. Fresh escalation approval is required without an active premium envelope.`,
+            });
+            return textResult({
+              taskId: durableTaskId,
+              sessionId: activeSessionId,
+              role: workerRole,
+              profile: prior.profile,
+              model: prior.model,
+              aiCredits: 0,
+              sessionAiCreditsTotal: usedBeforeCredits,
+              targetAiCredits,
+              softTargetExceeded: true,
+              needsBudgetApproval: true,
+              pendingDecision,
+              guidance: "No model call was made. For another default context, approve ROLLOVER once or explicitly authorize a bounded PLAN-scoped premium envelope. Do not use low-cost continuation approval for Sonnet.",
             });
           }
 
@@ -4654,6 +4717,33 @@ ${message}`;
 
       const remainingCredits = Math.max(0, resolvedContinueCredits - usedBeforeCredits);
       if (remainingCredits <= WORKER_BUDGET_RESERVE_CREDITS) {
+        if (durableTaskId && durableTask && workerRole === "implementation" && prior.profile === "default") {
+          const currentPremiumPlan = durableTask.latestPremiumProbePackId
+            ? await loadPremiumProbePack(workspace, durableTask.latestPremiumProbePackId)
+            : null;
+          const premiumRollover = await premiumExecutionAuthorizationStatus(workspace, durableTask, currentPremiumPlan);
+          if (premiumRollover.allowed) {
+            await updateTask({
+              workspace,
+              id: durableTaskId,
+              status: "blocked",
+              blockedReason: `Default SDK cap nearly exhausted at ${usedBeforeCredits.toFixed(2)} / ${resolvedContinueCredits.toFixed(2)} credits. PLAN-scoped premium envelope already authorizes a fresh context.`,
+            });
+            return textResult({
+              taskId: durableTaskId,
+              sessionId: activeSessionId,
+              model: prior.model,
+              profile: prior.profile,
+              aiCredits: 0,
+              sessionAiCreditsTotal: usedBeforeCredits,
+              remainingCredits,
+              needsAuthorizedPremiumRollover: true,
+              premiumExecutionAuthorization: premiumRollover,
+              pendingDecision: null,
+              guidance: "No model call was made. Use rollover_worker WITHOUT decisionId. The envelope authorizes a new default lane but never raises this session cap.",
+            });
+          }
+        }
         const pendingDecision = durableTaskId
           ? await persistBudgetDecision(workspace, durableTaskId, activeSessionId, usedBeforeCredits, resolvedContinueCredits)
           : null;
