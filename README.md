@@ -1,6 +1,49 @@
-# Copilot Orchestrator V4.5.3
+# Copilot Orchestrator V4.5.3.1
 
 A technology-agnostic MCP control plane for delegating coding work from a lightweight supervisor (Antigravity or Codex) to autonomous GitHub Copilot workers.
+
+## V4.5.3.1 / 1.4.9 — Quarkus continuation hotfix
+
+V4.5.3.1 fixes regressions and scheduler inefficiencies observed while continuing a Quarkus/Java 21 pause-refactor objective.
+
+### Codex installer / cwd hotfix
+- removes duplicate `ORCHESTRATOR_EXPENSIVE_NO_EDIT_*_CALLS` keys that made `orchestrator.config.toml` invalid;
+- validates generated TOML during installation;
+- `codex-orchestrator` captures the original launch directory in `ORCHESTRATOR_SESSION_CWD`;
+- MCP launcher prefers that durable directory over volatile `PWD` after compaction/restart;
+- trace skills always resolve `project_context` and pass the explicit workspace.
+
+### Same objective = same task
+`create_task` now reuses an existing non-cancelled task when the same `objectiveKey` already exists. Supervisor instructions also require `project_context → sprint_context` before creating anything when the user says continue/resume.
+
+### Source-authority hierarchy
+Scout and Planner use:
+1. current explicit user correction;
+2. fresh DEC-* / current acceptance criteria;
+3. explicitly-authoritative HU/design/spec;
+4. current implementation;
+5. supporting/stale README/history.
+
+Older docs can be reported as stale, but cannot reopen a behavior the user just explicitly chose.
+
+### Delta Scout
+`spawn_scout` adds `mode=auto|delta|full`.
+- `auto` becomes delta when durable EVID/VALID/PLAN exists;
+- delta uses compact prior evidence instead of rereading the full task;
+- default delta target ~2 credits;
+- steer around 15 tool calls;
+- abort-watch around 4 credits or 25 tool calls;
+- `full` is reserved for genuinely invalid/corrupt prior evidence.
+
+### Planner-budget fallback
+Scout emits `SCOUT_OPEN_DECISIONS_JSON` containing every unresolved material decision and external-evidence gap.
+
+If Premium Planner aborts on budget before creating PLAN:
+- the MCP returns the Scout fallback instead of forcing another blind planner attempt;
+- `materialize_evidence_decisions` persists all Scout decisions as DEC-*;
+- the supervisor presents them together when sensible and only replans after the answers if still needed.
+
+
 
 ## V4.5.3 / 1.4.8 — evidence-ready premium implementation
 
