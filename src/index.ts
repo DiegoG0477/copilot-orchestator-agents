@@ -60,15 +60,17 @@ const WORKER_TURN_TIMEOUT_MS = Math.max(60_000, Number(process.env.ORCHESTRATOR_
 const WORKER_BUDGET_RESERVE_CREDITS = Math.max(0.5, Number(process.env.ORCHESTRATOR_BUDGET_RESERVE_CREDITS || 2));
 const SCOUT_OUTPUT_MAX_CHARS = Math.max(6000, Number(process.env.ORCHESTRATOR_SCOUT_OUTPUT_MAX_CHARS || 18000));
 const CODE_PROFILE_TARGET_AI_CREDITS = Math.max(1, Number(process.env.ORCHESTRATOR_CODE_PROFILE_TARGET_AI_CREDITS || 6));
-const PREMIUM_PROBE_TARGET_AI_CREDITS = Math.max(1, Number(process.env.ORCHESTRATOR_PREMIUM_PROBE_TARGET_AI_CREDITS || 6));
-const PREMIUM_PROBE_ABORT_AI_CREDITS = Math.max(PREMIUM_PROBE_TARGET_AI_CREDITS + 1, Number(process.env.ORCHESTRATOR_PREMIUM_PROBE_ABORT_AI_CREDITS || 8));
-const PREMIUM_PROBE_WARN_CALLS = Math.max(2, Number(process.env.ORCHESTRATOR_PREMIUM_PROBE_WARN_CALLS || 5));
-const PREMIUM_PROBE_ABORT_CALLS = Math.max(PREMIUM_PROBE_WARN_CALLS + 2, Number(process.env.ORCHESTRATOR_PREMIUM_PROBE_ABORT_CALLS || 10));
+const PREMIUM_PROBE_TARGET_AI_CREDITS = Math.max(1, Number(process.env.ORCHESTRATOR_PREMIUM_PROBE_TARGET_AI_CREDITS || 5));
+const PREMIUM_PROBE_ABORT_AI_CREDITS = Math.max(PREMIUM_PROBE_TARGET_AI_CREDITS + 1, Number(process.env.ORCHESTRATOR_PREMIUM_PROBE_ABORT_AI_CREDITS || 6));
+const PREMIUM_PROBE_WARN_CALLS = Math.max(2, Number(process.env.ORCHESTRATOR_PREMIUM_PROBE_WARN_CALLS || 3));
+const PREMIUM_PROBE_ABORT_CALLS = Math.max(PREMIUM_PROBE_WARN_CALLS + 1, Number(process.env.ORCHESTRATOR_PREMIUM_PROBE_ABORT_CALLS || 5));
 const COORDINATION_PLANNER_THRESHOLD = Math.max(3, Math.min(12, Number(process.env.ORCHESTRATOR_COORDINATION_PLANNER_THRESHOLD || 5)));
 
 
-const EXPENSIVE_NO_EDIT_WARN_CALLS = Math.max(3, Number(process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_CALLS || 4));
-const EXPENSIVE_NO_EDIT_ABORT_CALLS = Math.max(EXPENSIVE_NO_EDIT_WARN_CALLS + 1, Number(process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_CALLS || 7));
+const EXPENSIVE_NO_EDIT_WARN_AI_CREDITS = Math.max(1, Number(process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_AI_CREDITS || 5));
+const EXPENSIVE_NO_EDIT_ABORT_AI_CREDITS = Math.max(EXPENSIVE_NO_EDIT_WARN_AI_CREDITS + 1, Number(process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_AI_CREDITS || 8));
+const EXPENSIVE_NO_EDIT_WARN_CALLS = Math.max(2, Number(process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_CALLS || 3));
+const EXPENSIVE_NO_EDIT_ABORT_CALLS = Math.max(EXPENSIVE_NO_EDIT_WARN_CALLS + 1, Number(process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_CALLS || 5));
 const EXPENSIVE_NO_EDIT_WARN_MS = Math.max(15_000, Number(process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_MS || 20_000));
 const EXPENSIVE_NO_EDIT_ABORT_MS = Math.max(EXPENSIVE_NO_EDIT_WARN_MS + 15_000, Number(process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_MS || 55_000));
 const CHEAP_TURN_WARN_CALLS = Math.max(8, Number(process.env.ORCHESTRATOR_CHEAP_TURN_WARN_CALLS || 16));
@@ -552,6 +554,7 @@ async function sendWorkerTurn(
     expensiveImplementation?: boolean;
     cheapImplementation?: boolean;
     premiumProbe?: boolean;
+    usageBaselineNanoAiu?: number;
     profile?: string | null;
   } = {},
 ) {
@@ -574,29 +577,42 @@ async function sendWorkerTurn(
         const contextPct = Number(live?.maxContextUtilizationPct || 0);
         const compactions = Number(live?.compactions || 0);
         const toolCalls = Number(live?.toolCalls || 0);
+        let currentTurnCredits = 0;
+        if (options.expensiveImplementation || options.premiumProbe) {
+          try {
+            const usage = await safeUsageSnapshot(session);
+            currentTurnCredits = Math.max(0, usage.totalNanoAiu - Number(options.usageBaselineNanoAiu || 0)) / 1e9;
+          } catch {}
+        }
 
         if (options.expensiveImplementation) {
-          if (!expensiveSteeringSent && edits === 0 && modelCalls >= EXPENSIVE_NO_EDIT_WARN_CALLS && elapsedMs >= EXPENSIVE_NO_EDIT_WARN_MS) {
+          const noEditWarning =
+            edits === 0 && (
+              currentTurnCredits >= EXPENSIVE_NO_EDIT_WARN_AI_CREDITS ||
+              (modelCalls >= EXPENSIVE_NO_EDIT_WARN_CALLS && elapsedMs >= EXPENSIVE_NO_EDIT_WARN_MS)
+            );
+          if (!expensiveSteeringSent && noEditWarning) {
             expensiveSteeringSent = true;
             try {
               await session.send({
                 mode: "immediate",
-                prompt: `V4.4 expensive-worker watchdog: you have used ${modelCalls} model calls without any source edit. Do not continue broad discovery. Either make the already-justified bounded edit now, or stop and return a concise handoff with exact symbols/files and the concrete unresolved blocker. Do not run tests/builds just to consume the remaining budget.`,
+                prompt: `V4.5.3 expensive no-edit governor: this turn has spent about ${currentTurnCredits.toFixed(2)} AI credits / ${modelCalls} model calls with zero source edits. The lane was authorized for IMPLEMENTATION, not open-ended discovery. Make the already-justified bounded edit now, or stop immediately with the exact missing evidence. If the blocker is an unknown external contract, report EXTERNAL_EVIDENCE_REQUIRED; do not spend more premium credits researching broadly.`,
               });
             } catch {}
           }
-          if (!abortKind && edits === 0 && modelCalls >= EXPENSIVE_NO_EDIT_ABORT_CALLS && elapsedMs >= EXPENSIVE_NO_EDIT_ABORT_MS) {
+          const noEditAbort =
+            edits === 0 && (
+              currentTurnCredits >= EXPENSIVE_NO_EDIT_ABORT_AI_CREDITS ||
+              (modelCalls >= EXPENSIVE_NO_EDIT_ABORT_CALLS && elapsedMs >= EXPENSIVE_NO_EDIT_ABORT_MS)
+            );
+          if (!abortKind && noEditAbort) {
             abortKind = "expensive-no-edit";
             try { await session.abort(); } catch {}
           }
         }
 
         if (options.premiumProbe) {
-          let currentCredits = 0;
-          try {
-            const usage = await safeUsageSnapshot(session);
-            currentCredits = usage.totalNanoAiu / 1e9;
-          } catch {}
+          const currentCredits = currentTurnCredits;
           if (
             !premiumProbeSteeringSent &&
             (currentCredits >= PREMIUM_PROBE_TARGET_AI_CREDITS || modelCalls >= PREMIUM_PROBE_WARN_CALLS)
@@ -605,7 +621,7 @@ async function sendWorkerTurn(
             try {
               await session.send({
                 mode: "immediate",
-                prompt: `V4.5.1 premium-probe budget: you are at approximately ${currentCredits.toFixed(2)} AI credits / ${modelCalls} model calls. Stop further discovery. Produce PREMIUM_PROBE_JSON now using the evidence already gathered. Prefer cheap_slices unless a concrete non-decomposable semantic/security boundary truly requires default implementation.`,
+                prompt: `V4.5.3 premium-planner budget: you are at approximately ${currentCredits.toFixed(2)} AI credits / ${modelCalls} model calls. Stop further discovery. Produce PREMIUM_PROBE_JSON now using the evidence already gathered. Prefer cheap_slices unless a concrete non-decomposable semantic/security boundary truly requires default implementation.`,
               });
             } catch {}
           }
@@ -654,7 +670,7 @@ async function sendWorkerTurn(
       throw new Error(`EXPENSIVE_NO_EDIT_WATCHDOG: profile '${options.profile || "unknown"}' was aborted after prolonged no-edit exploration. Re-route to Scout/cheap or ask the user before another expensive lane.`);
     }
     if (abortKind === "premium-probe-budget") {
-      throw new Error(`PREMIUM_PROBE_BUDGET_GUARD: bounded premium planning exceeded the V4.5.1 ceiling (${PREMIUM_PROBE_ABORT_AI_CREDITS} credits or ${PREMIUM_PROBE_ABORT_CALLS} model calls). No implementation edits were possible in this lane. Use existing evidence/partial plan; do not auto-start a full default worker.`);
+      throw new Error(`PREMIUM_PROBE_BUDGET_GUARD: bounded premium planning exceeded the V4.5.3 ceiling (${PREMIUM_PROBE_ABORT_AI_CREDITS} credits or ${PREMIUM_PROBE_ABORT_CALLS} model calls). No implementation edits were possible in this lane. Use existing evidence/partial plan; do not auto-start a full default worker.`);
     }
     if (abortKind === "cheap-turn-governor") {
       const live = options.telemetry?.liveSnapshot?.() || {};
@@ -678,7 +694,7 @@ Do not restart broad discovery. Run Validator/read-only diff inspection on the c
       throw new Error(`EXPENSIVE_NO_EDIT_WATCHDOG: profile '${options.profile || "unknown"}' was aborted after prolonged no-edit exploration. Preserve state; do not auto-spawn or auto-rollover another expensive lane. Original error: ${message}`);
     }
     if (abortKind === "premium-probe-budget") {
-      throw new Error(`PREMIUM_PROBE_BUDGET_GUARD: bounded premium planning exceeded the V4.5.1 ceiling (${PREMIUM_PROBE_ABORT_AI_CREDITS} credits or ${PREMIUM_PROBE_ABORT_CALLS} model calls). Preserve the latest validation/evidence packs and ask before any full default implementation. Original error: ${message}`);
+      throw new Error(`PREMIUM_PROBE_BUDGET_GUARD: bounded premium planning exceeded the V4.5.3 ceiling (${PREMIUM_PROBE_ABORT_AI_CREDITS} credits or ${PREMIUM_PROBE_ABORT_CALLS} model calls). Preserve the latest validation/evidence packs and ask before any full default implementation. Original error: ${message}`);
     }
     if (abortKind === "cheap-turn-governor") {
       const live = options.telemetry?.liveSnapshot?.() || {};
