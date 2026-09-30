@@ -13,6 +13,7 @@ CODEX_BIN="$BIN_DIR/codex-orchestrator"
 AGY_BIN="$BIN_DIR/agy-orchestrator"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 BACKUP_ROOT="$HOME/.config/copilot-orchestrator/backups/$STAMP"
+SOURCE_GIT_SHA="$(git -C "$SRC_DIR" rev-parse HEAD 2>/dev/null || printf unknown)"
 
 log(){ printf '\033[1;36m==>\033[0m %s\n' "$*"; }
 ok(){ printf '\033[1;32m[OK]\033[0m %s\n' "$*"; }
@@ -38,7 +39,14 @@ fi
   npm run build
   npm run check >/dev/null
 )
+cat > "$INSTALL_DIR/BUILD_INFO" <<EOM
+version=$VERSION
+source_git_sha=$SOURCE_GIT_SHA
+installed_at=$(date -Iseconds)
+source_dir=$SRC_DIR
+EOM
 ok "Installed and compiled at $INSTALL_DIR"
+ok "Build fingerprint: $VERSION @ $SOURCE_GIT_SHA"
 
 log "2/9 Installing stable launchers"
 backup "$MCP_BIN"; backup "$ORCH_BIN"; backup "$CODEX_BIN"; backup "$AGY_BIN"
