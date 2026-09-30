@@ -1534,7 +1534,7 @@ When the user changes to a materially different technical objective (for example
       description: "Resolve a previously asked user decision and optionally persist the answer as a sprint decision, hard constraint, reusable preference, or task scope approval. Call only after the user has answered.",
       inputSchema: z.object({
         workspace: workspaceField,
-        decisionId: z.string().min(1).optional().describe("Resolved rollover decision. May be omitted only when an active cheap rolloverAuthorization envelope covers this exact task/lane."),
+        decisionId: z.string().min(1),
         answer: z.string().min(1),
         persistAs: z.enum(["decision", "constraint", "preference", "scope_approval", "none"]).optional(),
         persistedText: z.string().optional().describe("Normalized durable text to store, e.g. 'Do not run builds; validation is tsc --noEmit + lint + unit tests.'"),
@@ -3350,8 +3350,8 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       inputSchema: z.object({
         workspace: workspaceField,
         taskId: z.string().min(1),
-        sourceSessionId: z.string().min(1).describe("Exact worker lane/session to roll over. Required in V4.4 so a task containing Scout/Validator/Writer/Implementation cannot accidentally roll over the latest wrong role."),
-        decisionId: z.string().min(1),
+        sourceSessionId: z.string().min(1).describe("Exact worker lane/session to roll over. Required so a task containing multiple roles cannot accidentally roll over the wrong lane."),
+        decisionId: z.string().min(1).optional().describe("Resolved rollover decision. May be omitted only when an active cheap rolloverAuthorization envelope covers this exact task/lane."),
         message: z.string().min(1).describe("The focused work to continue after rollover. Do not repeat the entire old prompt."),
         profile: z.string().optional().describe("Optional same-or-cheaper profile for the fresh session. Defaults to the prior worker profile/model."),
         reason: z.string().optional().describe("Short human-readable reason for the rollover."),
@@ -3368,6 +3368,9 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       const workers = await listWorkers(workspace);
       const prior = workers.find((w) => w.sessionId === previousSessionId);
       if (!prior) throw new Error(`Worker ${previousSessionId} not found.`);
+      if (prior.role === "planner" || prior.profile === "premium_probe") {
+        throw new Error("Premium probes are bounded one-shot planning sessions and cannot be rolled over. Use the persisted PLAN-* result or request a new probe against a newer source pack.");
+      }
       if (prior.status === "running" && prior.ownerInstanceId === MCP_INSTANCE_ID) {
         throw new Error(`Worker ${previousSessionId} is still running in this MCP instance. Wait/abort that turn before rolling over context.`);
       }
@@ -3839,6 +3842,9 @@ ${message}`;
       if (!resolvedSessionId) throw new Error("continue_worker requires sessionId or taskId unless exactly one worker exists for the current repo. Use sprint_context/worker_registry rather than guessing.");
       const prior = workers.find((w) => w.sessionId === resolvedSessionId);
       if (!prior) throw new Error(`Unknown worker session ${resolvedSessionId}`);
+      if (prior.role === "planner" || prior.profile === "premium_probe") {
+        throw new Error("Premium probes are one-shot and cannot be continued. Reuse the persisted PLAN-* result, or request a new probe only after the source validation/evidence pack changes.");
+      }
       if (prior.status === "running" && prior.ownerInstanceId === MCP_INSTANCE_ID) {
         throw new Error(`Worker ${resolvedSessionId} is still running in the current MCP instance. Do not start or continue another worker because of a client timeout. Use worker_status/worker_registry and wait for this lane to finish.`);
       }
