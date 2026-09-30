@@ -33,5 +33,8 @@ jobs:
       - name: V4.5.1 routing smoke
         run: npm run smoke:v451
 
+      - name: V4.5.2 adaptive planning smoke
+        run: npm run smoke:v452
+
       - name: Multi-repo startup smoke
         run: npm run smoke:multirepo
