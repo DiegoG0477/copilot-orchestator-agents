@@ -110,33 +110,38 @@ export async function prepareScopedCommit(input: {
   const patches = input.patches || [];
   if (!paths.length && !patches.length) throw new Error("git_prepare_commit requires exact paths and/or exact unified-diff hunks.");
 
-  if (paths.length) {
-    git(repo, ["add", "--", ...paths]);
-  }
-
-  for (const item of patches) {
-    const declared = normalizePath(item.path);
-    const touched = touchedPatchPaths(item.patch);
-    if (!touched.length) throw new Error(`Patch for ${declared} contains no 'diff --git' header.`);
-    if (touched.some((p) => p !== declared)) {
-      throw new Error(`Patch declared for ${declared} touches other paths: ${touched.join(", ")}`);
+  let stagedPaths: string[] = [];
+  try {
+    if (paths.length) {
+      git(repo, ["add", "--", ...paths]);
     }
-    git(repo, ["apply", "--cached", "--check", "--whitespace=nowarn", "-"], item.patch);
-    git(repo, ["apply", "--cached", "--whitespace=nowarn", "-"], item.patch);
-  }
 
-  if (gitExit(repo, ["diff", "--cached", "--quiet"]) === 0) {
-    throw new Error("Scoped preparation produced an empty staged diff.");
-  }
-  const stagedPaths = git(repo, ["diff", "--cached", "--name-only"]).split(/\r?\n/).filter(Boolean).map(normalizePath);
-  const allowed = new Set([...paths, ...patches.map((p) => normalizePath(p.path))]);
-  const unexpected = stagedPaths.filter((p) => !allowed.has(p));
-  if (unexpected.length) {
-    try { git(repo, ["reset", "--quiet", "HEAD", "--", ...stagedPaths]); } catch {}
-    throw new Error(`Prepared index contains paths outside the exact manifest: ${unexpected.join(", ")}`);
-  }
+    for (const item of patches) {
+      const declared = normalizePath(item.path);
+      const touched = touchedPatchPaths(item.patch);
+      if (!touched.length) throw new Error(`Patch for ${declared} contains no 'diff --git' header.`);
+      if (touched.some((p) => p !== declared)) {
+        throw new Error(`Patch declared for ${declared} touches other paths: ${touched.join(", ")}`);
+      }
+      git(repo, ["apply", "--cached", "--check", "--whitespace=nowarn", "-"], item.patch);
+      git(repo, ["apply", "--cached", "--whitespace=nowarn", "-"], item.patch);
+    }
 
-  git(repo, ["diff", "--cached", "--check"]);
+    if (gitExit(repo, ["diff", "--cached", "--quiet"]) === 0) {
+      throw new Error("Scoped preparation produced an empty staged diff.");
+    }
+    stagedPaths = git(repo, ["diff", "--cached", "--name-only"]).split(/\r?\n/).filter(Boolean).map(normalizePath);
+    const allowed = new Set([...paths, ...patches.map((p) => normalizePath(p.path))]);
+    const unexpected = stagedPaths.filter((p) => !allowed.has(p));
+    if (unexpected.length) {
+      throw new Error(`Prepared index contains paths outside the exact manifest: ${unexpected.join(", ")}`);
+    }
+
+    git(repo, ["diff", "--cached", "--check"]);
+  } catch (error) {
+    try { git(repo, ["reset", "--quiet", "HEAD", "--"]); } catch {}
+    throw error;
+  }
   const stagedNameStatus = git(repo, ["diff", "--cached", "--name-status"]);
   const hashed = patchHash(repo);
   const receipt = await recordGitOperation(input.workspace, {
