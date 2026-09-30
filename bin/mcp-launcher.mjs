@@ -25,10 +25,13 @@ const processCwd = process.cwd();
 // non-Git workspace-root bugs. When PWD is explicitly forwarded by the client,
 // it remains the logical user/session context root even though process.cwd()
 // points at the orchestrator installation directory.
+const sessionCwd = process.env.ORCHESTRATOR_SESSION_CWD && path.isAbsolute(process.env.ORCHESTRATOR_SESSION_CWD)
+  ? path.normalize(process.env.ORCHESTRATOR_SESSION_CWD)
+  : "";
 const inheritedPwd = process.env.PWD && path.isAbsolute(process.env.PWD) ? path.normalize(process.env.PWD) : "";
 const launchCwd = process.env.ORCHESTRATOR_LAUNCH_CWD
   ? path.resolve(process.env.ORCHESTRATOR_LAUNCH_CWD)
-  : inheritedPwd || processCwd;
+  : sessionCwd || inheritedPwd || processCwd;
 const detectedRepoRoot = git(["rev-parse", "--show-toplevel"], launchCwd);
 const contextRoot = launchCwd;
 const sprintsRoot = path.resolve(process.env.ORCHESTRATOR_SPRINTS_ROOT || path.join(os.homedir(), "ai-sprints"));
