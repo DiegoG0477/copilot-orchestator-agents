@@ -3371,8 +3371,85 @@ BUDGET
           createdAt,
           finishedAt: new Date().toISOString(),
         });
+        const fallback = evidencePack?.decisionFallback || null;
+        if (/PREMIUM_PROBE_BUDGET_GUARD/.test(message) && fallback) {
+          await updateTask({
+            workspace,
+            id: taskId,
+            latestResult: `Premium planner aborted on budget before PLAN. Reuse Scout fallback from ${evidencePack.id}; decisions=${fallback.decisions?.length || 0}, externalEvidence=${fallback.externalEvidence?.length || 0}.`,
+            latestCredits: telemetry.usage.aiCredits,
+            status: (fallback.decisions?.length || fallback.externalEvidence?.length) ? "blocked" : "active",
+            blockedReason: fallback.decisions?.length
+              ? `Planner aborted; Scout ${evidencePack.id} has ${fallback.decisions.length} material decision(s) to resolve.`
+              : fallback.externalEvidence?.length
+                ? `Planner aborted; Scout ${evidencePack.id} has ${fallback.externalEvidence.length} external evidence item(s) to gather.`
+                : null,
+          });
+          return textResult({
+            boundedAbort: true,
+            taskId,
+            sessionId,
+            runId,
+            sourcePackId: sourcePack.id,
+            aiCredits: telemetry.usage.aiCredits,
+            fallbackEvidenceId: evidencePack.id,
+            decisionFallback: fallback,
+            guidance: fallback.decisions?.length
+              ? `Planner budget guard fired before PLAN. Do NOT improvise or rerun Planner immediately. Call materialize_evidence_decisions(taskId='${taskId}', evidenceId='${evidencePack.id}') and present ALL decisions to the user. After resolving them, retry planning only if still needed.`
+              : fallback.externalEvidence?.length
+                ? `Planner budget guard fired before PLAN. Do NOT open default implementation. Gather the Scout externalEvidence items first, then use a delta Scout/Planner only for the unresolved remainder.`
+                : "Planner budget guard fired with no structured fallback. Reuse current evidence and ask only for the concrete unresolved blocker; do not start default automatically.",
+          });
+        }
         throw error;
       }
+    },
+  );
+
+  server.registerTool(
+    "materialize_evidence_decisions",
+    {
+      description: "Persist all structured material decisions from an EVID-* Scout fallback when Premium Planner aborted or is unnecessary. Local/free; no AI call.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        taskId: z.string().min(1),
+        evidenceId: z.string().optional(),
+      }),
+    },
+    async ({ workspace, taskId, evidenceId }) => {
+      const task = await loadTask(workspace, taskId);
+      if (!task) throw new Error(`Unknown task ${taskId}`);
+      const evidence = evidenceId
+        ? await loadEvidencePack(workspace, evidenceId)
+        : await latestEvidencePackForTask(workspace, taskId);
+      if (!evidence || evidence.taskId !== taskId) throw new Error(`Evidence pack ${evidenceId || "(latest)"} is missing or belongs to another task.`);
+      const fallback = evidence.decisionFallback || { decisions: [], externalEvidence: [] };
+      const decisions = [];
+      for (const item of fallback.decisions || []) {
+        decisions.push(await requestDecision({
+          workspace,
+          taskId,
+          category: item.category || "other",
+          question: item.question,
+          options: item.options || [],
+          recommendation: item.recommendation || undefined,
+          context: `Scout fallback ${evidence.id} / ${item.key}: ${item.reason || ""}`,
+          sourceWorkerSessionId: evidence.sessionId,
+          requiresFreshUserReply: true,
+          persistHint: "decision",
+        }));
+      }
+      return textResult({
+        taskId,
+        evidenceId: evidence.id,
+        decisions,
+        externalEvidence: fallback.externalEvidence || [],
+        guidance: decisions.length
+          ? `Present all ${decisions.length} decisions together when sensible; resolve each DEC-* separately. Lower-authority stale docs must not reopen choices already explicitly decided by the user.`
+          : fallback.externalEvidence?.length
+            ? "No user decision is needed; gather the listed external evidence from an acceptable source before implementation."
+            : "Scout fallback contains no unresolved decision/evidence blocker.",
+      });
     },
   );
 
