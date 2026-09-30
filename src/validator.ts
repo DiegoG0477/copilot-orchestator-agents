@@ -279,6 +279,13 @@ Efficiency:
 - Stop once the requested evidence is established.
 - Do not use the SDK hard cap as a spending goal.
 
+V4.5.3 post-implementation repair routing:
+- A current global PLAN may still contain a premium/default remainder. Do NOT invalidate or re-plan that global architecture merely because Validator finds a NEW localized defect in code just produced by default/Sonnet.
+- If the observed defect is localized=true AND rootCauseKnown=true, route it directly as VALIDATION_DECISION: cheap with recommendedProfile=cheap, even when the surrounding PLAN remains default_required.
+- Typical examples: argv secret exposure in one launcher symbol, missing readiness/fail-closed check, fixture/auth mistake, a bounded regression, or one concrete composition defect.
+- premium_probe is NOT justified for a localized/root-known repair. It is only for a genuinely broad/non-localized architecture/security decomposition question whose cause/boundary is still unresolved.
+- After the cheap FIX_PACK is applied, revalidate the same focused evidence. The global PLAN may then resume from its remaining prep/default work.
+
 Final response format:
 VALIDATION_PACK
 1. Scope validated
@@ -308,7 +315,7 @@ Rules:
 - rootCauseKnown=true only when evidence establishes the cause rather than a symptom.
 - scopeShape=localized for one bounded correction; broad_decomposable when the cause is known but spans separable independently verifiable slices; non_decomposable only when the semantic change cannot safely be split.
 - For test/fixture/composition failures, populate testHarness with the exact focused reproduction, fixture preconditions, already-established invariants, do-not-change constraints, expected intermediate behavior, and preferred test seam. Use empty arrays/string only when genuinely not applicable.
-- recommendedProfile=cheap for a narrow evidence-backed fix; decompose for broad known-cause work that can be split into cheap slices; premium_probe when a short read-only stronger-model plan is needed to decide architecture/security decomposition; default only when a concrete non-decomposable implementation remains; deep only for genuinely hard debugging/architecture.
+- recommendedProfile=cheap for a narrow evidence-backed fix, INCLUDING a localized/root-known defect introduced by a prior default/Sonnet lane; decompose for broad known-cause work that can be split into cheap slices; premium_probe only when a genuinely broad/non-localized architecture/security boundary is still unresolved; default only when a concrete non-decomposable implementation remainder is already evidence-ready; deep only for genuinely hard debugging/architecture.
 
 When VALIDATION_DECISION is decompose, also emit ONE minified line before the routing decision:
 VALIDATION_DECOMPOSITION_JSON: {"reason":"why breadth can be split without premium implementation","slices":[{"key":"stable-short-key","goal":"bounded implementation goal","allowedPaths":["repo-relative path"],"targetSymbols":["file:symbol"],"acceptanceCriteria":["deterministic criterion"],"recommendedProfile":"cheap"}],"premiumSlice":null}
@@ -333,8 +340,8 @@ Use:
 - writer: validation is complete and only durable documentation remains;
 - cheap: a localized evidence-backed correction is justified and should go directly to cheap implementation without another Scout pass;
 - decompose: the cause is known and broad, but work should be split into bounded cheap slices before any premium implementation;
-- premium_probe: spend a short 5-8 credit read-only premium planning probe to decide decomposition/architecture; do not open a full Sonnet implementation lane yet;
-- default: a concrete non-decomposable normal implementation remains after cheap/decomposition is unsuitable or after a premium probe confirms it is still needed;
+- premium_probe: use bounded read-only premium planning only for a broad/non-localized unresolved architecture/security boundary; never use it to re-plan a localized root-known post-default defect;
+- default: a concrete evidence-ready non-decomposable implementation remains after bounded cheap/decomposition work; localized defects in a default result still route back to cheap;
 - deep: genuinely hard implementation/debugging is justified;
 - user_decision: material next-step choice requires the user.
 `.trim();
