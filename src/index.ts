@@ -1511,7 +1511,7 @@ When the user changes to a materially different technical objective (for example
       description: "Resolve a previously asked user decision and optionally persist the answer as a sprint decision, hard constraint, reusable preference, or task scope approval. Call only after the user has answered.",
       inputSchema: z.object({
         workspace: workspaceField,
-        decisionId: z.string().min(1),
+        decisionId: z.string().min(1).optional().describe("Resolved rollover decision. May be omitted only when an active cheap rolloverAuthorization envelope covers this exact task/lane."),
         answer: z.string().min(1),
         persistAs: z.enum(["decision", "constraint", "preference", "scope_approval", "none"]).optional(),
         persistedText: z.string().optional().describe("Normalized durable text to store, e.g. 'Do not run builds; validation is tsc --noEmit + lint + unit tests.'"),
@@ -3323,7 +3323,7 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
   server.registerTool(
     "rollover_worker",
     {
-      description: "Retire the current Copilot session context and continue the SAME durable task in a fresh session with a compact handoff. Requires an explicitly resolved budget decision with resolutionCode='rollover'. Use when telemetry shows context/caching inefficiency or the user chooses fresh context instead of increasing the old session cap.",
+      description: "Retire the current Copilot session context and continue the SAME durable task in a fresh session with a compact handoff. Normally requires a resolved rollover decision; V4.5.1 may omit decisionId only for a SAME-TASK cheap implementation covered by an active user-approved rollover envelope.",
       inputSchema: z.object({
         workspace: workspaceField,
         taskId: z.string().min(1),
@@ -3336,21 +3336,12 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
     },
     async ({ workspace, taskId, sourceSessionId, decisionId, message, profile, reason }) => {
       const sprint = await loadSprint(workspace);
-      const decision = sprint?.pendingDecisions?.find((d) => d.id === decisionId);
-      if (!decision || decision.status !== "resolved" || decision.taskId !== taskId || decision.resolutionCode !== "rollover") {
-        throw new Error("rollover_worker requires a resolved decision for this task with resolutionCode='rollover'.");
-      }
-
       const task = await loadTask(workspace, taskId);
       if (!task) throw new Error(`Unknown task ${taskId}`);
       if (!task.workerSessions.includes(sourceSessionId)) {
         throw new Error(`sourceSessionId ${sourceSessionId} does not belong to task ${taskId}.`);
       }
-      if (decision.sourceWorkerSessionId && decision.sourceWorkerSessionId !== sourceSessionId) {
-        throw new Error(`Rollover decision ${decisionId} belongs to ${decision.sourceWorkerSessionId}, not ${sourceSessionId}.`);
-      }
       const previousSessionId = sourceSessionId;
-
       const workers = await listWorkers(workspace);
       const prior = workers.find((w) => w.sessionId === previousSessionId);
       if (!prior) throw new Error(`Worker ${previousSessionId} not found.`);
@@ -3362,14 +3353,40 @@ ${acceptanceCriteria.length ? acceptanceCriteria.map((x) => `- ${x}`).join("\n")
       const priorIsExpensiveImplementation =
         (workerRole === "implementation" || workerRole === "reviewer") &&
         ["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit");
+      const isCheapImplementation =
+        (workerRole === "implementation" || workerRole === "reviewer") &&
+        prior.profile === "cheap";
+
+      let decision: any = null;
+      let authorizationUsed = false;
+      let rolloverAuthorizationStatus: any = null;
+      if (decisionId) {
+        decision = sprint?.pendingDecisions?.find((d) => d.id === decisionId);
+        if (!decision || decision.status !== "resolved" || decision.taskId !== taskId || decision.resolutionCode !== "rollover") {
+          throw new Error("rollover_worker decisionId must reference a resolved decision for this task with resolutionCode='rollover'.");
+        }
+        if (decision.sourceWorkerSessionId && decision.sourceWorkerSessionId !== sourceSessionId) {
+          throw new Error(`Rollover decision ${decisionId} belongs to ${decision.sourceWorkerSessionId}, not ${sourceSessionId}.`);
+        }
+      } else {
+        if (!isCheapImplementation) {
+          throw new Error("Omitting decisionId is allowed only for a cheap implementation rollover covered by rolloverAuthorization. Scout/Validator/Writer and all expensive profiles still require an explicit rollover decision.");
+        }
+        rolloverAuthorizationStatus = await cheapRolloverAuthorizationStatus(workspace, task);
+        if (!rolloverAuthorizationStatus.allowed) {
+          throw new Error(`Cheap rollover preauthorization is unavailable: ${rolloverAuthorizationStatus.reason}. Ask the user for a new budget decision or stop.`);
+        }
+        authorizationUsed = true;
+      }
+
       if (priorIsExpensiveImplementation) {
-        if (decision.category !== "escalation" || decision.requiresFreshUserReply !== true || decision.freshUserReplyConfirmed !== true) {
-          throw new Error("Every default/deep/fallback/explicit rollover requires a NEW escalation decision confirmed from a fresh user reply. A prior/general budget authorization cannot roll over Sonnet automatically.");
+        if (!decision || decision.category !== "escalation" || decision.requiresFreshUserReply !== true || decision.freshUserReplyConfirmed !== true) {
+          throw new Error("Every default/deep/fallback/explicit rollover requires a NEW escalation decision confirmed from a fresh user reply. Cheap rollover preauthorization can never authorize Sonnet.");
         }
         if (Date.parse(decision.createdAt || "") <= Date.parse(prior.updatedAt || "")) {
           throw new Error(`Rollover decision ${decision.id} predates the latest expensive worker result. Present that result to the user and ask again before starting another expensive session.`);
         }
-      } else if (decision.category !== "budget" && decision.category !== "validation") {
+      } else if (decision && decision.category !== "budget" && decision.category !== "validation") {
         throw new Error("Low-cost rollover requires a budget/validation decision; expensive implementation rollover requires an escalation decision.");
       }
       const rank: Record<string, number> = { scout: -1, validator: -1, writer: -1, cheap: 0, default: 1, deep: 2, fallback: 2, explicit: 2 };
@@ -3646,7 +3663,9 @@ ${message}`;
           taskId,
           sessionId: newSessionId,
           rolloverFromSessionId: previousSessionId,
-          decisionId,
+          decisionId: decisionId || null,
+          rolloverAuthorizationUsed: authorizationUsed,
+          rolloverAuthorizationDecisionId: authorizationUsed ? task.rolloverAuthorization?.decisionId || null : null,
           repo: resolvedRepo,
           role: workerRole,
           profile: resolvedProfileName,
@@ -3665,6 +3684,19 @@ ${message}`;
           createdAt,
           finishedAt: new Date().toISOString(),
         });
+        if (authorizationUsed && task.rolloverAuthorization) {
+          await updateTask({
+            workspace,
+            id: taskId,
+            rolloverAuthorization: {
+              ...task.rolloverAuthorization,
+              consumedRollovers: Math.max(
+                Number(task.rolloverAuthorization.consumedRollovers || 0) + 1,
+                Number(rolloverAuthorizationStatus?.consumedRollovers || 0) + 1,
+              ),
+            },
+          });
+        }
         return textResult({
           taskId,
           sessionId: newSessionId,
@@ -3680,6 +3712,8 @@ ${message}`;
           cheapGovernorTriggered,
           needsApproval,
           pendingDecision,
+          rolloverAuthorizationUsed: authorizationUsed,
+          rolloverAuthorizationStatus: authorizationUsed ? rolloverAuthorizationStatus : null,
           result: answer,
         });
       } catch (error) {
@@ -3724,7 +3758,9 @@ ${message}`;
           taskId,
           sessionId: newSessionId,
           rolloverFromSessionId: previousSessionId,
-          decisionId,
+          decisionId: decisionId || null,
+          rolloverAuthorizationUsed: authorizationUsed,
+          rolloverAuthorizationDecisionId: authorizationUsed ? task.rolloverAuthorization?.decisionId || null : null,
           repo: resolvedRepo,
           role: workerRole,
           profile: resolvedProfileName,
