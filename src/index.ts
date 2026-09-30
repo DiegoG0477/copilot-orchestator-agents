@@ -2097,6 +2097,7 @@ COST TARGET
         }
         const validationDecision = parseValidationDecision(answer);
         const validationFailure = parseValidationFailure(answer);
+        const validationDecomposition = parseValidationDecomposition(answer);
         const priorTaskRuns = await listRuns(workspace);
         const repeatedFailureCount = validationFailure
           ? priorTaskRuns.filter((run) =>
@@ -2113,6 +2114,7 @@ COST TARGET
           usage: compactTelemetry(telemetry),
           recommendedAction: validationDecision,
           failure: validationFailure,
+          decomposition: validationDecomposition,
           repeatedFailureCount,
           priorValidationPackId: priorValidation?.id || null,
           finalCoverage,
@@ -2160,6 +2162,7 @@ COST TARGET
           validationPackId: validation.id,
           recommendedAction: validation.recommendedAction,
           validationFailure,
+          validationDecomposition,
           repeatedFailureCount,
           priorValidationPackId: priorValidation?.id || null,
           answer,
@@ -2182,6 +2185,7 @@ COST TARGET
           validationPackId: validation.id,
           recommendedAction: validation.recommendedAction,
           validationFailure,
+          validationDecomposition,
           repeatedFailureCount,
           readRoots: attachedReadRoots.map((r) => r.path),
           finalValidation,
@@ -2198,11 +2202,19 @@ COST TARGET
               ? "Stop unless the user explicitly changes direction."
               : validation.recommendedAction === "user_decision"
                 ? "Ask/resolve the user before implementation."
-                : validation.recommendedAction === "cheap" && validationFailure?.localized && validationFailure?.rootCauseKnown
-                  ? repeatedFailureCount >= 1
-                    ? `Route directly to cheap with this FIX_PACK; the same failure fingerprint has already appeared ${repeatedFailureCount} prior time(s). Do not re-scout the same cause. If the next bounded cheap correction leaves the fingerprint unchanged, request escalation instead of looping.`
-                    : "Route directly to cheap with this localized FIX_PACK. Do not spawn another Scout unless implementation finds contradictory evidence or the root cause becomes unknown."
-                  : "If implementation is justified, route from this validation pack; do not repeat deterministic validation or broad Scout discovery.",
+                : validation.recommendedAction === "decompose"
+                  ? validationDecomposition
+                    ? "Execute the persisted decomposition slices sequentially with profile=cheap and validate each bounded slice. Do not open default/Sonnet merely because the remainder spans multiple files."
+                    : "Validator requested decomposition but did not emit a valid VALIDATION_DECOMPOSITION_JSON. Do not guess the slices or open default; request a focused re-validation."
+                  : validation.recommendedAction === "premium_probe"
+                    ? "Do not start default implementation. Ask for a fresh premium-probe escalation decision, then use spawn_premium_probe (read-only, 5-8 credit target)."
+                    : validation.recommendedAction === "default"
+                      ? "Default implementation is only justified when this pack marks a concrete non-decomposable remainder, or a later premium probe confirms default_required. Preserve the fresh-user escalation gate."
+                      : validation.recommendedAction === "cheap" && validationFailure?.localized && validationFailure?.rootCauseKnown
+                        ? repeatedFailureCount >= 1
+                          ? `Route directly to cheap with this FIX_PACK; the same failure fingerprint has already appeared ${repeatedFailureCount} prior time(s). Do not re-scout the same cause. If the next bounded cheap correction leaves the fingerprint unchanged, request escalation instead of looping.`
+                          : "Route directly to cheap with this localized FIX_PACK. Honor testHarness requirements; do not spawn another Scout unless implementation finds contradictory evidence or the root cause becomes unknown."
+                        : "If implementation is justified, route from this validation pack; do not repeat deterministic validation or broad Scout discovery.",
         });
       } catch (error) {
         const usageAfter = await safeUsageSnapshot(session);
@@ -3153,6 +3165,7 @@ ${message}`;
           ? await latestValidationPackForTask(workspace, taskId)
           : null;
         const rolloverValidationFailure = workerRole === "validator" ? parseValidationFailure(answer) : null;
+        const rolloverValidationDecomposition = workerRole === "validator" ? parseValidationDecomposition(answer) : null;
         const rolloverPriorRuns = rolloverValidationFailure ? await listRuns(workspace) : [];
         const rolloverRepeatedFailureCount = rolloverValidationFailure
           ? rolloverPriorRuns.filter((run) =>
@@ -3170,6 +3183,7 @@ ${message}`;
               usage: compactTelemetry(telemetry),
               recommendedAction: parseValidationDecision(answer),
               failure: rolloverValidationFailure,
+              decomposition: rolloverValidationDecomposition,
               repeatedFailureCount: rolloverRepeatedFailureCount,
               priorValidationPackId: priorValidationForRollover?.id || null,
             })
@@ -3241,6 +3255,7 @@ ${message}`;
           needsApproval,
           pendingDecisionId: pendingDecision?.id || null,
           validationFailure: rolloverValidationFailure,
+          validationDecomposition: rolloverValidationDecomposition,
           repeatedFailureCount: rolloverRepeatedFailureCount,
           priorValidationPackId: priorValidationForRollover?.id || null,
           answer,
@@ -3338,6 +3353,7 @@ ${message}`;
     },
     async ({ workspace, sessionId, repo, taskId, message, maxAiCredits }) => {
       const runId = `run-${randomUUID()}`;
+      const turnStartedAt = new Date().toISOString();
       const workers = await listWorkers(workspace);
       let resolvedSessionId = sessionId;
       if (!resolvedSessionId && taskId) {
@@ -3617,6 +3633,7 @@ ${message}`, {
         ? await latestValidationPackForTask(workspace, durableTaskId)
         : null;
       const continueValidationFailure = workerRole === "validator" ? parseValidationFailure(answer) : null;
+      const continueValidationDecomposition = workerRole === "validator" ? parseValidationDecomposition(answer) : null;
       const continuePriorRuns = continueValidationFailure ? await listRuns(workspace) : [];
       const continueRepeatedFailureCount = continueValidationFailure && durableTaskId
         ? continuePriorRuns.filter((run) =>
@@ -3634,6 +3651,7 @@ ${message}`, {
             usage: compactTelemetry(telemetry),
             recommendedAction: parseValidationDecision(answer),
             failure: continueValidationFailure,
+            decomposition: continueValidationDecomposition,
             repeatedFailureCount: continueRepeatedFailureCount,
             priorValidationPackId: priorValidationForContinue?.id || null,
           })
@@ -3664,7 +3682,7 @@ ${message}`, {
         latestEvidencePackId: scoutEvidence?.id,
         latestValidationPackId: validationPack?.id,
       });
-      await saveRun(workspace, { runId, kind: workerRole === "scout" ? "worker.scout.continue" : workerRole === "validator" ? "worker.validator.continue" : workerRole === "writer" ? "worker.writer.continue" : "worker.continue", sessionId: activeSessionId, recoveredFromSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, role: workerRole, profile: prior?.profile ?? null, model: prior?.model || "unknown", aiCredits, telemetry, cheapGovernorTriggered, needsApproval, pendingDecisionId: pendingDecision?.id || null, validationFailure: continueValidationFailure, repeatedFailureCount: continueRepeatedFailureCount, priorValidationPackId: priorValidationForContinue?.id || null, answer, finishedAt: new Date().toISOString() });
+      await saveRun(workspace, { runId, kind: workerRole === "scout" ? "worker.scout.continue" : workerRole === "validator" ? "worker.validator.continue" : workerRole === "writer" ? "worker.writer.continue" : "worker.continue", sessionId: activeSessionId, recoveredFromSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, role: workerRole, profile: prior?.profile ?? null, model: prior?.model || "unknown", aiCredits, telemetry, cheapGovernorTriggered, needsApproval, pendingDecisionId: pendingDecision?.id || null, validationFailure: continueValidationFailure, validationDecomposition: continueValidationDecomposition, repeatedFailureCount: continueRepeatedFailureCount, priorValidationPackId: priorValidationForContinue?.id || null, answer, createdAt: turnStartedAt, finishedAt: new Date().toISOString() });
       return textResult({ taskId: durableTaskId ?? null, sessionId: activeSessionId, recoveredFromSessionId, runId, role: workerRole, evidencePackId: scoutEvidence?.id || null, validationPackId: validationPack?.id || null, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, aiCredits, usage: compactTelemetry(telemetry), cheapGovernorTriggered, needsApproval, pendingDecision, guidance: cheapGovernorTriggered ? "Cheap turn was intentionally bounded. Validate the current slice before continuing or rolling over cheap." : null, result: answer });
     },
   );
