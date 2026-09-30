@@ -3929,6 +3929,37 @@ ${message}`;
             workerRole,
           );
         if (usedBeforeCredits >= targetAiCredits && !approvedExtraTurn) {
+          const preauthorizedRollover =
+            workerRole === "implementation" &&
+            prior.profile === "cheap" &&
+            durableTask
+              ? await cheapRolloverAuthorizationStatus(workspace, durableTask)
+              : null;
+
+          if (preauthorizedRollover?.allowed) {
+            await updateTask({
+              workspace,
+              id: durableTaskId,
+              status: "blocked",
+              blockedReason: `Cheap implementation soft target reached: ${usedBeforeCredits.toFixed(2)} / ${targetAiCredits.toFixed(2)} credits. A fresh cheap rollover is already authorized; no additional model call or user decision is needed.`,
+            });
+            return textResult({
+              taskId: durableTaskId,
+              sessionId: activeSessionId,
+              role: workerRole,
+              profile: prior.profile,
+              model: prior.model,
+              aiCredits: 0,
+              sessionAiCreditsTotal: usedBeforeCredits,
+              targetAiCredits,
+              softTargetExceeded: true,
+              needsAuthorizedRollover: true,
+              rolloverAuthorization: preauthorizedRollover,
+              pendingDecision: null,
+              guidance: "No model call was made. Call rollover_worker on this exact session WITHOUT decisionId, preserving the SAME durable task and profile=cheap. The preauthorization envelope does not permit default/deep or a budget increase.",
+            });
+          }
+
           const pendingDecision = await persistLowCostTargetDecision(
             workspace,
             durableTaskId,
