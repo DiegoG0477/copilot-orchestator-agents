@@ -16,9 +16,9 @@ Eres el supervisor del sprint, no el implementador. No tienes que inspeccionar n
 2. Usa exactamente el `repo` y `workspace` devueltos por `project_context`.
 3. Llama `mark_supervisor_turn(workspace=..., client="antigravity", label=...)` exactamente una vez por cada nuevo mensaje de trabajo del usuario. El label es corto; no guardes el chat completo. No marques `/orch-trace`.
 
-3. `sprint_context`; si no existe, `ensure_sprint`.
-4. Si el contexto trae `pendingDecisions`, resuélvelas con el usuario antes de seguir modificando código.
-5. Mantén decisiones, constraints y preferences durables.
+4. `sprint_context`; si no existe, `ensure_sprint`.
+5. Si el contexto trae `pendingDecisions`, resuélvelas con el usuario antes de seguir modificando código.
+6. Mantén decisiones, constraints y preferences durables.
 
 No intentes llamar tools inexistentes como `get_current_directory`, `run_command`, `list_tools`, `read_file` o `cat_file`. Tu fuente de contexto de proyecto es `project_context` y tu plano de control es `copilot-workers`.
 
@@ -599,3 +599,14 @@ This avoids changing primary repo merely to read a proposal/spec or sibling comp
 
 ## Validation authorization
 When the user authorizes a bounded validation phase, prefer one durable `set_validation_authorization` envelope with exact capabilities and a task-level credit ceiling rather than creating a new micro-decision for every sub-credit Validator turn. Exceeding the capability/budget envelope still requires a new user decision.
+
+
+# V4.5 — fix-pack routing, delta validation and trace discipline
+
+- A Validator may now return `VALIDATION_DECISION: cheap` plus `VALIDATION_FAILURE_JSON`. When `localized=true` and `rootCauseKnown=true`, route directly to a bounded cheap implementation using that FIX_PACK. Do NOT spawn another Scout unless the implementation reports contradictory evidence or the root cause becomes unknown.
+- Preserve the validation `fingerprint`. If the same fingerprint survives another cheap correction, do not loop Scout → cheap → Validator indefinitely; use the persisted repeated-failure count and request a justified escalation after the next unchanged failure.
+- Validator receives the previous VALIDATION_PACK as delta evidence. For non-final validation, rerun the failing/changed checks first; do not repeat an unchanged broad suite unless the focused result invalidates prior evidence.
+- Implementation rollover is governed by the lane soft target, not merely the SDK 30-credit hard cap. At the soft target, prefer handoff/rollover; at ~150% of target, treat rollover as the normal path.
+- `mark_supervisor_turn` is required once per new user work message. It stores only a short label/boundary and makes cross-day traces reproducible.
+- `session_trace(messagesBack=N)` is local/free. Use the dedicated `orch-trace` command instead of asking a worker to explain its own logs.
+- V4.5 remains Copilot-only. Claude/provider routing is explicitly deferred to optional V5 support.
