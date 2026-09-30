@@ -1360,6 +1360,7 @@ When the user changes to a materially different technical objective (for example
         acceptanceCriteria: z.array(z.string()).describe("Complete authoritative replacement set after the correction; omit stale/superseded criteria."),
         constraintsToAdd: z.array(z.string()).default([]),
         constraintsToRemove: z.array(z.string()).default([]),
+        planImpact: z.enum(["local", "structural"]).default("structural").describe("local preserves the current PLAN; structural invalidates architecture/domain coordination and requires delta planning."),
       }),
     },
     async ({ workspace, taskId, summary, goal, acceptanceCriteria, constraintsToAdd, constraintsToRemove, planImpact }) => {
