@@ -1,6 +1,127 @@
-# Copilot Orchestrator V4.5.2
+# Copilot Orchestrator V4.5.3
 
 A technology-agnostic MCP control plane for delegating coding work from a lightweight supervisor (Antigravity or Codex) to autonomous GitHub Copilot workers.
+
+## V4.5.3 / 1.4.8 — evidence-ready premium implementation
+
+V4.5.3 is based on a measured ZombieBox sequence where two premium planners cost about 9–10 AI credits each, one default lane consumed ~25 credits without editing, a later default lane consumed ~28 credits for a partial implementation, and a localized Validator result triggered another premium planning pass. The release targets those scheduler failure modes rather than changing MAI/Luna targets.
+
+### Implementation-ready gate
+
+Planner output adds:
+
+```text
+implementationReady: true|false
+externalEvidence: [...]
+```
+
+New route:
+
+```text
+external_evidence_required
+```
+
+A full default/Sonnet implementation can start only when the current PLAN:
+- says `default_required`;
+- has `implementationReady=true`;
+- has no unresolved `externalEvidence`;
+- has no unresolved user decisions;
+- has completed all preparatory cheap slices.
+
+An unknown external CLI/API/device/runtime contract is therefore an evidence problem, not an implementation-model problem.
+
+### Smaller/tighter planner
+
+Planner input is now a compact structured packet instead of concatenating large EVID/VALID/PLAN excerpts.
+
+Runtime defaults:
+- planner target ~5 credits;
+- steer at ~5 / ~3 model calls;
+- abort-watch around ~6 / ~5 model calls.
+
+The SDK session safety cap remains >=30 because of Copilot SDK constraints; the planner guard is an orchestrator-side turn governor, so one model call may still overshoot before telemetry becomes observable.
+
+### Credit-aware default no-edit governor
+
+Premium implementation now checks actual turn-local AI credits as well as calls/time.
+
+With zero source edits:
+- steer at roughly 5 credits;
+- abort-watch at roughly 8 credits.
+
+A default worker is instructed to either make the evidence-justified bounded edit or stop with the exact missing evidence instead of spending 20–30 credits on open-ended archaeology.
+
+### Hybrid PLANs
+
+A `default_required` PLAN may contain preparatory `slices[]`.
+
+Those slices are mandatory before the default remainder:
+
+```text
+cheap(planSliceKey)
+→ Validator
+→ complete_plan_slice
+→ next dependency-ready slice
+→ ...
+→ default remainder
+```
+
+`complete_plan_slice` stores durable PLAN-slice completion only after a later clean Validator pack. Dependencies are enforced when spawning planned cheap workers.
+
+### Localized post-default repair
+
+A localized, root-known Validator failure after Sonnet preserves the global PLAN and routes directly to a cheap FIX_PACK. It does not require another premium planner.
+
+This separates:
+- **global architecture/remainder planning**, from
+- **local defects introduced by an implementation lane**.
+
+### Optional PLAN-scoped premium execution envelope
+
+New `set_premium_execution_authorization` can persist an explicit user-approved default envelope for one exact implementation-ready PLAN.
+
+Typical bounds:
+- `maxDefaultLanes=2`
+- `maxAiCredits=50`
+- explicit stopping condition
+
+Within the envelope, default soft-target/cap pressure can roll to a fresh default context without asking again. The envelope is invalidated by PLAN changes, external-evidence blockers, non-default routing, or exhausted lane/credit bounds. It never authorizes deep or new scope.
+
+### Durable task hydration
+
+For an existing `taskId`, `spawn_worker` hydrates omitted `repo` and `objectiveKey` from durable task state. This prevents post-compaction failures caused by forgetting information the task already stores.
+
+### Quota semantics
+
+Trace format v3 no longer computes:
+
+```text
+unattributedUnits = accountCounterDelta - localAiCredits
+```
+
+because `premium_interactions.usedRequests` is not guaranteed to be synchronous or denominated in AI credits.
+
+Instead it reports:
+- `accountCounterDelta`
+- `localAiCredits`
+- `reconciliationStatus`
+
+such as `stale_counter_or_different_unit` or `both_counters_moved`.
+
+### Transport/crash diagnostics
+
+New local/free `mcp_diagnostics` reads durable lifecycle diagnostics from:
+
+```text
+~/.local/state/copilot-orchestrator/mcp-events.jsonl
+~/.local/state/copilot-orchestrator/last-crash.json
+```
+
+The MCP records process start/exit, signals, Copilot client startup failures, worker turn starts/finishes/errors, uncaught exceptions and stdin/stdout errors.
+
+After `Transport closed`, reconnect first and inspect diagnostics/worker state before attempting another worker. Never assume the original lane failed.
+
+
 
 ## V4.5.2 / 1.4.7 — adaptive planning by coordination risk
 
