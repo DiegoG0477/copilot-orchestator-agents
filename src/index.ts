@@ -1843,6 +1843,16 @@ ${sprintConstraints.length ? sprintConstraints.map((x) => `- ${x}`).join("\n") :
 TASK CONSTRAINTS
 ${taskConstraints.length ? taskConstraints.map((x) => `- ${x}`).join("\n") : "- None."}
 
+STRUCTURED EXECUTION POLICY
+${durableTask.executionPolicy ? JSON.stringify(durableTask.executionPolicy, null, 2) : "- Not set."}
+Interpret this policy literally and independently:
+- editProduction=false blocks production edits; editProduction=true allows them inside scope.
+- editTests=false blocks test edits; editTests=true allows them.
+- runTests=false means DO NOT EXECUTE tests; it does NOT mean "do not edit".
+- runBuild=false means DO NOT EXECUTE builds; it does NOT mean "do not edit".
+- commit=false means do not create commits from this worker.
+Never collapse one false capability into an unrelated prohibition.
+
 SPRINT PREFERENCES
 ${sprintPreferences.length ? sprintPreferences.map((x) => `- ${x}`).join("\n") : "- None."}
 
@@ -3137,6 +3147,26 @@ BUDGET
       const validationPack = await latestValidationPackForTask(workspace, durableTask.id);
       const premiumProbePack = await latestPremiumProbePackForTask(workspace, durableTask.id);
       const explicitlyReferencedPacks = await durablePackContext(workspace, durableTask.id, task, { includeLatest: false, maxEach: 6000 });
+      const coordinationRisk = scoutEvidence?.coordinationRisk || null;
+      const planIsCurrent = Boolean(
+        premiumProbePack &&
+        Number(premiumProbePack.requirementVersion || 0) === Number(durableTask.requirementVersion || 1) &&
+        (
+          premiumProbePack.sourcePackId === validationPack?.id ||
+          premiumProbePack.sourcePackId === scoutEvidence?.id
+        )
+      );
+      const currentPlan = planIsCurrent ? premiumProbePack : null;
+      const currentPlanDecision = String(currentPlan?.plan?.decision || "");
+      const currentPlanOpenDecisions = Array.isArray(currentPlan?.plan?.openDecisions) ? currentPlan.plan.openDecisions : [];
+
+      if (coordinationRisk?.requiresPlanning && !validationPack && !currentPlan) {
+        throw new Error(`V4.5.2 planning gate: Scout coordination risk ${coordinationRisk.score} >= ${coordinationRisk.threshold}. Run spawn_premium_probe(mode='preimplementation') on EVID ${scoutEvidence?.id} before starting ANY implementation worker.`);
+      }
+      if (currentPlanOpenDecisions.length || currentPlanDecision === "user_decision") {
+        throw new Error(`PLAN ${currentPlan?.id} has unresolved material decisions. Call materialize_plan_decisions, resolve ALL DEC-* items from a fresh user reply, then run spawn_premium_probe(mode='delta', priorPlanId='${currentPlan?.id}') before implementation.`);
+      }
+
       const evidenceAction = scoutEvidence?.recommendedAction || "unknown";
       const validationAction = validationPack?.recommendedAction || "unknown";
       const routeAction = validationPack ? validationAction : evidenceAction;
@@ -3182,6 +3212,9 @@ BUDGET
         }
       }
 
+      if (currentPremiumPlan && premiumPlanDecision === "cheap_slices" && resolvedProfileName !== "cheap") {
+        throw new Error(`PLAN ${currentPremiumPlan.id} routes the task into cheap slices. Use profile='cheap' for the planned slices; default/deep is not justified.`);
+      }
       if (routeAction === "decompose" && resolvedProfileName !== "cheap") {
         throw new Error(`${routeSource} recommends 'decompose'. Broad known-cause work must be executed as bounded cheap slices from VALIDATION_DECOMPOSITION_JSON before any default/deep implementation.`);
       }
@@ -3189,10 +3222,8 @@ BUDGET
         throw new Error(`${routeSource} recommends 'premium_probe'. Do not open an implementation lane yet. Create a fresh route_premium_probe escalation decision and call spawn_premium_probe.`);
       }
 
-      const currentPremiumPlan = premiumProbePack?.sourcePackId === (validationPack?.id || scoutEvidence?.id)
-        ? premiumProbePack
-        : null;
-      const premiumPlanDecision = String(currentPremiumPlan?.plan?.decision || "");
+      const currentPremiumPlan = currentPlan;
+      const premiumPlanDecision = currentPlanDecision;
       if (resolvedProfileName === "default" && currentPremiumPlan && premiumPlanDecision === "cheap_slices") {
         throw new Error(`Premium probe ${currentPremiumPlan.id} decomposed this remainder into cheap slices. Default/Sonnet implementation is blocked until a newer validation pack establishes a genuinely non-decomposable remainder.`);
       }
@@ -3367,8 +3398,11 @@ ${scoutEvidence ? clip(scoutEvidence.content, 6500) : "- None. If discovery is n
 VALIDATION PACK
 ${validationPack ? clip(validationPack.content, 6500) : "- None."}
 
-PREMIUM PROBE PLAN
-${currentPremiumPlan ? clip(currentPremiumPlan.content, 6500) : "- None."}
+IMPLEMENTATION PLAN
+${currentPremiumPlan ? clip(currentPremiumPlan.content, 8500) : "- None."}
+${currentPremiumPlan && premiumPlanDecision === "cheap_slices"
+  ? "V4.5.2: implement ONLY one PLAN slice that matches TASK. Preserve dependencies, doNotChange invariants and commitBucket. Do not reinterpret the whole objective."
+  : ""}
 
 EXPLICITLY REFERENCED DURABLE PACKS
 ${explicitlyReferencedPacks}
