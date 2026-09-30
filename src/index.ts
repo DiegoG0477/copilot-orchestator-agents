@@ -180,6 +180,37 @@ async function validationAuthorizationStatus(
   };
 }
 
+async function cheapRolloverAuthorizationStatus(workspace: string | undefined, task: any) {
+  const auth = task?.rolloverAuthorization;
+  if (!auth?.enabled || auth.profile !== "cheap") {
+    return { allowed: false, reason: "not_authorized", spent: 0, remaining: 0, consumedRollovers: 0, remainingRollovers: 0, auth: null };
+  }
+  const grantedAt = Date.parse(String(auth.grantedAt || "")) || 0;
+  const runs = (await listRuns(workspace)).filter((run) =>
+    run.taskId === task.id &&
+    run.role === "implementation" &&
+    run.profile === "cheap" &&
+    (Date.parse(String(run.finishedAt || run.createdAt || "")) || 0) >= grantedAt
+  );
+  const spent = runs.reduce((sum, run) => sum + Number(run.aiCredits || run.telemetry?.usage?.aiCredits || 0), 0);
+  const consumedRollovers = Math.max(
+    Number(auth.consumedRollovers || 0),
+    runs.filter((run) => String(run.kind || "") === "worker.rollover").length,
+  );
+  const remaining = Math.max(0, Number(auth.maxTaskAiCredits || 0) - spent);
+  const remainingRollovers = Math.max(0, Number(auth.maxRollovers || 0) - consumedRollovers);
+  const allowed = remaining > 0 && remainingRollovers > 0;
+  return {
+    allowed,
+    reason: allowed ? "authorized" : remainingRollovers <= 0 ? "rollover_limit_exhausted" : "task_credit_budget_exhausted",
+    spent,
+    remaining,
+    consumedRollovers,
+    remainingRollovers,
+    auth,
+  };
+}
+
 async function pluginContext(workspace: string | undefined, pluginIds: string[] | undefined | null) {
   const effectiveWorkspace = workspace || currentProjectContext().workspace;
   const ids = normalizePluginIds(pluginIds);
@@ -1350,6 +1381,63 @@ When the user changes to a materially different technical objective (for example
         guidance: enabled
           ? "Validator may now auto-continue/spawn within this exact capability scope until the task-level validation budget is exhausted. Device/destructive actions still require their own authorization."
           : "Task-level validation authorization cleared.",
+        task: updated,
+      });
+    },
+  );
+
+  server.registerTool(
+    "set_rollover_authorization",
+    {
+      description: "Persist a user-approved envelope for repeated SAME-TASK cheap rollovers. It never authorizes default/deep/fallback/explicit, budget increases, new objectives, or scope changes.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        taskId: z.string().min(1),
+        decisionId: z.string().min(1).describe("Fresh user-approved budget decision resolved with resolutionCode='authorize_cheap_rollovers'."),
+        maxRollovers: z.number().int().min(1).max(20).default(4),
+        maxTaskAiCredits: z.number().min(1).max(300).default(60),
+        until: z.string().min(1).describe("Concrete stopping condition, e.g. 'handoff-ready for physical Vizio testing'."),
+        note: z.string().min(1),
+      }),
+    },
+    async ({ workspace, taskId, decisionId, maxRollovers, maxTaskAiCredits, until, note }) => {
+      const task = await loadTask(workspace, taskId);
+      if (!task) throw new Error(`Unknown task ${taskId}`);
+      const sprint = await loadSprint(workspace);
+      const decision = sprint?.pendingDecisions?.find((d) => d.id === decisionId);
+      if (
+        !decision ||
+        decision.status !== "resolved" ||
+        decision.taskId !== taskId ||
+        decision.category !== "budget" ||
+        decision.requiresFreshUserReply !== true ||
+        decision.freshUserReplyConfirmed !== true ||
+        decision.resolutionCode !== "authorize_cheap_rollovers"
+      ) {
+        throw new Error("set_rollover_authorization requires a fresh user-approved budget decision resolved with resolutionCode='authorize_cheap_rollovers'.");
+      }
+      const rolloverAuthorization = {
+        enabled: true,
+        profile: "cheap" as const,
+        maxRollovers,
+        maxTaskAiCredits,
+        until: until.trim(),
+        note: note.trim(),
+        grantedAt: new Date().toISOString(),
+        decisionId,
+        consumedRollovers: 0,
+      };
+      const updated = await updateTask({
+        workspace,
+        id: taskId,
+        rolloverAuthorization,
+        status: "active",
+        blockedReason: null,
+      });
+      return textResult({
+        taskId,
+        rolloverAuthorization,
+        guidance: "Fresh cheap rollovers may now proceed without another user decision while both envelope limits remain. This does NOT authorize Sonnet/default/deep or a higher SDK cap.",
         task: updated,
       });
     },
