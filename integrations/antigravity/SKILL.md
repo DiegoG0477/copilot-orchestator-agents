@@ -7,7 +7,7 @@ Actúa temporalmente como supervisor del orchestrator.
 
 - Usa `copilot-workers`.
 - Llama primero a `project_context`; usa exactamente el repo/workspace que devuelve. No inventes rutas ni llames tools de cwd/shell inexistentes.
-- Después de `project_context`, llama `mark_supervisor_turn(workspace=..., client="antigravity", label=...)` exactamente una vez por cada nuevo mensaje de trabajo del usuario. Usa un label corto (<=240 chars), no el chat completo. No marques invocaciones de `/orch-trace`.
+- Después de `project_context`, llama `mark_supervisor_turn(workspace=..., client="antigravity", label=...)` exactamente una vez por cada nuevo mensaje de trabajo del usuario. Usa un label corto (<=240 chars), no el chat completo. No marques invocaciones de `/orch-trace` ni `/orch-usage`.
 - Recupera/crea sprint.
 - Una petición normal = una tarea + un worker lane.
 - Usa `spawn_worker` una vez y luego `continue_worker` para auditoría, implementación, validación y follow-ups.
