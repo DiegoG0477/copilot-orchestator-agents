@@ -2642,56 +2642,83 @@ COST TARGET
   server.registerTool(
     "spawn_premium_probe",
     {
-      description: "Run one bounded READ-ONLY strong-model planning probe (soft target 5-8 AI credits) before a full default/Sonnet implementation. It can inspect exact code/evidence but cannot edit or run shell/tests. Its job is to decompose broad work back into cheap slices or prove a concrete non-decomposable default remainder.",
+      description: "Run one bounded READ-ONLY strong-model planner. V4.5.2 supports preimplementation planning for high coordination risk, escalation planning before default/Sonnet, and delta replanning after requirement corrections. No edits/shell/tests/builds.",
       inputSchema: z.object({
         workspace: workspaceField,
         repo: z.string().optional(),
         taskId: z.string().min(1),
         objectiveKey: z.string().min(1),
-        instruction: z.string().min(1).describe("Focused architecture/security/decomposition question only; no implementation request."),
-        routingDecisionId: z.string().min(1).describe("Fresh resolved escalation decision with resolutionCode='route_premium_probe'."),
+        instruction: z.string().min(1).describe("Focused planning question/correction only; no implementation request."),
+        mode: z.enum(["preimplementation", "escalation", "delta"]).default("escalation"),
+        routingDecisionId: z.string().min(1).optional().describe("Required only for mode=escalation: fresh resolved escalation decision with resolutionCode='route_premium_probe'."),
+        priorPlanId: z.string().min(1).optional().describe("Required for mode=delta. Existing PLAN-* to revise; unaffected slices should be preserved."),
         readRoots: z.array(z.string()).default([]),
       }),
     },
-    async ({ workspace, repo, taskId, objectiveKey, instruction, routingDecisionId, readRoots }) => {
+    async ({ workspace, repo, taskId, objectiveKey, instruction, mode, routingDecisionId, priorPlanId, readRoots }) => {
       const resolvedRepo = resolveRepoPath(repo);
       const durableTask = await loadTask(workspace, taskId);
       if (!durableTask) throw new Error(`Unknown task ${taskId}`);
       requireObjectiveMatch(durableTask, objectiveKey, "spawn_premium_probe");
 
       const sprint = await loadSprint(workspace);
-      const decision = sprint?.pendingDecisions?.find((d) => d.id === routingDecisionId);
-      if (
-        !decision ||
-        decision.status !== "resolved" ||
-        decision.taskId !== taskId ||
-        decision.category !== "escalation" ||
-        decision.requiresFreshUserReply !== true ||
-        decision.freshUserReplyConfirmed !== true ||
-        decision.resolutionCode !== "route_premium_probe"
-      ) {
-        throw new Error("spawn_premium_probe requires a NEW fresh-user escalation decision resolved with resolutionCode='route_premium_probe'. Earlier/general authorization is not reusable.");
-      }
-
       const validationPack = await latestValidationPackForTask(workspace, taskId);
       const evidencePack = await latestEvidencePackForTask(workspace, taskId);
       const sourcePack = validationPack || evidencePack;
       if (!sourcePack) {
-        throw new Error("premium_probe requires a current EVIDENCE_PACK or VALIDATION_PACK. Do not spend a strong model on open-ended discovery.");
+        throw new Error("Planner requires a current EVIDENCE_PACK or VALIDATION_PACK. Use Scout first instead of paying Sonnet for open-ended discovery.");
       }
-      const routeAction = String(validationPack?.recommendedAction || evidencePack?.recommendedAction || "unknown");
-      if (!["premium_probe", "decompose", "default"].includes(routeAction)) {
-        throw new Error(`Current pack recommends '${routeAction}', not premium planning. Use the cheaper/native route instead.`);
+
+      let priorPlan: any = null;
+      if (mode === "preimplementation") {
+        const risk = evidencePack?.coordinationRisk;
+        if (!risk?.requiresPlanning) {
+          throw new Error(`preimplementation planner is reserved for high coordination risk. Current Scout risk is ${risk?.score ?? "unknown"} / threshold ${risk?.threshold ?? COORDINATION_PLANNER_THRESHOLD}. Route directly from evidence instead.`);
+        }
+        if (validationPack) {
+          throw new Error("preimplementation planning must occur before implementation/validation churn. A Validator pack already exists; use escalation or delta mode as appropriate.");
+        }
+      } else if (mode === "escalation") {
+        const decision = routingDecisionId ? sprint?.pendingDecisions?.find((d) => d.id === routingDecisionId) : null;
+        if (
+          !decision ||
+          decision.status !== "resolved" ||
+          decision.taskId !== taskId ||
+          decision.category !== "escalation" ||
+          decision.requiresFreshUserReply !== true ||
+          decision.freshUserReplyConfirmed !== true ||
+          decision.resolutionCode !== "route_premium_probe"
+        ) {
+          throw new Error("mode=escalation requires a NEW fresh-user escalation decision resolved with resolutionCode='route_premium_probe'.");
+        }
+        const routeAction = String(validationPack?.recommendedAction || evidencePack?.recommendedAction || "unknown");
+        if (!["premium_probe", "decompose", "default", "deep"].includes(routeAction)) {
+          throw new Error(`Current pack recommends '${routeAction}', not premium escalation planning. Use the cheaper/native route instead.`);
+        }
+      } else {
+        if (!priorPlanId) throw new Error("mode=delta requires priorPlanId.");
+        priorPlan = await loadPremiumProbePack(workspace, priorPlanId);
+        if (!priorPlan || priorPlan.taskId !== taskId) throw new Error(`Prior plan ${priorPlanId} is missing or belongs to another task.`);
+        if ((durableTask.requirementVersion || 1) <= Number(priorPlan.requirementVersion || 0) && !instruction.trim()) {
+          throw new Error("Delta planning requires a newer requirement version or a concrete correction instruction.");
+        }
       }
 
       const latestPlan = await latestPremiumProbePackForTask(workspace, taskId);
-      if (latestPlan && latestPlan.sourcePackId === sourcePack.id) {
+      if (
+        mode !== "delta" &&
+        latestPlan &&
+        latestPlan.sourcePackId === sourcePack.id &&
+        Number(latestPlan.requirementVersion || 0) === Number(durableTask.requirementVersion || 1) &&
+        latestPlan.planningMode === mode
+      ) {
         return textResult({
           reused: true,
           premiumProbePackId: latestPlan.id,
           sourcePackId: sourcePack.id,
+          planningMode: mode,
           plan: latestPlan.plan,
-          guidance: "A premium probe already exists for the current source pack. Reuse it; do not pay Sonnet twice for the same planning boundary.",
+          guidance: "A current plan already exists for this source pack/requirement version. Reuse it; do not pay the planner twice.",
         });
       }
 
@@ -2739,10 +2766,32 @@ COST TARGET
       const before = await safeUsageSnapshot(session);
       const collector = attachTurnTelemetry(session);
       try {
+        const taskDecisions = (sprint?.pendingDecisions || [])
+          .filter((d) => d.taskId === taskId)
+          .map((d) => ({
+            id: d.id,
+            category: d.category,
+            question: d.question,
+            status: d.status,
+            answer: d.answer || null,
+            resolutionCode: d.resolutionCode || null,
+          }));
+
         const prompt = `${PREMIUM_PROBE_POLICY}
 
+PLANNING MODE: ${mode}
 TASK ID: ${taskId}
 OBJECTIVE: ${durableTask.objectiveKey || "(legacy/unset)"}
+REQUIREMENT VERSION: ${durableTask.requirementVersion || 1}
+
+TASK GOAL
+${durableTask.goal}
+
+ACCEPTANCE CRITERIA
+${(durableTask.acceptanceCriteria || []).map((x) => `- ${x}`).join("\n") || "- None."}
+
+STRUCTURED EXECUTION POLICY
+${durableTask.executionPolicy ? JSON.stringify(durableTask.executionPolicy, null, 2) : "- Not set. Do not infer 'no tests/builds' as 'no edits'."}
 
 SPRINT CONSTRAINTS
 ${(sprint?.constraints || []).map((x) => `- ${x}`).join("\n") || "- None."}
@@ -2753,24 +2802,32 @@ ${(durableTask.constraints || []).map((x) => `- ${x}`).join("\n") || "- None."}
 APPROVED SCOPE CHANGES
 ${(durableTask.approvedScopeChanges || []).map((x) => `- ${x}`).join("\n") || "- None."}
 
+KNOWN TASK DECISIONS
+${taskDecisions.length ? JSON.stringify(taskDecisions, null, 2) : "- None."}
+
 READ-ONLY SUPPORT ROOTS
 ${describeReadRoots(attachedReadRoots)}
 
 CURRENT SOURCE PACK
 ID: ${sourcePack.id}
-Recommended action: ${routeAction}
 ${clip(sourcePack.content, 9000)}
 
-DURABLE DELTA CONTEXT
+SCOUT COORDINATION RISK
+${evidencePack?.coordinationRisk ? JSON.stringify(evidencePack.coordinationRisk, null, 2) : "- None."}
+
+PRIOR PLAN FOR DELTA MODE
+${priorPlan ? `ID: ${priorPlan.id}\n${clip(priorPlan.content, 9000)}` : "- None."}
+
+DURABLE PACK CONTEXT
 ${packContext}
 
-PLANNING QUESTION
+PLANNING QUESTION / REQUIREMENT DELTA
 ${instruction}
 
 BUDGET
 - SDK safety cap: ${maxAiCredits}
-- V4.5.1 premium-probe soft target: ${targetAiCredits} AI credits
-- Hard orchestrator probe guard: approximately ${PREMIUM_PROBE_ABORT_AI_CREDITS} AI credits
+- Planner soft target: ${targetAiCredits} AI credits
+- Hard orchestrator planner guard: approximately ${PREMIUM_PROBE_ABORT_AI_CREDITS} AI credits
 - No edits, shell, tests, builds, or implementation are permitted.
 `;
 
@@ -2781,13 +2838,15 @@ BUDGET
         });
         const after = await safeUsageSnapshot(session);
         const telemetry = collector.finish(before, after);
-        const answer = clip(response?.data?.content ?? null, 14000);
+        const answer = clip(response?.data?.content ?? null, 18000);
         const plan = parsePremiumProbePlan(answer);
-        if (!plan) {
-          throw new Error("Premium probe did not emit a valid PREMIUM_PROBE_JSON. Do not infer a default escalation from prose.");
+        if (!plan) throw new Error("Planner did not emit a valid PREMIUM_PROBE_JSON. Do not infer a plan/default escalation from prose.");
+        if (plan.sourcePackId !== sourcePack.id) throw new Error(`Planner references stale source pack ${plan.sourcePackId}; expected ${sourcePack.id}.`);
+        if (mode === "delta" && plan.revisionOfPlanId !== priorPlanId) {
+          throw new Error(`Delta planner must set revisionOfPlanId=${priorPlanId}; got ${plan.revisionOfPlanId || "null"}.`);
         }
-        if (plan.sourcePackId !== sourcePack.id) {
-          throw new Error(`Premium probe references stale/source pack ${plan.sourcePackId}; expected current ${sourcePack.id}.`);
+        if (mode !== "delta" && plan.revisionOfPlanId) {
+          throw new Error("Only delta planning may set revisionOfPlanId.");
         }
 
         const saved = await savePremiumProbePack(workspace, {
@@ -2798,7 +2857,11 @@ BUDGET
           usage: compactTelemetry(telemetry),
           sourcePackId: sourcePack.id,
           plan: plan as unknown as Record<string, unknown>,
+          planningMode: mode,
+          revisionOfPlanId: plan.revisionOfPlanId,
+          requirementVersion: durableTask.requirementVersion || 1,
         });
+
         await upsertWorker(workspace, {
           sessionId,
           taskId,
@@ -2821,10 +2884,12 @@ BUDGET
           workspace,
           id: taskId,
           latestPremiumProbePackId: saved.id,
-          latestResult: `Premium probe ${saved.id}: ${plan.decision}.`,
+          latestResult: `Planner ${saved.id} (${mode}): ${plan.decision}; open decisions=${plan.openDecisions.length}.`,
           latestCredits: telemetry.usage.aiCredits,
-          status: "active",
-          blockedReason: null,
+          status: plan.openDecisions.length ? "blocked" : "active",
+          blockedReason: plan.openDecisions.length
+            ? `Plan ${saved.id} has ${plan.openDecisions.length} unresolved material decision(s). Materialize and resolve them before implementation.`
+            : null,
         });
         await saveRun(workspace, {
           runId,
@@ -2840,18 +2905,21 @@ BUDGET
           sourcePackId: sourcePack.id,
           premiumProbePackId: saved.id,
           premiumProbeDecision: plan.decision,
+          planningMode: mode,
+          revisionOfPlanId: plan.revisionOfPlanId,
+          openDecisionCount: plan.openDecisions.length,
           answer,
           createdAt,
           finishedAt: new Date().toISOString(),
         });
 
-        const guidance = plan.decision === "cheap_slices"
-          ? "Execute the plan slices sequentially with profile=cheap and Validator between material slices. A full default implementation is blocked for this source pack."
-          : plan.decision === "default_required"
-            ? "The probe found a concrete non-decomposable default remainder. If the user wants to spend it, create a NEW fresh default escalation decision and use this PLAN-* as the escalationContract source."
-            : plan.decision === "user_decision"
-              ? "Present the material decision to the user before implementation."
-              : "Stop; no further implementation is justified by this probe.";
+        const guidance = plan.openDecisions.length
+          ? `Plan has ${plan.openDecisions.length} open decision(s). Call materialize_plan_decisions(planId='${saved.id}'), present ALL decisions to the user (batch when sensible), resolve each, then run spawn_premium_probe(mode='delta', priorPlanId='${saved.id}') before implementation.`
+          : plan.decision === "cheap_slices"
+            ? "Execute PLAN slices in dependency order with profile=cheap. Do not ask each cheap worker to rediscover the whole objective; give it the exact slice goal/paths/invariants/commitBucket."
+            : plan.decision === "default_required"
+              ? "The plan proves a concrete non-decomposable default remainder. A NEW fresh default escalation decision is still required before Sonnet implementation."
+              : "Stop; no implementation is justified.";
 
         return textResult({
           taskId,
@@ -2860,6 +2928,7 @@ BUDGET
           role: "planner",
           profile: "premium_probe",
           model: profile.model,
+          planningMode: mode,
           aiCredits: telemetry.usage.aiCredits,
           targetAiCredits,
           hardProbeGuardAiCredits: PREMIUM_PROBE_ABORT_AI_CREDITS,
@@ -2902,12 +2971,56 @@ BUDGET
           aiCredits: telemetry.usage.aiCredits,
           telemetry,
           sourcePackId: sourcePack.id,
+          planningMode: mode,
+          revisionOfPlanId: priorPlanId || null,
           error: message,
           createdAt,
           finishedAt: new Date().toISOString(),
         });
         throw error;
       }
+    },
+  );
+
+  server.registerTool(
+    "materialize_plan_decisions",
+    {
+      description: "Persist ALL 0..N open decisions from a PLAN-* as durable user decisions. Local/free; no AI call. Use before implementing a plan with decision=user_decision.",
+      inputSchema: z.object({
+        workspace: workspaceField,
+        taskId: z.string().min(1),
+        planId: z.string().min(1),
+      }),
+    },
+    async ({ workspace, taskId, planId }) => {
+      const task = await loadTask(workspace, taskId);
+      if (!task) throw new Error(`Unknown task ${taskId}`);
+      const planPack = await loadPremiumProbePack(workspace, planId);
+      if (!planPack || planPack.taskId !== taskId) throw new Error(`Unknown PLAN ${planId} for task ${taskId}`);
+      const open = Array.isArray(planPack.plan?.openDecisions) ? planPack.plan.openDecisions : [];
+      if (!open.length) return textResult({ taskId, planId, decisions: [], guidance: "Plan has no open decisions." });
+
+      const decisions = [];
+      for (const item of open) {
+        decisions.push(await requestDecision({
+          workspace,
+          taskId,
+          category: item.category || "other",
+          question: item.question,
+          options: item.options || [],
+          recommendation: item.recommendation || undefined,
+          context: `PLAN ${planId} / ${item.key}: ${item.reason || ""}\nBlocking slices: ${(item.blockingSlices || []).join(", ") || "none"}`,
+          sourceWorkerSessionId: planPack.sessionId,
+          requiresFreshUserReply: true,
+          persistHint: "decision",
+        }));
+      }
+      return textResult({
+        taskId,
+        planId,
+        decisions,
+        guidance: `Present all ${decisions.length} material decisions to the user. They may answer them in one message; resolve each DEC-* separately, then run delta planning before implementation.`,
+      });
     },
   );
 
