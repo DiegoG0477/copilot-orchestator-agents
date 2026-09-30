@@ -30,6 +30,7 @@ try {
 console.log(`Worker turn timeout: ${process.env.ORCHESTRATOR_WORKER_TURN_TIMEOUT_MS || "3600000"} ms`);
 console.log(`Budget reserve: ${process.env.ORCHESTRATOR_BUDGET_RESERVE_CREDITS || "2"} credits`);
 console.log(`Code-profile target: ${process.env.ORCHESTRATOR_CODE_PROFILE_TARGET_AI_CREDITS || "6"} credits`);
+console.log(`Cheap governor: calls warn/abort=${process.env.ORCHESTRATOR_CHEAP_TURN_WARN_CALLS || "20"}/${process.env.ORCHESTRATOR_CHEAP_TURN_ABORT_CALLS || "36"}, tools warn/abort=${process.env.ORCHESTRATOR_CHEAP_TURN_WARN_TOOL_CALLS || "45"}/${process.env.ORCHESTRATOR_CHEAP_TURN_ABORT_TOOL_CALLS || "75"}`);
 console.log(`Expensive no-edit watchdog: warn after ${process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_CALLS || "4"} calls / ${process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_MS || "20000"} ms; abort after ${process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_CALLS || "7"} calls / ${process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_MS || "55000"} ms`);
 for (const [label, p] of checks) {
   try { await access(p); console.log(`[OK] ${label}: ${p}`); }
