@@ -173,6 +173,34 @@ function implementationRank(profile: string | null | undefined) {
   return rank[profile || ""] ?? 99;
 }
 
+function requireTaskGitAuthorization(task: any, action: "commit" | "tag" | "push") {
+  const approvedText = [
+    task?.goal || "",
+    ...(task?.acceptanceCriteria || []),
+    ...(task?.approvedScopeChanges || []),
+  ].join("\n").toLowerCase();
+  const constraints = (task?.constraints || []).join("\n").toLowerCase();
+  const approvedScope = (task?.approvedScopeChanges || []).join("\n").toLowerCase();
+
+  const actionPatterns: Record<string, RegExp> = {
+    commit: /\bcommit(?:s|ted|ting)?\b/,
+    tag: /\btag(?:s|ged|ging)?\b/,
+    push: /\bpush(?:es|ed|ing)?\b/,
+  };
+  if (!actionPatterns[action].test(approvedText)) {
+    throw new Error(`Task ${task?.id || "(unknown)"} does not durably authorize Git ${action}. Put the requested operation in the task goal/acceptance criteria or an explicitly approved scope change first.`);
+  }
+
+  const blockPatterns: Record<string, RegExp> = {
+    commit: /\b(?:do not|don't|no)\s+commit(?:s|ting)?\b/,
+    tag: /\b(?:do not|don't|no)\s+tag(?:s|ging)?\b/,
+    push: /\b(?:do not|don't|no)\s+push(?:es|ing)?\b/,
+  };
+  if (blockPatterns[action].test(constraints) && !actionPatterns[action].test(approvedScope)) {
+    throw new Error(`Task ${task.id} still contains a blocking Git ${action} constraint and no later approved scope change authorizes it.`);
+  }
+}
+
 function textResult(value: unknown) {
   return {
     content: [{ type: "text" as const, text: typeof value === "string" ? value : JSON.stringify(value, null, 2) }],
