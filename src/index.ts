@@ -18,6 +18,7 @@ import {
   loadCodeProfile,
   loadEvidencePack,
   loadValidationPack,
+  listGitOperations,
   listRuns,
   listTasks,
   listWorkers,
@@ -41,7 +42,8 @@ import { aggregateRunTelemetry, attachTurnTelemetry, recommendRollover, safeUsag
 import { ensureCodegraph, makeCodegraphTool } from "./codegraph.js";
 import { makeReadonlyGitTool, parseScoutRoutingDecision, SCOUT_POLICY } from "./scout.js";
 import { makeWriterFileTool, WRITER_POLICY } from "./writer.js";
-import { makeValidatorExecTool, parseValidationDecision, VALIDATOR_POLICY, type ValidatorCapability } from "./validator.js";
+import { makeValidatorExecTool, parseFinalCoverage, parseValidationDecision, VALIDATOR_POLICY, type ValidatorCapability } from "./validator.js";
+import { commitScoped, prepareScopedCommit, pushScoped, releaseReceipt, tagAnnotated } from "./gitops.js";
 import { loadPluginOverlay, normalizePluginIds, pluginCatalog } from "./plugins.js";
 import { CODE_PROFILE_POLICY } from "./style.js";
 
@@ -615,7 +617,7 @@ async function persistApprovalDecision(workspace: string | undefined, taskId: st
 
 function buildServer() {
   const server = new McpServer(
-    { name: "copilot-workers", version: "1.4.2" },
+    { name: "copilot-workers", version: "1.4.3" },
     {
       instructions: `
 Technology-agnostic control plane. The supervisor manages sprint memory and delegates implementation to Copilot worker sessions.
