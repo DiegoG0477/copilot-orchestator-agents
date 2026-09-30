@@ -2498,6 +2498,7 @@ COST TARGET
       const approvedScopeChanges = durableTask.approvedScopeChanges || [];
       const scoutEvidence = await latestEvidencePackForTask(workspace, durableTask.id);
       const validationPack = await latestValidationPackForTask(workspace, durableTask.id);
+      const explicitlyReferencedPacks = await durablePackContext(workspace, durableTask.id, task, { includeLatest: false, maxEach: 6000 });
       const evidenceAction = scoutEvidence?.recommendedAction || "unknown";
       const validationAction = validationPack?.recommendedAction || "unknown";
       const routeAction = validationPack ? validationAction : evidenceAction;
@@ -2692,7 +2693,11 @@ ${scoutEvidence ? clip(scoutEvidence.content, 6500) : "- None. If discovery is n
 VALIDATION PACK
 ${validationPack ? clip(validationPack.content, 6500) : "- None."}
 
-${scoutEvidence || validationPack ? "Treat these packs as prior evidence. Do not repeat broad discovery or deterministic validation; verify only exact details needed for implementation." : ""}
+EXPLICITLY REFERENCED DURABLE PACKS
+${explicitlyReferencedPacks}
+If TASK names an EVID-* or VALID-* id above, its contents are attached here. Do not spend a model turn claiming the pack is unavailable; use it as prior evidence.
+
+${scoutEvidence || validationPack || explicitlyReferencedPacks !== "- None." ? "Treat these packs as prior evidence. Do not repeat broad discovery or deterministic validation; verify only exact details needed for implementation." : ""}
 
 REPOSITORY BASELINE
 ${baseline ? `A baseline snapshot exists: ${baseline}. Treat pre-existing dirty work as user/pre-sprint work unless your own tool calls changed it.` : "No baseline snapshot is attached. Do not make unsupported claims about authorship of pre-existing uncommitted changes."}
