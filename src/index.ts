@@ -98,6 +98,29 @@ async function getClient(): Promise<CopilotClient> {
   return clientStart;
 }
 
+async function currentAccountQuotaSnapshot() {
+  try {
+    const copilot = await getClient();
+    const quota = await copilot.rpc.account.getQuota({});
+    const premium = quota.quotaSnapshots?.["premium_interactions"] as any;
+    return {
+      capturedAt: new Date().toISOString(),
+      premiumInteractions: premium ? {
+        usedRequests: typeof premium.usedRequests === "number" ? premium.usedRequests : null,
+        entitlementRequests: typeof premium.entitlementRequests === "number" ? premium.entitlementRequests : null,
+        remainingPercentage: typeof premium.remainingPercentage === "number" ? premium.remainingPercentage : null,
+        resetDate: premium.resetDate ?? null,
+      } : null,
+    };
+  } catch (error) {
+    return {
+      capturedAt: new Date().toISOString(),
+      premiumInteractions: null,
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
 const here = path.dirname(fileURLToPath(import.meta.url));
 const COMPACT_RUN = path.resolve(here, "../bin/compact-run.mjs");
 
@@ -4249,11 +4272,13 @@ ${message}`, {
         return textResult({ reused: true, marker: lastMarker });
       }
       const createdAt = new Date(now).toISOString();
+      const accountQuota = await currentAccountQuotaSnapshot();
       const marker = {
         runId: `turn-${randomUUID()}`,
         kind: "supervisor.turn",
         client,
         label: normalizedLabel,
+        accountQuota,
         createdAt,
         finishedAt: createdAt,
       };
@@ -4275,9 +4300,10 @@ ${message}`, {
     },
     async ({ workspace, messagesBack, detail, includeResults }) => {
       const allRuns = await listRuns(workspace);
+      const currentAccountQuota = await currentAccountQuotaSnapshot();
       return textResult({
         workspace: resolveWorkspace(workspace),
-        ...buildSessionTrace(allRuns, messagesBack, detail, includeResults),
+        ...buildSessionTrace(allRuns, messagesBack, detail, includeResults, currentAccountQuota),
       });
     },
   );
