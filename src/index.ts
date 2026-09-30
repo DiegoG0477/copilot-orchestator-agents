@@ -344,6 +344,10 @@ function compactTelemetry(telemetry: any) {
     cacheReadShare: telemetry?.usage?.cacheReadShare ?? null,
     toolCalls: telemetry?.tools?.total ?? null,
     toolFailures: telemetry?.tools?.failures ?? null,
+    validationCheckFailures: telemetry?.tools?.validationCheckFailures ?? null,
+    toolInfrastructureFailures: telemetry?.tools?.infrastructureFailures ?? null,
+    editFailures: telemetry?.tools?.editFailures ?? null,
+    toolTimeouts: telemetry?.tools?.timeouts ?? null,
     maxContextUtilizationPct: telemetry?.context?.maxContextUtilizationPct ?? null,
     compactions: telemetry?.context?.compactions ?? null,
   };
@@ -685,7 +689,7 @@ The cheap turn was explicitly aborted by V4.4.4 before it could grow into a very
 - Elapsed ms: ${live.elapsedMs ?? "unknown"}
 - Context utilization: ${live.maxContextUtilizationPct ?? "unknown"}%
 - Compactions: ${live.compactions ?? "unknown"}
-Next action: validate/inspect the current bounded slice, consume durable EVID/VALID packs, and continue or roll over cheap only for the exact remainder. Do not re-run broad archaeology.
+Next action: validate/inspect the current bounded slice, consume durable EVID/VALID/PLAN packs, and continue or roll over cheap only for the exact remainder. Do not re-run broad archaeology.
 Underlying SDK abort: ${message}`,
         },
       };
@@ -898,9 +902,9 @@ For read-only investigation, code archaeology, commit/log inspection, test-cover
 A completed scout is not a competing implementation lane; a later implementation worker for the SAME task should consume the evidence pack instead of repeating discovery.
 For deterministic runtime/image inspection or focused tests that require local commands but no source edits, use spawn_validator. Do not spend Sonnet merely to drive shell/test commands after a scout.
 For documentation-only/report/handoff work, use spawn_writer. Do not use default/deep implementation workers merely to turn an evidence/validation pack into Markdown. The writer profile is cheap and documentation-scoped.
-For a precise evidence/validation-backed code change, prefer cheap implementation first. Default/Sonnet is an escalation after cheap is unsuitable or has materially failed; deep remains a further escalation.
+For a precise evidence/validation-backed code change, prefer cheap implementation first. V4.5.1: breadth is not complexity. If Validator returns decompose, execute its bounded cheap slices; if it returns premium_probe, obtain fresh user approval and call the read-only bounded spawn_premium_probe before any default implementation. Broad default/Sonnet implementation requires a current PLAN-* with decision=default_required. Direct default without a PLAN is reserved for a localized root-known failure that materially survived cheap. Deep remains a further exceptional escalation.
 Treat cheap as a bounded-slice implementer, not a monolithic coworker. If a cheap turn returns CHEAP_TURN_GOVERNOR_HANDOFF, preserve its edits, validate the current slice, and continue/roll over cheap only for the exact remainder; do not restart broad discovery.
-Scout follow-ups are incremental by default: latest EVID/VALID packs are prior knowledge. Use forceFullRescan only when that evidence is actually invalidated. Instructions that name EVID-* or VALID-* are automatically hydrated from durable state; workers should never spend a turn saying a named pack is unavailable.
+Scout follow-ups are incremental by default: latest EVID/VALID/PLAN packs are prior knowledge. Use forceFullRescan only when that evidence is actually invalidated. Instructions that name EVID-*, VALID-*, or PLAN-* are automatically hydrated from durable state; workers should never spend a turn saying a named pack is unavailable.
 Routing codes describe the actual tier: route_cheap=cheap, route_validator=Validator, route_default=default/Sonnet, route_deep=deep. A fresh scope/architecture/workflow answer that resolved a Scout user_decision may be passed directly; do not create a fake route_default token for cheap.
 In multi-repo objectives, keep one primary edit repo and attach specs/sibling repos as supportingReadRoots/readRoots. Those roots are exposed only through read-only context_read and never imply edit permission.
 When the user authorizes a repeated bounded validation phase, prefer set_validation_authorization with exact capabilities and a task-level credit ceiling rather than repeated micro-decisions.
@@ -1714,7 +1718,7 @@ When the user changes to a materially different technical objective (for example
         newLaneReason: z.string().optional().describe("Required only when this task already has a non-scout worker and a new read-only review lane is intentionally requested."),
         plugins: z.array(z.string()).default([]).describe("Optional read-only review plugins, e.g. ui, security-owasp, performance, dry, functional, solid, repo-style."),
         readRoots: z.array(z.string()).default([]).describe("Explicit extra READ-ONLY supporting files/directories/sibling repos. Persisted onto the task and exposed only through context_read."),
-        forceFullRescan: z.boolean().default(false).describe("Normally false. When prior EVID/VALID packs exist, Scout runs incrementally instead of rediscovering stable facts. Set true only when prior evidence is known stale/corrupt."),
+        forceFullRescan: z.boolean().default(false).describe("Normally false. When prior EVID/VALID/PLAN packs exist, Scout runs incrementally instead of rediscovering stable facts. Set true only when prior evidence is known stale/corrupt."),
       }),
     },
     async ({ workspace, repo, taskId, taskTitle, objectiveKey, question, acceptanceCriteria, maxAiCredits, newLaneReason, plugins, readRoots, forceFullRescan }) => {
@@ -2917,7 +2921,7 @@ BUDGET
         newLaneReason: z.string().optional().describe("Required to create an additional worker lane when this task already has a worker session, e.g. explicit model escalation or independent review."),
         routingDecisionId: z.string().optional().describe("Resolved routing/user decision id. Cheap overrides use route_cheap. If Scout/Validator says user_decision, pass the ORIGINAL resolved fresh scope/architecture/workflow decision instead of creating a fake route_default token. Expensive tiers still require their own fresh escalation decision."),
         escalationContract: z.object({
-          sourcePackId: z.string().min(1).describe("Exact EVID-* or VALID-* pack that justifies the expensive lane."),
+          sourcePackId: z.string().min(1).describe("Exact EVID-*, VALID-*, or PLAN-* pack that justifies the expensive lane."),
           targetSymbols: z.array(z.string().min(1)).min(1),
           ownedPaths: z.array(z.string().min(1)).min(1),
           intendedSemanticChange: z.string().min(1),
@@ -3550,7 +3554,7 @@ ${attachedReadRoots.length ? "Use context_read for these supporting sources; the
 
 DURABLE EVIDENCE / VALIDATION PACKS:
 ${automaticPackContext}
-The pack contents above are attached automatically. Do not spend this fresh context claiming an EVID/VALID id is unavailable; continue from it and inspect only the delta.
+The pack contents above are attached automatically. Do not spend this fresh context claiming an EVID/VALID/PLAN id is unavailable; continue from it and inspect only the delta.
 ${workerRole === "scout" ? "SCOUT ROLLOVER MODE: prior evidence is the starting point. Re-investigate only facts invalidated by new changes or the focused follow-up; do not repeat broad archaeology." : ""}
 ${workerRole === "validator" ? "VALIDATOR ROLLOVER MODE (V4.5): prior VALIDATION_PACK is established delta evidence. Re-run the concrete failing/changed checks first; do not repeat an unchanged broad suite unless focused evidence invalidates it." : ""}
 
@@ -4096,7 +4100,7 @@ ${attachedReadRoots.length ? "Use context_read for these supporting sources; the
 
 DURABLE EVIDENCE / VALIDATION PACKS
 ${automaticPackContext}
-These packs are attached automatically. If FOLLOW-UP names an EVID-* or VALID-* id above, treat its content as present; do not spend a turn merely reporting that the pack is unavailable. Use it as prior evidence and inspect only the delta.
+These packs are attached automatically. If FOLLOW-UP names an EVID-*, VALID-*, or PLAN-* id above, treat its content as present; do not spend a turn merely reporting that the pack is unavailable. Use it as prior evidence and inspect only the delta.
 ${workerRole === "scout" ? "SCOUT CONTINUATION MODE: this is incremental investigation. Preserve stable conclusions from prior packs and inspect only the new question, changed code, contradiction, or unresolved gap. Do not re-map the whole repository." : ""}
 ${workerRole === "validator" ? "VALIDATOR CONTINUATION MODE (V4.5): prior VALIDATION_PACK is established delta evidence. Start with the exact changed/failing checks; avoid unchanged broad-suite repetition unless focused evidence requires expansion." : ""}
 
