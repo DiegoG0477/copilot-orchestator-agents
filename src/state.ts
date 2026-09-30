@@ -124,6 +124,7 @@ export type TaskState = {
   validationAuthorization?: ValidationAuthorization | null;
   rolloverAuthorization?: RolloverAuthorization | null;
   latestPremiumProbePackId?: string | null;
+  planRevisionRequired?: boolean;
   executionPolicy?: TaskExecutionPolicy | null;
   supportingReadRoots?: string[];
 };
@@ -544,6 +545,7 @@ export async function updateTask(input: {
   validationAuthorization?: ValidationAuthorization | null;
   rolloverAuthorization?: RolloverAuthorization | null;
   latestPremiumProbePackId?: string | null;
+  planRevisionRequired?: boolean;
   executionPolicy?: TaskExecutionPolicy | null;
   supportingReadRootsToAdd?: string[];
   supportingReadRootsToRemove?: string[];
@@ -590,6 +592,7 @@ export async function updateTask(input: {
   if (input.validationAuthorization !== undefined) task.validationAuthorization = input.validationAuthorization;
   if (input.rolloverAuthorization !== undefined) task.rolloverAuthorization = input.rolloverAuthorization;
   if (input.latestPremiumProbePackId !== undefined) task.latestPremiumProbePackId = input.latestPremiumProbePackId;
+  if (input.planRevisionRequired !== undefined) task.planRevisionRequired = input.planRevisionRequired;
   if (input.executionPolicy !== undefined) task.executionPolicy = input.executionPolicy;
   task.supportingReadRoots ||= [];
   for (const root of input.supportingReadRootsToAdd || []) {
@@ -796,7 +799,7 @@ export async function savePremiumProbePack(workspace: string | undefined, input:
     plan: input.plan,
   };
   await writeJson(path.join(p.premiumPlans, `${planId}.json`), value);
-  await updateTask({ workspace, id: input.taskId, latestPremiumProbePackId: planId });
+  await updateTask({ workspace, id: input.taskId, latestPremiumProbePackId: planId, planRevisionRequired: false });
   return value;
 }
 
@@ -869,6 +872,7 @@ export async function sprintContext(workspace?: string) {
       validationAuthorization: t.validationAuthorization || null,
       rolloverAuthorization: t.rolloverAuthorization || null,
       latestPremiumProbePackId: t.latestPremiumProbePackId || null,
+      planRevisionRequired: Boolean(t.planRevisionRequired),
       executionPolicy: t.executionPolicy || null,
       constraints: t.constraints || [],
       approvedScopeChanges: t.approvedScopeChanges || [],
@@ -878,7 +882,7 @@ export async function sprintContext(workspace?: string) {
       workerSessions: t.workerSessions,
       latestResult: t.latestResult,
     })),
-    blocked: blocked.map((t) => ({ id: t.id, objectiveKey: t.objectiveKey || null, workKind: t.workKind || "mixed", title: t.title, requirementVersion: t.requirementVersion || 1, validationAuthorization: t.validationAuthorization || null, rolloverAuthorization: t.rolloverAuthorization || null, latestPremiumProbePackId: t.latestPremiumProbePackId || null, executionPolicy: t.executionPolicy || null, reason: t.blockedReason })),
+    blocked: blocked.map((t) => ({ id: t.id, objectiveKey: t.objectiveKey || null, workKind: t.workKind || "mixed", title: t.title, requirementVersion: t.requirementVersion || 1, validationAuthorization: t.validationAuthorization || null, rolloverAuthorization: t.rolloverAuthorization || null, latestPremiumProbePackId: t.latestPremiumProbePackId || null, planRevisionRequired: Boolean(t.planRevisionRequired), executionPolicy: t.executionPolicy || null, reason: t.blockedReason })),
     recentlyCompleted: completed.map((t) => ({ id: t.id, objectiveKey: t.objectiveKey || null, workKind: t.workKind || "mixed", title: t.title, requirementVersion: t.requirementVersion || 1, latestValidationPackId: t.latestValidationPackId || null, latestResult: t.latestResult, latestCredits: t.latestCredits })),
     supervisorBindings: sprint.supervisorBindings.slice(-8),
   };
