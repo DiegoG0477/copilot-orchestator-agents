@@ -1,23 +1,36 @@
 ---
 name: orch-trace
-description: Export a compact Copilot Orchestrator performance trace from the last, previous, or Nth previous marked user work message.
+description: Export Copilot Orchestrator performance traces by user message OR across an entire durable task/objective.
 ---
 
-Use only the `copilot-workers` MCP.
+Use only the `copilot-workers` MCP. Diagnostic only: never call `mark_supervisor_turn` and never launch workers.
 
-1. Call `project_context` to obtain the current workspace.
-2. DO NOT call `mark_supervisor_turn`; this diagnostic request must not create a new work-message boundary.
-3. Parse the invocation:
-   - `last`, empty, or `1` => `messagesBack=1`
-   - `previous`, `prev`, or `2` => `messagesBack=2`
-   - integer N => `messagesBack=N`
-4. Call `session_trace(workspace=..., messagesBack=N, detail="compact", includeResults=false)`.
-5. Return the trace structure essentially verbatim so it can be pasted into another analysis session.
-6. For "full"/"verbose", use `detail="full"`. Set `includeResults=true` only when the user explicitly asks for result excerpts.
-7. Do not start workers, tests, or any AI-backed operation.
+Parse the invocation:
+
+Message scope:
+- empty, `last`, `1` => `session_trace(messagesBack=1)`
+- `previous`, `prev`, `2` => `session_trace(messagesBack=2)`
+- integer N => `session_trace(messagesBack=N)`
+
+Task/objective scope:
+- `task GT-001` => `task_trace(taskId="GT-001")`
+- `objective pausas-genericas-modelo` => `task_trace(objectiveKey="pausas-genericas-modelo")`
+
+Detail:
+- default => `detail="compact", includeResults=false`
+- `full` or `verbose` => `detail="full", includeResults=true`
+- `full no-results` => `detail="full", includeResults=false`
+
+Important semantics:
+- Message scope covers only runs between one supervisor-turn marker and the next.
+- Task scope ignores message markers and includes EVERY persisted worker run whose taskId matches the durable task, across rollovers, corrections, compactions and multiple user messages.
+- In V4.5.2, `full` includes result excerpts (up to 8k chars per run), token/cache/tool breakdown and repair/planner telemetry. It is not a raw terminal transcript.
+- If the user is analyzing 30–100+ minutes of one engineering task, prefer `task ... full` rather than guessing a large messagesBack number.
+
+Return the trace essentially verbatim so it can be pasted into another analysis session.
 
 Examples:
 - `$orch-trace last`
-- `$orch-trace previous`
-- `$orch-trace 3`
-- `$orch-trace 2 full`
+- `$orch-trace 3 full`
+- `$orch-trace task GT-001 full`
+- `$orch-trace objective pausas-genericas-modelo full`
