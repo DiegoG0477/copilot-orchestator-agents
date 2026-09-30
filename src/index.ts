@@ -1635,6 +1635,28 @@ COST TARGET
         const usageAfter = await safeUsageSnapshot(session);
         const telemetry = telemetryCollector.finish(usageBefore, usageAfter);
         const answer = clip(response?.data?.content ?? null, 14000);
+        const parsedFinalCoverage = finalValidation ? parseFinalCoverage(answer) : null;
+        let finalCoverage: any = null;
+        if (parsedFinalCoverage) {
+          const currentVersion = durableTask.requirementVersion || 1;
+          const exactIndexes = parsedFinalCoverage.criteria.map((x) => x.index).sort((a, b) => a - b);
+          const expectedIndexes = durableTask.acceptanceCriteria.map((_, i) => i + 1);
+          const structurallyComplete =
+            parsedFinalCoverage.requirementVersion === currentVersion &&
+            exactIndexes.length === expectedIndexes.length &&
+            exactIndexes.every((value, i) => value === expectedIndexes[i]);
+          if (structurallyComplete) {
+            finalCoverage = {
+              requirementVersion: currentVersion,
+              criteria: parsedFinalCoverage.criteria
+                .sort((a, b) => a.index - b.index)
+                .map((item) => ({
+                  ...item,
+                  criterion: durableTask!.acceptanceCriteria[item.index - 1],
+                })),
+            };
+          }
+        }
         const validation = await saveValidationPack(workspace, {
           taskId: durableTask.id,
           sessionId,
@@ -1643,6 +1665,7 @@ COST TARGET
           content: answer,
           usage: compactTelemetry(telemetry),
           recommendedAction: parseValidationDecision(answer),
+          finalCoverage,
         });
 
         await upsertWorker(workspace, {
@@ -1703,6 +1726,8 @@ COST TARGET
           evidencePackId: scoutEvidence?.id || null,
           validationPackId: validation.id,
           recommendedAction: validation.recommendedAction,
+          finalValidation,
+          finalCoverageComplete: Boolean(validation.finalCoverage),
           validationAuthorization: validationAuthorization.auth ? {
             enabled: true,
             spentBeforeTurn: validationAuthorization.spent,
