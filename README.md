@@ -98,6 +98,57 @@ Compact traces include:
 Raw worker answers are omitted by default. Use `full` for token/cache/tool detail; result excerpts remain opt-in.
 
 
+### Global Copilot usage report
+
+V4.5 also adds a project-independent usage view across every orchestrator workspace under `ORCHESTRATOR_SPRINTS_ROOT`.
+
+New local/free MCP tool:
+
+```text
+global_usage
+```
+
+Installed commands:
+
+```text
+Antigravity
+/orch-usage
+/orch-usage 2026-09-30
+/orch-usage 7d
+/orch-usage 30d
+/orch-usage 2026-09
+/orch-usage 2026-09 full
+
+Codex
+$orch-usage
+$orch-usage 2026-09-30
+$orch-usage 7d
+$orch-usage 30d
+$orch-usage 2026-09
+$orch-usage 2026-09 full
+```
+
+Semantics:
+- empty/day/today: current local calendar day;
+- `YYYY-MM-DD`: one explicit day;
+- `7d`: inclusive rolling 7-day window;
+- `30d`: inclusive rolling 30-day window;
+- `YYYY-MM`: day 01 through the actual last day of that calendar month;
+- `full`: include all task/session detail for a multi-day range.
+
+A daily report includes:
+- total AI credits, model calls, tools and duration;
+- credits by actual telemetry model, role and profile;
+- sprint/workspace details;
+- task totals;
+- physical worker-session totals;
+- supervisor-turn boundaries.
+
+Multi-day reports include a row/object for every calendar day (including zero-use days) with total credits, per-model credits and workspace distribution, plus range totals, top tasks/sessions, average credits per active day, calendar-day average and the peak day.
+
+The command optionally attaches the current Copilot account quota snapshot. Historical attribution is intentionally based on local orchestrator run telemetry: **Copilot usage outside this MCP is not attributed to projects/days/models by this report**.
+
+
 
 ## Architecture
 
