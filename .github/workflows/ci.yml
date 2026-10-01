@@ -25,7 +25,13 @@ jobs:
         run: npm ci
 
       - name: Install immutable system toolchain for protected execution
-        run: sudo apt-get update && sudo apt-get install -y --reinstall bubblewrap nodejs npm
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap npm
+          # Hosted images make /usr/share writable for provisioning. The worker
+          # contract requires immutable toolchain parents, including npm's.
+          sudo chown root:root /usr/share
+          sudo chmod 0755 /usr/share
 
       - name: Typecheck, build and all regressions
         run: npm test
