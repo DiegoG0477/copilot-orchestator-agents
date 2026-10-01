@@ -32,6 +32,13 @@ jobs:
           # contract requires immutable toolchain parents, including npm's.
           sudo chown root:root /usr/share
           sudo chmod 0755 /usr/share
+          # The preinstalled Temurin JDK is also writable by the runner. Keep
+          # the installed compiler, but make its tree and parents immutable.
+          protected_jdk="$(dirname "$(dirname "$(readlink -f /usr/bin/javac)")")"
+          sudo chown -R root:root "$protected_jdk"
+          sudo chmod -R go-w "$protected_jdk"
+          sudo chown root:root /usr/lib/jvm
+          sudo chmod 0755 /usr/lib/jvm
 
       - name: Typecheck, build and all regressions
         run: npm test
