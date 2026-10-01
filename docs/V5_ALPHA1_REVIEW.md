@@ -1,5 +1,7 @@
 # V5-alpha.1 / 1.5.1 — cobertura de mejoras.md
 
+Documento histórico de alpha.1. La segunda revisión y los contratos vigentes están en [V5_ALPHA2_REVIEW.md](V5_ALPHA2_REVIEW.md).
+
 Patch de la revisión local de V5-alpha (HEAD revisado `19cb275`). La corrección se ejecuta en el control plane y en los handlers; los prompts no sustituyen las guardas.
 
 | Hallazgo | Implementación | Prueba |

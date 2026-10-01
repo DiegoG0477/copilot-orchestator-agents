@@ -1,9 +1,11 @@
-# Copilot Orchestrator V5-alpha.1
+# Copilot Orchestrator V5-alpha.2
 
 
 A technology-agnostic MCP control plane for delegating coding work from a lightweight supervisor (Antigravity or Codex) to autonomous GitHub Copilot workers.
 
-## V5-alpha.1 / 1.5.1 — estabilización y context engineering
+## V5-alpha.2 / 1.5.2 — segunda revisión de seguridad y ejecución
+
+Cierra wrappers genéricos de comandos y DEC stale. Source es readonly en exec; `source_edit` publica bytes completos con SHA previo. Los builds pueden usar outputDirs privados descartables y cachés por tarea, manteniendo planningRequired tras revisiones locales y artefactos aislados por task. Reutilización de hashes con metadata completa y mediciones del sandbox/capture. [Cobertura y límites de la segunda revisión](docs/V5_ALPHA2_REVIEW.md).
 
 La implementación sigue el diseño técnico de `ref/copilot_orchestrator_v4531_v5_architecture_technical_design.md`: fixes primero, después cápsulas, artifacts, insights, PatchGraph, routing determinista y supervisión sparse.
 

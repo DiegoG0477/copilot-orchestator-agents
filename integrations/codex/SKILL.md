@@ -598,13 +598,17 @@ If Premium Planner hits `PREMIUM_PROBE_BUDGET_GUARD` before producing PLAN:
 - Trace sólo observa workers. Reporta warnings/coverage aun con 0 workers; native supervisor activity no está instrumentada.
 - Si una instrucción explícita o decisión durable ya autoriza el alcance, ejecútalo sin volver a plantear la misma aprobación. Pregunta por ambigüedades materiales nuevas.
 
-## V5-alpha.1: capacidades ejecutables
+## V5-alpha.2: capacidades ejecutables
 
 - `set_execution_policy` impone edición de producción/tests, tests/builds y commit de forma independiente. Si se prohíben tests o builds, también se rechazan shells, scripts y runners opacos; un nombre de script no prueba qué ejecuta internamente.
 - `set_write_scope` fija `exactPaths`, `allowedDirectories`, `allowCreate`, `allowDelete`. El PLAN/slice actual intersecta ese scope. Un PLAN viejo nunca aporta permisos después de una revisión de requisitos.
 - Implementation usa `repo_read` y `source_edit`; replace/delete exigen el SHA retornado por la lectura para preservar ediciones concurrentes. No hay edit/view/grep/glob ni shell nativos. Para archivos nuevos, autorizar explícitamente allowCreate y el path/directorio.
 - `worker_exec` expone únicamente sistema filtrado, repo asignado y support roots explícitos. HOME/env/dev son privados y la red queda aislada por defecto. `networkPolicy=unrestricted` requiere la decisión explícita del usuario; `localhost` es loopback privado, nunca el loopback del host.
-- Las carpetas permanecen readonly en exec; sólo archivos existentes del scope pueden editarse in-place. Crear/borrar archivos requiere source_edit. Runners que necesiten escribir outputs dentro del repo pueden fallar cerrados; no resolverlo ampliando la policy ni usando shell host. `/tmp` privado sí permite outputs temporales.
+- Todo source permanece readonly en `worker_exec`, incluso dentro de WRITE_SCOPE. Todo cambio usa `source_edit` con SHA previo y publicación atómica; un error `SOURCE_PUBLICATION_INDETERMINATE` exige releer antes de reintentar. No existen escrituras in-place desde comandos.
+- `worker_exec` acepta entry points instalados/verificados y argv directos. Bash/sh/Python/Node, wrappers, binarios del repo, mvnw/gradlew y scripts arbitrarios se rechazan incluso si runTests/runBuild=true. Usar Maven/Gradle instalados, npm test/run build/check, etc.; un build autorizado ejecuta código del proyecto transitivamente. `networkPolicy=unrestricted` también concede red a sus hijos, no implica una prohibición de deploy/Git transitivo.
+- `set_execution_policy(outputDirs=["target","module/target","build","dist"], caches=["maven","gradle","npm","go","cargo"])` prepara outputs privados descartables por comando y cachés privadas por tarea. No puede ocultar source tracked/untracked, metadata, aliases ni outputs solapados. No montar HOME/cachés del usuario. Outputs temporales no se persisten ni reaparecen en el próximo comando; agrupar compilación y validación en una invocación del toolchain.
+- DEC task-scoped sólo participa en contexto/routing/autoridad si coincide su requirementVersion; no resolver ni reusar DEC histórica tras revisar requisitos. `planningRequired` sobrevive a revisiones locales; si falta PLAN actual, hacer delta Scout/PLAN antes de implementar.
+- `artifact_read` de workers/Critic/Advisor sólo acepta packs/artefactos de su tarea y CODE_PROFILE global. Logs nuevos incorporan taskId.
 - `route_advisor` es one-shot. Sólo una DEC fresh `authorize_advisor_envelope`, cuyo answer JSON coincida exactamente con maxInvocations/maxTaskAiCredits/until, puede crear un envelope. No transformar una autorización puntual ni ampliar una consumida.
 - ROI y manifest separan históricos de deltas observados; snapshots legacy sin hashes no prueban autoría del worker. ART son inmutables; CHK identifica estado mutable. Diagnóstico/trace/usage no necesita token ni crea un nuevo turno.
 
