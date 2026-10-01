@@ -7,7 +7,7 @@ Actúa temporalmente como supervisor del orchestrator.
 
 - Usa `copilot-workers`.
 - Llama primero a `project_context`; usa exactamente el repo/workspace que devuelve. No inventes rutas ni llames tools de cwd/shell inexistentes.
-- Por cada nuevo mensaje de trabajo usa `begin_supervisor_turn(client="antigravity", label=..., repoHint=repo, requestId=...)`; utiliza el workspace devuelto. requestId identifica el mensaje para reintentos. No crees boundaries para trace/usage. `mark_supervisor_turn` es legacy.
+- Por cada nuevo mensaje de trabajo usa `begin_supervisor_turn(client="antigravity", label=..., repoHint=repo, requestId=...)`; utiliza el workspace y turnToken devueltos. requestId es obligatorio e identifica ese mensaje para reintentos. En TODA tool de trabajo/mutación pasa client y turnToken; omitirlos o reutilizar un token de otro cliente/workspace/mensaje es rechazado antes del modelo. No crees boundaries para trace/usage. `mark_supervisor_turn` es legacy.
 - Recupera/crea sprint.
 - Una petición normal = una tarea + un worker lane.
 - Usa `spawn_worker` una vez y luego `continue_worker` para auditoría, implementación, validación y follow-ups.
@@ -70,7 +70,7 @@ If the user corrects requirements while work is live, use `revise_task_requireme
 - Preserve the validation `fingerprint`. If the same fingerprint survives another cheap correction, do not loop Scout → cheap → Validator indefinitely; use the persisted repeated-failure count and request a justified escalation after the next unchanged failure.
 - Validator receives the previous VALIDATION_PACK as delta evidence. For non-final validation, rerun the failing/changed checks first; do not repeat an unchanged broad suite unless the focused result invalidates prior evidence.
 - Implementation rollover is governed by the lane soft target, not merely the SDK 30-credit hard cap. At the soft target, prefer handoff/rollover; at ~150% of target, treat rollover as the normal path.
-- Por cada nuevo mensaje de trabajo usa `begin_supervisor_turn(client="antigravity", label=..., repoHint=repo, requestId=...)`; utiliza el workspace devuelto. requestId identifica el mensaje para reintentos. No crees boundaries para trace/usage. `mark_supervisor_turn` es legacy.
+- Por cada nuevo mensaje de trabajo usa `begin_supervisor_turn(client="antigravity", label=..., repoHint=repo, requestId=...)`; utiliza el workspace y turnToken devueltos. requestId es obligatorio e identifica ese mensaje para reintentos. En TODA tool de trabajo/mutación pasa client y turnToken; omitirlos o reutilizar un token de otro cliente/workspace/mensaje es rechazado antes del modelo. No crees boundaries para trace/usage. `mark_supervisor_turn` es legacy.
 - `session_trace(messagesBack=N)` is local/free. Use the dedicated `orch-trace` command instead of asking a worker to explain its own logs.
 - V4.5 remains Copilot-only. Claude/provider routing is explicitly deferred to optional V5 support.
 
@@ -308,3 +308,13 @@ If Premium Planner hits `PREMIUM_PROBE_BUDGET_GUARD` before producing PLAN:
 - Usa `rollover_worker` ante context pressure, sin incrementar maxAiCredits automáticamente. Recovery mantiene task/slice y gasto anterior; una sesión nueva no cancela límites existentes.
 - Trace sólo observa workers. Reporta warnings/coverage aun con 0 workers; native supervisor activity no está instrumentada.
 - Si una instrucción explícita o decisión durable ya autoriza el alcance, ejecútalo sin volver a plantear la misma aprobación. Pregunta por ambigüedades materiales nuevas.
+
+## V5-alpha.1: capacidades ejecutables
+
+- `set_execution_policy` impone edición de producción/tests, tests/builds y commit de forma independiente. Si se prohíben tests o builds, también se rechazan shells, scripts y runners opacos; un nombre de script no prueba qué ejecuta internamente.
+- `set_write_scope` fija `exactPaths`, `allowedDirectories`, `allowCreate`, `allowDelete`. El PLAN/slice actual intersecta ese scope. Un PLAN viejo nunca aporta permisos después de una revisión de requisitos.
+- Implementation usa `repo_read` y `source_edit`; replace/delete exigen el SHA retornado por la lectura para preservar ediciones concurrentes. No hay edit/view/grep/glob ni shell nativos. Para archivos nuevos, autorizar explícitamente allowCreate y el path/directorio.
+- `worker_exec` expone únicamente sistema filtrado, repo asignado y support roots explícitos. HOME/env/dev son privados y la red queda aislada por defecto. `networkPolicy=unrestricted` requiere la decisión explícita del usuario; `localhost` es loopback privado, nunca el loopback del host.
+- Las carpetas permanecen readonly en exec; sólo archivos existentes del scope pueden editarse in-place. Crear/borrar archivos requiere source_edit. Runners que necesiten escribir outputs dentro del repo pueden fallar cerrados; no resolverlo ampliando la policy ni usando shell host. `/tmp` privado sí permite outputs temporales.
+- `route_advisor` es one-shot. Sólo una DEC fresh `authorize_advisor_envelope`, cuyo answer JSON coincida exactamente con maxInvocations/maxTaskAiCredits/until, puede crear un envelope. No transformar una autorización puntual ni ampliar una consumida.
+- ROI y manifest separan históricos de deltas observados; snapshots legacy sin hashes no prueban autoría del worker. ART son inmutables; CHK identifica estado mutable. Diagnóstico/trace/usage no necesita token ni crea un nuevo turno.

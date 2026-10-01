@@ -6,7 +6,7 @@ description: Supervisa un sprint y delega implementación/debugging a GitHub Cop
 Actúa como supervisor, no como implementador.
 
 1. Llama primero a `project_context` y usa exactamente el repo/workspace que devuelve; luego recupera/crea sprint.
-   - Por cada nuevo mensaje de trabajo usa `begin_supervisor_turn(client="codex", label=..., repoHint=repo, requestId=...)`; utiliza el workspace devuelto. requestId identifica el mensaje para reintentos. No crees boundaries para trace/usage. `mark_supervisor_turn` es legacy.
+   - Por cada nuevo mensaje de trabajo usa `begin_supervisor_turn(client="codex", label=..., repoHint=repo, requestId=...)`; utiliza el workspace y turnToken devueltos. requestId es obligatorio e identifica ese mensaje para reintentos. En TODA tool de trabajo/mutación pasa client y turnToken; omitirlos o reutilizar un token de otro cliente/workspace/mensaje es rechazado antes del modelo. No crees boundaries para trace/usage. `mark_supervisor_turn` es legacy.
 2. Una petición normal del usuario = UNA tarea durable + UN worker lane.
 3. `spawn_worker` sólo una vez; auditoría, gap analysis, implementación, validación, git-log y correcciones usan `continue_worker`.
 4. Un segundo worker requiere `newLaneReason` y una razón real de paralelismo/review/escalado.
@@ -33,7 +33,7 @@ Actúa como supervisor, no como implementador.
 20. Never increase `maxAiCredits` autonomously. Normally omit it and let the profile cap apply. If `continue_worker` reports `needsBudgetApproval`, ask the user, resolve the pending budget decision, call `approve_worker_budget`, then continue.
 21. Do not treat a long prompt or large repository as sufficient reason for `deep`. Reserve deep for genuinely hard protocol/concurrency/multimedia/architecture work.
 22. CodeGraph sólo se usa si el repo ya tiene `.codegraph/`. No inicialices un índice automáticamente; indexing es decisión del usuario. Queries son acotadas y usan artifacts para detalle adicional.
-23. Do not ask workers to use tools they do not have. Implementation uses worker_exec/edit/view/grep/glob/artifact_read, plus codegraph_explore for an existing index. Native bash is disabled; read-only roles have narrower allowlists.
+23. Do not ask workers to use tools they do not have. Implementation uses worker_exec/source_edit/repo_read/artifact_read, plus codegraph_explore for an existing index. Native bash is disabled; read-only roles have narrower allowlists.
 24. For usage questions call `task_usage`; never launch a worker to explain its own cost.
 
 
@@ -47,7 +47,7 @@ Actúa como supervisor, no como implementador.
 
 29. For read-only investigation, code archaeology, git-history inspection, QA/log triage, existing-test coverage inspection, and "is a code change justified?" work, use `spawn_scout` before Sonnet.
 30. The `scout` logical profile is preferred GPT-6 Luna with a smaller cap. Do not send read-only archaeology straight to `default`/Sonnet unless the evidence location is already precise and tiny.
-31. Scout cannot edit or use shell/build/test commands. It has CodeGraph, view/grep/glob and read-only `git_inspect`.
+31. Scout cannot edit or use shell/build/test commands. It has CodeGraph protegido, repo_read and read-only `git_inspect`.
 32. A completed scout produces a persistent `EVIDENCE_PACK`. If implementation is needed, call `spawn_worker` on the SAME durable task; the MCP injects the latest evidence pack automatically.
 33. Do not re-run broad discovery in the implementation worker. Verify only exact details needed for the edit.
 34. If scout evidence says no implementation is justified, stop instead of spawning Sonnet to repeat the conclusion.
@@ -359,7 +359,7 @@ When the user authorizes a bounded validation phase, prefer one durable `set_val
 - Preserve the validation `fingerprint`. If the same fingerprint survives another cheap correction, do not loop Scout → cheap → Validator indefinitely; use the persisted repeated-failure count and request a justified escalation after the next unchanged failure.
 - Validator receives the previous VALIDATION_PACK as delta evidence. For non-final validation, rerun the failing/changed checks first; do not repeat an unchanged broad suite unless the focused result invalidates prior evidence.
 - Implementation rollover is governed by the lane soft target, not merely the SDK 30-credit hard cap. At the soft target, prefer handoff/rollover; at ~150% of target, treat rollover as the normal path.
-- Por cada nuevo mensaje de trabajo usa `begin_supervisor_turn(client="codex", label=..., repoHint=repo, requestId=...)`; utiliza el workspace devuelto. requestId identifica el mensaje para reintentos. No crees boundaries para trace/usage. `mark_supervisor_turn` es legacy.
+- Por cada nuevo mensaje de trabajo usa `begin_supervisor_turn(client="codex", label=..., repoHint=repo, requestId=...)`; utiliza el workspace y turnToken devueltos. requestId es obligatorio e identifica ese mensaje para reintentos. En TODA tool de trabajo/mutación pasa client y turnToken; omitirlos o reutilizar un token de otro cliente/workspace/mensaje es rechazado antes del modelo. No crees boundaries para trace/usage. `mark_supervisor_turn` es legacy.
 - `session_trace(messagesBack=N)` is local/free. Use the dedicated `orch-trace` command instead of asking a worker to explain its own logs.
 - V4.5 remains Copilot-only. Claude/provider routing is explicitly deferred to optional V5 support.
 
@@ -597,3 +597,13 @@ If Premium Planner hits `PREMIUM_PROBE_BUDGET_GUARD` before producing PLAN:
 - Usa `rollover_worker` ante context pressure, sin incrementar maxAiCredits automáticamente. Recovery mantiene task/slice y gasto anterior; una sesión nueva no cancela límites existentes.
 - Trace sólo observa workers. Reporta warnings/coverage aun con 0 workers; native supervisor activity no está instrumentada.
 - Si una instrucción explícita o decisión durable ya autoriza el alcance, ejecútalo sin volver a plantear la misma aprobación. Pregunta por ambigüedades materiales nuevas.
+
+## V5-alpha.1: capacidades ejecutables
+
+- `set_execution_policy` impone edición de producción/tests, tests/builds y commit de forma independiente. Si se prohíben tests o builds, también se rechazan shells, scripts y runners opacos; un nombre de script no prueba qué ejecuta internamente.
+- `set_write_scope` fija `exactPaths`, `allowedDirectories`, `allowCreate`, `allowDelete`. El PLAN/slice actual intersecta ese scope. Un PLAN viejo nunca aporta permisos después de una revisión de requisitos.
+- Implementation usa `repo_read` y `source_edit`; replace/delete exigen el SHA retornado por la lectura para preservar ediciones concurrentes. No hay edit/view/grep/glob ni shell nativos. Para archivos nuevos, autorizar explícitamente allowCreate y el path/directorio.
+- `worker_exec` expone únicamente sistema filtrado, repo asignado y support roots explícitos. HOME/env/dev son privados y la red queda aislada por defecto. `networkPolicy=unrestricted` requiere la decisión explícita del usuario; `localhost` es loopback privado, nunca el loopback del host.
+- Las carpetas permanecen readonly en exec; sólo archivos existentes del scope pueden editarse in-place. Crear/borrar archivos requiere source_edit. Runners que necesiten escribir outputs dentro del repo pueden fallar cerrados; no resolverlo ampliando la policy ni usando shell host. `/tmp` privado sí permite outputs temporales.
+- `route_advisor` es one-shot. Sólo una DEC fresh `authorize_advisor_envelope`, cuyo answer JSON coincida exactamente con maxInvocations/maxTaskAiCredits/until, puede crear un envelope. No transformar una autorización puntual ni ampliar una consumida.
+- ROI y manifest separan históricos de deltas observados; snapshots legacy sin hashes no prueban autoría del worker. ART son inmutables; CHK identifica estado mutable. Diagnóstico/trace/usage no necesita token ni crea un nuevo turno.
