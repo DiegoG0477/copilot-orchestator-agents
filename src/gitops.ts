@@ -1,7 +1,49 @@
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
-import { listGitOperations, recordGitOperation } from "./state.js";
+import { listGitOperations, recordGitOperation, loadSprint, loadTask } from "./state.js";
+import { serialized } from "./failures.js";
+
+// Only exact, single-use, message-only amendments and soft resets are supported.
+// Hard reset, arbitrary rebase scripts and force push remain unavailable.
+export async function authorizedHistoryOperation(input: {
+  workspace?: string; taskId: string; repo: string; decisionId: string;
+  operation: "reset_soft" | "amend_message"; expectedHead: string; target?: string; message?: string;
+}) {
+  const repo = repoRoot(input.repo);
+  return serialized(`git:${repo}`, async () => {
+    if (input.operation === "reset_soft" && (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(input.target || "") || input.message != null)) throw new Error("Soft reset requires an exact full target commit SHA and no message.");
+    if (input.operation === "amend_message" && input.target != null) throw new Error("Message amendment cannot have a reset target.");
+    const task = await loadTask(input.workspace, input.taskId);
+    if (!task || repoRoot(task.repo || "") !== repo) throw new Error("History operation must belong to the task repository.");
+    const decision = (await loadSprint(input.workspace))?.pendingDecisions?.find(d => d.id === input.decisionId);
+    if (!decision || decision.taskId !== task.id || decision.category !== "git" || decision.status !== "resolved" || !decision.freshUserReplyConfirmed || decision.resolutionCode !== "authorize_git_history") throw new Error("Exact fresh Git authorization required.");
+    let authorization: any;
+    try { authorization = JSON.parse(decision.answer || ""); } catch { throw new Error("Git authorization answer must be structured JSON."); }
+    if (authorization.operation !== input.operation || authorization.expectedHead !== input.expectedHead || authorization.repo !== repo || authorization.target !== (input.target ?? null) || authorization.message !== (input.message ?? null) || !(Date.parse(authorization.until) > Date.now())) throw new Error("Git authorization does not match operation/repo/HEAD/target/message or has expired.");
+    if ((await listGitOperations(input.workspace, input.taskId)).some(op => op.kind === "history" && op.data.decisionId === input.decisionId)) throw new Error("Git authorization already consumed.");
+    const previousHead = requireExpectedHead(repo, input.expectedHead);
+    requireCleanIndex(repo);
+    if (git(repo, ["status", "--porcelain"])) throw new Error("History operations require a clean worktree including untracked files.");
+    const backupRef = `refs/orchestrator/backups/${createHash("sha256").update(input.decisionId).digest("hex").slice(0, 16)}`;
+    const previousTree = git(repo, ["rev-parse", "HEAD^{tree}"]);
+    const previousParents = git(repo, ["show", "-s", "--format=%P", "HEAD"]);
+    const target = input.operation === "reset_soft" ? git(repo, ["rev-parse", `${input.target}^{commit}`]) : null;
+    if (target && gitExit(repo, ["merge-base", "--is-ancestor", target, previousHead]) !== 0) throw new Error("Soft reset target must be an ancestor of expected HEAD.");
+    if (input.operation === "amend_message" && !input.message?.trim()) throw new Error("Amend message is empty.");
+    git(repo, ["update-ref", backupRef, previousHead, "0".repeat(previousHead.length)]);
+    // Reserve before mutation: a crash cannot replay the same authorization.
+    const receipt = await recordGitOperation(input.workspace, { taskId: task.id, kind: "history", repo,
+      data: { decisionId: input.decisionId, operation: input.operation, previousHead, target, backupRef, status: "reserved" } });
+    if (target) git(repo, ["reset", "--soft", target]);
+    else git(repo, ["-c", "core.hooksPath=/dev/null", "commit", "--amend", "--only", "-m", input.message!]);
+    const currentHead = head(repo);
+    if ((target && currentHead !== target) || git(repo, ["write-tree"]) !== previousTree || gitExit(repo, ["diff", "--quiet"]) !== 0 || (!target && (git(repo, ["rev-parse", "HEAD^{tree}"]) !== previousTree || git(repo, ["show", "-s", "--format=%P", "HEAD"]) !== previousParents))) throw new Error(`Git postcondition failed; restore from ${backupRef}.`);
+    await recordGitOperation(input.workspace, { taskId: task.id, kind: "history", repo,
+      data: { decisionId: input.decisionId, operation: input.operation, previousHead, currentHead, backupRef, status: "verified", reservationId: receipt.id } });
+    return { receiptId: receipt.id, previousHead, currentHead, backupRef, verified: true };
+  });
+}
 
 type PatchInput = { path: string; patch: string };
 type PushTagInput = { name: string; expectedCommit: string };
@@ -12,6 +54,7 @@ function git(repo: string, args: string[], input?: string) {
     stdio: ["pipe", "pipe", "pipe"],
     input,
     maxBuffer: 32 * 1024 * 1024,
+    timeout: 60000,
   }).trim();
 }
 
@@ -35,6 +78,7 @@ function head(repo: string) {
 }
 
 function requireExpectedHead(repo: string, expectedHead: string) {
+  if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(expectedHead)) throw new Error("expectedHead must be an exact full commit SHA, not a symbolic ref.");
   const actual = head(repo);
   const expected = git(repo, ["rev-parse", `${expectedHead}^{commit}`]);
   if (actual !== expected) throw new Error(`HEAD changed: expected ${expected}, found ${actual}. Re-run git_prepare_commit against the current repository state.`);
@@ -93,7 +137,7 @@ function validateBranch(repo: string, branch: string) {
   return branch;
 }
 
-export async function prepareScopedCommit(input: {
+async function prepareScopedCommitInternal(input: {
   workspace?: string;
   taskId: string;
   repo: string;
@@ -167,7 +211,7 @@ export async function prepareScopedCommit(input: {
   };
 }
 
-export async function commitScoped(input: {
+async function commitScopedInternal(input: {
   workspace?: string;
   taskId: string;
   repo: string;
@@ -209,7 +253,7 @@ export async function commitScoped(input: {
   return { receiptId: receipt.id, repo, previousHead: expectedHead, commit, subject, paths: prep.data.paths || [] };
 }
 
-export async function tagAnnotated(input: {
+async function tagAnnotatedInternal(input: {
   workspace?: string;
   taskId: string;
   repo: string;
@@ -245,7 +289,7 @@ function lsRemote(repo: string, remote: string, refs: string[]) {
   return map;
 }
 
-export async function pushScoped(input: {
+async function pushScopedInternal(input: {
   workspace?: string;
   taskId: string;
   repo: string;
@@ -354,4 +398,20 @@ export async function releaseReceipt(input: {
       pushes: ops.filter((o) => o.kind === "push").map((o) => o.data),
     },
   };
+}
+
+export async function prepareScopedCommit(...args: Parameters<typeof prepareScopedCommitInternal>) {
+  return serialized(`git:${repoRoot(args[0].repo)}`, () => prepareScopedCommitInternal(...args));
+}
+
+export async function commitScoped(...args: Parameters<typeof commitScopedInternal>) {
+  return serialized(`git:${repoRoot(args[0].repo)}`, () => commitScopedInternal(...args));
+}
+
+export async function tagAnnotated(...args: Parameters<typeof tagAnnotatedInternal>) {
+  return serialized(`git:${repoRoot(args[0].repo)}`, () => tagAnnotatedInternal(...args));
+}
+
+export async function pushScoped(...args: Parameters<typeof pushScopedInternal>) {
+  return serialized(`git:${repoRoot(args[0].repo)}`, () => pushScopedInternal(...args));
 }

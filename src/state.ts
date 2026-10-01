@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, readdir, writeFile, appendFile, stat } from "node:fs/promises";
+import { mkdir, readFile, readdir, writeFile, appendFile, stat, rename } from "node:fs/promises";
 import path from "node:path";
+import { recordFailure, parseStopScope, serialized } from "./failures.js";
 
 export type TaskStatus = "planned" | "active" | "blocked" | "completed" | "cancelled";
 export type TaskWorkKind = "investigation" | "validation" | "documentation" | "implementation" | "mixed";
@@ -121,6 +122,10 @@ export type TaskExecutionPolicy = {
 
 
 export type TaskState = {
+  advisorAuthorization?: {
+    enabled: boolean; maxInvocations: number; maxTaskAiCredits: number; until: string;
+    note: string; decisionId: string; grantedAt: string;
+  } | null;
   id: string;
   title: string;
   goal: string;
@@ -153,6 +158,8 @@ export type TaskState = {
 };
 
 export type WorkerState = {
+  contextAiCreditsSpent?: number;
+  recoveredFromSessionId?: string | null;
   sessionId: string;
   taskId?: string | null;
   repo: string;
@@ -166,7 +173,7 @@ export type WorkerState = {
   lastCredits?: number | null;
   lastRunId?: string | null;
   ownerInstanceId?: string | null;
-  role?: "scout" | "validator" | "writer" | "planner" | "implementation" | "reviewer";
+  role?: "scout" | "validator" | "writer" | "planner" | "implementation" | "reviewer" | "critic" | "advisor";
   allowedPaths?: string[];
   validatorCapabilities?: Array<"readonly" | "focused_tests" | "docker_readonly">;
   plugins?: string[];
@@ -231,7 +238,9 @@ async function exists(file: string) {
 }
 
 async function writeJson(file: string, value: unknown) {
-  await writeFile(file, JSON.stringify(value, null, 2) + "\n", "utf8");
+  const temporary = `${file}.${randomUUID()}.tmp`;
+  await writeFile(temporary, JSON.stringify(value, null, 2) + "\n", "utf8");
+  await rename(temporary, file);
 }
 
 async function readJson<T>(file: string): Promise<T> {
@@ -434,7 +443,7 @@ async function appendTaskEvent(workspace: string | undefined, event: Record<stri
   await appendFile(p.taskEvents, JSON.stringify({ at: now(), ...event }) + "\n", "utf8");
 }
 
-export async function createTask(input: {
+async function createTaskInternal(input: {
   workspace?: string;
   id?: string;
   title: string;
@@ -566,7 +575,8 @@ export async function loadTask(workspace: string | undefined, id: string) {
   return readJson<TaskState>(file);
 }
 
-export async function updateTask(input: {
+async function updateTaskInternal(input: {
+  advisorAuthorization?: TaskState["advisorAuthorization"];
   workspace?: string;
   id: string;
   status?: TaskStatus;
@@ -599,6 +609,7 @@ export async function updateTask(input: {
   const task = await loadTask(input.workspace, input.id);
   if (!task) throw new Error(`Unknown task ${input.id}`);
   if (input.status !== undefined) task.status = input.status;
+  if (input.advisorAuthorization !== undefined) task.advisorAuthorization = input.advisorAuthorization;
   if (input.goal !== undefined || input.acceptanceCriteriaReplace !== undefined) {
     const summary = input.requirementRevisionSummary?.trim();
     if (!summary) throw new Error("Requirement changes require requirementRevisionSummary so superseded criteria remain auditable.");
@@ -658,7 +669,7 @@ export async function updateTask(input: {
   return task;
 }
 
-export async function upsertWorker(workspace: string | undefined, worker: WorkerState) {
+async function upsertWorkerInternal(workspace: string | undefined, worker: WorkerState) {
   const p = await ensureStateDirs(workspace);
   const file = await readJson<WorkersFile>(p.workers);
   const index = file.workers.findIndex((w) => w.sessionId === worker.sessionId);
@@ -722,7 +733,7 @@ export async function latestEvidencePackForTask(workspace: string | undefined, t
 export type GitOperationReceipt = {
   id: string;
   taskId?: string | null;
-  kind: "prepare_commit" | "commit" | "tag" | "push";
+  kind: "prepare_commit" | "commit" | "tag" | "push" | "history";
   repo: string;
   createdAt: string;
   data: Record<string, unknown>;
@@ -767,6 +778,10 @@ export async function saveValidationPack(workspace: string | undefined, input: {
   failure?: Record<string, unknown> | null;
   decomposition?: Record<string, unknown> | null;
   repeatedFailureCount?: number;
+  stopScope?: Record<string, unknown> | null;
+  planId?: string | null;
+  planSliceKey?: string | null;
+  requirementVersion?: number;
   priorValidationPackId?: string | null;
   finalCoverage?: {
     requirementVersion: number;
@@ -782,6 +797,7 @@ export async function saveValidationPack(workspace: string | undefined, input: {
   const p = await ensureStateDirs(workspace);
   const validationId = `VALID-${randomUUID().slice(0, 8)}`;
   const createdAt = now();
+  const requirementVersion = input.requirementVersion ?? (await loadTask(workspace, input.taskId))?.requirementVersion ?? 1;
   const value = {
     schemaVersion: 1,
     id: validationId,
@@ -796,6 +812,11 @@ export async function saveValidationPack(workspace: string | undefined, input: {
     failure: input.failure ?? null,
     decomposition: input.decomposition ?? null,
     repeatedFailureCount: input.repeatedFailureCount ?? 0,
+    stopScope: input.stopScope ?? parseStopScope(input.content),
+    planId: input.planId ?? null,
+    planSliceKey: input.planSliceKey ?? null,
+    requirementVersion,
+    failureRecord: await recordFailure(workspace, input.taskId, input.failure ? { ...input.failure, requirementVersion } : null, validationId, !input.failure && input.finalCoverage?.requirementVersion === requirementVersion && (!!input.finalCoverage?.criteria.length && input.finalCoverage.criteria.every(c => c.status === "pass")), requirementVersion),
     priorValidationPackId: input.priorValidationPackId ?? null,
     finalCoverage: input.finalCoverage ?? null,
   };
@@ -919,6 +940,7 @@ export async function sprintContext(workspace?: string) {
       status: t.status,
       acceptanceCriteria: t.acceptanceCriteria,
       requirementVersion: t.requirementVersion || 1,
+      advisorAuthorization: t.advisorAuthorization || null,
       validationAuthorization: t.validationAuthorization || null,
       rolloverAuthorization: t.rolloverAuthorization || null,
       premiumExecutionAuthorization: t.premiumExecutionAuthorization || null,
@@ -1028,3 +1050,9 @@ export async function resolveDecision(input: {
 
   return { decision, persistedAs: persistAs, persistedText: text || null };
 }
+
+export async function upsertWorker(workspace: string | undefined, worker: WorkerState) { return serialized(`workers:${resolveWorkspace(workspace)}`, () => upsertWorkerInternal(workspace, worker)); }
+
+export async function createTask(input: Parameters<typeof createTaskInternal>[0]) { return serialized(`tasks:${resolveWorkspace(input.workspace)}`, () => createTaskInternal(input)); }
+
+export async function updateTask(input: Parameters<typeof updateTaskInternal>[0]) { return serialized(`task:${resolveWorkspace(input.workspace)}:${input.id}`, () => updateTaskInternal(input)); }

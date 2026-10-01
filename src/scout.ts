@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { defineTool } from "@github/copilot-sdk";
 import * as z from "zod/v4";
+import { saveArtifact } from "./artifacts.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -9,7 +10,7 @@ function clip(value: string, max = 18000) {
   return value.length <= max ? value : value.slice(0, max) + "\n...[read-only git output truncated; narrow the request]";
 }
 
-export function makeReadonlyGitTool(repo: string) {
+export function makeReadonlyGitTool(repo: string, workspace?: string) {
   return defineTool("git_inspect", {
     description: "Read-only Git history/diff/status inspection for scout workers. Cannot commit, checkout, reset, rebase, clean, push, or modify the working tree.",
     parameters: z.object({
@@ -21,6 +22,7 @@ export function makeReadonlyGitTool(repo: string) {
     skipPermission: true,
     defer: "never",
     handler: async ({ operation, ref, path, maxLines }) => {
+      if (ref?.startsWith("-")) throw new Error("Git ref cannot be an option");
       const args: string[] = ["-C", repo];
       if (operation === "status") {
         args.push("status", "--short", "--branch");
@@ -30,7 +32,7 @@ export function makeReadonlyGitTool(repo: string) {
         if (path) args.push("--", path);
       } else if (operation === "show") {
         if (!ref) throw new Error("git_inspect show requires ref");
-        args.push("show", "--no-ext-diff", "--no-color", "--format=fuller", "--stat", "--patch", ref);
+        args.push("show", "--no-ext-diff", "--no-textconv", "--no-color", "--format=fuller", "--stat", "--patch", ref);
         if (path) args.push("--", path);
       } else {
         args.push("diff", "--no-ext-diff", "--no-color");
@@ -45,10 +47,12 @@ export function makeReadonlyGitTool(repo: string) {
       });
       const text = String(stdout || stderr || "");
       const lines = text.split(/\r?\n/);
+      const artifact = await saveArtifact(workspace, "GIT_INSPECTION", { output: text, operation, ref: ref ?? null }, { repo });
       return {
         operation,
         ref: ref || null,
         path: path || null,
+        artifactId: artifact.artifactId,
         output: clip(lines.slice(0, maxLines).join("\n")),
         truncatedByLines: lines.length > maxLines,
       };

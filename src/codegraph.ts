@@ -4,6 +4,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { defineTool } from "@github/copilot-sdk";
 import * as z from "zod/v4";
+import { saveArtifact } from "./artifacts.js";
 
 const execFileAsync = promisify(execFile);
 const initCache = new Map<string, Promise<CodegraphStatus>>();
@@ -89,6 +90,8 @@ async function runCodegraph(args: string[], repo: string, timeoutMs = 10 * 60 * 
 async function initializeCodegraph(repo: string): Promise<CodegraphStatus> {
   const enabled = envBool("ORCHESTRATOR_CODEGRAPH", true);
   if (!enabled) return { enabled: false, available: false, initialized: false, synced: false, repo, reason: "disabled" };
+  // Index creation belongs to the user. Never initialize an unindexed repository.
+  if (!(await exists(path.join(repo, ".codegraph")))) return { enabled: true, available: false, initialized: false, synced: false, repo, reason: "no index; indexing is opt-in" };
 
   if (!(await commandExists("codegraph"))) {
     return { enabled: true, available: false, initialized: false, synced: false, repo, reason: "codegraph CLI not found on PATH" };
@@ -112,9 +115,7 @@ async function initializeCodegraph(repo: string): Promise<CodegraphStatus> {
   const graphDir = path.join(repo, ".codegraph");
   try {
     if (!(await exists(graphDir))) {
-      // .codegraph/ is already in .git/info/exclude, so init remains developer-local.
-      await runCodegraph(["init", repo], repo, 30 * 60 * 1000);
-      return { enabled: true, available: true, initialized: true, synced: true, repo, version: await codegraphVersion(), excludeFile };
+      return { enabled: true, available: false, initialized: false, synced: false, repo, reason: "index removed; user initialization required" };
     }
 
     // Incremental refresh is local/deterministic and avoids querying a stale graph.
@@ -155,7 +156,7 @@ function clip(value: string, max: number) {
   return value.slice(0, max) + "\n...[CodeGraph output truncated by orchestrator; narrow the query for more detail]";
 }
 
-export async function codegraphExplore(repo: string, query: string) {
+export async function codegraphExplore(repo: string, query: string, workspace?: string, detail: "concise" | "detailed" = "concise") {
   const status = await ensureCodegraph(repo);
   if (!status.available || !status.initialized) {
     return {
@@ -166,16 +167,21 @@ export async function codegraphExplore(repo: string, query: string) {
   }
 
   // Keep the graph fresh for CLI-backed worker queries. This is incremental.
-  try { await runCodegraph(["sync", repo], repo, 10 * 60 * 1000); } catch {}
+  let synced = false;
+  try { await runCodegraph(["sync", repo], repo, 10 * 60 * 1000); synced = true; } catch {}
 
   const maxChars = Math.max(4000, Number(process.env.ORCHESTRATOR_CODEGRAPH_MAX_OUTPUT_CHARS || 24000));
   try {
     const { stdout, stderr } = await runCodegraph(["explore", query], repo, 5 * 60 * 1000);
+    const output = String(stdout || stderr || "");
+    const artifact = await saveArtifact(workspace, "CODEGRAPH_OUTPUT", { source: output, query, repo }, { repo });
     return {
       ok: true,
-      status: { ...status, synced: true },
+      status: { ...status, synced, reason: synced ? null : "incremental sync failed; evidence may be stale" },
       query,
-      output: clip(String(stdout || stderr || ""), maxChars),
+      artifactId: artifact.artifactId,
+      truncated: output.length > (detail === "concise" ? 4000 : maxChars),
+      output: clip(output, detail === "concise" ? 4000 : maxChars),
       guidance: "Treat returned source as already read. Do not repeat the same discovery with grep/view unless CodeGraph explicitly missed/stale data or an exact post-edit re-read is required.",
     };
   } catch (error: any) {
@@ -190,14 +196,55 @@ export async function codegraphExplore(repo: string, query: string) {
   }
 }
 
-export function makeCodegraphTool(repo: string) {
+export async function codegraphPatchEvidence(repo: string, symbols: string[], changedFiles: string[], workspace?: string) {
+  const status = await ensureCodegraph(repo);
+  if (!status.available || !status.initialized) return { status: "unavailable", evidence: null, unresolved: symbols };
+  // A failed refresh must not produce supposedly current dependency edges.
+  try { await runCodegraph(["sync", repo], repo, 30000); }
+  catch { return { status: "stale", evidence: null, unresolved: symbols }; }
+  const edges: Array<{ from: string; to: string }> = [];
+  const unresolved: string[] = [], raw: any[] = [];
+  for (const symbol of symbols.slice(0, 12)) {
+    const separator = symbol.lastIndexOf(":"), file = symbol.slice(0, separator), name = symbol.slice(separator + 1);
+    try {
+      const query = await runCodegraph(["query", name, "--json", "--limit", "50"], repo, 10000);
+      const results = JSON.parse(query.stdout);
+      if (!Array.isArray(results)) throw new Error("Unsupported CodeGraph query schema");
+      raw.push({ command: "query", symbol, results });
+      const matches = results.filter(r => typeof r.node?.name === "string" && (r.node.name === name || r.node.name.endsWith(`.${name}`) || r.node.name.endsWith(`::${name}`)));
+      const relative = (p: string) => path.isAbsolute(p) ? path.relative(repo, p) : p;
+      // The callers CLI selects by name. Reject ambiguous names instead of
+      // attaching another file's edges to this changed declaration.
+      if (results.length >= 50 || matches.length !== 1 || typeof matches[0].node.filePath !== "string" || relative(matches[0].node.filePath) !== file) throw new Error("Ambiguous or missing changed symbol");
+      const callers = JSON.parse((await runCodegraph(["callers", matches[0].node.name, "--json", "--limit", "100"], repo, 10000)).stdout);
+      if (!Array.isArray(callers.callers) || callers.callers.some((c: any) => typeof c.filePath !== "string" || typeof c.name !== "string")) throw new Error("Unsupported CodeGraph callers schema");
+      raw.push({ command: "callers", symbol, result: callers });
+      for (const c of callers.callers) edges.push({ from: `${relative(c.filePath)}:${c.name}`, to: symbol });
+      if (callers.callers.length >= 100) unresolved.push(symbol);
+    } catch (e) { unresolved.push(symbol); raw.push({ symbol, error: e instanceof Error ? e.message : String(e) }); }
+  }
+  unresolved.push(...symbols.slice(12));
+  let affectedTests: string[] = [];
+  if (changedFiles.length) {
+    try {
+      const affected = JSON.parse((await runCodegraph(["affected", "--json", "--depth", "5", "--", ...changedFiles.slice(0, 64)], repo, 10000)).stdout);
+      if (!Array.isArray(affected.affectedTests) || affected.affectedTests.some((f: any) => typeof f !== "string")) throw new Error("Unsupported CodeGraph affected schema");
+      affectedTests = affected.affectedTests; raw.push({ command: "affected", result: affected });
+    } catch (e) { raw.push({ command: "affected", error: e instanceof Error ? e.message : String(e) }); }
+  }
+  const handle = await saveArtifact(workspace, "CODEGRAPH_PATCH_EVIDENCE", { repo, edges, affectedTests, unresolved, raw, filesTruncated: changedFiles.length > 64 }, { repo });
+  return { status: "indexed-evidence", evidence: { symbols: [] as string[], edges, affectedTests, sourceArtifactId: handle.artifactId }, unresolved };
+}
+
+export function makeCodegraphTool(repo: string, workspace?: string) {
   return defineTool("codegraph_explore", {
     description: "Explore an indexed repository structurally. Use first for unknown code paths, cross-file flows, call relationships, or blast radius. Returns relevant verbatim source plus relationships so repeated grep/view discovery is usually unnecessary.",
     parameters: z.object({
       query: z.string().min(1).describe("Focused natural-language question or symbol/file names. Keep it narrow."),
+      detail: z.enum(["concise", "detailed"]).default("concise"),
     }),
     skipPermission: true,
     defer: "never",
-    handler: async ({ query }) => codegraphExplore(repo, query),
+    handler: async ({ query, detail }) => codegraphExplore(repo, query, workspace, detail),
   });
 }

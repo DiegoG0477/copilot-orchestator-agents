@@ -3,6 +3,8 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { defineTool } from "@github/copilot-sdk";
 import * as z from "zod/v4";
+import { protectedExec } from "./workerexec.js";
+import { saveArtifact } from "./artifacts.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -18,7 +20,7 @@ function sanitizeOutput(program: string, args: string[], value: unknown) {
   if (path.basename(program) === "git" && args[0] === "remote") {
     text = text.replace(/(https?:\/\/)([^\s/@]+(?::[^\s/@]*)?)@/g, "$1***@");
   }
-  return clip(text);
+  return text;
 }
 
 function safeRepoCwd(repo: string, relative?: string | null) {
@@ -31,6 +33,7 @@ function safeRepoCwd(repo: string, relative?: string | null) {
 }
 
 function requireReadonlyGit(args: string[]) {
+  if (args.some(a => /^--(?:output|ext-diff|textconv|exec)(?:=|$)/.test(a))) throw new Error("validator Git forbids output/external execution options");
   const sub = args[0] || "";
   const simple = new Set(["status", "diff", "log", "show", "rev-parse", "ls-files", "rev-list", "ls-remote", "show-ref", "for-each-ref"]);
   if (simple.has(sub)) return;
@@ -194,7 +197,7 @@ function validateProgram(program: string, args: string[], caps: Set<ValidatorCap
   throw new Error(`validator program '${base}' is not allowed by granted capabilities`);
 }
 
-export function makeValidatorExecTool(repo: string, capabilities: ValidatorCapability[]) {
+export function makeValidatorExecTool(repo: string, capabilities: ValidatorCapability[], workspace?: string) {
   const capSet = new Set(capabilities);
   return defineTool("validator_exec", {
     description: "Execute one bounded validation command without generic shell access. Supports read-only inspection, explicitly granted focused test runners, and safe read-only Docker inspection. No source edits, builds, deploys, service mutation, mounts, or privileged containers.",
@@ -210,7 +213,8 @@ export function makeValidatorExecTool(repo: string, capabilities: ValidatorCapab
       validateProgram(program, args, capSet);
       const runCwd = safeRepoCwd(repo, cwd);
       try {
-        const { stdout, stderr } = await execFileAsync(program, args, {
+        const protectedResult = path.basename(program) !== "docker" ? await protectedExec(repo, program, args, cwd || ".", timeoutMs) : null;
+        const { stdout, stderr } = protectedResult || await execFileAsync(program, args, {
           cwd: runCwd,
           encoding: "utf8",
           timeout: timeoutMs,
@@ -221,14 +225,17 @@ export function makeValidatorExecTool(repo: string, capabilities: ValidatorCapab
             PYTHONDONTWRITEBYTECODE: "1",
           },
         });
+        const artifact = await saveArtifact(workspace, "VALIDATOR_OUTPUT", { program, args, stdout: sanitizeOutput(program, args, stdout), stderr: sanitizeOutput(program, args, stderr) }, { repo });
         return {
-          ok: true,
-          exitCode: 0,
+          ok: !protectedResult || protectedResult.exitCode === 0,
+          exitCode: protectedResult?.exitCode ?? 0,
+          artifactId: artifact.artifactId,
+          timedOut: protectedResult?.timedOut ?? false,
           program,
           args,
           cwd: runCwd,
-          stdout: sanitizeOutput(program, args, stdout),
-          stderr: sanitizeOutput(program, args, stderr),
+          stdout: clip(sanitizeOutput(program, args, stdout), 3000),
+          stderr: clip(sanitizeOutput(program, args, stderr), 2000),
         };
       } catch (error: any) {
         return {
@@ -310,6 +317,7 @@ Rules:
 - Emit this line only when implementation is justified.
 - classification must describe the concrete failure, not the model or worker.
 - fingerprint must remain stable across retries of the same root cause so the orchestrator can measure rework.
+- failure JSON also includes errorSignature (normalized failing error, no timestamps), progress (none|partial|new-root-cause|criterion-closed), rootCause (concrete diagnosis when new-root-cause). Cosmetic error changes are not progress.
 - criterionKeys should name the durable acceptance criterion(s) or stable sub-goal affected so repair-chain telemetry can distinguish progress from looping.
 - localized=true only when the failing file/symbol/fixture is sufficiently identified to implement without another broad Scout pass.
 - rootCauseKnown=true only when evidence establishes the cause rather than a symptom.
@@ -326,6 +334,7 @@ Rules:
 - premiumSlice is reserved for a clearly identified non-decomposable remainder and otherwise null. If a premium architectural plan is needed before deciding, use premium_probe instead of decompose.
 
 End with EXACTLY ONE machine-readable line:
+VALIDATION_STOP_JSON: {"kind":"stop_repairing_current_slice|stop_task|stop_pending_user_decision|stop_no_change_needed","planId":"PLAN-* when slice-local","sliceKey":"exact validated slice key"}
 VALIDATION_DECISION: stop
 VALIDATION_DECISION: writer
 VALIDATION_DECISION: cheap
@@ -358,10 +367,13 @@ export type ValidationTestHarness = {
 };
 
 export type ValidationFailure = {
-  classification: "production_regression" | "test_regression" | "fixture" | "infra" | "stale_expectation" | "contract" | "unknown";
+  classification: "production_regression" | "test_regression" | "fixture" | "infra" | "stale_expectation" | "contract" | "edit" | "unknown";
   localized: boolean;
   rootCauseKnown: boolean;
   scopeShape: "localized" | "broad_decomposable" | "non_decomposable";
+  progress?: "none" | "partial" | "new-root-cause" | "criterion-closed";
+  errorSignature?: string;
+  rootCause?: string;
   fingerprint: string;
   criterionKeys: string[];
   targetSymbols: string[];
@@ -398,7 +410,7 @@ export function parseValidationFailure(content: string): ValidationFailure | nul
     const classification = String(value?.classification || "").toLowerCase();
     const recommendedProfile = String(value?.recommendedProfile || "").toLowerCase();
     const scopeShape = String(value?.scopeShape || (value?.localized === true ? "localized" : "broad_decomposable")).toLowerCase();
-    const allowedClassifications = new Set(["production_regression", "test_regression", "fixture", "infra", "stale_expectation", "contract", "unknown"]);
+    const allowedClassifications = new Set(["production_regression", "test_regression", "fixture", "infra", "stale_expectation", "contract", "edit", "unknown"]);
     if (!allowedClassifications.has(classification)) return null;
     if (!["cheap", "decompose", "premium_probe", "default", "deep"].includes(recommendedProfile)) return null;
     if (!["localized", "broad_decomposable", "non_decomposable"].includes(scopeShape)) return null;
@@ -423,6 +435,9 @@ export function parseValidationFailure(content: string): ValidationFailure | nul
       localized: value?.localized === true,
       rootCauseKnown: value?.rootCauseKnown === true,
       scopeShape: scopeShape as ValidationFailure["scopeShape"],
+      progress: ["none", "partial", "new-root-cause", "criterion-closed"].includes(value.progress) ? value.progress : "none",
+      errorSignature: String(value.errorSignature || value.actual || ""),
+      rootCause: typeof value.rootCause === "string" ? value.rootCause : undefined,
       fingerprint,
       criterionKeys: toStrings(value?.criterionKeys, 16),
       targetSymbols: toStrings(value?.targetSymbols, 16),

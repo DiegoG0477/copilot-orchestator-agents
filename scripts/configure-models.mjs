@@ -137,6 +137,8 @@ try {
 
   const out = {
     profiles: {
+      critic: { model: oldProfiles.critic?.model || validator.model, maxAiCredits: 30, targetAiCredits: softTarget("critic", 1.5) },
+      advisor: { model: oldProfiles.advisor?.model || premiumProbe.model, maxAiCredits: 30, targetAiCredits: softTarget("advisor", 3) },
       validator: { model: validator.model, maxAiCredits: budget("validator"), targetAiCredits: softTarget("validator", 8) },
       writer: { model: writer.model, maxAiCredits: budget("writer"), targetAiCredits: softTarget("writer", 6) },
       scout: { model: scout.model, maxAiCredits: budget("scout"), targetAiCredits: scoutTarget },

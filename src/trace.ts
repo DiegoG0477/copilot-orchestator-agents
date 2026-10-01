@@ -274,7 +274,7 @@ export function buildSessionTrace(
 
   return {
     found: true,
-    formatVersion: 3,
+    formatVersion: 4,
     selection: {
       messagesBack: depth,
       markerId: startMarker.runId,
@@ -283,7 +283,22 @@ export function buildSessionTrace(
       from: startMarker.createdAt,
       to: nextMarker?.createdAt || null,
       nextMarkerId: nextMarker?.runId || null,
+      openEnded: !nextMarker,
+      windowClosed: !!nextMarker,
+      boundaryConfidence: startMarker.boundarySource === "begin_supervisor_turn" ? "known" : "legacy-marker",
     },
+    coverage: {
+      telemetryScope: "orchestrator-workers",
+      workerRuns: workerRuns.length,
+      workerModelCalls: workerRuns.length && !workerRuns.some(r => typeof r.telemetry?.usage?.modelCalls === "number") ? null : aggregate.totals.modelCalls,
+      workerToolCalls: workerRuns.length && !workerRuns.some(r => typeof r.telemetry?.tools?.total === "number") ? null : aggregate.totals.toolCalls,
+      workerAiCredits: workerRuns.length && !workerRuns.some(r => r.telemetry?.usage?.creditsObserved !== false && (typeof r.aiCredits === "number" || typeof r.telemetry?.usage?.aiCredits === "number")) ? null : aggregate.totals.aiCredits,
+      supervisorNativeToolsObserved: false,
+      telemetryCompleteness: workerRuns.every(r => !!r.telemetry && r.telemetry?.usage?.creditsObserved !== false) ? "complete" : workerRuns.some(r => !!r.telemetry) ? "partial" : "absent",
+    },
+    warnings: ["supervisor_activity_not_observed", ...(!nextMarker ? ["open_window", "stale_marker_possible"] : []),
+      ...(startMarker.boundarySource !== "begin_supervisor_turn" ? ["legacy_boundary"] : []),
+      ...(workerRuns.some(r => !r.telemetry || r.telemetry?.usage?.creditsObserved === false) ? ["missing_worker_telemetry"] : [])],
     totals: aggregate.totals,
     models: aggregate.models,
     creditsByRole,

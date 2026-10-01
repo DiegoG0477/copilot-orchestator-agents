@@ -9,7 +9,7 @@ on:
 
 jobs:
   typecheck-and-build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     timeout-minutes: 10
     steps:
       - name: Checkout
@@ -24,23 +24,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Typecheck
-        run: npm run check
+      - name: Install protected execution dependency
+        run: sudo apt-get update && sudo apt-get install -y bubblewrap
 
-      - name: Build
-        run: npm run build
-
-      - name: V4.5.1 routing smoke
-        run: npm run smoke:v451
-
-      - name: V4.5.2 adaptive planning smoke
-        run: npm run smoke:v452
-
-      - name: V4.5.3 evidence-ready guards smoke
-        run: npm run smoke:v453
-
-      - name: V4.5.3.1 Quarkus hotfix smoke
-        run: npm run smoke:v4531
-
-      - name: Multi-repo startup smoke
-        run: npm run smoke:multirepo
+      - name: Typecheck, build and all regressions
+        run: npm test

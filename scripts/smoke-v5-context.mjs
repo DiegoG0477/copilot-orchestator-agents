@@ -1,0 +1,113 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, writeFile, rm, chmod } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+import { ensureSprint, createTask, updateTask, saveEvidencePack, saveValidationPack, savePremiumProbePack, loadTask, saveRun, requestDecision, resolveDecision, listWorkers } from '../dist/state.js';
+import { compileHandoff } from '../dist/context.js';
+import { saveArtifact, artifactRead, listArtifacts, loadArtifact } from '../dist/artifacts.js';
+import { saveInsight, validInsights } from '../dist/insights.js';
+import { buildPatchGraph, symbolsFromDiff } from '../dist/patchgraph.js';
+import { deterministicRoute, supervisorPacket, parseSupervision } from '../dist/supervision.js';
+import { registerV5Tools } from '../dist/v5tools.js';
+import { orchestrationMetrics } from '../dist/v5metrics.js';
+import { ensureCodegraph } from '../dist/codegraph.js';
+const tmp=await mkdtemp('/tmp/orch-v5-'), repo=path.join(tmp,'repo'), workspace=path.join(tmp,'state');
+const git=(...a)=>execFileSync('git',['-C',repo,...a],{encoding:'utf8'}).trim();
+const decode=r=>JSON.parse(r.content[0].text);
+try{
+ await mkdir(repo);git('init','-q');git('config','user.email','fixture@example.test');git('config','user.name','Fixture');
+ await writeFile(path.join(repo,'launcher.ts'),'export function startHelper() { return 1; }\n');git('add','launcher.ts');git('commit','-qm','baseline');const baselineCommit=git('rev-parse','HEAD');
+ await ensureSprint({workspace,title:'V5',projectKey:'V5',goal:'context'});
+ const task=await createTask({workspace,repo,title:'Context',goal:'fix helper lifecycle',objectiveKey:'helper',status:'active',acceptanceCriteria:['child opens helper','safe cleanup'],constraints:['never expose secrets']});
+ await updateTask({workspace,id:task.id,executionPolicy:{editProduction:true,editTests:true,runTests:false,runBuild:false,commit:false,updatedAt:new Date().toISOString()}});
+ await saveEvidencePack(workspace,{taskId:task.id,sessionId:'scout',model:'fixture',profile:'scout',content:'Start may return before child opens helper. '+ 'irrelevant narrative '.repeat(2500),recommendedAction:'default'});
+ const plan=await savePremiumProbePack(workspace,{taskId:task.id,sessionId:'planner',model:'fixture',content:'structured',sourcePackId:'EVID-fixture',requirementVersion:1,plan:{decision:'cheap_slices',implementationReady:true,slices:[{key:'prep',goal:'prep',allowedPaths:['launcher.ts'],targetSymbols:['launcher.ts:startHelper'],acceptanceCriteria:['safe cleanup'],doNotChange:['never expose secrets'],dependencies:[]}]}});
+ const workerResult=await saveArtifact(workspace,'WORKER_RESULT_PACK',{role:'implementation',content:'Exact result: helper cleanup still pending. '+ 'long evidence '.repeat(1000)},{taskId:task.id,sessionId:'worker'});
+ const page=await artifactRead(workspace,workerResult.artifactId,{section:'content',offset:0,limit:120});assert.equal(page.content.length,120);assert.equal(page.nextOffset,120);
+ await assert.rejects(artifactRead(workspace,'../../secret'),/Invalid artifact/);
+ await assert.rejects(artifactRead(workspace,workerResult.artifactId,{taskId:'other-task'}),/different task/);
+ await saveInsight(workspace,{taskId:task.id,repo,requirementVersion:1,key:'helper-lifecycle',scopeFiles:['launcher.ts'],scopeSymbols:['startHelper'],facts:['Start returns before child opens helper']});
+ assert.equal((await validInsights(workspace,await loadTask(workspace,task.id))).valid.length,1);
+ const handoff=await compileHandoff(workspace,task.id,'implementation','prep','exact fixture repair');
+ assert.equal(handoff.capsule.executionPolicy.runBuild,false);assert.ok(handoff.capsule.hardInvariants.includes('never expose secrets'));
+ assert.equal(handoff.capsule.currentSlice.key,'prep');assert.equal(handoff.capsule.previousResult.artifactId,workerResult.artifactId);
+ assert.ok(JSON.stringify(handoff.capsule).length<10000);assert.equal('failureHistory' in handoff.capsule,false);
+ assert.equal((await loadArtifact(workspace, handoff.artifactId)).payload.objective,task.goal);
+ await writeFile(path.join(repo,'launcher.ts'),'export function startHelper() { return 2; }\nexport function cleanupHelper() { return 3; }\n');
+ await writeFile(path.join(repo,'launcher.test.ts'),'export function helperTest() { return true; }\n');
+ assert.equal((await validInsights(workspace,await loadTask(workspace,task.id))).valid.length,0);
+ const graph=await buildPatchGraph(workspace,task.id,{baselineCommit,queryGraph:false});
+ assert.ok(graph.manifest.changedFiles.includes('launcher.ts'));assert.ok(graph.manifest.changedFiles.includes('launcher.test.ts'));
+ assert.equal(graph.manifest.graphStatus,'unavailable');assert.ok(graph.manifest.changedSymbols.includes('launcher.ts:cleanupHelper'));
+ assert.ok(graph.manifest.changedSymbols.includes('launcher.test.ts:helperTest'));
+ await writeFile(path.join(repo,'launcher.test.ts'),'export function helperTest() { return false; }\n');
+ assert.notEqual((await buildPatchGraph(workspace,task.id,{baselineCommit,queryGraph:false})).manifest.patchFingerprint,graph.manifest.patchFingerprint);
+ assert.equal((await ensureCodegraph(repo)).initialized,false);
+ const graphSource=await saveArtifact(workspace,'CODEGRAPH_OUTPUT',{repo,symbols:['launcher.ts:startHelper'],edges:[{from:'bridge.ts:launch',to:'launcher.ts:startHelper'}]},{repo});
+ const withGraph=await buildPatchGraph(workspace,task.id,{baselineCommit,queryGraph:false,graphEvidence:{symbols:['launcher.ts:startHelper'],edges:[{from:'bridge.ts:launch',to:'launcher.ts:startHelper'}],sourceArtifactId:graphSource.artifactId}});
+ assert.deepEqual(withGraph.manifest.directDependents,['bridge.ts:launch']);
+ // A pre-existing mock index tests the installed CLI's structured schemas. No
+ // index creation command or paid model is executed.
+ const indexedRepo=path.join(tmp,'indexed'), cli=path.join(tmp,'cli');await mkdir(indexedRepo);await mkdir(cli);
+ execFileSync('git',['init','-q',indexedRepo]);execFileSync('git',['-C',indexedRepo,'config','user.email','fixture@example.test']);execFileSync('git',['-C',indexedRepo,'config','user.name','Fixture']);
+ await writeFile(path.join(indexedRepo,'service.ts'),'export function service() { return 1; }\n');
+ execFileSync('git',['-C',indexedRepo,'add','.']);execFileSync('git',['-C',indexedRepo,'commit','-qm','indexed fixture']);
+ await mkdir(path.join(indexedRepo,'.codegraph'));await writeFile(path.join(indexedRepo,'service.ts'),'export function service() { return 2; }\n');
+ const cliPath=path.join(cli,'codegraph');await writeFile(cliPath,`#!/usr/bin/env node
+const [command,name]=process.argv.slice(2);
+if(command==='--version')console.log('fixture-v1.4.1');
+else if(command==='sync'){if(process.env.CODEGRAPH_FIXTURE_STALE)process.exit(1);}
+else if(command==='query')console.log(JSON.stringify([{node:{name,filePath:'service.ts'}}]));
+else if(command==='callers')console.log(JSON.stringify({symbol:name,callers:[{name:'invoke',filePath:'bridge.ts'}]}));
+else if(command==='affected')console.log(JSON.stringify({affectedTests:['tests/bridge.test.ts']}));
+else process.exit(99);
+`);await chmod(cliPath,0o755);
+ const indexedTask=await createTask({workspace,repo:indexedRepo,title:'indexed fixture',goal:'patch',objectiveKey:'indexed',status:'active'});
+ const oldPath=process.env.PATH;process.env.PATH=cli+path.delimiter+oldPath;
+ try{
+  const native=await buildPatchGraph(workspace,indexedTask.id);assert.equal(native.manifest.graphStatus,'indexed-evidence');
+  assert.deepEqual(native.manifest.directDependents,['bridge.ts:invoke']);assert.ok(native.manifest.affectedTests.includes('tests/bridge.test.ts'));
+  process.env.CODEGRAPH_FIXTURE_STALE='1';const stale=await buildPatchGraph(workspace,indexedTask.id);assert.equal(stale.manifest.graphStatus,'stale');assert.deepEqual(stale.manifest.directDependents,[]);
+ }finally{process.env.PATH=oldPath;delete process.env.CODEGRAPH_FIXTURE_STALE;}
+ const validator=await compileHandoff(workspace,task.id,'validator',null,'changed lifecycle');assert.ok(validator.capsule.changeManifest);
+ assert.equal('previousResult' in validator.capsule,false);assert.ok(validator.capsule.validation.prohibitedMutations.includes('git_mutations'));
+ assert.equal(deterministicRoute({changedFiles:['launcher.ts']}).transition,'VALIDATE');assert.equal(deterministicRoute({changedFiles:['launcher.ts']}).modelCallRequired,false);
+ assert.equal(deterministicRoute({contextPressure:80}).transition,'ROLLOVER');assert.equal(deterministicRoute({pendingDecisions:[{id:'DEC-a'}]}).transition,'STOP');
+ assert.throws(()=>parseSupervision('CRITIC_JSON: {"transition":"INVALID","reasonCode":"x","boundedNextAction":"x"}','critic'));
+ assert.throws(()=>parseSupervision('CRITIC_JSON: {"transition":"STOP","reasonCode":"x","boundedNextAction":"x","grantGit":true}','critic'));
+ // Sparse model calls are mocked: test cap/cooldown and role isolation, never paid calls.
+ const config=path.join(tmp,'models.json');await writeFile(config,JSON.stringify({profiles:{validator:{model:'fixture-luna',targetAiCredits:1.5},premium_probe:{model:'fixture-sonnet',targetAiCredits:3}}}));process.env.ORCHESTRATOR_MODELS_CONFIG=config;
+ const handlers=new Map();let modelCalls=0;const targets=[];
+ const fakeServer={registerTool:(name,config,handler)=>handlers.set(name,handler)};
+ registerV5Tools(fakeServer,{instanceId:'fixture',getClient:async()=>({createSession:async options=>{
+   assert.deepEqual(options.availableTools,['artifact_read']);assert.equal(options.tools.length,1);
+   assert.equal((await options.hooks.onPreToolUse({toolName:'bash'})).permissionDecision,'deny');
+   return {sessionId:options.sessionId,on:()=>{},rpc:{usage:{getMetrics:async()=>({totalNanoAiu:1e9,modelMetrics:{}})}},disconnect:async()=>{}};
+ }}),sendWorkerTurn:async(session,prompt,options)=>{modelCalls++;targets.push(options.sparseTarget);return {data:{content:prompt.includes('CRITIC_JSON:')?'CRITIC_JSON: {"transition":"VALIDATE","reasonCode":"new_evidence_needed","boundedNextAction":"inspect fake dispatch"}':'ADVISOR_JSON: {"diagnosis":"harness mismatch","rootCauseHypothesis":"helper removed early","recommendedStrategy":"validate helper lifetime","doNotDo":["another blind repair"],"requiredEvidence":["child open timing"],"route":"VALIDATE"}'}};}});
+ const failure={classification:'fixture',criterionKeys:['helper'],targetSymbols:['startHelper'],failingChecks:['helper opens'],actual:'fake dispatch missing',fingerprint:'prose',progress:'none'};
+ for(let i=0;i<2;i++)await saveValidationPack(workspace,{taskId:task.id,sessionId:'validator',model:'fixture',profile:'validator',content:'localized',recommendedAction:'cheap',failure});
+ const packet=await supervisorPacket(workspace,task.id);assert.equal(packet.repairGovernor.blocked,true);assert.equal(packet.routing.diagnosisRole,'critic');
+ const critic=decode(await handlers.get('run_sparse_supervision')({workspace,taskId:task.id,role:'critic'}));assert.equal(critic.invoked,true);assert.equal(modelCalls,1);
+ const reuse=decode(await handlers.get('run_sparse_supervision')({workspace,taskId:task.id,role:'critic'}));assert.equal(reuse.invoked,false);assert.equal(modelCalls,1);
+ assert.equal((await supervisorPacket(workspace,task.id)).repairGovernor.blocked,true,'Advice cannot waive repair gate');
+ await saveValidationPack(workspace,{taskId:task.id,sessionId:'validator',model:'fixture',profile:'validator',content:'another harness failure',recommendedAction:'cheap',failure:{...failure,actual:'fake opens wrong path'}});
+ await assert.rejects(handlers.get('run_sparse_supervision')({workspace,taskId:task.id,role:'advisor'}),/fresh route_advisor/);
+ const decision=await requestDecision({workspace,taskId:task.id,category:'escalation',question:'Bounded strategy advisor?',requiresFreshUserReply:true});
+ await resolveDecision({workspace,decisionId:decision.id,answer:'yes, bounded strategy',resolutionCode:'route_advisor',freshUserReply:true});
+ const advisor=decode(await handlers.get('run_sparse_supervision')({workspace,taskId:task.id,role:'advisor',decisionId:decision.id}));assert.equal(advisor.invoked,true);assert.equal(modelCalls,2);
+ assert.equal((await listWorkers(workspace)).find(w=>w.role==='advisor').allowShell,false);
+ await handlers.get('authorize_sparse_supervision')({workspace,taskId:task.id,decisionId:decision.id,maxInvocations:2,maxTaskAiCredits:1,until:new Date(Date.now()+60000).toISOString(),note:'bounded reusable fixture envelope'});
+ await saveValidationPack(workspace,{taskId:task.id,sessionId:'validator',model:'fixture',profile:'validator',content:'new diagnostic checkpoint',recommendedAction:'cheap',failure:{...failure,actual:'fake opens another wrong path'}});
+ assert.equal(decode(await handlers.get('run_sparse_supervision')({workspace,taskId:task.id,role:'advisor'})).invoked,true);
+ assert.equal(targets.at(-1),1,'The task envelope must lower the model target');
+ await saveValidationPack(workspace,{taskId:task.id,sessionId:'validator',model:'fixture',profile:'validator',content:'cap checkpoint',recommendedAction:'cheap',failure:{...failure,actual:'fake has new dispatch mismatch'}});
+ assert.equal(decode(await handlers.get('run_sparse_supervision')({workspace,taskId:task.id,role:'advisor'})).invoked,false);assert.equal(modelCalls,3);
+ await saveRun(workspace,{runId:'legacy',kind:'worker.spawn',taskId:task.id,sessionId:'legacy',createdAt:new Date().toISOString()});
+ const metrics=await orchestrationMetrics(workspace,task.id);assert.equal(metrics.tasks[0].advisorInvocations,2);assert.equal(metrics.tasks[0].telemetryCompleteness,'partial');assert.equal(metrics.tasks[0].contextTokensPerAcceptedCriterion,null);
+ await updateTask({workspace,id:task.id,acceptanceCriteriaReplace:['new criterion'],requirementRevisionSummary:'requirement changed'});
+ assert.equal((await validInsights(workspace,await loadTask(workspace,task.id))).valid.length,0);
+ const afterRestart=await compileHandoff(workspace,task.id,'implementation',null,'resume');assert.equal(afterRestart.capsule.requirementVersion,2);
+ assert.equal(afterRestart.capsule.fixPack,null,'Old requirement failures cannot direct current implementation');
+ assert.equal((await listArtifacts(workspace,'SUPERVISION_CHECKPOINT',task.id)).length,3);
+ console.log('V5 context, PatchGraph, cache, sparse routing and durable recovery regressions passed');
+}finally{await rm(tmp,{recursive:true,force:true});}
