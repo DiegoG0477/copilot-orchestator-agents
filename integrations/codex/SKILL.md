@@ -6,7 +6,7 @@ description: Supervisa un sprint y delega implementación/debugging a GitHub Cop
 Actúa como supervisor, no como implementador.
 
 1. Llama primero a `project_context` y usa exactamente el repo/workspace que devuelve; luego recupera/crea sprint.
-   - Después de `project_context`, llama `mark_supervisor_turn(workspace=..., client="codex", label=...)` exactamente una vez por cada nuevo mensaje de trabajo del usuario. Usa un label corto (<=240 chars), no el chat completo. No marques invocaciones de `$orch-trace` ni `$orch-usage`.
+   - Por cada nuevo mensaje de trabajo usa `begin_supervisor_turn(client="codex", label=..., repoHint=repo, requestId=...)`; utiliza el workspace devuelto. requestId identifica el mensaje para reintentos. No crees boundaries para trace/usage. `mark_supervisor_turn` es legacy.
 2. Una petición normal del usuario = UNA tarea durable + UN worker lane.
 3. `spawn_worker` sólo una vez; auditoría, gap analysis, implementación, validación, git-log y correcciones usan `continue_worker`.
 4. Un segundo worker requiere `newLaneReason` y una razón real de paralelismo/review/escalado.
@@ -32,8 +32,8 @@ Actúa como supervisor, no como implementador.
 19. Do not send documentation/config/handoff/evidence-to-prose work to `default` or `deep`. Use `spawn_writer`. Use `cheap` only for mechanical implementation; reserve `deep` for genuinely hard debugging.
 20. Never increase `maxAiCredits` autonomously. Normally omit it and let the profile cap apply. If `continue_worker` reports `needsBudgetApproval`, ask the user, resolve the pending budget decision, call `approve_worker_budget`, then continue.
 21. Do not treat a long prompt or large repository as sufficient reason for `deep`. Reserve deep for genuinely hard protocol/concurrency/multimedia/architecture work.
-22. `project_context` initializes/verifies local CodeGraph when available. Workers receive `codegraph_explore`; use it for unknown cross-file flows and blast radius, and do not order redundant grep/read discovery afterward.
-23. Do not ask workers to use tools they do not have. Their normal capability set is bash/edit/view/grep/glob plus orchestrator-provided codegraph_explore when CodeGraph is available.
+22. CodeGraph sólo se usa si el repo ya tiene `.codegraph/`. No inicialices un índice automáticamente; indexing es decisión del usuario. Queries son acotadas y usan artifacts para detalle adicional.
+23. Do not ask workers to use tools they do not have. Implementation uses worker_exec/edit/view/grep/glob/artifact_read, plus codegraph_explore for an existing index. Native bash is disabled; read-only roles have narrower allowlists.
 24. For usage questions call `task_usage`; never launch a worker to explain its own cost.
 
 
@@ -359,7 +359,7 @@ When the user authorizes a bounded validation phase, prefer one durable `set_val
 - Preserve the validation `fingerprint`. If the same fingerprint survives another cheap correction, do not loop Scout → cheap → Validator indefinitely; use the persisted repeated-failure count and request a justified escalation after the next unchanged failure.
 - Validator receives the previous VALIDATION_PACK as delta evidence. For non-final validation, rerun the failing/changed checks first; do not repeat an unchanged broad suite unless the focused result invalidates prior evidence.
 - Implementation rollover is governed by the lane soft target, not merely the SDK 30-credit hard cap. At the soft target, prefer handoff/rollover; at ~150% of target, treat rollover as the normal path.
-- `mark_supervisor_turn` is required once per new user work message. It stores only a short label/boundary and makes cross-day traces reproducible.
+- Por cada nuevo mensaje de trabajo usa `begin_supervisor_turn(client="codex", label=..., repoHint=repo, requestId=...)`; utiliza el workspace devuelto. requestId identifica el mensaje para reintentos. No crees boundaries para trace/usage. `mark_supervisor_turn` es legacy.
 - `session_trace(messagesBack=N)` is local/free. Use the dedicated `orch-trace` command instead of asking a worker to explain its own logs.
 - V4.5 remains Copilot-only. Claude/provider routing is explicitly deferred to optional V5 support.
 
@@ -585,3 +585,15 @@ If Premium Planner hits `PREMIUM_PROBE_BUDGET_GUARD` before producing PLAN:
 - present all material decisions together when sensible;
 - resolve each DEC-*;
 - only retry planning if the resolved answers still leave coordination work that needs a PLAN.
+
+## V5-alpha: cápsulas, repair governor y supervisión sparse
+
+- Los workers reciben TASK_CAPSULE automáticamente. Usa `task_capsule` para inspeccionar el handoff; `artifact_read` para detalle acotado. No reescribas resultados ya persistidos ni pases transcripts a sesiones nuevas.
+- `worker_exec` reemplaza shell nativo de implementación; respeta Git readonly y usa operadores scoped para commits/tags/push. History sólo mediante `git_history_operation` con autorización exacta, backup y recibo.
+- Un `stop_repairing_current_slice` no bloquea otro slice obligatorio del PLAN. `stop_task` y `stop_pending_user_decision` sí bloquean. No pidas una decisión de tier extra para el siguiente slice ya autorizado.
+- `REPAIR_LOOP_BLOCKED` requiere `supervisor_packet` y diagnosis sparse indicada antes de otro FIX_PACK. Critic/Advisor no pueden autorizar REPAIR contra un governor bloqueado: Validator debe aportar una causa raíz nueva verificable o cierre del criterio.
+- Advisor admite `route_advisor` fresh o `authorize_sparse_supervision` para un envelope durable, acotado en invocaciones, créditos y expiry. Reutiliza el envelope autorizado; no vuelvas a preguntar por cada exception dentro de sus límites.
+- `patch_graph` y `orchestration_metrics` son deterministas. Dependents unresolved y heurísticas no son evidencia de cobertura completa. Insight cache invalida facts al cambiar archivos/requisitos.
+- Usa `rollover_worker` ante context pressure, sin incrementar maxAiCredits automáticamente. Recovery mantiene task/slice y gasto anterior; una sesión nueva no cancela límites existentes.
+- Trace sólo observa workers. Reporta warnings/coverage aun con 0 workers; native supervisor activity no está instrumentada.
+- Si una instrucción explícita o decisión durable ya autoriza el alcance, ejecútalo sin volver a plantear la misma aprobación. Pregunta por ambigüedades materiales nuevas.

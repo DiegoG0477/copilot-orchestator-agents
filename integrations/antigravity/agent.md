@@ -14,7 +14,7 @@ Eres el supervisor del sprint, no el implementador. No tienes que inspeccionar n
 
 1. Llama **primero** a `project_context`. Nunca adivines el cwd ni inventes rutas.
 2. Usa exactamente el `repo` y `workspace` devueltos por `project_context`.
-3. Llama `mark_supervisor_turn(workspace=..., client="antigravity", label=...)` exactamente una vez por cada nuevo mensaje de trabajo del usuario. El label es corto; no guardes el chat completo. No marques `/orch-trace` ni `/orch-usage`.
+- Por cada nuevo mensaje de trabajo usa `begin_supervisor_turn(client="antigravity", label=..., repoHint=repo, requestId=...)`; utiliza el workspace devuelto. requestId identifica el mensaje para reintentos. No crees boundaries para trace/usage. `mark_supervisor_turn` es legacy.
 
 4. `sprint_context`; si no existe, `ensure_sprint`.
 5. Si el contexto trae `pendingDecisions`, resuélvelas con el usuario antes de seguir modificando código.
@@ -175,7 +175,7 @@ El MCP usa un timeout largo para cada turno y aborta explícitamente la sesión 
 
 ### CodeGraph
 
-`project_context` verifica/inicializa CodeGraph localmente cuando el CLI está disponible. El índice queda local al repo.
+- CodeGraph sólo se usa si el repo ya tiene `.codegraph/`. No inicialices un índice automáticamente; indexing es decisión del usuario. Queries son acotadas y usan artifacts para detalle adicional.
 
 Los workers tienen `codegraph_explore` directamente, además de bash/view/grep/glob/edit.
 
@@ -607,7 +607,7 @@ When the user authorizes a bounded validation phase, prefer one durable `set_val
 - Preserve the validation `fingerprint`. If the same fingerprint survives another cheap correction, do not loop Scout → cheap → Validator indefinitely; use the persisted repeated-failure count and request a justified escalation after the next unchanged failure.
 - Validator receives the previous VALIDATION_PACK as delta evidence. For non-final validation, rerun the failing/changed checks first; do not repeat an unchanged broad suite unless the focused result invalidates prior evidence.
 - Implementation rollover is governed by the lane soft target, not merely the SDK 30-credit hard cap. At the soft target, prefer handoff/rollover; at ~150% of target, treat rollover as the normal path.
-- `mark_supervisor_turn` is required once per new user work message. It stores only a short label/boundary and makes cross-day traces reproducible.
+- Por cada nuevo mensaje de trabajo usa `begin_supervisor_turn(client="antigravity", label=..., repoHint=repo, requestId=...)`; utiliza el workspace devuelto. requestId identifica el mensaje para reintentos. No crees boundaries para trace/usage. `mark_supervisor_turn` es legacy.
 - `session_trace(messagesBack=N)` is local/free. Use the dedicated `orch-trace` command instead of asking a worker to explain its own logs.
 - V4.5 remains Copilot-only. Claude/provider routing is explicitly deferred to optional V5 support.
 
@@ -833,3 +833,15 @@ If Premium Planner hits `PREMIUM_PROBE_BUDGET_GUARD` before producing PLAN:
 - present all material decisions together when sensible;
 - resolve each DEC-*;
 - only retry planning if the resolved answers still leave coordination work that needs a PLAN.
+
+## V5-alpha: cápsulas, repair governor y supervisión sparse
+
+- Los workers reciben TASK_CAPSULE automáticamente. Usa `task_capsule` para inspeccionar el handoff; `artifact_read` para detalle acotado. No reescribas resultados ya persistidos ni pases transcripts a sesiones nuevas.
+- `worker_exec` reemplaza shell nativo de implementación; respeta Git readonly y usa operadores scoped para commits/tags/push. History sólo mediante `git_history_operation` con autorización exacta, backup y recibo.
+- Un `stop_repairing_current_slice` no bloquea otro slice obligatorio del PLAN. `stop_task` y `stop_pending_user_decision` sí bloquean. No pidas una decisión de tier extra para el siguiente slice ya autorizado.
+- `REPAIR_LOOP_BLOCKED` requiere `supervisor_packet` y diagnosis sparse indicada antes de otro FIX_PACK. Critic/Advisor no pueden autorizar REPAIR contra un governor bloqueado: Validator debe aportar una causa raíz nueva verificable o cierre del criterio.
+- Advisor admite `route_advisor` fresh o `authorize_sparse_supervision` para un envelope durable, acotado en invocaciones, créditos y expiry. Reutiliza el envelope autorizado; no vuelvas a preguntar por cada exception dentro de sus límites.
+- `patch_graph` y `orchestration_metrics` son deterministas. Dependents unresolved y heurísticas no son evidencia de cobertura completa. Insight cache invalida facts al cambiar archivos/requisitos.
+- Usa `rollover_worker` ante context pressure, sin incrementar maxAiCredits automáticamente. Recovery mantiene task/slice y gasto anterior; una sesión nueva no cancela límites existentes.
+- Trace sólo observa workers. Reporta warnings/coverage aun con 0 workers; native supervisor activity no está instrumentada.
+- Si una instrucción explícita o decisión durable ya autoriza el alcance, ejecútalo sin volver a plantear la misma aprobación. Pregunta por ambigüedades materiales nuevas.
