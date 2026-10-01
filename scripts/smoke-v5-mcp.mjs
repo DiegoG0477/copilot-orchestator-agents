@@ -39,33 +39,42 @@ const copilot = {
     assert.match(prompt,/TASK_CAPSULE/);assert.match(prompt,/keep fixture invariant/);
     const capsule=JSON.parse(prompt.split('TASK_CAPSULE\n')[1].split('\n')[0]);
     assert.equal(capsule.currentSlice.key,'next');assert.equal(capsule.executionPolicy.runBuild,false);
-    await writeFile(path.join(options.workingDirectory,'file.txt'),'fixture edit '+credits);
+    assert.equal(options.availableTools.includes('edit'),false);assert.ok(options.availableTools.includes('source_edit'));
+    const readTool=options.tools.find(t=>t.name==='repo_read'), editTool=options.tools.find(t=>t.name==='source_edit');
+    assert.equal((await options.hooks.onPreToolUse({toolName:'edit',toolArgs:{path:'file.txt'}})).permissionDecision,'deny');
+    const observed=await readTool.handler({operation:'read',path:'file.txt',maxLines:30},{});
+    await assert.rejects(editTool.handler({path:'outside.txt',operation:'create',content:'outside'},{}),/WRITE_SCOPE_DENIED/);
+    await editTool.handler({path:'file.txt',operation:'replace',content:'fixture edit '+credits,expectedHash:observed.sha256},{});
     credits+=1e9;
     for(const cb of events.get('assistant.usage')||[])cb({data:{model:options.model,inputTokens:128,outputTokens:32}});
-    for(const cb of events.get('tool.execution_start')||[])cb({data:{toolCallId:'edit-1',toolName:'edit'}});
+    for(const cb of events.get('tool.execution_start')||[])cb({data:{toolCallId:'edit-1',toolName:'source_edit'}});
     for(const cb of events.get('tool.execution_complete')||[])cb({data:{toolCallId:'edit-1',success:true,result:'fixture edit'}});
     return {data:{content:'Worker fixture result: exact next slice changed, no builds or tests.'}};
    },send:async()=>{},abort:async()=>{},disconnect:async()=>{}
-  };sessions.set(options.sessionId,session);return session;
+  ,configure:next=>Object.assign(options,next)};sessions.set(options.sessionId,session);return session;
  },
- resumeSession:async id=>{if(!sessions.has(id))throw new Error('Unknown session '+id);return sessions.get(id);}
+ resumeSession:async(id,next)=>{if(!sessions.has(id))throw new Error('Unknown session '+id);sessions.get(id).configure(next);return sessions.get(id);}
 };
 serveStdio(()=>buildServer({getClient:async()=>copilot}));
 `);
-let child,buffer='',stderr='',id=0;const pending=new Map();
+let authority={}, child,buffer='',stderr='',id=0;const pending=new Map();
 function launch(){
  child=spawn(process.execPath,[fixtureServer],{cwd:repo,env:{...process.env,ORCHESTRATOR_WORKSPACE:workspace,ORCHESTRATOR_SPRINTS_ROOT:workspaceRoot,ORCHESTRATOR_REPO:repo,ORCHESTRATOR_AUTO_WORKSPACE:'0',ORCHESTRATOR_MODELS_CONFIG:config,ORCHESTRATOR_DIAGNOSTICS_DIR:path.join(tmp,'diagnostics')},stdio:['pipe','pipe','pipe']});
  child.stdout.setEncoding('utf8');child.stderr.setEncoding('utf8');child.stderr.on('data',d=>stderr+=d);
  child.stdout.on('data',d=>{buffer+=d;while(buffer.includes('\n')){const i=buffer.indexOf('\n'),line=buffer.slice(0,i);buffer=buffer.slice(i+1);try{const r=JSON.parse(line);if(pending.has(r.id)){pending.get(r.id)(r);pending.delete(r.id);}}catch{}}});
 }
 async function rpc(method,params){const n=++id;const p=new Promise(resolve=>pending.set(n,resolve));child.stdin.write(JSON.stringify({jsonrpc:'2.0',id:n,method,params})+'\n');let timeout;try{return await Promise.race([p,new Promise((_,reject)=>timeout=setTimeout(()=>reject(new Error('MCP timeout: '+stderr)),5000))]);}finally{clearTimeout(timeout);}}
-async function call(name,args){const r=await rpc('tools/call',{name,arguments:args});if(r.error)throw new Error(JSON.stringify(r.error));return r.result;}
+async function call(name,args,withTurn=true){const r=await rpc('tools/call',{name,arguments:{...(withTurn?authority:{}),...args}});if(r.error)throw new Error(JSON.stringify(r.error));return r.result;}
 async function stop(){const c=child;const done=new Promise(r=>c.once('exit',r));c.kill('SIGTERM');await done;}
 async function initialize(){assert.ok((await rpc('initialize',{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'offline-v5',version:'1'}})).result.serverInfo);child.stdin.write(JSON.stringify({jsonrpc:'2.0',method:'notifications/initialized',params:{}})+'\n');}
 try{
  launch();await initialize();
  const names=(await rpc('tools/list',{})).result.tools.map(t=>t.name);for(const n of ['begin_supervisor_turn','task_capsule','artifact_read','patch_graph','run_sparse_supervision','orchestration_metrics','git_history_operation'])assert.ok(names.includes(n),n);
- const turn=JSON.parse((await call('begin_supervisor_turn',{client:'fixture',label:'work',repoHint:repo,requestId:'work-1'})).content[0].text);assert.equal(turn.markerCreated,true);assert.equal(turn.workspace,workspace);
+ const turn=JSON.parse((await call('begin_supervisor_turn',{client:'fixture',label:'work',repoHint:repo,requestId:'work-1'})).content[0].text);assert.equal(turn.markerCreated,true);assert.equal(turn.workspace,workspace);authority={turnToken:turn.turnToken,client:"fixture"};
+ const missing=await call('spawn_worker',{workspace,taskId:task.id,repo,profile:'cheap',task:'no authority'},false);assert.equal(missing.isError,true);assert.match(missing.content[0].text,/turnToken/);
+ const wrongClient=await call('spawn_worker',{workspace,taskId:task.id,repo,profile:'cheap',task:'wrong client',client:'other'});assert.equal(wrongClient.isError,true);assert.match(wrongClient.content[0].text,/TURN_TOKEN_INVALID/);
+ const wrongWorkspace=await call('spawn_worker',{workspace:path.join(tmp,'wrong-state'),taskId:task.id,repo,profile:'cheap',task:'wrong workspace'});assert.equal(wrongWorkspace.isError,true);assert.match(wrongWorkspace.content[0].text,/TURN_TOKEN_INVALID/);
+ const absentRequest=await call('begin_supervisor_turn',{client:'codex',repoHint:repo});assert.equal(absentRequest.isError,true);assert.match(absentRequest.content[0].text,/requestId/);
  const repeat=JSON.parse((await call('begin_supervisor_turn',{client:'fixture',label:'work',repoHint:repo,requestId:'work-1'})).content[0].text);assert.equal(repeat.markerId,turn.markerId);assert.equal(repeat.markerCreated,false);
  const trace=JSON.parse((await call('session_trace',{workspace,includeQuota:false})).content[0].text);assert.equal(trace.selection.boundaryConfidence,'known');assert.equal(trace.coverage.supervisorNativeToolsObserved,false);
  for(const [name,args] of [
@@ -98,5 +107,13 @@ try{
  assert.ok((await listRuns(workspace)).some(r=>r.sessionId===recovered.sessionId&&r.error==='fixture transport failure'));
  const resumed=await call('continue_worker',{workspace,taskId:task.id,sessionId:recovered.sessionId,message:'Resume exact next slice after the recorded transport failure.'});
  assert.equal(resumed.isError,undefined,resumed.content[0].text);
+ const oldAuthority={...authority};
+ const nextTurn=JSON.parse((await call('begin_supervisor_turn',{client:'fixture',repoHint:repo,requestId:'work-2'})).content[0].text);authority={client:'fixture',turnToken:nextTurn.turnToken};
+ const outdated=await call('continue_worker',{workspace,taskId:task.id,sessionId:recovered.sessionId,message:'old turn',...oldAuthority});assert.equal(outdated.isError,true);assert.match(outdated.content[0].text,/TURN_TOKEN_INVALID/);
+ const oldRetry=JSON.parse((await call('begin_supervisor_turn',{client:'fixture',repoHint:repo,requestId:'work-1'})).content[0].text);assert.equal(oldRetry.active,false);
+ assert.equal((await call('continue_worker',{workspace,taskId:task.id,sessionId:recovered.sessionId,message:'fresh tools for the new user turn'})).isError,undefined);
+ assert.ok((await listRuns(workspace)).find(r=>r.turnToken===nextTurn.turnToken&&r.progress?.changedBlobCountDelta===1));
+ await updateTask({workspace,id:task.id,acceptanceCriteriaReplace:['v2 criterion'],requirementRevisionSummary:'authoritative requirement correction'});
+ const stale=await call('continue_worker',{workspace,taskId:task.id,sessionId:recovered.sessionId,message:'must not use v1 PLAN slice'});assert.equal(stale.isError,true);assert.match(stale.content[0].text,/Unknown PLAN slice|stale PLAN|revision required/);
  console.log('V5 offline MCP: all repair gates, next PLAN slice, role capsules, successful implementation and fresh restart recovery passed');
 }finally{if(child&&child.exitCode===null)await stop();await rm(tmp,{recursive:true,force:true});}

@@ -1,3 +1,5 @@
+import { protectedExec } from "./workerexec.js";
+import { resolveCapabilities, type CapabilitySource } from "./capabilities.js";
 import { execFile } from "node:child_process";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -162,7 +164,7 @@ export async function codegraphExplore(repo: string, query: string, workspace?: 
     return {
       ok: false,
       status,
-      guidance: "CodeGraph is unavailable for this repo. Use grep/view/glob as fallback; do not retry CodeGraph repeatedly.",
+      guidance: "CodeGraph is unavailable for this repo. Use repo_read as fallback; do not retry CodeGraph repeatedly.",
     };
   }
 
@@ -182,7 +184,7 @@ export async function codegraphExplore(repo: string, query: string, workspace?: 
       artifactId: artifact.artifactId,
       truncated: output.length > (detail === "concise" ? 4000 : maxChars),
       output: clip(output, detail === "concise" ? 4000 : maxChars),
-      guidance: "Treat returned source as already read. Do not repeat the same discovery with grep/view unless CodeGraph explicitly missed/stale data or an exact post-edit re-read is required.",
+      guidance: "Treat returned source as already read. Do not repeat the same discovery with repo_read unless CodeGraph explicitly missed/stale data or an exact post-edit re-read is required.",
     };
   } catch (error: any) {
     return {
@@ -191,7 +193,7 @@ export async function codegraphExplore(repo: string, query: string, workspace?: 
       query,
       error: error?.message || String(error),
       stderr: clip(String(error?.stderr || ""), 4000),
-      guidance: "Fall back to normal grep/view for this query; do not loop on CodeGraph failures.",
+      guidance: "Fall back to normal repo_read for this query; do not loop on CodeGraph failures.",
     };
   }
 }
@@ -236,15 +238,23 @@ export async function codegraphPatchEvidence(repo: string, symbols: string[], ch
   return { status: "indexed-evidence", evidence: { symbols: [] as string[], edges, affectedTests, sourceArtifactId: handle.artifactId }, unresolved };
 }
 
-export function makeCodegraphTool(repo: string, workspace?: string) {
+export function makeCodegraphTool(repo: string, workspace?: string, source?: CapabilitySource) {
   return defineTool("codegraph_explore", {
-    description: "Explore an indexed repository structurally. Use first for unknown code paths, cross-file flows, call relationships, or blast radius. Returns relevant verbatim source plus relationships so repeated grep/view discovery is usually unnecessary.",
+    description: "Explore an indexed repository structurally. Use first for unknown code paths, cross-file flows, call relationships, or blast radius. Returns relevant verbatim source plus relationships so repeated repo_read discovery is usually unnecessary.",
     parameters: z.object({
       query: z.string().min(1).describe("Focused natural-language question or symbol/file names. Keep it narrow."),
       detail: z.enum(["concise", "detailed"]).default("concise"),
     }),
     skipPermission: true,
     defer: "never",
-    handler: async ({ query, detail }) => codegraphExplore(repo, query, workspace, detail),
+    handler: async ({ query }) => {
+      if (!(await exists(path.join(repo, ".codegraph")))) return { ok: false, guidance: "No index: use repo_read; indexing is user opt-in" };
+      try {
+        const caps = await resolveCapabilities(source);
+        const output = await protectedExec(repo, "codegraph", ["explore", query], ".", 120000, { ...caps, internalReadonlyInspection: true, writeScope: { exactPaths: [], allowedDirectories: [], allowCreate: false, allowDelete: false } });
+        const handle = await saveArtifact(workspace, "CODEGRAPH_OUTPUT", output, { repo });
+        return { ok: output.exitCode === 0, artifactId: handle.artifactId, output: clip(output.stdout, 12000), freshness: "existing index; worker cannot sync or initialize", guidance: "Use repo_read for missing/stale symbols; no host execution fallback" };
+      } catch(e) { return { ok: false, error: e instanceof Error ? e.message : String(e), guidance: "Protected CodeGraph unavailable: use repo_read; no host execution fallback" }; }
+    },
   });
 }

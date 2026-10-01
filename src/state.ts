@@ -24,6 +24,7 @@ export type DecisionCategory =
   | "other";
 
 export type DecisionRequest = {
+  requirementVersion?: number;
   id: string;
   taskId?: string | null;
   category: DecisionCategory;
@@ -110,7 +111,12 @@ export type PlanSliceCompletion = {
 };
 
 
+export type WriteScope = {
+  exactPaths: string[]; allowedDirectories: string[]; allowCreate: boolean; allowDelete: boolean;
+};
+
 export type TaskExecutionPolicy = {
+  networkPolicy?: "none" | "localhost" | "unrestricted";
   editProduction: boolean;
   editTests: boolean;
   runTests: boolean;
@@ -123,6 +129,7 @@ export type TaskExecutionPolicy = {
 
 export type TaskState = {
   advisorAuthorization?: {
+    requirementVersion?: number;
     enabled: boolean; maxInvocations: number; maxTaskAiCredits: number; until: string;
     note: string; decisionId: string; grantedAt: string;
   } | null;
@@ -154,6 +161,7 @@ export type TaskState = {
   completedPlanSlices?: PlanSliceCompletion[];
   planRevisionRequired?: boolean;
   executionPolicy?: TaskExecutionPolicy | null;
+  writeScope?: WriteScope | null;
   supportingReadRoots?: string[];
 };
 
@@ -455,6 +463,7 @@ async function createTaskInternal(input: {
   approvedScopeChanges?: string[];
   supportingReadRoots?: string[];
   executionPolicy?: TaskExecutionPolicy | null;
+  writeScope?: WriteScope | null;
   objectiveKey?: string;
   workKind?: TaskWorkKind;
 }) {
@@ -493,6 +502,7 @@ async function createTaskInternal(input: {
     constraints: input.constraints || [],
     approvedScopeChanges: input.approvedScopeChanges || [],
     executionPolicy: input.executionPolicy ?? null,
+    writeScope: input.writeScope ?? null,
     supportingReadRoots: [...new Set((input.supportingReadRoots || []).map((x) => path.resolve(x)))],
     baselineSnapshotId: null,
     createdAt: now(),
@@ -520,6 +530,7 @@ export async function startObjective(input: {
   acceptanceCriteria?: string[];
   constraints?: string[];
   executionPolicy?: TaskExecutionPolicy | null;
+  writeScope?: WriteScope | null;
   supportingReadRoots?: string[];
 }) {
   const sprint = await loadSprint(input.workspace);
@@ -549,6 +560,7 @@ export async function startObjective(input: {
     acceptanceCriteria: input.acceptanceCriteria || [],
     constraints: input.constraints || [],
     executionPolicy: input.executionPolicy ?? null,
+    writeScope: input.writeScope ?? null,
     supportingReadRoots: input.supportingReadRoots || [],
     objectiveKey: key,
     workKind: input.workKind || "mixed",
@@ -603,6 +615,7 @@ async function updateTaskInternal(input: {
   completedPlanSlices?: PlanSliceCompletion[];
   planRevisionRequired?: boolean;
   executionPolicy?: TaskExecutionPolicy | null;
+  writeScope?: WriteScope | null;
   supportingReadRootsToAdd?: string[];
   supportingReadRootsToRemove?: string[];
 }) {
@@ -642,17 +655,18 @@ async function updateTaskInternal(input: {
   const removeApprovals = new Set((input.approvedScopeChangesToRemove || []).map((x) => x.trim()).filter(Boolean));
   if (removeApprovals.size) task.approvedScopeChanges = task.approvedScopeChanges.filter((x) => !removeApprovals.has(x));
   if (input.baselineSnapshotId !== undefined) task.baselineSnapshotId = input.baselineSnapshotId;
-  if (input.latestEvidencePackId !== undefined) task.latestEvidencePackId = input.latestEvidencePackId;
-  if (input.latestValidationPackId !== undefined) task.latestValidationPackId = input.latestValidationPackId;
+  if (input.latestEvidencePackId !== undefined && (!input.latestEvidencePackId || packIsCurrent(await loadEvidencePack(input.workspace, input.latestEvidencePackId), task))) task.latestEvidencePackId = input.latestEvidencePackId;
+  if (input.latestValidationPackId !== undefined && (!input.latestValidationPackId || packIsCurrent(await loadValidationPack(input.workspace, input.latestValidationPackId), task))) task.latestValidationPackId = input.latestValidationPackId;
   if (input.objectiveKey !== undefined) task.objectiveKey = input.objectiveKey?.trim() || null;
   if (input.workKind !== undefined) task.workKind = input.workKind;
   if (input.validationAuthorization !== undefined) task.validationAuthorization = input.validationAuthorization;
   if (input.rolloverAuthorization !== undefined) task.rolloverAuthorization = input.rolloverAuthorization;
   if (input.premiumExecutionAuthorization !== undefined) task.premiumExecutionAuthorization = input.premiumExecutionAuthorization;
-  if (input.latestPremiumProbePackId !== undefined) task.latestPremiumProbePackId = input.latestPremiumProbePackId;
+  if (input.latestPremiumProbePackId !== undefined && (!input.latestPremiumProbePackId || packIsCurrent(await loadPremiumProbePack(input.workspace, input.latestPremiumProbePackId), task))) task.latestPremiumProbePackId = input.latestPremiumProbePackId;
   if (input.completedPlanSlices !== undefined) task.completedPlanSlices = input.completedPlanSlices;
   if (input.planRevisionRequired !== undefined) task.planRevisionRequired = input.planRevisionRequired;
   if (input.executionPolicy !== undefined) task.executionPolicy = input.executionPolicy;
+  if (input.writeScope !== undefined) task.writeScope = input.writeScope;
   task.supportingReadRoots ||= [];
   for (const root of input.supportingReadRootsToAdd || []) {
     const value = path.resolve(root);
@@ -686,6 +700,7 @@ export async function listWorkers(workspace?: string) {
 
 export async function saveEvidencePack(workspace: string | undefined, input: {
   taskId: string;
+  requirementVersion?: number;
   sessionId: string;
   model: string;
   profile: string;
@@ -702,6 +717,7 @@ export async function saveEvidencePack(workspace: string | undefined, input: {
     schemaVersion: 1,
     id: evidenceId,
     taskId: input.taskId,
+    requirementVersion: input.requirementVersion ?? (await loadTask(workspace, input.taskId))?.requirementVersion ?? 1,
     sessionId: input.sessionId,
     model: input.model,
     profile: input.profile,
@@ -713,7 +729,7 @@ export async function saveEvidencePack(workspace: string | undefined, input: {
     decisionFallback: input.decisionFallback ?? null,
   };
   await writeJson(path.join(p.evidence, `${evidenceId}.json`), value);
-  await updateTask({ workspace, id: input.taskId, latestEvidencePackId: evidenceId });
+  if ((await loadTask(workspace, input.taskId))?.requirementVersion === value.requirementVersion) await updateTask({ workspace, id: input.taskId, latestEvidencePackId: evidenceId });
   return value;
 }
 
@@ -821,7 +837,7 @@ export async function saveValidationPack(workspace: string | undefined, input: {
     finalCoverage: input.finalCoverage ?? null,
   };
   await writeJson(path.join(p.validations, `${validationId}.json`), value);
-  await updateTask({ workspace, id: input.taskId, latestValidationPackId: validationId });
+  if ((await loadTask(workspace, input.taskId))?.requirementVersion === value.requirementVersion) await updateTask({ workspace, id: input.taskId, latestValidationPackId: validationId });
   return value;
 }
 
@@ -866,11 +882,11 @@ export async function savePremiumProbePack(workspace: string | undefined, input:
     sourcePackId: input.sourcePackId,
     planningMode: input.planningMode || "escalation",
     revisionOfPlanId: input.revisionOfPlanId ?? null,
-    requirementVersion: input.requirementVersion ?? null,
+    requirementVersion: input.requirementVersion ?? (await loadTask(workspace, input.taskId))?.requirementVersion ?? 1,
     plan: input.plan,
   };
   await writeJson(path.join(p.premiumPlans, `${planId}.json`), value);
-  await updateTask({ workspace, id: input.taskId, latestPremiumProbePackId: planId, planRevisionRequired: false });
+  if ((await loadTask(workspace, input.taskId))?.requirementVersion === value.requirementVersion) await updateTask({ workspace, id: input.taskId, latestPremiumProbePackId: planId, planRevisionRequired: false });
   return value;
 }
 
@@ -890,7 +906,9 @@ export async function latestPremiumProbePackForTask(workspace: string | undefine
 export async function saveRun(workspace: string | undefined, value: Record<string, unknown>) {
   const p = await ensureStateDirs(workspace);
   const runId = String(value.runId || `run-${randomUUID()}`);
-  await writeJson(path.join(p.runs, `${runId}.json`), { ...value, runId });
+  const progress = await (await import("./progress.js")).completeRunProgress(workspace, value);
+  const turn = (await import("./turns.js")).currentWorkTurn();
+  await writeJson(path.join(p.runs, `${runId}.json`), { ...value, ...(progress ? { progress } : {}), ...(turn ? { turnToken: turn.turnToken, client: turn.client } : {}), runId });
   return runId;
 }
 
@@ -988,6 +1006,7 @@ export async function requestDecision(input: {
   const decision: DecisionRequest = {
     id: `DEC-${randomUUID().slice(0, 8)}`,
     taskId: input.taskId ?? null,
+    requirementVersion: input.taskId ? (await loadTask(input.workspace, input.taskId))?.requirementVersion || 1 : undefined,
     category: input.category,
     question: normalizedQuestion,
     options: (input.options || []).map((x) => x.trim()).filter(Boolean),
@@ -1056,3 +1075,13 @@ export async function upsertWorker(workspace: string | undefined, worker: Worker
 export async function createTask(input: Parameters<typeof createTaskInternal>[0]) { return serialized(`tasks:${resolveWorkspace(input.workspace)}`, () => createTaskInternal(input)); }
 
 export async function updateTask(input: Parameters<typeof updateTaskInternal>[0]) { return serialized(`task:${resolveWorkspace(input.workspace)}:${input.id}`, () => updateTaskInternal(input)); }
+
+export function packIsCurrent(pack: any, task: TaskState): pack is Record<string, any> {
+  return !!pack && pack.taskId === task.id && (pack.requirementVersion ?? 1) === (task.requirementVersion || 1);
+}
+export async function latestCurrentPackForTask(workspace: string | undefined, kind: "EVID" | "VALID" | "PLAN", taskOrId: TaskState | string) {
+  const task = typeof taskOrId === "string" ? await loadTask(workspace, taskOrId) : taskOrId;
+  if (!task) return null;
+  const pack = kind === "EVID" ? await latestEvidencePackForTask(workspace, task.id) : kind === "VALID" ? await latestValidationPackForTask(workspace, task.id) : await latestPremiumProbePackForTask(workspace, task.id);
+  return packIsCurrent(pack, task) ? pack : null;
+}

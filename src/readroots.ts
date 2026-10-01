@@ -1,4 +1,6 @@
-import { readFile, readdir, realpath, stat } from "node:fs/promises";
+import { constants } from "node:fs";
+import { createHash } from "node:crypto";
+import { readdir, realpath, stat, open } from "node:fs/promises";
 import path from "node:path";
 import { defineTool } from "@github/copilot-sdk";
 import * as z from "zod/v4";
@@ -92,6 +94,19 @@ export function describeReadRoots(roots: ReadRootSpec[]) {
   return roots.map((r) => `- ${r.id}: ${r.path} (${r.kind}, READ-ONLY)`).join("\n");
 }
 
+async function readBounded(root: string, target: string) {
+  const file = await canonical(target);
+  if (!inside(root, file)) throw new Error("context_read path escapes selected root");
+  const fd = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW);
+  try {
+    const info = await fd.stat(); if (!info.isFile() || info.nlink !== 1) throw new Error("context_read requires regular file without hardlink aliases");
+    if (info.size > MAX_FILE_BYTES) throw new Error("Attached file too large for direct read");
+    const buffer = Buffer.alloc(MAX_FILE_BYTES + 1); let length = 0;
+    while (length < buffer.length) { const r = await fd.read(buffer, length, buffer.length - length, length); if (!r.bytesRead) break; length += r.bytesRead; }
+    if (length > MAX_FILE_BYTES) throw new Error("Attached file grew beyond read limit");
+    return buffer.subarray(0,length);
+  } finally { await fd.close(); }
+}
 export function makeContextReadTool(roots: ReadRootSpec[]) {
   const byId = new Map(roots.map((r) => [r.id, r]));
   return defineTool("context_read", {
@@ -112,12 +127,13 @@ export function makeContextReadTool(roots: ReadRootSpec[]) {
 
       if (operation === "read") {
         const s = await stat(target);
-        if (!s.isFile()) throw new Error("context_read read requires a file path");
+        if (!s.isFile() || s.nlink !== 1) throw new Error("context_read requires a regular file without hardlink aliases");
         if (s.size > MAX_FILE_BYTES) throw new Error(`Attached file is too large for direct read (${s.size} bytes); use grep or a narrower source artifact.`);
-        const buf = await readFile(target);
+        const buf = await readBounded(root.kind === "file" ? path.dirname(root.path) : root.path, target);
         if (looksBinary(buf)) throw new Error("Binary files are not rendered by context_read");
         const lines = buf.toString("utf8").split(/\r?\n/);
         return {
+          sha256: createHash("sha256").update(buf).digest("hex"),
           root: root.id,
           path: path.relative(root.path, target) || path.basename(target),
           output: clip(lines.slice(0, maxLines).join("\n")),
@@ -146,9 +162,9 @@ export function makeContextReadTool(roots: ReadRootSpec[]) {
         if (matches.length >= MAX_GREP_MATCHES) break;
         let s;
         try { s = await stat(file); } catch { continue; }
-        if (s.size > MAX_FILE_BYTES) continue;
+        if (s.nlink !== 1 || s.size > MAX_FILE_BYTES) continue;
         let buf: Buffer;
-        try { buf = await readFile(file); } catch { continue; }
+        try { buf = await readBounded(root.kind === "file" ? path.dirname(root.path) : root.path, file); } catch { continue; }
         if (looksBinary(buf)) continue;
         const lines = buf.toString("utf8").split(/\r?\n/);
         for (let i = 0; i < lines.length && matches.length < MAX_GREP_MATCHES; i++) {

@@ -1,16 +1,15 @@
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
+import { protectedExec } from "./workerexec.js";
+import { resolveCapabilities, type CapabilitySource } from "./capabilities.js";
 import { defineTool } from "@github/copilot-sdk";
 import * as z from "zod/v4";
 import { saveArtifact } from "./artifacts.js";
 
-const execFileAsync = promisify(execFile);
 
 function clip(value: string, max = 18000) {
   return value.length <= max ? value : value.slice(0, max) + "\n...[read-only git output truncated; narrow the request]";
 }
 
-export function makeReadonlyGitTool(repo: string, workspace?: string) {
+export function makeReadonlyGitTool(repo: string, workspace?: string, source?: CapabilitySource) {
   return defineTool("git_inspect", {
     description: "Read-only Git history/diff/status inspection for scout workers. Cannot commit, checkout, reset, rebase, clean, push, or modify the working tree.",
     parameters: z.object({
@@ -40,11 +39,8 @@ export function makeReadonlyGitTool(repo: string, workspace?: string) {
         if (path) args.push("--", path);
       }
 
-      const { stdout, stderr } = await execFileAsync("git", args, {
-        encoding: "utf8",
-        timeout: 60_000,
-        maxBuffer: 16 * 1024 * 1024,
-      });
+      const current = await resolveCapabilities(source);
+      const { stdout, stderr } = await protectedExec(repo, "git", args, ".", 60000, { ...current, internalReadonlyGit: true, writeScope: { exactPaths: [], allowedDirectories: [], allowCreate: false, allowDelete: false } });
       const text = String(stdout || stderr || "");
       const lines = text.split(/\r?\n/);
       const artifact = await saveArtifact(workspace, "GIT_INSPECTION", { output: text, operation, ref: ref ?? null }, { repo });
@@ -71,7 +67,7 @@ Mission:
 Hard read-only rules:
 - Never edit, create, delete, rename, chmod, format, generate, build, test, install, commit, checkout, reset, rebase, clean, push, deploy, or mutate external state.
 - You do not have edit or shell tools. Do not ask the supervisor to perform those operations for you.
-- Use only codegraph_explore, view, grep, glob, and git_inspect.
+- Use only codegraph_explore, repo_read, artifact_read, context_read (when attached), and git_inspect.
 - If evidence requires a mutating/reproduction command, report that as an unresolved next step instead of attempting it.
 
 Source authority hierarchy:
@@ -90,7 +86,7 @@ Rules:
 Token discipline:
 - For unknown structure/cross-file flows, use codegraph_explore FIRST.
 - Keep CodeGraph queries narrow. Treat returned source as already read; do not immediately re-read it.
-- Use glob/grep/view only for exact gaps CodeGraph did not answer or for precise known-file evidence.
+- Use repo_read only for exact gaps CodeGraph did not answer or for precise known-file evidence.
 - Use git_inspect instead of asking for arbitrary shell/git commands.
 - Batch related evidence in one tool call when possible.
 - Stop discovery once the evidence pack can answer the requested audit question. Do not "understand the whole repo."

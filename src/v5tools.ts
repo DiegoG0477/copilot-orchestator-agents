@@ -3,7 +3,7 @@ import * as z from "zod/v4";
 import { McpServer } from "@modelcontextprotocol/server";
 import { buildPatchGraph } from "./patchgraph.js";
 import { serialized } from "./failures.js";
-import { makeArtifactReadTool, saveArtifact, updateArtifact, listArtifacts } from "./artifacts.js";
+import { makeArtifactReadTool, saveCheckpoint, updateCheckpoint, listCheckpoints } from "./artifacts.js";
 import { supervisorPacket, supervisionEligibility, parseSupervision, advisorPack } from "./supervision.js";
 import { loadModelProfiles, resolveModelProfile } from "./models.js";
 import { listRuns, loadSprint, loadTask, saveRun, upsertWorker, updateTask, resolveWorkspace } from "./state.js";
@@ -13,10 +13,21 @@ const result = (value: unknown) => ({ content: [{ type: "text" as const, text: J
 export function registerV5Tools(server: McpServer, runtime: { getClient: () => Promise<any>; sendWorkerTurn: (session: any, prompt: string, options: any) => Promise<any>; instanceId: string }) {
   const workspace = z.string().optional();
   server.registerTool("authorize_sparse_supervision", { description: "Persist a bounded Advisor envelope from a resolved fresh escalation decision. Reuse it until its invocation/credit/expiry cap; no repeated approval per exception.", inputSchema: z.object({ workspace, taskId: z.string(), decisionId: z.string(), maxInvocations: z.number().int().min(1).max(2).default(2), maxTaskAiCredits: z.number().min(1).max(8).default(6), until: z.string(), note: z.string().min(1) }) }, async ({ workspace, taskId, decisionId, maxInvocations, maxTaskAiCredits, until, note }) => {
+    const current = await loadTask(workspace, taskId);
+    if (!current) throw new Error(`Unknown task ${taskId}`);
     const decision = (await loadSprint(workspace))?.pendingDecisions?.find(d => d.id === decisionId);
-    if (!decision || decision.taskId !== taskId || decision.category !== "escalation" || decision.status !== "resolved" || !decision.freshUserReplyConfirmed || !["route_advisor", "authorize_advisor_envelope"].includes(decision.resolutionCode || "")) throw new Error("A fresh resolved Advisor escalation/envelope decision is required.");
+    if (!decision || decision.taskId !== taskId || decision.category !== "escalation" || decision.status !== "resolved" || !decision.freshUserReplyConfirmed || decision.resolutionCode !== "authorize_advisor_envelope" || (decision.requirementVersion ?? 1) !== (current?.requirementVersion || 1)) throw new Error("A fresh resolved authorize_advisor_envelope decision for current requirements is required; route_advisor is one-shot only.");
+    let approved: any; try { approved = z.object({ maxInvocations: z.number().int().min(1).max(2), maxTaskAiCredits: z.number().min(1).max(8), until: z.string() }).strict().parse(JSON.parse(decision.answer || "")); } catch { throw new Error("Advisor envelope answer must be exact structured JSON bounds"); }
+    if (approved.maxInvocations !== maxInvocations || approved.maxTaskAiCredits !== maxTaskAiCredits || approved.until !== until) throw new Error("Advisor bounds differ from the fresh user answer");
+    if (current?.advisorAuthorization?.decisionId === decisionId && (current.advisorAuthorization.maxInvocations !== maxInvocations || current.advisorAuthorization.maxTaskAiCredits !== maxTaskAiCredits || current.advisorAuthorization.until !== until)) throw new Error("Consumed Advisor decision cannot be expanded");
+    const consumed = (await listRuns(workspace)).find(r => r.kind === "authorization.advisor" && r.decisionId === decisionId);
+    if (consumed) {
+      if (current?.advisorAuthorization?.decisionId === decisionId && JSON.stringify(consumed.bounds) === JSON.stringify(approved)) return result({ taskId, advisorAuthorization: current.advisorAuthorization, reused: true });
+      throw new Error("Advisor decision already consumed; request a new fresh DEC");
+    }
     if (!(Date.parse(until) > Date.now())) throw new Error("Advisor envelope must expire in the future");
-    const task = await updateTask({ workspace, id: taskId, advisorAuthorization: { enabled: true, maxInvocations, maxTaskAiCredits, until, note, decisionId, grantedAt: new Date().toISOString() } });
+    await saveRun(workspace, { runId: `advisor-auth-${decisionId}`, kind: "authorization.advisor", taskId, decisionId, bounds: approved, requirementVersion: current?.requirementVersion || 1, createdAt: new Date().toISOString() });
+    const task = await updateTask({ workspace, id: taskId, advisorAuthorization: { enabled: true, requirementVersion: current?.requirementVersion || 1, maxInvocations, maxTaskAiCredits, until, note, decisionId, grantedAt: new Date().toISOString() } });
     return result({ taskId, advisorAuthorization: task.advisorAuthorization });
   });
   server.registerTool("patch_graph", { description: "Compute CHANGE_MANIFEST and PatchGraph from baseline Git diff, optional indexed CodeGraph and CODE_PROFILE. Never initializes an index; unresolved dependents and heuristic symbols carry explicit confidence.", inputSchema: z.object({ workspace, taskId: z.string(), baselineCommit: z.string().optional(), queryGraph: z.boolean().default(true), graphEvidence: z.object({ symbols: z.array(z.string()), edges: z.array(z.object({ from: z.string(), to: z.string() })), affectedTests: z.array(z.string()).optional(), sourceArtifactId: z.string() }).optional() }) }, async ({ workspace, taskId, ...options }) => result(await buildPatchGraph(workspace, taskId, options)));
@@ -34,13 +45,13 @@ export function registerV5Tools(server: McpServer, runtime: { getClient: () => P
     let creditTarget = eligibility.targetAiCredits!;
     if (input.role === "advisor") {
       const auth = task.advisorAuthorization;
-      const prior = (await listArtifacts(input.workspace, "SUPERVISION_CHECKPOINT", task.id)).filter(a => a.payload.role === "advisor");
+      const prior = (await listCheckpoints(input.workspace, task.id)).filter(a => a.payload.role === "advisor");
       const spent = prior.reduce((sum,a) => sum + Number(a.payload.aiCredits ?? a.payload.targetAiCredits ?? 4),0);
-      const envelopeAllowed = auth?.enabled && Date.parse(auth.until) > Date.now() && prior.length < auth.maxInvocations && spent < auth.maxTaskAiCredits;
+      const envelopeAllowed = auth?.enabled && (auth.requirementVersion ?? 1) === (task.requirementVersion || 1) && Date.parse(auth.until) > Date.now() && prior.length < auth.maxInvocations && spent < auth.maxTaskAiCredits;
       if (envelopeAllowed) creditTarget = Math.min(creditTarget, auth!.maxTaskAiCredits - spent);
       if (!envelopeAllowed) {
         const decision = (await loadSprint(input.workspace))?.pendingDecisions?.find(d => d.id === input.decisionId);
-        if (!decision || decision.taskId !== task.id || decision.category !== "escalation" || decision.status !== "resolved" || !decision.freshUserReplyConfirmed || decision.resolutionCode !== "route_advisor" || prior.some(a => a.payload.decisionId === decision.id)) throw new Error("Advisor requires an explicit resolved fresh route_advisor escalation decision or an active bounded Advisor envelope.");
+        if (!decision || decision.taskId !== task.id || decision.category !== "escalation" || decision.status !== "resolved" || !decision.freshUserReplyConfirmed || decision.resolutionCode !== "route_advisor" || (decision.requirementVersion ?? 1) !== (task.requirementVersion || 1) || prior.some(a => a.payload.decisionId === decision.id)) throw new Error("Advisor requires an explicit resolved fresh route_advisor escalation decision or an active bounded Advisor envelope.");
       }
     }
     const profiles = await loadModelProfiles();
@@ -49,7 +60,7 @@ export function registerV5Tools(server: McpServer, runtime: { getClient: () => P
     const target = Math.min(input.role === "advisor" ? 4 : 2, profile.targetAiCredits ?? creditTarget, creditTarget);
     const sessionId = `${input.role}-${randomUUID()}`, runId = `run-${randomUUID()}`, createdAt = new Date().toISOString();
     const checkpointData = { checkpoint: eligibility.checkpoint, role: input.role, status: "reserved", targetAiCredits: target, aiCredits: null as number | null, sessionId, runId, decisionId: input.decisionId ?? null };
-    const handle = await saveArtifact(input.workspace, "SUPERVISION_CHECKPOINT", checkpointData, { taskId: task.id });
+    const handle = await saveCheckpoint(input.workspace, checkpointData, { taskId: task.id });
     let session: any, collector: any, before: any;
     try {
       await upsertWorker(input.workspace, { sessionId, taskId: task.id, repo: task.repo, role: input.role, profile: profileName, model: profile.model, maxAiCredits: 30, targetAiCredits: target, allowShell: false, status: "running", createdAt, updatedAt: createdAt, ownerInstanceId: runtime.instanceId });
@@ -66,14 +77,14 @@ export function registerV5Tools(server: McpServer, runtime: { getClient: () => P
       const advice = parseSupervision(String(response?.data?.content ?? ""), input.role);
       const transition = "transition" in advice ? advice.transition : advice.route;
       if (!packet.permittedTransitions.includes(transition)) throw new Error("Sparse advice proposes a forbidden state transition");
-      await updateArtifact(input.workspace, handle.artifactId, { ...checkpointData, status: "completed", aiCredits: telemetry.usage.creditsObserved ? telemetry.usage.aiCredits : null, advice });
+      await updateCheckpoint(input.workspace, handle.artifactId, { ...checkpointData, status: "completed", aiCredits: telemetry.usage.creditsObserved ? telemetry.usage.aiCredits : null, advice });
       await upsertWorker(input.workspace, { sessionId, taskId: task.id, repo: task.repo, role: input.role, profile: profileName, model: profile.model, maxAiCredits: 30, targetAiCredits: target, allowShell: false, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastRunId: runId, lastCredits: telemetry.usage.aiCredits, ownerInstanceId: runtime.instanceId });
       await saveRun(input.workspace, { runId, kind: `worker.${input.role}`, taskId: task.id, sessionId, role: input.role, profile: profileName, model: profile.model, aiCredits: telemetry.usage.aiCredits, telemetry, advice, checkpointId: handle.artifactId, createdAt, finishedAt: new Date().toISOString() });
       return result({ invoked: true, role: input.role, artifactId: handle.artifactId, advice, aiCredits: telemetry.usage.aiCredits, authorizationChanged: false });
     } catch (error) {
       const telemetry = collector && before ? collector.finish(before, await safeUsageSnapshot(session)) : null;
       const message = error instanceof Error ? error.message : String(error);
-      await updateArtifact(input.workspace, handle.artifactId, { ...checkpointData, status: "failed", aiCredits: telemetry?.usage?.creditsObserved ? telemetry.usage.aiCredits : null, error: message });
+      await updateCheckpoint(input.workspace, handle.artifactId, { ...checkpointData, status: "failed", aiCredits: telemetry?.usage?.creditsObserved ? telemetry.usage.aiCredits : null, error: message });
       await upsertWorker(input.workspace, { sessionId, taskId: task.id, repo: task.repo, role: input.role, profile: profileName, model: profile.model, allowShell: false, status: "failed", createdAt, updatedAt: new Date().toISOString(), ownerInstanceId: runtime.instanceId });
       await saveRun(input.workspace, { runId, kind: `worker.${input.role}`, taskId: task.id, sessionId, role: input.role, model: profile.model, telemetry, aiCredits: telemetry?.usage?.creditsObserved ? telemetry.usage.aiCredits : null, error: message, createdAt, finishedAt: new Date().toISOString() });
       throw error;

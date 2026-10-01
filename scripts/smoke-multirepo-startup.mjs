@@ -70,7 +70,7 @@ async function waitFor(predicate, timeoutMs, label) {
 }
 
 try {
-  await waitFor(() => exited || stderr.includes("copilot-workers MCP v1.5.0 ready"), 2500, "ready banner");
+  await waitFor(() => exited || stderr.includes("copilot-workers MCP v1.5.1 ready"), 2500, "ready banner");
   if (exited) throw new Error(`MCP exited during non-repo startup with code ${exitCode}. stderr:\n${stderr}`);
   if (!stderr.includes("repo=(unselected)")) throw new Error(`MCP startup did not preserve unselected repo state. stderr:\n${stderr}`);
   if (!stderr.includes("contextRoot=" + container)) throw new Error(`MCP startup lost durable ORCHESTRATOR_SESSION_CWD/context root. stderr:\n${stderr}`);

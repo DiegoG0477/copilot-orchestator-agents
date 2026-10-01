@@ -143,7 +143,7 @@ export function attachTurnTelemetry(session: any) {
     const started = toolStarts.get(toolCallId);
     const toolName = started?.name || "unknown";
     if (d.result != null) outputCharacters += JSON.stringify(d.result).length;
-    if (d.success && ["edit", "apply_patch", "docs_write_file"].includes(toolName) && timeToFirstSuccessfulEditMs == null) timeToFirstSuccessfulEditMs = Date.now() - startedAtMs;
+    if (d.success && ["source_edit", "edit", "apply_patch", "docs_write_file"].includes(toolName) && timeToFirstSuccessfulEditMs == null) timeToFirstSuccessfulEditMs = Date.now() - startedAtMs;
     if (d.success) live.toolSuccesses += 1;
     else {
       live.toolFailures += 1;
@@ -156,7 +156,7 @@ export function attachTurnTelemetry(session: any) {
       const timedOut = /timed?\s*out|timeout|ETIMEDOUT/i.test(failureText) || d?.result?.timedOut === true;
       if (timedOut) live.toolTimeouts += 1;
       else if (toolName === "validator_exec") live.validationCheckFailures += 1;
-      else if (["edit", "apply_patch", "docs_write_file"].includes(toolName)) live.editFailures += 1;
+      else if (["source_edit", "edit", "apply_patch", "docs_write_file"].includes(toolName)) live.editFailures += 1;
       else live.toolInfrastructureFailures += 1;
     }
     if (started) {

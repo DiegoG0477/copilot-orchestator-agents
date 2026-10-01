@@ -86,6 +86,8 @@ try {
   try { await assert.rejects(protectedExec(repo,'bash',['-lc','echo bad > source.txt']),/Protected worker execution unavailable.*no unrestricted shell fallback/); }
   finally { process.env.PATH=oldPath; }
   assert.equal(await readFile(path.join(repo,'source.txt'),'utf8'),'changed\n','Missing sandbox cannot execute source commands');
+  // Commit prohibitions also apply to deterministic history operations.
+  await updateTask({workspace,id:task.id,executionPolicy:{...(await loadTask(workspace,task.id)).executionPolicy,commit:true}});
   // Authorized deterministic operation backs up HEAD and preserves index/worktree.
   git('restore','source.txt');
   const dec=await requestDecision({workspace,taskId:task.id,category:'git',question:'Exact soft reset',requiresFreshUserReply:true});

@@ -1,6 +1,7 @@
-import { createHash, randomUUID } from "node:crypto";
+import { captureWorktree } from "./progress.js";
+import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, lstat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { statePaths } from "./state.js";
@@ -13,11 +14,6 @@ async function git(repo: string, args: string[]) {
     maxBuffer: 32 * 1024 * 1024,
   });
   return stdout;
-}
-
-async function sha256File(file: string) {
-  const data = await readFile(file);
-  return createHash("sha256").update(data).digest("hex");
 }
 
 export async function snapshotRepo(workspace: string | undefined, repoInput: string) {
@@ -38,17 +34,18 @@ export async function snapshotRepo(workspace: string | undefined, repoInput: str
     git(repo, ["ls-files", "--others", "--exclude-standard", "-z"]),
   ]);
 
+  const worktreeBlobs = await captureWorktree(repo);
   const untracked = untrackedRaw.split("\0").filter(Boolean);
   const untrackedFiles: Array<{ path: string; size: number; sha256: string | null }> = [];
   for (const rel of untracked) {
     const full = path.join(repo, rel);
     try {
-      const info = await stat(full);
-      if (!info.isFile()) continue;
+      const info = await lstat(full);
+      if (!info.isFile() && !info.isSymbolicLink()) continue;
       untrackedFiles.push({
         path: rel,
         size: info.size,
-        sha256: await sha256File(full),
+        sha256: worktreeBlobs[rel]?.hash ?? null,
       });
     } catch {
       untrackedFiles.push({ path: rel, size: -1, sha256: null });
@@ -56,7 +53,8 @@ export async function snapshotRepo(workspace: string | undefined, repoInput: str
   }
 
   const metadata = {
-    schemaVersion: 1,
+    schemaVersion: 2,
+    worktreeBlobs,
     snapshotId,
     repo,
     createdAt: new Date().toISOString(),

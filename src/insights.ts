@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFile, realpath } from "node:fs/promises";
 import path from "node:path";
-import { listArtifacts, saveArtifact } from "./artifacts.js";
+import { listArtifactMetadata, loadArtifact, saveArtifact } from "./artifacts.js";
 async function fileHash(repo: string, name: string) {
   const root = await realpath(repo), target = path.resolve(root, name);
   if (!target.startsWith(root + path.sep)) throw new Error("Insight path escapes repository");
@@ -18,11 +18,12 @@ export async function saveInsight(workspace: string | undefined, input: { taskId
   return saveArtifact(workspace, "INSIGHT_PACK", { ...input, repo: await realpath(input.repo), hashes, baselineCommit: head(input.repo), invalidatedBy: input.invalidatedBy ?? input.scopeSymbols.map(s => `${s} changed`) }, { taskId: input.taskId, key: input.key });
 }
 export async function validInsights(workspace: string | undefined, task: any) {
-  const packs = await listArtifacts(workspace, "INSIGHT_PACK", task.id);
+  const packs = await listArtifactMetadata(workspace, "INSIGHT_PACK", task.id);
   const latest = new Map<string, any>();
-  packs.forEach(p => latest.set(p.payload.key, p));
+  packs.forEach(p => latest.set(p.metadata.key, p));
   const valid: any[] = [], invalidated: any[] = [];
-  for (const a of latest.values()) {
+  for (const metadata of latest.values()) {
+    const a = await loadArtifact(workspace, metadata.artifactId);
     const p = a.payload;
     let reason: string | null = null;
     if (p.requirementVersion !== (task.requirementVersion || 1) || p.repo !== await realpath(task.repo)) reason = "requirements_or_repo_changed";

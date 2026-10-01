@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { captureWorktree } from "./progress.js";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
@@ -16,8 +18,9 @@ export async function authorizedHistoryOperation(input: {
     if (input.operation === "amend_message" && input.target != null) throw new Error("Message amendment cannot have a reset target.");
     const task = await loadTask(input.workspace, input.taskId);
     if (!task || repoRoot(task.repo || "") !== repo) throw new Error("History operation must belong to the task repository.");
+    if (task.executionPolicy?.commit === false) throw new Error("EXECUTION_POLICY_DENIED: Git history/commit mutations prohibited");
     const decision = (await loadSprint(input.workspace))?.pendingDecisions?.find(d => d.id === input.decisionId);
-    if (!decision || decision.taskId !== task.id || decision.category !== "git" || decision.status !== "resolved" || !decision.freshUserReplyConfirmed || decision.resolutionCode !== "authorize_git_history") throw new Error("Exact fresh Git authorization required.");
+    if (!decision || decision.taskId !== task.id || decision.category !== "git" || decision.status !== "resolved" || !decision.freshUserReplyConfirmed || decision.resolutionCode !== "authorize_git_history" || (decision.requirementVersion ?? 1) !== (task.requirementVersion || 1)) throw new Error("Exact fresh Git authorization required.");
     let authorization: any;
     try { authorization = JSON.parse(decision.answer || ""); } catch { throw new Error("Git authorization answer must be structured JSON."); }
     if (authorization.operation !== input.operation || authorization.expectedHead !== input.expectedHead || authorization.repo !== repo || authorization.target !== (input.target ?? null) || authorization.message !== (input.message ?? null) || !(Date.parse(authorization.until) > Date.now())) throw new Error("Git authorization does not match operation/repo/HEAD/target/message or has expired.");
@@ -26,23 +29,54 @@ export async function authorizedHistoryOperation(input: {
     requireCleanIndex(repo);
     if (git(repo, ["status", "--porcelain"])) throw new Error("History operations require a clean worktree including untracked files.");
     const backupRef = `refs/orchestrator/backups/${createHash("sha256").update(input.decisionId).digest("hex").slice(0, 16)}`;
+    const branchRef = git(repo, ["symbolic-ref", "HEAD"]);
+    if (!branchRef.startsWith("refs/heads/")) throw new Error("History operations require an attached local branch");
     const previousTree = git(repo, ["rev-parse", "HEAD^{tree}"]);
     const previousParents = git(repo, ["show", "-s", "--format=%P", "HEAD"]);
+    const before = await historyState(repo);
     const target = input.operation === "reset_soft" ? git(repo, ["rev-parse", `${input.target}^{commit}`]) : null;
     if (target && gitExit(repo, ["merge-base", "--is-ancestor", target, previousHead]) !== 0) throw new Error("Soft reset target must be an ancestor of expected HEAD.");
     if (input.operation === "amend_message" && !input.message?.trim()) throw new Error("Amend message is empty.");
+    let producedHead = target;
+    if (!producedHead) {
+      const [authorName, authorEmail, authorDate] = git(repo, ["show", "-s", "--format=%an%n%ae%n%aI", previousHead]).split("\n");
+      producedHead = execFileSync("git", ["-C", repo, "commit-tree", previousTree, ...previousParents.split(" ").filter(Boolean).flatMap(p => ["-p", p]), "-m", input.message!], { encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: authorName, GIT_AUTHOR_EMAIL: authorEmail, GIT_AUTHOR_DATE: authorDate }, timeout: 60000 }).trim();
+    }
     git(repo, ["update-ref", backupRef, previousHead, "0".repeat(previousHead.length)]);
-    // Reserve before mutation: a crash cannot replay the same authorization.
     const receipt = await recordGitOperation(input.workspace, { taskId: task.id, kind: "history", repo,
-      data: { decisionId: input.decisionId, operation: input.operation, previousHead, target, backupRef, status: "reserved" } });
-    if (target) git(repo, ["reset", "--soft", target]);
-    else git(repo, ["-c", "core.hooksPath=/dev/null", "commit", "--amend", "--only", "-m", input.message!]);
-    const currentHead = head(repo);
-    if ((target && currentHead !== target) || git(repo, ["write-tree"]) !== previousTree || gitExit(repo, ["diff", "--quiet"]) !== 0 || (!target && (git(repo, ["rev-parse", "HEAD^{tree}"]) !== previousTree || git(repo, ["show", "-s", "--format=%P", "HEAD"]) !== previousParents))) throw new Error(`Git postcondition failed; restore from ${backupRef}.`);
-    await recordGitOperation(input.workspace, { taskId: task.id, kind: "history", repo,
-      data: { decisionId: input.decisionId, operation: input.operation, previousHead, currentHead, backupRef, status: "verified", reservationId: receipt.id } });
-    return { receiptId: receipt.id, previousHead, currentHead, backupRef, verified: true };
+      data: { decisionId: input.decisionId, operation: input.operation, previousHead, producedHead, branchRef, target, backupRef, status: "reserved", before } });
+    try {
+      if (git(repo, ["symbolic-ref", "HEAD"]) !== branchRef) throw new Error("HEAD identity changed before mutation");
+      git(repo, ["update-ref", branchRef, producedHead, previousHead]);
+      if (head(repo) !== producedHead || git(repo, ["symbolic-ref", "HEAD"]) !== branchRef || JSON.stringify(await historyState(repo)) !== JSON.stringify(before) || (!target && (git(repo, ["rev-parse", "HEAD^{tree}"]) !== previousTree || git(repo, ["show", "-s", "--format=%P", "HEAD"]) !== previousParents))) throw new Error("Git postcondition failed");
+      await recordGitOperation(input.workspace, { taskId: task.id, kind: "history", repo, data: { decisionId: input.decisionId, operation: input.operation, previousHead, currentHead: producedHead, backupRef, status: "verified", reservationId: receipt.id } });
+      return { receiptId: receipt.id, previousHead, currentHead: producedHead, backupRef, verified: true };
+    } catch(error) {
+      const rollback = await rollbackHistoryHead(repo, { branchRef, previousHead, producedHead, before });
+      await recordGitOperation(input.workspace, { taskId: task.id, kind: "history", repo, data: { decisionId: input.decisionId, reservationId: receipt.id, backupRef, status: rollback.verified ? "rolled_back" : "manual_recovery_required", rollback, error: error instanceof Error ? error.message : String(error) } });
+      throw new Error(`${rollback.verified ? "GIT_HISTORY_ROLLED_BACK" : "HARD_ERROR_REPO_REQUIRES_MANUAL_RECOVERY"}: ${error instanceof Error ? error.message : error}; backup ${backupRef}; receipt ${receipt.id}`);
+    }
+
   });
+}
+
+async function historyState(repo: string) {
+  const index = git(repo, ["rev-parse", "--path-format=absolute", "--git-path", "index"]);
+  const worktree = Object.entries(await captureWorktree(repo)).sort(([a],[b]) => a.localeCompare(b));
+  return { indexHash: createHash("sha256").update(await readFile(index)).digest("hex"), worktreeHash: createHash("sha256").update(JSON.stringify(worktree)).digest("hex") };
+}
+export async function rollbackHistoryHead(repo: string, captured: { branchRef: string; previousHead: string; producedHead: string; before: { indexHash: string; worktreeHash: string } }) {
+  try {
+    if (git(repo, ["symbolic-ref", "HEAD"]) !== captured.branchRef) return { attempted: false, verified: false, reason: "HEAD identity changed; preserve concurrent work" };
+    const current = head(repo);
+    if (current !== captured.previousHead) {
+      if (current !== captured.producedHead) return { attempted: false, verified: false, reason: "Ref changed concurrently; CAS recovery refused" };
+      git(repo, ["update-ref", captured.branchRef, captured.previousHead, captured.producedHead]);
+    }
+    const after = await historyState(repo);
+    const verified = head(repo) === captured.previousHead && git(repo, ["symbolic-ref", "HEAD"]) === captured.branchRef && JSON.stringify(after) === JSON.stringify(captured.before);
+    return { attempted: true, headRestored: true, verified, reason: verified ? "CAS rollback verified; original index/worktree preserved" : "HEAD restored; index/worktree differs; preserve concurrent bytes for manual recovery" };
+  } catch(error) { return { attempted: true, verified: false, reason: error instanceof Error ? error.message : String(error) }; }
 }
 
 type PatchInput = { path: string; patch: string };
@@ -218,6 +252,7 @@ async function commitScopedInternal(input: {
   prepareId: string;
 }) {
   const repo = repoRoot(input.repo);
+  if ((await loadTask(input.workspace, input.taskId))?.executionPolicy?.commit === false) throw new Error("EXECUTION_POLICY_DENIED: commits prohibited");
   const ops = await listGitOperations(input.workspace, input.taskId);
   const prep = ops.find((op) => op.id === input.prepareId && op.kind === "prepare_commit");
   if (!prep) throw new Error(`Unknown prepare receipt ${input.prepareId} for task ${input.taskId}`);

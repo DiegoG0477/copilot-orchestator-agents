@@ -1,3 +1,5 @@
+import { resolveCapabilities, type CapabilitySource } from "./capabilities.js";
+import { enforceCommandPolicy } from "./commandpolicy.js";
 import { execFile } from "node:child_process";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -197,7 +199,7 @@ function validateProgram(program: string, args: string[], caps: Set<ValidatorCap
   throw new Error(`validator program '${base}' is not allowed by granted capabilities`);
 }
 
-export function makeValidatorExecTool(repo: string, capabilities: ValidatorCapability[], workspace?: string) {
+export function makeValidatorExecTool(repo: string, capabilities: ValidatorCapability[], workspace?: string, source?: CapabilitySource) {
   const capSet = new Set(capabilities);
   return defineTool("validator_exec", {
     description: "Execute one bounded validation command without generic shell access. Supports read-only inspection, explicitly granted focused test runners, and safe read-only Docker inspection. No source edits, builds, deploys, service mutation, mounts, or privileged containers.",
@@ -210,17 +212,21 @@ export function makeValidatorExecTool(repo: string, capabilities: ValidatorCapab
     skipPermission: true,
     defer: "never",
     handler: async ({ program, args, cwd, timeoutMs }) => {
+      const current = await resolveCapabilities(source);
+      if (path.basename(program) !== "git" && path.basename(program) !== "docker") enforceCommandPolicy(program, args, current);
+      if (path.basename(program) === "docker" && (current.executionPolicy?.runTests === false || current.executionPolicy?.runBuild === false)) throw new Error("EXECUTION_POLICY_DENIED: opaque container execution under restricted policy");
       validateProgram(program, args, capSet);
       const runCwd = safeRepoCwd(repo, cwd);
       try {
-        const protectedResult = path.basename(program) !== "docker" ? await protectedExec(repo, program, args, cwd || ".", timeoutMs) : null;
+        const protectedResult = path.basename(program) !== "docker" ? await protectedExec(repo, program, args, cwd || ".", timeoutMs, { ...current, writeScope: { exactPaths: [], allowedDirectories: [], allowCreate: false, allowDelete: false }, internalReadonlyGit: path.basename(program) === "git" }) : null;
         const { stdout, stderr } = protectedResult || await execFileAsync(program, args, {
           cwd: runCwd,
           encoding: "utf8",
           timeout: timeoutMs,
           maxBuffer: 16 * 1024 * 1024,
           env: {
-            ...process.env,
+            PATH: "/usr/local/bin:/usr/bin:/bin",
+            HOME: "/nonexistent",
             NO_COLOR: "1",
             PYTHONDONTWRITEBYTECODE: "1",
           },
