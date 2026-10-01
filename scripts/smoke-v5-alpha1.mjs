@@ -76,6 +76,9 @@ try {
  const invoke=(mode,extra=[],more={})=>protectedExec(repo,'npm',['run','test:fixture','--',mode,...extra],'.',10000,{...openCaps,...more});
  const envResult=await invoke('env');assert.equal(envResult.exitCode,0,envResult.stderr);
  const fds=await invoke('fds');assert.match(fds.stdout,/\[\]/);
+ // Inspect the direct command process, before a child runner can close its own inherited FDs.
+ const directFds=await protectedExec(repo,'ls',['-1','/proc/self/fd'],'.',1000,openCaps);assert.equal(directFds.exitCode,0,directFds.stderr);assert.deepEqual(directFds.stdout.trim().split(/\s+/),['0','1','2','3']); // 3 is ls's directory iterator
+
  assert.equal((await invoke('scope')).exitCode,0);assert.equal(await readFile(path.join(repo,'outside.txt'),'utf8'),'outside');assert.equal(await readFile(path.join(repo,'source.test.ts'),'utf8'),'test');assert.equal(await readFile(path.join(repo,'source.txt'),'utf8'),'allowed');
  listener=createServer(s=>s.end());await new Promise(r=>listener.listen(0,'127.0.0.1',r));
  const port=listener.address().port;
