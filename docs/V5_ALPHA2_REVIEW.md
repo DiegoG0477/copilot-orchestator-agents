@@ -15,7 +15,7 @@ La segunda revisión se aplica sobre alpha.1 / HEAD 63ba47f. El input de review 
 
 ## Verificación
 
-`npm test` incluye las suites históricas, alpha.1, alpha.2, protocolo MCP offline y multirepo. Git, npm, bubblewrap, filesystem, aislamiento de red y procesos de crash/revocation son reales; modelos Copilot son simulados. CI instala Node/npm del sistema para las ejecuciones aisladas: un toolcache mutable del runner se rechaza igual que cualquier instalación escribible. El benchmark pagado ZombieBox/Quarkus no se ejecuta por estos tests.
+`npm test` incluye las suites históricas, alpha.1, alpha.2, protocolo MCP offline y multirepo. Git, npm, bubblewrap, filesystem, aislamiento de red y procesos de crash/revocation son reales; modelos Copilot son simulados. CI instala npm del sistema para las ejecuciones aisladas: un toolcache mutable del runner se rechaza igual que cualquier instalación escribible. NODE_PATH usa únicamente directorios públicos readonly del sistema para soportar las dependencias separadas de Debian npm con Node upstream, sin heredar rutas del host. El benchmark pagado ZombieBox/Quarkus no se ejecuta por estos tests.
 
 `npm run benchmark:enforcement -- 1000 65536` crea y limpia una fixture local, sin modelos/red. Una ejecución de esta sesión produjo:
 

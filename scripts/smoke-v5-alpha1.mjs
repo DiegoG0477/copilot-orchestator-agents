@@ -63,11 +63,13 @@ try {
 
  // Minimal mounts, host environment and host loopback isolation, including a live listener.
  process.env.ORCH_HOST_SECRET='private-env';
+ const hostModules=path.join(tmp,'host-modules');await mkdir(hostModules);await writeFile(path.join(hostModules,'orchestrator-host-sentinel.cjs'),'module.exports="host-secret"');process.env.NODE_PATH=hostModules;
  const hostHome=path.join(tmp,'host-home');await mkdir(path.join(hostHome,'.ssh'),{recursive:true});await writeFile(path.join(hostHome,'.ssh','fixture-key'),'host-HOME-sentinel');process.env.HOME=hostHome;
  const openCaps={executionPolicy:{...policy,editTests:true,runTests:true,runBuild:true},writeScope:{exactPaths:['source.txt'],allowedDirectories:[],allowCreate:false,allowDelete:false}};
  await writeFile(path.join(repo,'package.json'),JSON.stringify({scripts:{'test:fixture':'node fixture.cjs'}}));
  await writeFile(path.join(repo,'fixture.cjs'),`const fs=require('fs'),cp=require('child_process'),net=require('net'); const mode=process.argv[2];
  if(mode==='env'){if(process.env.HOME!=='/home/worker'||process.env.ORCH_HOST_SECRET||['/etc/shadow',${JSON.stringify(secret)},${JSON.stringify(path.join(hostHome,'.ssh','fixture-key'))},${JSON.stringify(path.join(tmp,'state'))}].some(p=>fs.existsSync(p)))process.exit(2);}
+ if(mode==='env'){try{require('orchestrator-host-sentinel.cjs');process.exit(2);}catch(e){if(e.code!=='MODULE_NOT_FOUND')throw e;}if(process.env.NODE_PATH===${JSON.stringify(hostModules)})process.exit(2);}
  if(mode==='fds') process.stdout.write(cp.execFileSync('/usr/bin/python3',['-I','-S','-c',"import os; print([n for n in os.listdir('/proc/self/fd') if n not in ('0','1','2') and os.path.exists('/proc/self/fd/'+n)])"]));
  if(mode==='scope') for(const p of ['outside.txt','source.test.ts','created.txt','source.txt']){try{fs.writeFileSync(p,'bad');process.exitCode=2;}catch(e){if(e.code!=='EROFS'&&e.code!=='EACCES')throw e;}}
  if(mode==='network'){const s=net.connect(+process.argv[3],'127.0.0.1');s.on('connect',()=>{s.end();});s.on('error',()=>process.exit(2));setTimeout(()=>{s.destroy();process.exit(3);},200).unref();}
