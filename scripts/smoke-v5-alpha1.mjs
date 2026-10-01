@@ -37,6 +37,12 @@ try {
  await assert.rejects(guardedSourceEdit(repo,caps,{path:'outside.txt',content:'bad',expectedHash:sha('outside')}),/WRITE_SCOPE_DENIED/);
  await assert.rejects(guardedSourceEdit(repo,caps,{path:'source.test.ts',content:'bad',expectedHash:sha('test')}),/tests? edits prohibited/);
  await assert.rejects(guardedSourceEdit(repo,caps,{path:'source.txt',operation:'delete',expectedHash:sha('allowed')}),/deletion not authorized/);
+ const large='unchanged prefix\n'.repeat(5000)+'TARGET OLD\n'+'unchanged suffix\n'.repeat(5000);await writeFile(path.join(repo,'large.txt'),large);
+ await updateTask({workspace,id:task.id,writeScope:{exactPaths:['source.txt','source.test.ts','large.txt'],allowedDirectories:[],allowCreate:false,allowDelete:false}});
+ const largeRead=await reader.handler({operation:'read',path:'large.txt',maxLines:20},{});assert.equal(largeRead.sha256,sha(large));assert.ok(largeRead.output.length<large.length);
+ await guardedSourceEdit(repo,caps,{path:'large.txt',expectedHash:largeRead.sha256,edits:[{oldText:'TARGET OLD',newText:'TARGET NEW'}]});const largeAfter=large.replace('TARGET OLD','TARGET NEW');assert.equal(await readFile(path.join(repo,'large.txt'),'utf8'),largeAfter);
+ await assert.rejects(guardedSourceEdit(repo,caps,{path:'large.txt',expectedHash:sha(largeAfter),edits:[{oldText:'unchanged prefix',newText:'bad'}]}),/SOURCE_PATCH_AMBIGUOUS/);assert.equal(await readFile(path.join(repo,'large.txt'),'utf8'),largeAfter);await rm(path.join(repo,'large.txt'));
+
  for(const [program,args] of [['bash',['-lc','touch marker']],['npm',['test']],['npm',['run','build']],['python3',['-c','print(1)']],['mvn',['test']],['mvn',['package']],['docker',['ps']]]) await assert.rejects(protectedExec(repo,program,args,'.',1000,caps),/EXECUTION_POLICY_DENIED/);
  assert.equal((await protectedExec(repo,'cat',['source.txt'],'.',1000,caps)).stdout,'allowed');
  await assert.rejects(makeValidatorExecTool(repo,['focused_tests'],workspace,caps).handler({program:'npm',args:['test'],timeoutMs:1000},{}),/EXECUTION_POLICY_DENIED/);

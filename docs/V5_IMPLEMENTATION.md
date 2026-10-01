@@ -75,3 +75,7 @@ Después de cambiar el código, `npm run build` actualiza `dist`. Reiniciar/reco
 [Cobertura de los hallazgos de mejoras.md](V5_ALPHA1_REVIEW.md).
 
 El ahorro real de créditos, p95 de repairs y premium share debe medirse después con ZombieBox/Quarkus. Los fixtures verifican contratos y guards; no sustituyen ese benchmark.
+
+`source_edit(operation="replace", edits=[{oldText,newText}], expectedHash=...)` permite modificar archivos grandes sin expandir todo el contenido al modelo. Cada oldText debe coincidir una sola vez; una coincidencia ausente/ambigua falla sin escribir. Mantiene el SHA previo y las mismas guardas de policy/scope; los textos no tocados se conservan.
+
+La transición de mounts a comando pasa por Python3 de sistema con `-I -S`, que cierra todos los FD >2 antes de exec. Esto evita descriptores conservados por versiones antiguas de bubblewrap; no cambia la policy del comando ni habilita intérpretes solicitados por el worker bajo restricciones.

@@ -7,6 +7,16 @@ import { saveArtifact } from "./artifacts.js";
 import { assertWriteAllowed, resolveCapabilities, type CapabilitySource, type WorkerCapabilities } from "./capabilities.js";
 import { enforceCommandPolicy, trustedProgram } from "./commandpolicy.js";
 import { serialized } from "./failures.js";
+// Older bubblewrap releases can retain setup/control descriptors at exec.
+// Close them inside the completed namespace before handing authority to the command.
+const CLOSE_FDS_AND_EXEC = [
+  "import os, sys",
+  'for name in os.listdir("/proc/self/fd"):',
+  "    if int(name) > 2:",
+  "        try: os.close(int(name))",
+  "        except OSError: pass",
+  "os.execv(sys.argv[1], sys.argv[1:])",
+].join("\n");
 const active = new Map<string, Set<{ abort: () => void; done: Promise<void> }>>(), revoking = new Set<string>();
 export async function revokeWorkerExecution<T>(taskId: string, change: () => Promise<T>) {
   revoking.add(taskId);
@@ -56,7 +66,7 @@ export function sandboxArgs(repo: string, cwd: string, protectedPaths: string[],
   const candidates=sourceFiles(root).filter(f=>{try{assertWriteAllowed(root,path.relative(root,f),caps);return true;}catch{return false;}});
   for(const f of candidates)invocation.push(...mount(f,f,false));
   for(const p of protectedPaths)invocation.push(...mount(p,p,true));
-  invocation.push("--chdir",target,"--",program,...args);return invocation;
+  invocation.push("--chdir",target,"--","/usr/bin/python3","-I","-S","-c",CLOSE_FDS_AND_EXEC,program,...args);return invocation;
 }
 export async function protectedExec(repo: string, program: string, args: string[], cwd=".",timeoutMs=120000,source?:CapabilitySource) {
   return serialized(`source:${path.resolve(repo)}`,async()=>{

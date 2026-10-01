@@ -28,3 +28,5 @@ Patch de la revisión local de V5-alpha (HEAD revisado `19cb275`). La correcció
 - IDs canónicos de criterios durables permanecen como evolución futura. Este patch preserva el algoritmo de Failure Fingerprints y mide cierres por identidad del criterio reportado.
 - El benchmark pagado ZombieBox/Quarkus contra V4.5.3.1 queda para después de activar esta versión. Medir credits/task, input tokens/task, first edit, repair p50/p95, premium share, rollovers, compactions, Validator→cheap, Advisor y duración, con tasks comparables y coverage suficiente. Los fixtures no prueban ahorro de créditos ni readiness de producción.
 - Para activar una instalación global, distribuir esta versión con el instalador y reiniciar/reconectar MCP. Compilar el checkout sólo actualiza su propio dist.
+
+`source_edit(operation="replace", edits=[{oldText,newText}], expectedHash=...)` permite modificar archivos grandes sin expandir todo el contenido al modelo. Cada oldText debe coincidir una sola vez; una coincidencia ausente/ambigua falla sin escribir. Mantiene el SHA previo y las mismas guardas de policy/scope; los textos no tocados se conservan.
