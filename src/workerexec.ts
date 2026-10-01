@@ -9,6 +9,7 @@ import { saveArtifact } from "./artifacts.js";
 import { assertWriteAllowed, resolveCapabilities, type CapabilitySource, type WorkerCapabilities } from "./capabilities.js";
 import { enforceCommandPolicy, trustedProgram } from "./commandpolicy.js";
 import { serialized } from "./failures.js";
+import { resolveReadRoots } from "./readroots.js";
 // Older bubblewrap releases can retain setup/control descriptors at exec.
 // Close them inside the completed namespace before handing authority to the command.
 const CLOSE_FDS_AND_EXEC = [
@@ -77,6 +78,7 @@ export async function protectedExec(repo: string, program: string, args: string[
   return serialized(`source:${path.resolve(repo)}`,async()=>{
     const started=performance.now();
     const caps=await resolveCapabilities(source);
+    caps.supportRoots = (await resolveReadRoots(caps.supportRoots ?? [])).map((root) => root.path);
     if(caps.authorityKey&&revoking.has(caps.authorityKey))throw new Error("CAPABILITY_REVOKED: task policy is changing");
     const executable=trustedProgram(program,repo), family=enforceCommandPolicy(executable,args,caps);
     if (caps.internalReadonlyGit) args = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", ...args];

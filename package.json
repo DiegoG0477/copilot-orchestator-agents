@@ -21,7 +21,8 @@
     "smoke:v5:alpha2": "node scripts/smoke-v5-alpha2.mjs",
     "smoke:v5:alpha1": "node scripts/smoke-v5-alpha1.mjs",
     "smoke:v5:mcp": "node scripts/smoke-v5-mcp.mjs",
-    "test": "npm run check && npm run build && npm run smoke:v451 && npm run smoke:v452 && npm run smoke:v453 && npm run smoke:v4531 && npm run smoke:v454 && npm run smoke:v5 && npm run smoke:v5:mcp && npm run smoke:v5:alpha1 && npm run smoke:v5:alpha2 && npm run smoke:multirepo"
+    "test": "npm run check && npm run build && npm run smoke:v451 && npm run smoke:v452 && npm run smoke:v453 && npm run smoke:v4531 && npm run smoke:v454 && npm run smoke:v5 && npm run smoke:v5:mcp && npm run smoke:v5:alpha1 && npm run smoke:v5:alpha2 && npm run smoke:multirepo",
+    "smoke:authz": "npm run build && node scripts/smoke-authz-policy.mjs"
   },
   "dependencies": {
     "@github/copilot-sdk": "latest",

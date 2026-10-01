@@ -35,10 +35,11 @@ export type DecisionRequest = {
   sourceWorkerSessionId?: string | null;
   requiresFreshUserReply?: boolean;
   freshUserReplyConfirmed?: boolean;
-  persistHint?: "decision" | "constraint" | "preference" | "scope_approval" | "none";
+  persistHint?: "decision" | "constraint" | "preference" | "none";
   status: "pending" | "resolved" | "cancelled";
   answer?: string | null;
   resolutionCode?: string | null;
+  consumedAt?: string | null;
   createdAt: string;
   resolvedAt?: string | null;
 };
@@ -71,6 +72,7 @@ export type RequirementRevision = {
 };
 
 export type ValidationAuthorization = {
+  requirementVersion?: number;
   enabled: boolean;
   maxTaskAiCredits: number;
   capabilities: Array<"readonly" | "focused_tests" | "docker_readonly">;
@@ -79,6 +81,7 @@ export type ValidationAuthorization = {
 };
 
 export type RolloverAuthorization = {
+  requirementVersion?: number;
   enabled: boolean;
   profile: "cheap";
   maxRollovers: number;
@@ -91,6 +94,7 @@ export type RolloverAuthorization = {
 };
 
 export type PremiumExecutionAuthorization = {
+  requirementVersion?: number;
   enabled: boolean;
   planId: string;
   profile: "default";
@@ -116,6 +120,7 @@ export type WriteScope = {
 };
 
 export type TaskExecutionPolicy = {
+  requirementVersion?: number;
   networkPolicy?: "none" | "localhost" | "unrestricted";
   outputDirs?: string[];
   caches?: Array<"maven" | "gradle" | "npm" | "go" | "cargo">;
@@ -1047,7 +1052,7 @@ async function resolveDecisionInternal(input: {
   workspace?: string;
   decisionId: string;
   answer: string;
-  persistAs?: "decision" | "constraint" | "preference" | "scope_approval" | "none";
+  persistAs?: "decision" | "constraint" | "preference" | "none";
   persistedText?: string;
   resolutionCode?: string;
   freshUserReply?: boolean;
@@ -1084,11 +1089,6 @@ async function resolveDecisionInternal(input: {
 
   await saveSprint(input.workspace, sprint);
 
-  if (text && persistAs === "scope_approval") {
-    if (!decision.taskId) throw new Error("A scope approval decision must be associated with a task.");
-    await updateTaskInternal({ workspace: input.workspace, id: decision.taskId, approvedScopeChangesToAdd: [text], status: "active", blockedReason: null });
-  }
-
   return { decision, persistedAs: persistAs, persistedText: text || null };
 }
 
@@ -1123,4 +1123,39 @@ export async function resolveDecision(input: Parameters<typeof resolveDecisionIn
     const decision = (await loadSprint(input.workspace))?.pendingDecisions?.find(d => d.id === input.decisionId);
     return decision?.taskId ? serialized(`task:${resolveWorkspace(input.workspace)}:${decision.taskId}`, () => resolveDecisionInternal(input)) : resolveDecisionInternal(input);
   });
+}
+
+/** Consume one fresh DEC whose answer is exactly the structured grant requested by a capability mutation. */
+export async function consumeFreshAuthorizationDecision(input: {
+  workspace?: string;
+  taskId: string;
+  decisionId: string;
+  category: DecisionCategory;
+  resolutionCode: string;
+  expectedAnswer: Record<string, unknown>;
+}) {
+  return serialized(`decisions:${resolveWorkspace(input.workspace)}`, () => serialized(`task:${resolveWorkspace(input.workspace)}:${input.taskId}`, async () => {
+    const sprint = await loadSprint(input.workspace);
+    const task = await loadTask(input.workspace, input.taskId);
+    if (!sprint || !task) throw new Error("AUTHORIZATION_DENIED: current sprint/task is unavailable");
+    const decision = sprint.pendingDecisions?.find((d) => d.id === input.decisionId);
+    if (!decision || decision.status !== "resolved" || decision.taskId !== input.taskId || !decisionIsCurrent(decision, task) ||
+      decision.category !== input.category || decision.resolutionCode !== input.resolutionCode ||
+      decision.requiresFreshUserReply !== true || decision.freshUserReplyConfirmed !== true || decision.consumedAt) {
+      throw new Error("AUTHORIZATION_DENIED: requires one unused, current, fresh user decision of the exact category and resolution code");
+    }
+    let answer: unknown;
+    try { answer = JSON.parse(decision.answer || ""); } catch { throw new Error("AUTHORIZATION_DENIED: decision answer must be exact structured JSON"); }
+    const canonicalJson = (value: unknown): string => {
+      if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+      if (value && typeof value === "object") return `{${Object.keys(value as Record<string, unknown>).sort().map((key) => `${JSON.stringify(key)}:${canonicalJson((value as Record<string, unknown>)[key])}`).join(",")}}`;
+      return JSON.stringify(value);
+    };
+    if (canonicalJson(answer) !== canonicalJson(input.expectedAnswer)) {
+      throw new Error("AUTHORIZATION_DENIED: decision answer does not exactly match the requested capability and bounds");
+    }
+    decision.consumedAt = now();
+    await saveSprint(input.workspace, sprint);
+    return decision;
+  }));
 }

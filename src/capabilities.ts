@@ -1,6 +1,7 @@
 import path from "node:path";
 import { existsSync, realpathSync, lstatSync } from "node:fs";
 import { loadTask, listWorkers, latestCurrentPackForTask, resolveWorkspace, type TaskExecutionPolicy, type WriteScope } from "./state.js";
+import { resolveReadRoots } from "./readroots.js";
 
 export type WorkerCapabilities = {
   internalReadonlyInspection?: boolean; internalReadonlyGit?: boolean; authorityKey?: string; taskId?: string; requirementVersion?: number; executionPolicy?: TaskExecutionPolicy | null;
@@ -56,7 +57,13 @@ export function taskCapabilitySource(workspace: string | undefined, taskId: stri
     }
     if (!["implementation", "writer"].includes(role)) scope = { exactPaths: [], allowedDirectories: [], allowCreate: false, allowDelete: false };
     if (role === "writer" && !task.writeScope) scope = { exactPaths: fallbackPaths, allowedDirectories: [], allowCreate: true, allowDelete: false };
-    return { authorityKey: `${resolveWorkspace(workspace)}:${taskId}`, taskId, requirementVersion: task.requirementVersion || 1, executionPolicy: task.executionPolicy, writeScope: scope, supportRoots: task.supportingReadRoots ?? [], networkPolicy: task.executionPolicy?.networkPolicy ?? "none" };
+    const supportRoots = await resolveReadRoots(task.supportingReadRoots ?? []);
+    const executionPolicy = task.executionPolicy
+      ? task.executionPolicy.requirementVersion === (task.requirementVersion || 1)
+        ? task.executionPolicy
+        : { ...task.executionPolicy, networkPolicy: "none" as const }
+      : null;
+    return { authorityKey: `${resolveWorkspace(workspace)}:${taskId}`, taskId, requirementVersion: task.requirementVersion || 1, executionPolicy, writeScope: scope, supportRoots: supportRoots.map((root) => root.path), networkPolicy: executionPolicy?.networkPolicy ?? "none" };
   };
 }
 

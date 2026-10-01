@@ -1,5 +1,5 @@
 import { beginRunProgress, finishRunProgress } from "./progress.js";
-import { latestCurrentPackForTask, packIsCurrent, decisionIsCurrent } from "./state.js";
+import { latestCurrentPackForTask, packIsCurrent, decisionIsCurrent, consumeFreshAuthorizationDecision } from "./state.js";
 import { createHash, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { readdirSync } from "node:fs";
@@ -221,6 +221,7 @@ async function validationAuthorizationStatus(
 ) {
   const auth = task?.validationAuthorization;
   if (!auth?.enabled) return { allowed: false, reason: "not_authorized", spent: 0, remaining: 0, auth: null };
+  if (auth.requirementVersion !== (task.requirementVersion || 1)) return { allowed: false, reason: "authorization_stale", spent: 0, remaining: 0, auth };
   const allowedCaps = new Set<string>(auth.capabilities || []);
   const missing = requestedCapabilities.filter((cap) => !allowedCaps.has(cap));
   if (missing.length) return { allowed: false, reason: `capabilities_not_authorized:${missing.join(",")}`, spent: 0, remaining: 0, auth };
@@ -247,6 +248,7 @@ async function cheapRolloverAuthorizationStatus(workspace: string | undefined, t
   if (!auth?.enabled || auth.profile !== "cheap") {
     return { allowed: false, reason: "not_authorized", spent: 0, remaining: 0, consumedRollovers: 0, remainingRollovers: 0, auth: null };
   }
+  if (auth.requirementVersion !== (task.requirementVersion || 1)) return { allowed: false, reason: "authorization_stale", spent: 0, remaining: 0, consumedRollovers: Number(auth.consumedRollovers || 0), remainingRollovers: 0, auth };
   const grantedAt = Date.parse(String(auth.grantedAt || "")) || 0;
   const runs = (await listRuns(workspace)).filter((run) =>
     run.taskId === task.id &&
@@ -291,6 +293,7 @@ async function premiumExecutionAuthorizationStatus(
   if (!auth?.enabled || auth.profile !== "default") {
     return { allowed: false, reason: "not_authorized", spent: 0, remaining: 0, consumedLanes: 0, remainingLanes: 0, auth: null };
   }
+  if (auth.requirementVersion !== (task.requirementVersion || 1)) return { allowed: false, reason: "authorization_stale", spent: 0, remaining: 0, consumedLanes: Number(auth.consumedLanes || 0), remainingLanes: 0, auth };
   if (!currentPlan?.id || auth.planId !== currentPlan.id) {
     return { allowed: false, reason: "plan_changed", spent: 0, remaining: 0, consumedLanes: Number(auth.consumedLanes || 0), remainingLanes: 0, auth };
   }
@@ -337,33 +340,16 @@ function implementationRank(profile: string | null | undefined) {
   return rank[profile || ""] ?? 99;
 }
 
-function requireTaskGitAuthorization(task: any, action: "commit" | "tag" | "push") {
-  if (action === "commit" && task?.executionPolicy?.commit === false) throw new Error("EXECUTION_POLICY_DENIED: commits prohibited");
-  const approvedText = [
-    task?.goal || "",
-    ...(task?.acceptanceCriteria || []),
-    ...(task?.approvedScopeChanges || []),
-  ].join("\n").toLowerCase();
-  const constraints = (task?.constraints || []).join("\n").toLowerCase();
-  const approvedScope = (task?.approvedScopeChanges || []).join("\n").toLowerCase();
-
-  const actionPatterns: Record<string, RegExp> = {
-    commit: /\bcommit(?:s|ted|ting)?\b/,
-    tag: /\btag(?:s|ged|ging)?\b/,
-    push: /\bpush(?:es|ed|ing)?\b/,
-  };
-  if (!actionPatterns[action].test(approvedText)) {
-    throw new Error(`Task ${task?.id || "(unknown)"} does not durably authorize Git ${action}. Put the requested operation in the task goal/acceptance criteria or an explicitly approved scope change first.`);
-  }
-
-  const blockPatterns: Record<string, RegExp> = {
-    commit: /\b(?:do not|don't|no)\s+commit(?:s|ting)?\b/,
-    tag: /\b(?:do not|don't|no)\s+tag(?:s|ging)?\b/,
-    push: /\b(?:do not|don't|no)\s+push(?:es|ing)?\b/,
-  };
-  if (blockPatterns[action].test(constraints) && !actionPatterns[action].test(approvedScope)) {
-    throw new Error(`Task ${task.id} still contains a blocking Git ${action} constraint and no later approved scope change authorizes it.`);
-  }
+async function authorizeGitOperation(input: { workspace?: string; task: any; decisionId: string; action: "commit" | "tag" | "push"; request: Record<string, unknown> }) {
+  if (input.action === "commit" && input.task?.executionPolicy?.commit === false) throw new Error("EXECUTION_POLICY_DENIED: commits prohibited");
+  return consumeFreshAuthorizationDecision({
+    workspace: input.workspace,
+    taskId: input.task.id,
+    decisionId: input.decisionId,
+    category: "git",
+    resolutionCode: `authorize_git_${input.action}`,
+    expectedAnswer: { taskId: input.task.id, requirementVersion: input.task.requirementVersion || 1, operation: input.action, ...input.request },
+  });
 }
 
 function textResult(value: unknown) {
@@ -1023,7 +1009,7 @@ async function persistApprovalDecision(workspace: string | undefined, taskId: st
     options: [],
     context: clip(workerReport, 6000),
     sourceWorkerSessionId: sessionId,
-    persistHint: "scope_approval",
+    persistHint: "none",
   });
 }
 
@@ -1407,7 +1393,6 @@ When the user changes to a materially different technical objective (for example
         constraintsToAdd: z.array(z.string()).default([]),
         constraintsToRemove: z.array(z.string()).default([]),
         planImpact: z.enum(["local", "structural"]).default("structural").describe("All revisions stale detailed packs. local retains the durable planning classification; structural requires delta planning."),
-        approvedScopeChangesToAdd: z.array(z.string()).default([]).describe("Only add after explicit user approval."),
         approvedScopeChangesToRemove: z.array(z.string()).default([]),
         objectiveKey: z.string().nullable().optional(),
         workKind: z.enum(["investigation","validation","documentation","implementation","mixed"]).optional(),
@@ -1603,6 +1588,7 @@ When the user changes to a materially different technical objective (for example
       inputSchema: z.object({
         workspace: workspaceField,
         taskId: z.string().min(1),
+        decisionId: z.string().optional().describe("Required for any network-policy expansion; fresh DEC with resolutionCode=authorize_network."),
         editProduction: z.boolean(),
         editTests: z.boolean(),
         runTests: z.boolean(),
@@ -1614,10 +1600,17 @@ When the user changes to a materially different technical objective (for example
         note: z.string().optional(),
       }),
     },
-    async ({ workspace, taskId, editProduction, editTests, runTests, runBuild, commit, networkPolicy, outputDirs, caches, note }) => {
+    async ({ workspace, taskId, decisionId, editProduction, editTests, runTests, runBuild, commit, networkPolicy, outputDirs, caches, note }) => {
       const task = await loadTask(workspace, taskId);
       if (!task) throw new Error(`Unknown task ${taskId}`);
+      const networkRank = { none: 0, localhost: 1, unrestricted: 2 };
+      const currentNetworkPolicy = task.executionPolicy?.requirementVersion === (task.requirementVersion || 1) ? task.executionPolicy?.networkPolicy ?? "none" : "none";
+      if (networkRank[networkPolicy] > networkRank[currentNetworkPolicy]) {
+        if (!decisionId) throw new Error("AUTHORIZATION_DENIED: network-policy expansion requires a fresh exact user DEC.");
+        await consumeFreshAuthorizationDecision({ workspace, taskId, decisionId, category: "workflow", resolutionCode: "authorize_network", expectedAnswer: { taskId, requirementVersion: task.requirementVersion || 1, networkPolicy } });
+      }
       const executionPolicy = {
+        requirementVersion: task.requirementVersion || 1,
         editProduction,
         editTests,
         runTests,
@@ -1646,19 +1639,26 @@ When the user changes to a materially different technical objective (for example
       inputSchema: z.object({
         workspace: workspaceField,
         taskId: z.string().min(1),
+        decisionId: z.string().optional().describe("Required when enabling; fresh DEC with resolutionCode=authorize_validation."),
         enabled: z.boolean().default(true),
         maxTaskAiCredits: z.number().min(1).max(100).default(15),
         capabilities: z.array(z.enum(["readonly", "focused_tests", "docker_readonly"])).min(1).default(["readonly", "focused_tests"]),
         note: z.string().min(1).describe("Concise user-authorized validation scope, e.g. focused host tests for this objective; no ADB."),
       }),
     },
-    async ({ workspace, taskId, enabled, maxTaskAiCredits, capabilities, note }) => {
+    async ({ workspace, taskId, decisionId, enabled, maxTaskAiCredits, capabilities, note }) => {
       const task = await loadTask(workspace, taskId);
       if (!task) throw new Error(`Unknown task ${taskId}`);
+      const exactCapabilities = [...new Set(capabilities)].sort();
+      if (enabled) {
+        if (!decisionId) throw new Error("AUTHORIZATION_DENIED: validation envelope requires a fresh exact user DEC.");
+        await consumeFreshAuthorizationDecision({ workspace, taskId, decisionId, category: "validation", resolutionCode: "authorize_validation", expectedAnswer: { taskId, requirementVersion: task.requirementVersion || 1, maxTaskAiCredits, capabilities: exactCapabilities } });
+      }
       const validationAuthorization = enabled ? {
         enabled: true,
+        requirementVersion: task.requirementVersion || 1,
         maxTaskAiCredits,
-        capabilities: [...new Set(capabilities)] as Array<"readonly" | "focused_tests" | "docker_readonly">,
+        capabilities: exactCapabilities as Array<"readonly" | "focused_tests" | "docker_readonly">,
         note: note.trim(),
         grantedAt: new Date().toISOString(),
       } : null;
@@ -1704,8 +1704,10 @@ When the user changes to a materially different technical objective (for example
       ) {
         throw new Error("set_rollover_authorization requires a fresh user-approved budget decision resolved with resolutionCode='authorize_cheap_rollovers'.");
       }
+      await consumeFreshAuthorizationDecision({ workspace, taskId, decisionId, category: "budget", resolutionCode: "authorize_cheap_rollovers", expectedAnswer: { taskId, requirementVersion: task.requirementVersion || 1, maxRollovers, maxTaskAiCredits, until: until.trim() } });
       const rolloverAuthorization = {
         enabled: true,
+        requirementVersion: task.requirementVersion || 1,
         profile: "cheap" as const,
         maxRollovers,
         maxTaskAiCredits,
@@ -1771,8 +1773,10 @@ When the user changes to a materially different technical objective (for example
       ) {
         throw new Error("set_premium_execution_authorization requires a fresh user escalation decision resolved with resolutionCode='authorize_default_envelope'.");
       }
+      await consumeFreshAuthorizationDecision({ workspace, taskId, decisionId, category: "escalation", resolutionCode: "authorize_default_envelope", expectedAnswer: { taskId, requirementVersion: task.requirementVersion || 1, planId, maxDefaultLanes, maxAiCredits, until: until.trim() } });
       const premiumExecutionAuthorization = {
         enabled: true,
+        requirementVersion: task.requirementVersion || 1,
         planId,
         profile: "default" as const,
         maxDefaultLanes,
@@ -1919,12 +1923,12 @@ When the user changes to a materially different technical objective (for example
         context: z.string().optional().describe("Relevant concise context for the decision, such as a worker NEEDS_APPROVAL report."),
         sourceWorkerSessionId: z.string().optional(),
         requiresFreshUserReply: z.boolean().default(false).describe("When true, resolve_decision must only be called after a NEW user message answers this exact question."),
-        persistHint: z.enum(["decision", "constraint", "preference", "scope_approval", "none"]).default("none"),
+        persistHint: z.enum(["decision", "constraint", "preference", "none"]).default("none"),
       }),
     },
     async (input) => textResult(await requestDecision({
       ...input,
-      requiresFreshUserReply: input.category === "escalation" ? true : input.requiresFreshUserReply,
+      requiresFreshUserReply: ["scope", "workflow", "validation", "git", "escalation"].includes(input.category) ? true : input.requiresFreshUserReply,
     })),
   );
 
@@ -1936,7 +1940,7 @@ When the user changes to a materially different technical objective (for example
         workspace: workspaceField,
         decisionId: z.string().min(1),
         answer: z.string().min(1),
-        persistAs: z.enum(["decision", "constraint", "preference", "scope_approval", "none"]).optional(),
+        persistAs: z.enum(["decision", "constraint", "preference", "none"]).optional(),
         persistedText: z.string().optional().describe("Normalized durable text to store, e.g. 'Do not run builds; validation is tsc --noEmit + lint + unit tests.'"),
         resolutionCode: z.string().optional().describe("Machine-readable action chosen by the user, e.g. rollover, increase_budget, stop, approve_scope."),
         freshUserReply: z.boolean().default(false).describe("Set true only when the answer comes from a NEW user message after the decision was presented. Never synthesize this from earlier/general authorization."),
@@ -1952,6 +1956,7 @@ When the user changes to a materially different technical objective (for example
       inputSchema: z.object({
         workspace: workspaceField,
         taskId: z.string().min(1),
+        decisionId: z.string().min(1).describe("Fresh exact Git DEC resolved with authorize_git_commit."),
         repo: z.string().min(1),
         expectedHead: z.string().min(4),
         message: z.string().min(1),
@@ -1966,7 +1971,7 @@ When the user changes to a materially different technical objective (for example
       const task = await loadTask(input.workspace, input.taskId);
       if (!task) throw new Error(`Unknown task ${input.taskId}`);
       if (task.status === "completed" || task.status === "cancelled") throw new Error(`Task ${input.taskId} is ${task.status}; reopen/replace the objective before mutating Git.`);
-      requireTaskGitAuthorization(task, "commit");
+      await authorizeGitOperation({ workspace: input.workspace, task, decisionId: input.decisionId, action: "commit", request: { repo: resolveRepoPath(input.repo), expectedHead: input.expectedHead, message: input.message, paths: input.paths, patches: input.patches } });
       return textResult(await prepareScopedCommit({ ...input, repo: resolveRepoPath(input.repo) }));
     },
   );
@@ -1985,7 +1990,6 @@ When the user changes to a materially different technical objective (for example
     async (input) => {
       const task = await loadTask(input.workspace, input.taskId);
       if (!task) throw new Error(`Unknown task ${input.taskId}`);
-      requireTaskGitAuthorization(task, "commit");
       return textResult(await commitScoped({ ...input, repo: resolveRepoPath(input.repo) }));
     },
   );
@@ -1997,6 +2001,7 @@ When the user changes to a materially different technical objective (for example
       inputSchema: z.object({
         workspace: workspaceField,
         taskId: z.string().min(1),
+        decisionId: z.string().min(1).describe("Fresh exact Git DEC resolved with authorize_git_tag."),
         repo: z.string().min(1),
         tag: z.string().min(1),
         expectedCommit: z.string().min(4),
@@ -2006,7 +2011,7 @@ When the user changes to a materially different technical objective (for example
     async (input) => {
       const task = await loadTask(input.workspace, input.taskId);
       if (!task) throw new Error(`Unknown task ${input.taskId}`);
-      requireTaskGitAuthorization(task, "tag");
+      await authorizeGitOperation({ workspace: input.workspace, task, decisionId: input.decisionId, action: "tag", request: { repo: resolveRepoPath(input.repo), tag: input.tag, expectedCommit: input.expectedCommit, message: input.message } });
       return textResult(await tagAnnotated({ ...input, repo: resolveRepoPath(input.repo) }));
     },
   );
@@ -2018,6 +2023,7 @@ When the user changes to a materially different technical objective (for example
       inputSchema: z.object({
         workspace: workspaceField,
         taskId: z.string().min(1),
+        decisionId: z.string().min(1).describe("Fresh exact Git DEC resolved with authorize_git_push."),
         repo: z.string().min(1),
         remote: z.string().min(1),
         branch: z.string().min(1),
@@ -2033,7 +2039,7 @@ When the user changes to a materially different technical objective (for example
     async (input) => {
       const task = await loadTask(input.workspace, input.taskId);
       if (!task) throw new Error(`Unknown task ${input.taskId}`);
-      requireTaskGitAuthorization(task, "push");
+      await authorizeGitOperation({ workspace: input.workspace, task, decisionId: input.decisionId, action: "push", request: { repo: resolveRepoPath(input.repo), remote: input.remote, branch: input.branch, expectedCommit: input.expectedCommit, tags: input.tags, fetchFirst: input.fetchFirst, allowCreateBranch: input.allowCreateBranch } });
       return textResult(await pushScoped({ ...input, repo: resolveRepoPath(input.repo) }));
     },
   );
@@ -2079,11 +2085,12 @@ When the user changes to a materially different technical objective (for example
       inputSchema: z.object({
         workspace: workspaceField,
         taskId: z.string().min(1),
+        decisionId: z.string().min(1).describe("Fresh exact scope DEC resolved with resolutionCode=authorize_scope_change."),
         objectiveKey: z.string().min(1).describe("Must match the task objectiveKey. If the new request has a different key, create/reuse another task with start_objective."),
         approval: z.string().min(1),
       }),
     },
-    async ({ workspace, taskId, objectiveKey, approval }) => {
+    async ({ workspace, taskId, decisionId, objectiveKey, approval }) => {
       const task = await loadTask(workspace, taskId);
       if (!task) throw new Error(`Unknown task ${taskId}`);
       const taskKey = (task.objectiveKey || "").trim().toLowerCase();
@@ -2094,6 +2101,7 @@ When the user changes to a materially different technical objective (for example
       if (taskKey !== requestedKey) {
         throw new Error(`Objective mismatch: task ${taskId} is '${taskKey}', requested scope is '${requestedKey}'. Use start_objective to keep telemetry/context isolated.`);
       }
+      await consumeFreshAuthorizationDecision({ workspace, taskId, decisionId, category: "scope", resolutionCode: "authorize_scope_change", expectedAnswer: { taskId, requirementVersion: task.requirementVersion || 1, approval } });
       return textResult(await updateTask({ workspace, id: taskId, approvedScopeChangesToAdd: [approval] }));
     },
   );

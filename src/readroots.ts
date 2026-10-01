@@ -29,6 +29,55 @@ async function canonical(target: string) {
   return path.normalize(await realpath(path.resolve(target)));
 }
 
+function contains(root: string, target: string) {
+  return target === root || target.startsWith(root + path.sep);
+}
+
+function supportContextRoot() {
+  const configured = process.env.ORCHESTRATOR_CONTEXT_ROOT || process.env.ORCHESTRATOR_LAUNCH_CWD || process.cwd();
+  return path.resolve(configured);
+}
+
+function sensitiveRoots(home: string) {
+  return [
+    home,
+    ...[".ssh", ".gnupg", ".aws", ".azure", ".config", ".kube", ".docker", ".orchestrator", ".local/share/keyrings", ".password-store"].map((p) => path.join(home, p)),
+    ...[".netrc", ".npmrc", ".pypirc", ".git-credentials", ".vault-token"].map((p) => path.join(home, p)),
+    "/etc/shadow", "/etc/gshadow", "/etc/ssh",
+  ].map((p) => path.resolve(p));
+}
+
+/** Shared policy for direct context reads and read-only worker support mounts. */
+export async function validateSupportRoot(raw: string): Promise<ReadRootSpec["kind"]> {
+  const resolved = await canonical(raw);
+  if (resolved.split(path.sep).some((part) => part === ".orchestrator" || part === ".git")) throw new Error("READ_SCOPE_DENIED: internal metadata is not supporting context");
+  const info = await stat(resolved);
+  if (!info.isDirectory() && !info.isFile()) throw new Error(`Read root is not a regular file/directory: ${raw}`);
+
+  const home = await realpath(path.resolve(process.env.HOME || "~")).catch(() => path.resolve(process.env.HOME || "~"));
+  if (info.isDirectory() && (resolved === home || contains(resolved, home))) {
+    throw new Error(`READ_SCOPE_DENIED: HOME or a broad ancestor of HOME cannot be a support root: ${raw}`);
+  }
+  const blocked = await Promise.all(sensitiveRoots(home).filter((root) => root !== home).map((root) => realpath(root).catch(() => root)));
+  if (blocked.some((sensitive) => contains(sensitive, resolved) || contains(resolved, sensitive))) {
+    throw new Error(`READ_SCOPE_DENIED: support root overlaps a sensitive host or orchestrator path: ${raw}`);
+  }
+
+  const contextRoot = await canonical(supportContextRoot()).catch(() => path.resolve(supportContextRoot()));
+  const belowContext = contains(contextRoot, resolved);
+  let siblingRepo = false;
+  if (info.isDirectory() && path.dirname(resolved) === path.dirname(contextRoot)) {
+    try {
+      await stat(path.join(resolved, ".git"));
+      siblingRepo = true;
+    } catch { /* not a Git repository */ }
+  }
+  if (!info.isFile() && !belowContext && !siblingRepo) {
+    throw new Error("READ_SCOPE_DENIED: support roots must be an explicit file, a directory below the configured context root, or a sibling Git repository");
+  }
+  return info.isDirectory() ? "directory" : "file";
+}
+
 function inside(root: string, target: string) {
   return target === root || target.startsWith(root + path.sep);
 }
@@ -41,12 +90,11 @@ export async function resolveReadRoots(values: string[]): Promise<ReadRootSpec[]
     const resolved = await canonical(raw.trim());
     if (seen.has(resolved)) continue;
     seen.add(resolved);
-    const s = await stat(resolved);
-    if (!s.isDirectory() && !s.isFile()) throw new Error(`Read root is not a regular file/directory: ${raw}`);
+    const kind = await validateSupportRoot(resolved);
     out.push({
       id: `ctx${out.length + 1}`,
       path: resolved,
-      kind: s.isDirectory() ? "directory" : "file",
+      kind,
     });
   }
   return out;
@@ -64,6 +112,7 @@ async function resolveTarget(root: ReadRootSpec, rel?: string | null) {
   const joined = path.resolve(root.path, requested);
   const real = await canonical(joined);
   if (!inside(root.path, real)) throw new Error("context_read path escapes the selected read-only root");
+  if (real.split(path.sep).some((part) => part === ".orchestrator" || part === ".git")) throw new Error("READ_SCOPE_DENIED: internal metadata is not supporting context");
   return real;
 }
 
@@ -148,8 +197,8 @@ export function makeContextReadTool(roots: ReadRootSpec[]) {
         return {
           root: root.id,
           path: path.relative(root.path, target) || ".",
-          entries: entries.slice(0, 300).map((e) => ({ name: e.name, kind: e.isDirectory() ? "directory" : e.isFile() ? "file" : "other" })),
-          truncated: entries.length > 300,
+          entries: entries.filter((e) => e.name !== ".orchestrator" && e.name !== ".git").slice(0, 300).map((e) => ({ name: e.name, kind: e.isDirectory() ? "directory" : e.isFile() ? "file" : "other" })),
+          truncated: entries.filter((e) => e.name !== ".orchestrator" && e.name !== ".git").length > 300,
         };
       }
 
