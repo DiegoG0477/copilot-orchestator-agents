@@ -1,4 +1,4 @@
-import { latestCurrentPackForTask } from "./state.js";
+import { latestCurrentPackForTask, decisionIsCurrent } from "./state.js";
 import { loadCodeProfile, loadSprint, loadTask } from "./state.js";
 import { failureHistory, repairGovernor, stopBlocks } from "./failures.js";
 import { latestArtifact, saveArtifact } from "./artifacts.js";
@@ -19,14 +19,14 @@ export async function compileTaskCapsule(workspace: string | undefined, taskId: 
   if (latestResult) pointers.push({ id: latestResult.artifactId, kind: "WORKER_RESULT_PACK" });
   if (manifest) pointers.push({ id: manifest.artifactId, kind: "CHANGE_MANIFEST" });
   if (codeProfile) pointers.push({ id: "CODE_PROFILE", kind: "CODE_PROFILE" });
-  const decisions = (sprint?.pendingDecisions ?? []).filter(d => d.status === "resolved" && (!d.taskId || d.taskId === taskId)).map(d => ({ id: d.id, category: d.category, answer: d.answer, resolutionCode: d.resolutionCode }));
+  const decisions = (sprint?.pendingDecisions ?? []).filter(d => d.status === "resolved" && (!d.taskId || decisionIsCurrent(d, task))).map(d => ({ id: d.id, category: d.category, answer: d.answer, resolutionCode: d.resolutionCode }));
   const capsule: Record<string, any> = {
     kind: "TASK_CAPSULE", role, taskId, status: task.status, requirementVersion: task.requirementVersion || 1, objective: task.goal,
     currentSlice: slice ? { planId: plan!.id, ...slice } : null,
     acceptanceCriteria: slice?.acceptanceCriteria ?? task.acceptanceCriteria,
     hardInvariants: [...(sprint?.constraints ?? []), ...(task.constraints ?? []), ...(slice?.doNotChange ?? [])],
-    executionPolicy: task.executionPolicy ?? null, approvedScopeChanges: task.approvedScopeChanges ?? [],
-    resolvedDecisions: decisions, pendingDecisions: (sprint?.pendingDecisions ?? []).filter(d => d.status === "pending" && (!d.taskId || d.taskId === taskId)).map(d => ({ id: d.id, question: d.question })),
+    planningRequired: Boolean(task.planningRequired), planRevisionRequired: Boolean(task.planRevisionRequired), executionPolicy: task.executionPolicy ?? null, approvedScopeChanges: task.approvedScopeChanges ?? [],
+    resolvedDecisions: decisions, pendingDecisions: (sprint?.pendingDecisions ?? []).filter(d => d.status === "pending" && (!d.taskId || decisionIsCurrent(d, task))).map(d => ({ id: d.id, question: d.question })),
     knownEvidence: evidence ? { id: evidence.id, route: evidence.recommendedAction, summary: String(evidence.content ?? "").slice(0, 1200), coordinationRisk: evidence.coordinationRisk } : null,
     changedFiles: manifest?.payload.workerChangedFiles ?? [], repoChangedFiles: manifest?.payload.changedFiles ?? [], workerDeltaCoverage: manifest?.payload.workerDeltaCoverage ?? "absent", relevantSymbols: slice?.targetSymbols ?? manifest?.payload.changedSymbols ?? validation?.failure?.targetSymbols ?? [],
     lastFailureFingerprint: currentHistory.at(-1)?.progress === "criterion-closed" ? null : currentHistory.at(-1)?.fingerprint ?? null, repairGovernor: repairGovernor(currentHistory),
@@ -50,6 +50,7 @@ export async function compileTaskCapsule(workspace: string | undefined, taskId: 
     capsule.permittedTransitions = ["CONTINUE", "VALIDATE", "REPAIR", "ROLLOVER", "ESCALATE_ADVISOR", "STOP"];
   }
   if (role === "scout") capsule.evidenceGap = instruction ?? "Resolve only current missing evidence";
+  if (task.planningRequired && (!plan || task.planRevisionRequired)) capsule.nextPermittedAction = "refresh_evidence_and_plan";
   if (capsule.repairGovernor.blocked) capsule.nextPermittedAction = `diagnose_${capsule.repairGovernor.route}`;
   return capsule;
 }

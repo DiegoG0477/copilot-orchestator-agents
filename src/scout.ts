@@ -43,7 +43,7 @@ export function makeReadonlyGitTool(repo: string, workspace?: string, source?: C
       const { stdout, stderr } = await protectedExec(repo, "git", args, ".", 60000, { ...current, internalReadonlyGit: true, writeScope: { exactPaths: [], allowedDirectories: [], allowCreate: false, allowDelete: false } });
       const text = String(stdout || stderr || "");
       const lines = text.split(/\r?\n/);
-      const artifact = await saveArtifact(workspace, "GIT_INSPECTION", { output: text, operation, ref: ref ?? null }, { repo });
+      const artifact = await saveArtifact(workspace, "GIT_INSPECTION", { output: text, operation, ref: ref ?? null }, { repo, taskId:current.taskId, requirementVersion:current.requirementVersion });
       return {
         operation,
         ref: ref || null,

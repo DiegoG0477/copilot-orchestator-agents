@@ -65,26 +65,35 @@ try {
  process.env.ORCH_HOST_SECRET='private-env';
  const hostHome=path.join(tmp,'host-home');await mkdir(path.join(hostHome,'.ssh'),{recursive:true});await writeFile(path.join(hostHome,'.ssh','fixture-key'),'host-HOME-sentinel');process.env.HOME=hostHome;
  const openCaps={executionPolicy:{...policy,editTests:true,runTests:true,runBuild:true},writeScope:{exactPaths:['source.txt'],allowedDirectories:[],allowCreate:false,allowDelete:false}};
- const envResult=await protectedExec(repo,'bash',['-lc',`test "$HOME" = /home/worker && test -z "$ORCH_HOST_SECRET" && test ! -e '${secret}' && test ! -e '${path.join(hostHome,'.ssh','fixture-key')}' && test ! -e /etc/shadow && test ! -e '${path.join(tmp,'state')}'`],'.',1000,openCaps);assert.equal(envResult.exitCode,0,envResult.stderr);
- const fds=await protectedExec(repo,'python3',['-c',"import os; print([n for n in os.listdir('/proc/self/fd') if n not in ('0','1','2') and os.path.exists('/proc/self/fd/'+n)])"],'.',1000,openCaps);assert.equal(fds.stdout.trim(),'[]');
- const scopeAttack=await protectedExec(repo,'bash',['-lc','echo bad > outside.txt; echo bad > source.test.ts; echo new > created.txt'],'.',1000,openCaps);assert.notEqual(scopeAttack.exitCode,0);assert.equal(await readFile(path.join(repo,'outside.txt'),'utf8'),'outside');assert.equal(await readFile(path.join(repo,'source.test.ts'),'utf8'),'test');
- assert.equal((await protectedExec(repo,'bash',['-lc','echo shell > source.txt'],'.',1000,openCaps)).exitCode,0);
+ await writeFile(path.join(repo,'package.json'),JSON.stringify({scripts:{'test:fixture':'node fixture.cjs'}}));
+ await writeFile(path.join(repo,'fixture.cjs'),`const fs=require('node:fs'),cp=require('node:child_process'),net=require('node:net'); const mode=process.argv[2];
+ if(mode==='env'){if(process.env.HOME!=='/home/worker'||process.env.ORCH_HOST_SECRET||['/etc/shadow',${JSON.stringify(secret)},${JSON.stringify(path.join(hostHome,'.ssh','fixture-key'))},${JSON.stringify(path.join(tmp,'state'))}].some(p=>fs.existsSync(p)))process.exit(2);}
+ if(mode==='fds') process.stdout.write(cp.execFileSync('/usr/bin/python3',['-I','-S','-c',"import os; print([n for n in os.listdir('/proc/self/fd') if n not in ('0','1','2') and os.path.exists('/proc/self/fd/'+n)])"]));
+ if(mode==='scope') for(const p of ['outside.txt','source.test.ts','created.txt','source.txt']){try{fs.writeFileSync(p,'bad');process.exitCode=2;}catch(e){if(e.code!=='EROFS'&&e.code!=='EACCES')throw e;}}
+ if(mode==='network'){const s=net.connect(+process.argv[3],'127.0.0.1');s.on('connect',()=>{s.end();});s.on('error',()=>process.exit(2));setTimeout(()=>{s.destroy();process.exit(3);},200).unref();}
+ if(mode==='sleep') setTimeout(()=>{},20000);
+ `);
+ const invoke=(mode,extra=[],more={})=>protectedExec(repo,'npm',['run','test:fixture','--',mode,...extra],'.',10000,{...openCaps,...more});
+ const envResult=await invoke('env');assert.equal(envResult.exitCode,0,envResult.stderr);
+ const fds=await invoke('fds');assert.match(fds.stdout,/\[\]/);
+ assert.equal((await invoke('scope')).exitCode,0);assert.equal(await readFile(path.join(repo,'outside.txt'),'utf8'),'outside');assert.equal(await readFile(path.join(repo,'source.test.ts'),'utf8'),'test');assert.equal(await readFile(path.join(repo,'source.txt'),'utf8'),'allowed');
  listener=createServer(s=>s.end());await new Promise(r=>listener.listen(0,'127.0.0.1',r));
  const port=listener.address().port;
- for(const networkPolicy of ['none','localhost']) assert.notEqual((await protectedExec(repo,'python3',['-c',`import socket; socket.create_connection(('127.0.0.1',${port}),timeout=.2)`],'.',1000,{...openCaps,networkPolicy})).exitCode,0);
- assert.equal((await protectedExec(repo,'python3',['-c',`import socket; socket.create_connection(('127.0.0.1',${port}),timeout=.2).close()`],'.',1000,{...openCaps,networkPolicy:'unrestricted'})).exitCode,0);
+ for(const networkPolicy of ['none','localhost']) assert.notEqual((await invoke('network',[String(port)],{networkPolicy})).exitCode,0);
+ assert.equal((await invoke('network',[String(port)],{networkPolicy:'unrestricted'})).exitCode,0);
+ await rm(path.join(repo,'package.json'));await rm(path.join(repo,'fixture.cjs'));
  // Current task and PLAN scope are an intersection, including empty slice authority.
  const plan=await savePremiumProbePack(workspace,{taskId:task.id,sessionId:'planner',model:'fixture',sourcePackId:'EVID-fixture',content:'plan',plan:{slices:[{key:'only',allowedPaths:['source.txt']},{key:'empty',allowedPaths:[]}]}});
  await updateTask({workspace,id:task.id,writeScope:{exactPaths:['source.txt','outside.txt'],allowedDirectories:[],allowCreate:false,allowDelete:false}});
  const worker={sessionId:'scoped',taskId:task.id,repo,role:'implementation',profile:'cheap',model:'fixture',status:'completed',planId:plan.id,planSliceKey:'only',createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};await upsertWorker(workspace,worker);
  const scoped=taskCapabilitySource(workspace,task.id,'implementation',[],'scoped');await assert.rejects(guardedSourceEdit(repo,scoped,{path:'outside.txt',content:'bad',expectedHash:sha('outside')}),/WRITE_SCOPE_DENIED/);
- await upsertWorker(workspace,{...worker,planSliceKey:'empty'});assert.deepEqual((await scoped()).writeScope.exactPaths,[]);await assert.rejects(guardedSourceEdit(repo,scoped,{path:'source.txt',content:'bad',expectedHash:sha('shell\n')}),/WRITE_SCOPE_DENIED/);
+ await upsertWorker(workspace,{...worker,planSliceKey:'empty'});assert.deepEqual((await scoped()).writeScope.exactPaths,[]);await assert.rejects(guardedSourceEdit(repo,scoped,{path:'source.txt',content:'bad',expectedHash:sha('allowed')}),/WRITE_SCOPE_DENIED/);
  await upsertWorker(workspace,worker);
  await saveEvidencePack(workspace,{taskId:task.id,sessionId:'scout',model:'fixture',profile:'scout',content:'old route',recommendedAction:'deep'});
  await saveValidationPack(workspace,{taskId:task.id,sessionId:'validator',model:'fixture',profile:'validator',content:'stop',recommendedAction:'stop'});
  await updateTask({workspace,id:task.id,acceptanceCriteriaReplace:['current criterion'],requirementRevisionSummary:'v2 requirements'});
  for(const kind of ['EVID','VALID','PLAN'])assert.equal(await latestCurrentPackForTask(workspace,kind,task.id),null);
- const capsule=await compileTaskCapsule(workspace,task.id,'implementation');assert.equal(capsule.knownEvidence,null);assert.equal(capsule.nextPermittedAction,'inspect_exact_scope');await assert.rejects(compileTaskCapsule(workspace,task.id,'implementation','only'),/Unknown PLAN slice/);
+ const capsule=await compileTaskCapsule(workspace,task.id,'implementation');assert.equal(capsule.knownEvidence,null);assert.equal(capsule.nextPermittedAction,'refresh_evidence_and_plan');await assert.rejects(compileTaskCapsule(workspace,task.id,'implementation','only'),/Unknown PLAN slice/);
  await assert.rejects(scoped(),/stale PLAN authority/);
  const late=await saveEvidencePack(workspace,{taskId:task.id,requirementVersion:1,sessionId:'old-running',model:'fixture',profile:'scout',content:'late stale result',recommendedAction:'deep'});assert.equal(await latestCurrentPackForTask(workspace,'EVID',task.id),null);
  await updateTask({workspace,id:task.id,latestEvidencePackId:late.id});assert.equal(await latestCurrentPackForTask(workspace,'EVID',task.id),null);
@@ -104,7 +113,7 @@ try {
  for(let i=0;i<20;i++)await saveArtifact(workspace,'TEST_LATEST',{content:'history-'+i+'x'.repeat(10000)},{taskId:task.id});const newest=await latestArtifact(workspace,'TEST_LATEST',task.id);const metas=await listArtifactMetadata(workspace,'TEST_LATEST',task.id);assert.equal(metas.length,20);assert.equal('payload' in metas[0],false);await writeFile(path.join(workspace,'.orchestrator','artifacts',metas[0].artifactId+'.json'),'corrupt historical payload');assert.equal((await latestArtifact(workspace,'TEST_LATEST',task.id)).artifactId,newest.artifactId);
  const restartedArtifacts=await import('../dist/artifacts.js?restart=alpha1');assert.equal((await restartedArtifacts.latestArtifact(workspace,'TEST_LATEST',task.id)).artifactId,newest.artifactId);
  // Revocation aborts a running broader process before the policy mutation is acknowledged.
- const authorityKey=`${workspace}:${task.id}`;const started=Date.now();const running=protectedExec(repo,'bash',['-lc','sleep 20'],'.',30000,{...openCaps,authorityKey});await new Promise(r=>setTimeout(r,150));let changed=false;await revokeWorkerExecution(authorityKey,async()=>{changed=true;});assert.ok(changed);assert.ok(Date.now()-started<5000);assert.notEqual((await running).exitCode,0);
+ const authorityKey=`${workspace}:${task.id}`;const started=Date.now();const running=protectedExec(repo,'sleep',['20'],'.',30000,{...openCaps,authorityKey});await new Promise(r=>setTimeout(r,150));let changed=false;await revokeWorkerExecution(authorityKey,async()=>{changed=true;});assert.ok(changed);assert.ok(Date.now()-started<5000);assert.notEqual((await running).exitCode,0);
  // Safe CAS recovery restores only the captured branch; concurrent index/worktree and ref mutations survive.
  await rm(path.join(repo,'escape'));await rm(path.join(repo,'user.txt'));git('add','source.txt','outside.txt');git('commit','-qm','before rollback');
  const previousHead=git('rev-parse','HEAD'),branchRef=git('symbolic-ref','HEAD');

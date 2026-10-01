@@ -115,9 +115,9 @@ export async function listCheckpoints(workspace?: string, taskId?: string) {
   const records = await Promise.all([...legacy.map(m => m.artifactId), ...files.filter(f => /^CHK-[a-f0-9-]{36}\.json$/.test(f)).map(f => f.slice(0,-5))].map(id => loadArtifact(workspace, id)));
   return records.filter(a => !taskId || a.metadata.taskId === taskId).sort((a,b) => a.createdAt.localeCompare(b.createdAt));
 }
-export async function artifactRead(workspace: string | undefined, id: string, options: { section?: string; offset?: number; limit?: number; taskId?: string } = {}) {
+export async function artifactRead(workspace: string | undefined, id: string, options: { section?: string; offset?: number; limit?: number; taskId?: string; allowGlobalKinds?: string[] } = {}) {
   const a = await loadArtifact(workspace, id);
-  if (options.taskId && a.metadata.taskId !== options.taskId) throw new Error("Artifact belongs to a different task");
+  if (options.taskId && a.metadata.taskId !== options.taskId && !(a.metadata.taskId == null && (options.allowGlobalKinds ?? []).includes(a.kind))) throw new Error("Artifact belongs to a different task");
   let payload = a.payload;
   if (options.section) {
     if (!payload || typeof payload !== "object" || !Object.hasOwn(payload, options.section)) throw new Error("Unknown artifact section");
@@ -129,10 +129,10 @@ export async function artifactRead(workspace: string | undefined, id: string, op
   const end = Math.min(text.length, offset + limit);
   return { artifactId: id, kind: a.kind, metadata: a.metadata, section: options.section || null, offset, content: text.slice(offset, end), totalCharacters: text.length, truncated: end < text.length, nextOffset: end < text.length ? end : null };
 }
-export function makeArtifactReadTool(workspace?: string) {
+export function makeArtifactReadTool(workspace: string | undefined, taskId?: string) {
   return defineTool("artifact_read", {
     description: "Read a bounded section/range of a persisted artifact handle. Increase offset using nextOffset; never inject full logs by default.",
     parameters: z.object({ artifactId: z.string(), section: z.string().optional(), offset: z.number().int().min(0).default(0), limit: z.number().int().min(1).max(12000).default(4000) }),
-    skipPermission: true, handler: async ({ artifactId, ...options }) => artifactRead(workspace, artifactId, options),
+    skipPermission: true, handler: async ({ artifactId, ...options }) => artifactRead(workspace, artifactId, { ...options, taskId: taskId ?? "__unassigned_worker__", allowGlobalKinds: ["CODE_PROFILE"] }),
   });
 }

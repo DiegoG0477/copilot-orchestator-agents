@@ -53,7 +53,7 @@ export async function buildPatchGraph(workspace: string | undefined, taskId: str
   const task = await loadTask(workspace, taskId);
   if (!task?.repo) throw new Error("PatchGraph requires a task repository");
   const repo = task.repo;
-  const currentBlobs = await captureWorktree(repo);
+  const currentBlobs = await captureWorktree(repo,{reuseHashes:true});
   let baselineCommit = options.baselineCommit;
   let baselineBlobs: BlobSnapshot | null = null;
   if (task.baselineSnapshotId) {
@@ -81,7 +81,7 @@ export async function buildPatchGraph(workspace: string | undefined, taskId: str
     let indexed = false;
     try { indexed = (await stat(path.join(repo, ".codegraph"))).isDirectory(); } catch {}
     if (indexed) {
-      const result = await codegraphPatchEvidence(repo, parsed.changedSymbols, changedFiles, workspace);
+      const result = await codegraphPatchEvidence(repo, parsed.changedSymbols, changedFiles, workspace, taskId);
       graphStatus = result.status;
       unresolvedSymbols = result.unresolved;
       if (result.evidence) { evidence = result.evidence; graphArtifactId = evidence.sourceArtifactId; }

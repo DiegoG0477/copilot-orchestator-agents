@@ -1,5 +1,5 @@
 import { beginRunProgress, finishRunProgress } from "./progress.js";
-import { latestCurrentPackForTask, packIsCurrent } from "./state.js";
+import { latestCurrentPackForTask, packIsCurrent, decisionIsCurrent } from "./state.js";
 import { createHash, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { readdirSync } from "node:fs";
@@ -393,11 +393,11 @@ function workerSessionTools(
   const load = taskCapabilitySource(workspace, taskId, role, allowedPaths, sessionId);
   const source = async () => { if (authority) await assertWorkTurn(authority); const caps = await load(); if (requirementVersion && caps.requirementVersion !== requirementVersion) throw new Error("CAPABILITY_DENIED: session tools refer to superseded requirements; continue with a fresh capsule"); return caps; };
   const guarded = (tool: any) => ({ ...tool, handler: async (...args: any[]) => { await source(); return tool.handler(...args); } });
-  const readTools = [makeRepoReadTool(repo), makeArtifactReadTool(workspace), ...(readRoots.length ? [makeContextReadTool(readRoots)] : [])];
+  const readTools = [makeRepoReadTool(repo), makeArtifactReadTool(workspace, taskId), ...(readRoots.length ? [makeContextReadTool(readRoots)] : [])];
   const boundedReadTools = readTools.map(guarded);
   const readNames = ["repo_read", "artifact_read", ...(readRoots.length ? ["context_read"] : [])];
   const hooks = workerSafetyHooks(repo, source);
-  if (role === "critic" || role === "advisor") return { tools: [guarded(makeArtifactReadTool(workspace))], availableTools: ["artifact_read"], hooks };
+  if (role === "critic" || role === "advisor") return { tools: [guarded(makeArtifactReadTool(workspace, taskId))], availableTools: ["artifact_read"], hooks };
   if (role === "scout" || role === "planner") return { tools: [guarded(makeCodegraphTool(repo, workspace, source)), guarded(makeReadonlyGitTool(repo, workspace, source)), ...boundedReadTools], availableTools: ["codegraph_explore", "git_inspect", ...readNames], hooks };
   if (role === "validator") {
     if (!validatorCapabilities.length) throw new Error("Validator session requires explicit capabilities");
@@ -940,12 +940,14 @@ async function persistLowCostTargetDecision(
   target: number,
 ) {
   const sprint = await loadSprint(workspace);
+  const task = await loadTask(workspace, taskId);
   const roleLabel = role === "scout" ? "Scout" : role === "validator" ? "Validator" : role === "writer" ? "Writer" : "Implementation";
   const resolutionCode = role === "scout" ? "continue_scout" : role === "validator" ? "continue_validator" : role === "writer" ? "continue_writer" : "continue_implementation";
   const existing = sprint?.pendingDecisions?.find((d) =>
     d.status === "pending" &&
     d.taskId === taskId &&
     d.sourceWorkerSessionId === sessionId &&
+    (task && decisionIsCurrent(d, task)) &&
     d.category === "budget" &&
     d.question.includes(`${roleLabel} soft target`)
   );
@@ -998,12 +1000,14 @@ function hasFreshLowCostContinuationApproval(
   sessionId: string,
   workerUpdatedAt: string,
   role: "scout" | "validator" | "writer" | "implementation" | "reviewer",
+  task: any,
 ) {
   const workerUpdated = Date.parse(workerUpdatedAt || "") || 0;
   const resolutionCode = role === "scout" ? "continue_scout" : role === "validator" ? "continue_validator" : role === "writer" ? "continue_writer" : "continue_implementation";
   return Boolean(sprint?.pendingDecisions?.some((d: any) =>
     d.status === "resolved" &&
     d.sourceWorkerSessionId === sessionId &&
+    (task && decisionIsCurrent(d, task)) &&
     d.category === "budget" &&
     d.resolutionCode === resolutionCode &&
     (Date.parse(d.resolvedAt || "") || 0) > workerUpdated
@@ -1034,7 +1038,7 @@ function lockedWorkerHandler<T extends Record<string, any>>(handler: (input: T) 
 export function buildServer(runtime: { getClient?: () => Promise<CopilotClient> } = {}) {
   const getClient = runtime.getClient ?? productionGetClient;
   const server = new McpServer(
-    { name: "copilot-workers", version: "1.5.1" },
+    { name: "copilot-workers", version: "1.5.2" },
     {
       instructions: `
 Technology-agnostic control plane. The supervisor manages sprint memory and delegates implementation to Copilot worker sessions.
@@ -1402,7 +1406,7 @@ When the user changes to a materially different technical objective (for example
         blockedReason: z.string().nullable().optional(),
         constraintsToAdd: z.array(z.string()).default([]),
         constraintsToRemove: z.array(z.string()).default([]),
-        planImpact: z.enum(["local", "structural"]).default("structural").describe("local preserves the current PLAN; structural invalidates architecture/domain coordination and requires delta planning."),
+        planImpact: z.enum(["local", "structural"]).default("structural").describe("All revisions stale detailed packs. local retains the durable planning classification; structural requires delta planning."),
         approvedScopeChangesToAdd: z.array(z.string()).default([]).describe("Only add after explicit user approval."),
         approvedScopeChangesToRemove: z.array(z.string()).default([]),
         objectiveKey: z.string().nullable().optional(),
@@ -1523,7 +1527,7 @@ When the user changes to a materially different technical objective (for example
       }
 
       const sprint = await loadSprint(workspace);
-      const pending = (sprint?.pendingDecisions || []).filter((d) => d.taskId === taskId && d.status === "pending");
+      const pending = (sprint?.pendingDecisions || []).filter((d) => decisionIsCurrent(d, task) && d.status === "pending");
       if (pending.length) {
         throw new Error(`Cannot finalize with pending task decisions: ${pending.map((d) => d.id).join(", ")}`);
       }
@@ -1559,10 +1563,12 @@ When the user changes to a materially different technical objective (for example
         acceptanceCriteria: z.array(z.string()).describe("Complete authoritative replacement set after the correction; omit stale/superseded criteria."),
         constraintsToAdd: z.array(z.string()).default([]),
         constraintsToRemove: z.array(z.string()).default([]),
-        planImpact: z.enum(["local", "structural"]).default("structural").describe("local preserves the current PLAN; structural invalidates architecture/domain coordination and requires delta planning."),
+        planImpact: z.enum(["local", "structural"]).default("structural").describe("All revisions stale detailed packs. local retains the durable planning classification; structural requires delta planning."),
       }),
     },
     async ({ workspace, taskId, summary, goal, acceptanceCriteria, constraintsToAdd, constraintsToRemove, planImpact }) => {
+      const prior = await loadTask(workspace, taskId);
+      if (!prior) throw new Error(`Unknown task ${taskId}`);
       const task = await updateTask({
         workspace,
         id: taskId,
@@ -1602,11 +1608,13 @@ When the user changes to a materially different technical objective (for example
         runTests: z.boolean(),
         runBuild: z.boolean(),
         commit: z.boolean(),
+        outputDirs: z.array(z.string().min(1)).max(8).default([]).describe("Private discarded build outputs relative to repo, e.g. target, module/target, build, dist. Cannot mask tracked/untracked source or protected paths."),
+        caches: z.array(z.enum(["maven", "gradle", "npm", "go", "cargo"])).max(5).default([]).describe("Private persistent task caches; never host HOME."),
         networkPolicy: z.enum(["none", "localhost", "unrestricted"]).default("none"),
         note: z.string().optional(),
       }),
     },
-    async ({ workspace, taskId, editProduction, editTests, runTests, runBuild, commit, networkPolicy, note }) => {
+    async ({ workspace, taskId, editProduction, editTests, runTests, runBuild, commit, networkPolicy, outputDirs, caches, note }) => {
       const task = await loadTask(workspace, taskId);
       if (!task) throw new Error(`Unknown task ${taskId}`);
       const executionPolicy = {
@@ -1616,6 +1624,8 @@ When the user changes to a materially different technical objective (for example
         runBuild,
         commit,
         networkPolicy,
+        outputDirs,
+        caches,
         note: note?.trim() || null,
         updatedAt: new Date().toISOString(),
       };
@@ -1686,7 +1696,7 @@ When the user changes to a materially different technical objective (for example
       if (
         !decision ||
         decision.status !== "resolved" ||
-        decision.taskId !== taskId ||
+        decision.taskId !== taskId || !decisionIsCurrent(decision, task) ||
         decision.category !== "budget" ||
         decision.requiresFreshUserReply !== true ||
         decision.freshUserReplyConfirmed !== true ||
@@ -1753,7 +1763,7 @@ When the user changes to a materially different technical objective (for example
       if (
         !decision ||
         decision.status !== "resolved" ||
-        decision.taskId !== taskId ||
+        decision.taskId !== taskId || !decisionIsCurrent(decision, task) ||
         decision.category !== "escalation" ||
         decision.requiresFreshUserReply !== true ||
         decision.freshUserReplyConfirmed !== true ||
@@ -2338,7 +2348,7 @@ ${JSON.stringify(acceptanceCriteria)}`;
           guidance: telemetry.usage.aiCredits >= effectiveScoutTargetAiCredits
             ? "Scout soft target was reached/exceeded. Do not auto-continue this scout. Use the evidence pack, stop, or ask the user before another read-only pass."
             : coordinationRisk?.requiresPlanning && ["default", "deep"].includes(String(evidence.recommendedAction))
-              ? `Coordination risk score ${coordinationRisk.score} >= ${coordinationRisk.threshold}. Before ANY implementation lane, run spawn_premium_probe(mode='preimplementation') on this EVID pack. This is a bounded read-only planner gate, not a default implementation escalation.`
+              ? `Coordination risk score ${coordinationRisk?.score ?? "durable classification"} >= ${coordinationRisk?.threshold ?? "planning required"}. Before ANY implementation lane, run spawn_premium_probe(mode='preimplementation') on this EVID pack. This is a bounded read-only planner gate, not a default implementation escalation.`
             : evidence.recommendedAction === "writer"
               ? "Use spawn_writer on the SAME durable task. Do not spend default/deep just to turn evidence into Markdown."
               : evidence.recommendedAction === "validator"
@@ -2458,12 +2468,12 @@ ${JSON.stringify(acceptanceCriteria)}`;
         const decision = routingDecisionId ? sprintForRoute?.pendingDecisions?.find((d) => d.id === routingDecisionId) : null;
         const explicitValidatorRoute =
           decision?.status === "resolved" &&
-          decision?.taskId === durableTask.id &&
+          decisionIsCurrent(decision, durableTask) &&
           decision?.resolutionCode === "route_validator";
         const originalFreshUserDecision =
           scoutEvidence.recommendedAction === "user_decision" &&
           decision?.status === "resolved" &&
-          decision?.taskId === durableTask.id &&
+          decisionIsCurrent(decision, durableTask) &&
           ["scope", "architecture", "workflow"].includes(decision?.category || "") &&
           decision?.freshUserReplyConfirmed === true;
         if (!explicitValidatorRoute && !originalFreshUserDecision) {
@@ -3000,7 +3010,7 @@ COST TARGET: ${writerTargetAiCredits}; SDK cap: ${resolvedMaxAiCredits}.`;
       let priorPlan: any = null;
       if (mode === "preimplementation") {
         const risk = evidencePack?.coordinationRisk;
-        if (!risk?.requiresPlanning) {
+        if (!durableTask.planningRequired && !risk?.requiresPlanning) {
           throw new Error(`preimplementation planner is reserved for high coordination risk. Current Scout risk is ${risk?.score ?? "unknown"} / threshold ${risk?.threshold ?? COORDINATION_PLANNER_THRESHOLD}. Route directly from evidence instead.`);
         }
         if (validationPack) {
@@ -3011,7 +3021,7 @@ COST TARGET: ${writerTargetAiCredits}; SDK cap: ${resolvedMaxAiCredits}.`;
         if (
           !decision ||
           decision.status !== "resolved" ||
-          decision.taskId !== taskId ||
+          decision.taskId !== taskId || !decisionIsCurrent(decision, durableTask) ||
           decision.category !== "escalation" ||
           decision.requiresFreshUserReply !== true ||
           decision.freshUserReplyConfirmed !== true ||
@@ -3103,7 +3113,7 @@ COST TARGET: ${writerTargetAiCredits}; SDK cap: ${resolvedMaxAiCredits}.`;
       const collector = attachTurnTelemetry(session);
       try {
         const taskDecisions = (sprint?.pendingDecisions || [])
-          .filter((d) => d.taskId === taskId)
+          .filter((d) => decisionIsCurrent(d, durableTask))
           .map((d) => ({
             id: d.id,
             category: d.category,
@@ -3612,8 +3622,8 @@ BUDGET
         throw new Error(`V4.5.3 plan-staleness gate: structural requirement changes invalidated PLAN ${premiumProbePack.id}. Run spawn_premium_probe(mode='delta', priorPlanId='${premiumProbePack.id}') before further implementation.`);
       }
 
-      if (coordinationRisk?.requiresPlanning && !currentPlan && !localizedValidatorFix) {
-        throw new Error(`V4.5.3 planning gate: Scout coordination risk ${coordinationRisk.score} >= ${coordinationRisk.threshold}. Run spawn_premium_probe(mode='preimplementation') on EVID ${scoutEvidence?.id} before starting broad implementation. A localized Validator FIX_PACK is exempt.`);
+      if ((durableTask.planningRequired || (coordinationRisk?.requiresPlanning && !localizedValidatorFix)) && !currentPlan) {
+        throw new Error("PLAN required for the durable coordination classification. Refresh current evidence with delta Scout and produce a bounded current/delta PLAN before implementation.");
       }
       if (currentPlanOpenDecisions.length || currentPlanDecision === "user_decision") {
         throw new Error(`PLAN ${currentPlan?.id} has unresolved material decisions. Call materialize_plan_decisions, resolve ALL DEC-* items from a fresh user reply, then run spawn_premium_probe(mode='delta', priorPlanId='${currentPlan?.id}') before implementation.`);
@@ -3628,8 +3638,8 @@ BUDGET
       let routingDecision: any = null;
       if (routingDecisionId) {
         routingDecision = sprint?.pendingDecisions?.find((d) => d.id === routingDecisionId);
-        if (!routingDecision || routingDecision.status !== "resolved" || routingDecision.taskId !== durableTask.id) {
-          throw new Error("routingDecisionId must reference a resolved user decision for this task.");
+        if (!routingDecision || routingDecision.status !== "resolved" || routingDecision.taskId !== durableTask.id || !decisionIsCurrent(routingDecision, durableTask)) {
+          throw new Error("routingDecisionId must reference a resolved user decision for this task and current requirement version.");
         }
       }
       const routeCode = routingDecision?.resolutionCode || "";
@@ -3897,7 +3907,7 @@ ${describeReadRoots(attachedReadRoots)}
 ESCALATION CONTRACT
 ${JSON.stringify(verifiedEscalationContract)}
 COST TARGET: ${resolvedTargetAiCredits}; SDK cap: ${resolvedMaxAiCredits}.
-Shell access: ${resolvedAllowShell ? "worker_exec only; Git metadata is read-only" : "disabled"}.
+Shell access: ${resolvedAllowShell ? "supported direct worker_exec only; source and Git metadata are read-only" : "disabled"}.
 Implement ONLY the current slice or localized FIX_PACK. Treat capsule facts as prior evidence; inspect exact paths and gaps only. Use artifact_read for omitted details.
 TASK
 ${task}
@@ -3964,6 +3974,7 @@ ${JSON.stringify(acceptanceCriteria)}`;
       }
       const task = await loadTask(workspace, taskId);
       if (!task) throw new Error(`Unknown task ${taskId}`);
+      if (!decisionIsCurrent(decision, task)) throw new Error("DECISION_STALE: budget decision is not current");
       if (!task.workerSessions.includes(sessionId)) throw new Error(`Session ${sessionId} does not belong to task ${taskId}.`);
       if (decision.sourceWorkerSessionId && decision.sourceWorkerSessionId !== sessionId) {
         throw new Error(`Budget decision ${decisionId} belongs to ${decision.sourceWorkerSessionId}, not ${sessionId}.`);
@@ -4041,7 +4052,7 @@ ${JSON.stringify(acceptanceCriteria)}`;
       let premiumAuthorizationStatus: any = null;
       if (decisionId) {
         decision = sprint?.pendingDecisions?.find((d) => d.id === decisionId);
-        if (!decision || decision.status !== "resolved" || decision.taskId !== taskId || decision.resolutionCode !== "rollover") {
+        if (!decision || decision.status !== "resolved" || decision.taskId !== taskId || !decisionIsCurrent(decision, task) || decision.resolutionCode !== "rollover") {
           throw new Error("rollover_worker decisionId must reference a resolved decision for this task with resolutionCode='rollover'.");
         }
         if (decision.sourceWorkerSessionId && decision.sourceWorkerSessionId !== sourceSessionId) {
@@ -4615,6 +4626,7 @@ ${message}`;
             activeSessionId,
             prior.updatedAt,
             workerRole,
+            durableTask,
           );
         if (usedBeforeCredits >= targetAiCredits && !approvedExtraTurn) {
           const preauthorizedRollover =
@@ -5402,7 +5414,7 @@ export function startStdioServer() {
   void stdioHandle;
   const startupRepo = process.env.ORCHESTRATOR_REPO || null;
   const startupContextRoot = process.env.ORCHESTRATOR_CONTEXT_ROOT || process.env.ORCHESTRATOR_LAUNCH_CWD || process.cwd();
-  console.error(`copilot-workers MCP v1.5.1 ready; instance=${MCP_INSTANCE_ID}; repo=${startupRepo || "(unselected)"}; contextRoot=${startupContextRoot}; workspace=${resolveWorkspace()}; models=${modelProfilesPath()}`);
+  console.error(`copilot-workers MCP v1.5.2 ready; instance=${MCP_INSTANCE_ID}; repo=${startupRepo || "(unselected)"}; contextRoot=${startupContextRoot}; workspace=${resolveWorkspace()}; models=${modelProfilesPath()}`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

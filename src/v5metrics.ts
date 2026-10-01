@@ -17,7 +17,8 @@ export async function orchestrationMetrics(workspace: string | undefined, taskId
     const premium = creditRuns.filter(r => ["default", "deep", "premium_probe", "advisor"].includes(r.profile) || r.role === "advisor").reduce((sum,r) => sum + Number(r.aiCredits ?? r.telemetry?.usage?.aiCredits),0);
     const manifest = await latestArtifact(workspace, "CHANGE_MANIFEST", task.id);
     const duplicates = Object.values(runs.reduce((acc: Record<string, number>, r) => { if (r.sessionId && ["worker.spawn", "worker.rollover"].includes(r.kind)) acc[r.sessionId] = (acc[r.sessionId] || 0) + 1; return acc; }, {})).filter((n: any) => n > 1).length;
-    rows.push({ taskId: task.id, status: task.status, workerRuns: runs.length, ...roi,
+    const captures = runs.flatMap(r => r.progress?.captureMetrics ?? []);
+    rows.push({ worktreeCapture: captures.length ? { samples:captures.length, wallMs:captures.reduce((s,m)=>s+m.wallMs,0), hashedFiles:captures.reduce((s,m)=>s+m.hashedFiles,0), reusedHashes:captures.reduce((s,m)=>s+m.reusedHashes,0), hashedBytes:captures.reduce((s,m)=>s+m.hashedBytes,0) } : null, taskId: task.id, status: task.status, workerRuns: runs.length, ...roi,
       aiCreditsPerCompletedTask: task.status === "completed" && creditRuns.length ? credits : null,
       repairChainDepth: repairGovernor(history).related, repeatedFingerprintAttempts: history.filter((f,i) => i && history[i-1].fingerprint === f.fingerprint && f.progress !== "criterion-closed").length,
       advisorInvocations: runs.filter(r => r.role === "advisor").length, criticInvocations: runs.filter(r => r.role === "critic").length,

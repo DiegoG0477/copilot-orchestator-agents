@@ -73,19 +73,18 @@ try {
   assert.ok(fallback.forbiddenTransitions.includes('automatic_default_implementation'));
   // Quarkus history regression, including script indirection and direct metadata writes.
   for (const command of ["git reset --soft HEAD~1", "git reset --hard HEAD~1", "git -c alias.r=\"reset --soft HEAD~1\" r", "git rebase HEAD~1", "git commit --amend -m bad", "echo bad > .git/HEAD", "python3 -c 'open(\".git/HEAD\",\"w\").write(\"bad\")'"]) {
-    const result=await protectedExec(repo,'bash',['-lc',command]);
-    assert.notEqual(result.exitCode,0,command); assert.equal(git('rev-parse','HEAD'),second,command);
+    await assert.rejects(protectedExec(repo,'bash',['-lc',command]),/EXECUTION_POLICY_DENIED/); assert.equal(git('rev-parse','HEAD'),second,command);
   }
-  assert.equal((await protectedExec(repo,'bash',['-lc','echo changed > source.txt'])).exitCode,0);
-  assert.equal(await readFile(path.join(repo,'source.txt'),'utf8'),'changed\n');
+  await assert.rejects(protectedExec(repo,'bash',['-lc','echo changed > source.txt']),/EXECUTION_POLICY_DENIED/);
+  const unchangedSource=await readFile(path.join(repo,'source.txt'),'utf8');
   assert.equal((await workerSafetyHooks(repo).onPreToolUse({toolName:'bash',toolArgs:{command:'git reset --soft HEAD~1'}})).permissionDecision,'deny');
   assert.equal((await workerSafetyHooks(repo).onPreToolUse({toolName:'edit',toolArgs:{path:'.git/HEAD'}})).permissionDecision,'deny');
   const noSandbox=path.join(tmp,'no-sandbox');await mkdir(noSandbox);
   const gitProgram=execFileSync('which',['git'],{encoding:'utf8'}).trim();await symlink(gitProgram,path.join(noSandbox,'git'));
   const oldPath=process.env.PATH;process.env.PATH=noSandbox;
-  try { await assert.rejects(protectedExec(repo,'bash',['-lc','echo bad > source.txt']),/Protected worker execution unavailable.*no unrestricted shell fallback/); }
+  try { await assert.rejects(protectedExec(repo,'cat',['source.txt']),/Protected worker execution unavailable.*no unrestricted shell fallback/); }
   finally { process.env.PATH=oldPath; }
-  assert.equal(await readFile(path.join(repo,'source.txt'),'utf8'),'changed\n','Missing sandbox cannot execute source commands');
+  assert.equal(await readFile(path.join(repo,'source.txt'),'utf8'),unchangedSource,'Missing sandbox cannot execute source commands');
   // Commit prohibitions also apply to deterministic history operations.
   await updateTask({workspace,id:task.id,executionPolicy:{...(await loadTask(workspace,task.id)).executionPolicy,commit:true}});
   // Authorized deterministic operation backs up HEAD and preserves index/worktree.

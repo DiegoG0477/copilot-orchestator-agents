@@ -1,5 +1,6 @@
+import { taskCaches } from "./execstorage.js";
 import { resolveCapabilities, type CapabilitySource } from "./capabilities.js";
-import { enforceCommandPolicy } from "./commandpolicy.js";
+import { enforceCommandPolicy, trustedProgram } from "./commandpolicy.js";
 import { execFile } from "node:child_process";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -218,8 +219,13 @@ export function makeValidatorExecTool(repo: string, capabilities: ValidatorCapab
       validateProgram(program, args, capSet);
       const runCwd = safeRepoCwd(repo, cwd);
       try {
-        const protectedResult = path.basename(program) !== "docker" ? await protectedExec(repo, program, args, cwd || ".", timeoutMs, { ...current, writeScope: { exactPaths: [], allowedDirectories: [], allowCreate: false, allowDelete: false }, internalReadonlyGit: path.basename(program) === "git" }) : null;
-        const { stdout, stderr } = protectedResult || await execFileAsync(program, args, {
+        const protectedResult = path.basename(program) !== "docker" ? await protectedExec(repo, program, args, cwd || ".", timeoutMs, async () => {
+          const fresh = await resolveCapabilities(source);
+          return { ...fresh, cacheMounts:taskCaches(workspace,repo,fresh.taskId,fresh.executionPolicy?.caches), writeScope: { exactPaths: [], allowedDirectories: [], allowCreate: false, allowDelete: false }, internalReadonlyGit: path.basename(program) === "git" };
+        }) : null;
+        const dockerProgram = path.basename(program) === "docker" ? trustedProgram(program,repo) : program;
+        if (path.basename(program) === "docker" && path.basename(dockerProgram) !== "docker") throw new Error("EXECUTION_POLICY_DENIED: Docker entry point identity mismatch");
+        const { stdout, stderr } = protectedResult || await execFileAsync(dockerProgram, args, {
           cwd: runCwd,
           encoding: "utf8",
           timeout: timeoutMs,
@@ -231,7 +237,7 @@ export function makeValidatorExecTool(repo: string, capabilities: ValidatorCapab
             PYTHONDONTWRITEBYTECODE: "1",
           },
         });
-        const artifact = await saveArtifact(workspace, "VALIDATOR_OUTPUT", { program, args, stdout: sanitizeOutput(program, args, stdout), stderr: sanitizeOutput(program, args, stderr) }, { repo });
+        const artifact = await saveArtifact(workspace, "VALIDATOR_OUTPUT", { program, args, stdout: sanitizeOutput(program, args, stdout), stderr: sanitizeOutput(program, args, stderr) }, { repo, taskId:current.taskId, requirementVersion:current.requirementVersion });
         return {
           ok: !protectedResult || protectedResult.exitCode === 0,
           exitCode: protectedResult?.exitCode ?? 0,

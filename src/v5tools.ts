@@ -66,7 +66,7 @@ export function registerV5Tools(server: McpServer, runtime: { getClient: () => P
       await upsertWorker(input.workspace, { sessionId, taskId: task.id, repo: task.repo, role: input.role, profile: profileName, model: profile.model, maxAiCredits: 30, targetAiCredits: target, allowShell: false, status: "running", createdAt, updatedAt: createdAt, ownerInstanceId: runtime.instanceId });
       const copilot = await runtime.getClient();
       session = await copilot.createSession({ sessionId, model: profile.model, workingDirectory: task.repo, streaming: true,
-        tools: [makeArtifactReadTool(input.workspace)], availableTools: ["artifact_read"], sessionLimits: { maxAiCredits: 30 },
+        tools: [makeArtifactReadTool(input.workspace, input.taskId)], availableTools: ["artifact_read"], sessionLimits: { maxAiCredits: 30 },
         onPermissionRequest: async () => ({ kind: "reject" }),
         hooks: { onPreToolUse: async (i: any) => i.toolName === "artifact_read" ? { permissionDecision: "allow" } : { permissionDecision: "deny", permissionDecisionReason: "Packet-only read-only sparse diagnosis" } },
       });

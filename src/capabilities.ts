@@ -4,6 +4,7 @@ import { loadTask, listWorkers, latestCurrentPackForTask, resolveWorkspace, type
 
 export type WorkerCapabilities = {
   internalReadonlyInspection?: boolean; internalReadonlyGit?: boolean; authorityKey?: string; taskId?: string; requirementVersion?: number; executionPolicy?: TaskExecutionPolicy | null;
+  cacheMounts?: Array<{ source: string; destination: string }>;
   writeScope?: WriteScope | null; supportRoots?: string[]; networkPolicy?: "none" | "localhost" | "unrestricted";
 };
 export type CapabilitySource = WorkerCapabilities | (() => Promise<WorkerCapabilities>);

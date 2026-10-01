@@ -198,7 +198,7 @@ export async function codegraphExplore(repo: string, query: string, workspace?: 
   }
 }
 
-export async function codegraphPatchEvidence(repo: string, symbols: string[], changedFiles: string[], workspace?: string) {
+export async function codegraphPatchEvidence(repo: string, symbols: string[], changedFiles: string[], workspace?: string, taskId?: string) {
   const status = await ensureCodegraph(repo);
   if (!status.available || !status.initialized) return { status: "unavailable", evidence: null, unresolved: symbols };
   // A failed refresh must not produce supposedly current dependency edges.
@@ -234,7 +234,7 @@ export async function codegraphPatchEvidence(repo: string, symbols: string[], ch
       affectedTests = affected.affectedTests; raw.push({ command: "affected", result: affected });
     } catch (e) { raw.push({ command: "affected", error: e instanceof Error ? e.message : String(e) }); }
   }
-  const handle = await saveArtifact(workspace, "CODEGRAPH_PATCH_EVIDENCE", { repo, edges, affectedTests, unresolved, raw, filesTruncated: changedFiles.length > 64 }, { repo });
+  const handle = await saveArtifact(workspace, "CODEGRAPH_PATCH_EVIDENCE", { repo, edges, affectedTests, unresolved, raw, filesTruncated: changedFiles.length > 64 }, { repo, taskId });
   return { status: "indexed-evidence", evidence: { symbols: [] as string[], edges, affectedTests, sourceArtifactId: handle.artifactId }, unresolved };
 }
 
@@ -252,7 +252,7 @@ export function makeCodegraphTool(repo: string, workspace?: string, source?: Cap
       try {
         const caps = await resolveCapabilities(source);
         const output = await protectedExec(repo, "codegraph", ["explore", query], ".", 120000, { ...caps, internalReadonlyInspection: true, writeScope: { exactPaths: [], allowedDirectories: [], allowCreate: false, allowDelete: false } });
-        const handle = await saveArtifact(workspace, "CODEGRAPH_OUTPUT", output, { repo });
+        const handle = await saveArtifact(workspace, "CODEGRAPH_OUTPUT", output, { repo, taskId:caps.taskId, requirementVersion:caps.requirementVersion });
         return { ok: output.exitCode === 0, artifactId: handle.artifactId, output: clip(output.stdout, 12000), freshness: "existing index; worker cannot sync or initialize", guidance: "Use repo_read for missing/stale symbols; no host execution fallback" };
       } catch(e) { return { ok: false, error: e instanceof Error ? e.message : String(e), guidance: "Protected CodeGraph unavailable: use repo_read; no host execution fallback" }; }
     },

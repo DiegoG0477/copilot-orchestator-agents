@@ -1,33 +1,58 @@
 import path from "node:path";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, realpathSync, lstatSync } from "node:fs";
 import type { WorkerCapabilities } from "./capabilities.js";
+const inspection = /^(cat|head|tail|wc|echo|true|false|pwd|uname|ls|sleep|diff|rg)$/;
+const hosts = /^(?:ba|da|a|k|z|fi|tc|c)?sh$|^(?:busybox|env|xargs|find|parallel|timeout|sudo|su|chroot|bwrap|nsenter|unshare|python[\d.]*|node(?:js)?|perl|ruby|php|lua[\d.]*|deno|bun|java|jshell|npx|tsx|ts-node|powershell|pwsh)$/;
+const toolchains = /^(mvn|gradle|make|npm|npm-cli\.js|pnpm|pnpm\.cjs|yarn|yarn\.js|go|cargo|dotnet|cmake|javac|gofmt)$/;
 export function commandFamily(program: string, args: string[]) {
-  const name = path.basename(program).toLowerCase(), words = args.join(" ").toLowerCase();
+  const name = path.basename(program).toLowerCase();
+  if (hosts.test(name)) return "host";
   if (name === "git") return "git";
-  if (/^(kubectl|helm|terraform|ansible|aws|gcloud|ssh|scp|docker|podman)$/.test(name)) return "deploy";
-  if (/^(pytest|jest|vitest|mocha|ava|tap)$/.test(name) || /(?:^|\s)(?:test|tests|check|verify|integration-test)(?:\s|$)/.test(words)) return "test";
-  if (/^(mvn|mvnw|gradle|gradlew|make|npm|pnpm|yarn|npx|go|cargo|dotnet|cmake|javac)$/.test(name) && /(?:^|\s)(?:build|package|install|compile|assemble|publish|deploy|dist|bundle|jar|war)(?:\s|$)/.test(words)) return "build";
-  if (/^(cat|head|tail|wc|echo|true|false|pwd|uname|ls)$/.test(name)) return "inspection";
+  if (/^(kubectl|helm|terraform|ansible|aws|gcloud|ssh|scp|curl|wget|docker|podman)$/.test(name)) return "deploy";
+  if (inspection.test(name)) return "inspection";
+  if (/^(pytest|py\.test|jest|vitest|mocha|ava|tap)$/.test(name)) return "test";
+  if (toolchains.test(name)) {
+    const targets = args.filter(a => !a.startsWith("-"));
+    if (targets.some(a => /^(?:[\w-]+:)*(test|tests|check|verify|lint|typecheck|integration-test)(?::[\w-]+)?$/.test(a))) return "test";
+    if (name === "gofmt" || name === "javac" || targets.some(a => /^(?:[\w-]+:)*(build|package|compile|assemble|dist|bundle|jar|war|format-check|architecture-check|workspace-check)(?::[\w-]+)?$/.test(a))) return "build";
+  }
   return "generic";
 }
 export function enforceCommandPolicy(program: string, args: string[], caps: WorkerCapabilities) {
-  const family = commandFamily(program, args), policy = caps.executionPolicy;
-  if (caps.internalReadonlyInspection && path.basename(program) === "codegraph" && args.length === 2 && args[0] === "explore") return "inspection";
+  if (args.some(a => a.includes("\0"))) throw new Error("EXECUTION_POLICY_DENIED: invalid argument");
+  const family = commandFamily(program, args), policy = caps.executionPolicy, name = path.basename(program).toLowerCase();
+  if (caps.internalReadonlyInspection && name === "codegraph" && args.length === 2 && args[0] === "explore") return "inspection";
   if (family === "git" && caps.internalReadonlyGit) return family;
   if (family === "git") throw new Error("GIT_MUTATION_DENIED: use deterministic Git control-plane tools");
-  if (family === "deploy") throw new Error("EXECUTION_POLICY_DENIED: deployment/service tools are outside worker capabilities");
+  if (family === "deploy") throw new Error("EXECUTION_POLICY_DENIED: deployment/network tools are outside worker entry-point capabilities");
+  if (family === "host" || family === "generic") throw new Error("EXECUTION_POLICY_DENIED: arbitrary execution hosts, wrappers and project scripts are forbidden; use a supported direct executable and argv");
+  if (name === "rg" && args.some(a => /^--(?:pre|pre-glob)(?:=|$)/.test(a))) throw new Error("EXECUTION_POLICY_DENIED: inspection cannot launch preprocessors");
+  if (toolchains.test(name) && args.some(a => /^(?:exec|exec:.*|run-script|install|publish|deploy|execfile|--eval(?:=.*)?|--require(?:=.*)?|-e|-c)$/.test(a))) throw new Error("EXECUTION_POLICY_DENIED: unsupported toolchain execution mode");
+  if (/^(npm|npm-cli\.js|pnpm|pnpm\.cjs|yarn|yarn\.js)$/.test(name)) {
+    const first = args[0] === "run" ? args[1] : args[0];
+    if (!first || !/^(?:test|tests|check|verify|lint|typecheck|build|dist|bundle)(?::[\w-]+)*$/.test(first)) throw new Error("EXECUTION_POLICY_DENIED: only named build/test/check scripts are supported");
+  }
   if (family === "test" && policy?.runTests === false) throw new Error("EXECUTION_POLICY_DENIED: tests prohibited");
   if (family === "build" && policy?.runBuild === false) throw new Error("EXECUTION_POLICY_DENIED: build/package prohibited");
-  // Arbitrary runners may transitively do either operation. A family label,
-  // wrapper or script name cannot waive a semantic prohibition.
+  // Toolchains execute project code transitively: under either prohibition only
+  // trusted inspections can enforce that prohibition without interpreting scripts.
   if ((policy?.runTests === false || policy?.runBuild === false) && family !== "inspection") throw new Error("EXECUTION_POLICY_DENIED: opaque execution cannot enforce the current tests/build restrictions; use repo_read/source_edit");
-  if (family === "inspection" && args.some(a => a.includes("\0"))) throw new Error("EXECUTION_POLICY_DENIED: invalid argument");
   return family;
 }
-export function trustedProgram(program: string, repo: string) {
-  const candidates = path.isAbsolute(program) ? [program] : program.includes("/") ? [path.resolve(repo, program)] : ["/usr/bin", "/bin", "/usr/local/bin"].map(p => path.join(p, program));
-  const found = candidates.find(p => existsSync(p)); if (!found) return program; // sandbox will report unavailable
-  const resolved = realpathSync(found);
-  if (!["/usr/", "/bin/", "/sbin/"].some(p => resolved.startsWith(p)) && !resolved.startsWith(realpathSync(repo) + path.sep)) throw new Error("EXECUTION_POLICY_DENIED: executable outside trusted toolchain/repository");
+export function trustedProgram(program: string, _repo: string) {
+  // Resolve from the same fixed toolchain PATH exposed to the namespace. Repo
+  // binaries (including renamed interpreters) never become trusted by basename.
+  const locations = ["/usr/bin", "/bin", "/usr/local/bin"];
+  const candidates = path.isAbsolute(program) ? [program] : program.includes("/") ? [] : locations.map(p => path.join(p, program));
+  const found = candidates.find(p => existsSync(p));
+  if (!found) throw new Error("EXECUTION_POLICY_DENIED: executable is not an installed trusted entry point");
+  const resolved = realpathSync(found), name = path.basename(program);
+  if (!locations.some(p => { const known = path.join(p, name); return existsSync(known) && realpathSync(known) === resolved; })) throw new Error("EXECUTION_POLICY_DENIED: repository executables and renamed wrappers are not trusted entry points");
+  let check = resolved;
+  while (check !== "/") {
+    const st = lstatSync(check);
+    if (st.uid !== 0 || (st.mode & 0o022)) throw new Error("EXECUTION_POLICY_DENIED: toolchain entry point or parent is writable/untrusted");
+    check = path.dirname(check);
+  }
   return resolved;
 }

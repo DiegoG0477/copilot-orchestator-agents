@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { spawn, execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { ensureSprint, createTask, updateTask, saveValidationPack, upsertWorker, listRuns, savePremiumProbePack, listWorkers } from '../dist/state.js';
+import { ensureSprint, createTask, updateTask, saveEvidencePack, requestDecision, resolveDecision, loadTask, saveValidationPack, upsertWorker, listRuns, savePremiumProbePack, listWorkers } from '../dist/state.js';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const tmp=await mkdtemp('/tmp/orch-v5-mcp-'),repo=path.join(tmp,'repo'),workspaceRoot=path.join(tmp,'sprints');
 await mkdir(repo);execFileSync('git',['init','-q',repo]);execFileSync('git',['-C',repo,'config','user.email','fixture@example.test']);execFileSync('git',['-C',repo,'config','user.name','Fixture']);
@@ -63,7 +63,7 @@ function launch(){
  child.stdout.setEncoding('utf8');child.stderr.setEncoding('utf8');child.stderr.on('data',d=>stderr+=d);
  child.stdout.on('data',d=>{buffer+=d;while(buffer.includes('\n')){const i=buffer.indexOf('\n'),line=buffer.slice(0,i);buffer=buffer.slice(i+1);try{const r=JSON.parse(line);if(pending.has(r.id)){pending.get(r.id)(r);pending.delete(r.id);}}catch{}}});
 }
-async function rpc(method,params){const n=++id;const p=new Promise(resolve=>pending.set(n,resolve));child.stdin.write(JSON.stringify({jsonrpc:'2.0',id:n,method,params})+'\n');let timeout;try{return await Promise.race([p,new Promise((_,reject)=>timeout=setTimeout(()=>reject(new Error('MCP timeout: '+stderr)),5000))]);}finally{clearTimeout(timeout);}}
+async function rpc(method,params){const n=++id;const p=new Promise(resolve=>pending.set(n,resolve));child.stdin.write(JSON.stringify({jsonrpc:'2.0',id:n,method,params})+'\n');let timeout;try{return await Promise.race([p,new Promise((_,reject)=>timeout=setTimeout(()=>reject(new Error('MCP timeout '+(params?.name||method)+': '+stderr)),5000))]);}finally{clearTimeout(timeout);}}
 async function call(name,args,withTurn=true){const r=await rpc('tools/call',{name,arguments:{...(withTurn?authority:{}),...args}});if(r.error)throw new Error(JSON.stringify(r.error));return r.result;}
 async function stop(){const c=child;const done=new Promise(r=>c.once('exit',r));c.kill('SIGTERM');await done;}
 async function initialize(){assert.ok((await rpc('initialize',{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'offline-v5',version:'1'}})).result.serverInfo);child.stdin.write(JSON.stringify({jsonrpc:'2.0',method:'notifications/initialized',params:{}})+'\n');}
@@ -115,5 +115,21 @@ try{
  assert.ok((await listRuns(workspace)).find(r=>r.turnToken===nextTurn.turnToken&&r.progress?.changedBlobCountDelta===1));
  await updateTask({workspace,id:task.id,acceptanceCriteriaReplace:['v2 criterion'],requirementRevisionSummary:'authoritative requirement correction'});
  const stale=await call('continue_worker',{workspace,taskId:task.id,sessionId:recovered.sessionId,message:'must not use v1 PLAN slice'});assert.equal(stale.isError,true);assert.match(stale.content[0].text,/Unknown PLAN slice|stale PLAN|revision required/);
+ // Stale DEC authority must fail through real MCP dispatch, before any model.
+ const revisedTask=await createTask({workspace,repo,title:'DEC revision',objectiveKey:'dec-revision',goal:'route correctness',status:'active'});
+ const oldScope=await requestDecision({workspace,taskId:revisedTask.id,category:'scope',question:'same question',persistHint:'scope_approval'});
+ const oldRoute=await requestDecision({workspace,taskId:revisedTask.id,category:'routing',question:'route cheap'});
+ await resolveDecision({workspace,decisionId:oldRoute.id,answer:'cheap',resolutionCode:'route_cheap'});
+ const revision=await call('revise_task_requirements',{workspace,taskId:revisedTask.id,summary:'local authoritative correction',acceptanceCriteria:['v2'],planImpact:'local'});assert.equal(revision.isError,undefined,revision.content[0].text);
+ await saveEvidencePack(workspace,{taskId:revisedTask.id,sessionId:'fixture',model:'offline',profile:'scout',content:'current v2 route',recommendedAction:'default'});
+ const staleRoute=await call('spawn_worker',{workspace,repo,taskId:revisedTask.id,profile:'cheap',task:'do current work',routingDecisionId:oldRoute.id});assert.equal(staleRoute.isError,true);assert.match(staleRoute.content[0].text,/current requirement version/);
+ const staleScope=await call('resolve_decision',{workspace,decisionId:oldScope.id,answer:'stale approval',persistAs:'scope_approval'});assert.equal(staleScope.isError,true);assert.match(staleScope.content[0].text,/DECISION_STALE/);assert.deepEqual((await loadTask(workspace,revisedTask.id)).approvedScopeChanges,[]);
+ const decContext=JSON.parse((await call('task_capsule',{workspace,taskId:revisedTask.id})).content[0].text).capsule;assert.ok(!decContext.pendingDecisions.some(d=>d.id===oldScope.id));assert.ok(!decContext.resolvedDecisions.some(d=>d.id===oldRoute.id));
+ const freshScope=JSON.parse((await call('request_decision',{workspace,taskId:revisedTask.id,category:'scope',question:'same question'})).content[0].text);assert.notEqual(freshScope.id,oldScope.id);assert.equal(freshScope.requirementVersion,2);
+ const plannedTask=await createTask({workspace,repo,title:'durable planning revision',objectiveKey:'planning-revision',goal:'complex task',status:'active'});
+ const high=await saveEvidencePack(workspace,{taskId:plannedTask.id,sessionId:'fixture',model:'offline',profile:'scout',content:'coordination',recommendedAction:'default',coordinationRisk:{requiresPlanning:true,score:9,threshold:6}});
+ await savePremiumProbePack(workspace,{taskId:plannedTask.id,sessionId:'planner',model:'offline',content:'plan',sourcePackId:high.id,plan:{decision:'cheap_slices',implementationReady:true,slices:[]}});
+ const local=JSON.parse((await call('revise_task_requirements',{workspace,taskId:plannedTask.id,summary:'local requirement correction',acceptanceCriteria:['v2 complex criterion'],planImpact:'local'})).content[0].text);assert.equal(local.task.planningRequired,true);assert.equal(local.task.planRevisionRequired,true);
+ const blockedPlan=await call('spawn_worker',{workspace,repo,taskId:plannedTask.id,profile:'cheap',task:'cannot skip stale plan'});assert.equal(blockedPlan.isError,true);assert.match(blockedPlan.content[0].text,/PLAN|revision required/);
  console.log('V5 offline MCP: all repair gates, next PLAN slice, role capsules, successful implementation and fresh restart recovery passed');
 }finally{if(child&&child.exitCode===null)await stop();await rm(tmp,{recursive:true,force:true});}
