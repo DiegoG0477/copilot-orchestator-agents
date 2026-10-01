@@ -24,8 +24,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Install protected execution dependency
-        run: sudo apt-get update && sudo apt-get install -y bubblewrap
+      - name: Install immutable system toolchain for protected execution
+        run: sudo apt-get update && sudo apt-get install -y --reinstall bubblewrap nodejs npm
 
       - name: Typecheck, build and all regressions
         run: npm test

@@ -23,13 +23,13 @@ try {
  await fs.writeFile(path.join(repo,'Hello.java'),'public class Hello { public static void main(String[] args) {} }');
  await fs.writeFile(path.join(repo,'.gitignore'),'target/\nbuild/\ndist/\n');
  await fs.writeFile(path.join(repo,'package.json'),JSON.stringify({scripts:{build:'node build.cjs','test:cache':'node cache.cjs'}}));
- await fs.writeFile(path.join(repo,'build.cjs'),`const fs=require('node:fs'),assert=require('node:assert/strict');
+ await fs.writeFile(path.join(repo,'build.cjs'),`const fs=require('fs'),assert=require('assert').strict;
  const rejected=[];for(const action of [()=>fs.writeFileSync('source.txt','BAD'),()=>fs.truncateSync('source.txt',0),()=>fs.unlinkSync('source.txt'),()=>fs.renameSync('source.txt','renamed'),()=>fs.chmodSync('source.txt',0o777),()=>fs.writeFileSync('new.txt','BAD'),()=>fs.writeFileSync('.git/HEAD','BAD')]) {try{action();rejected.push(false);}catch(e){rejected.push(e.code==='EROFS'||e.code==='EACCES');}}
  assert.ok(rejected.every(Boolean));assert.equal(fs.readFileSync('source.txt','utf8'),'original');
  assert.ok(!fs.existsSync('target/from-previous-run'));fs.writeFileSync('target/from-previous-run','private');fs.writeFileSync('module/target/output','private-nested');
  console.log('private build outputs work, source RO');
  `);
- await fs.writeFile(path.join(repo,'cache.cjs'),`const fs=require('node:fs'),assert=require('node:assert/strict');const p=process.env.npm_config_cache+'/fixture';console.log(fs.existsSync(p)?'warm-cache':'cold-cache');fs.writeFileSync(p,'cached');`);
+ await fs.writeFile(path.join(repo,'cache.cjs'),`const fs=require('fs'),assert=require('assert').strict;const p=process.env.npm_config_cache+'/fixture';console.log(fs.existsSync(p)?'warm-cache':'cold-cache');fs.writeFileSync(p,'cached');`);
  git('add','.');git('commit','-qm','fixture');
  await ensureSprint({workspace,title:'alpha2',projectKey:'A2'});
  const task=await createTask({workspace,repo,title:'second review',goal:'safety',status:'active'});

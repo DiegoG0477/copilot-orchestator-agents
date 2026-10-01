@@ -66,7 +66,7 @@ try {
  const hostHome=path.join(tmp,'host-home');await mkdir(path.join(hostHome,'.ssh'),{recursive:true});await writeFile(path.join(hostHome,'.ssh','fixture-key'),'host-HOME-sentinel');process.env.HOME=hostHome;
  const openCaps={executionPolicy:{...policy,editTests:true,runTests:true,runBuild:true},writeScope:{exactPaths:['source.txt'],allowedDirectories:[],allowCreate:false,allowDelete:false}};
  await writeFile(path.join(repo,'package.json'),JSON.stringify({scripts:{'test:fixture':'node fixture.cjs'}}));
- await writeFile(path.join(repo,'fixture.cjs'),`const fs=require('node:fs'),cp=require('node:child_process'),net=require('node:net'); const mode=process.argv[2];
+ await writeFile(path.join(repo,'fixture.cjs'),`const fs=require('fs'),cp=require('child_process'),net=require('net'); const mode=process.argv[2];
  if(mode==='env'){if(process.env.HOME!=='/home/worker'||process.env.ORCH_HOST_SECRET||['/etc/shadow',${JSON.stringify(secret)},${JSON.stringify(path.join(hostHome,'.ssh','fixture-key'))},${JSON.stringify(path.join(tmp,'state'))}].some(p=>fs.existsSync(p)))process.exit(2);}
  if(mode==='fds') process.stdout.write(cp.execFileSync('/usr/bin/python3',['-I','-S','-c',"import os; print([n for n in os.listdir('/proc/self/fd') if n not in ('0','1','2') and os.path.exists('/proc/self/fd/'+n)])"]));
  if(mode==='scope') for(const p of ['outside.txt','source.test.ts','created.txt','source.txt']){try{fs.writeFileSync(p,'bad');process.exitCode=2;}catch(e){if(e.code!=='EROFS'&&e.code!=='EACCES')throw e;}}
@@ -133,7 +133,7 @@ try {
  const shimDir=path.join(tmp,'git-shim'), marker=path.join(tmp,'fault-once');await mkdir(shimDir);
  const realGit=execFileSync('which',['git'],{encoding:'utf8'}).trim();
  const shim=`#!${process.execPath}
-const fs=require('node:fs');const cp=require('node:child_process');const args=process.argv.slice(2);const marker=${JSON.stringify(marker)};const previous=${JSON.stringify(otherHead)};if(args[2]==='rev-parse'&&args[3]==='HEAD'&&fs.existsSync(marker)){fs.unlinkSync(marker);process.stdout.write(previous+String.fromCharCode(10));process.exit(0);}try{const result=cp.execFileSync(${JSON.stringify(realGit)},args,{stdio:['pipe','pipe','pipe']});if(args[2]==='update-ref'&&args[3]===${JSON.stringify(branchRef)}&&args[4]!==previous)fs.writeFileSync(marker,'fault');process.stdout.write(result);}catch(e){process.stderr.write(e.stderr||e.message);process.exit(e.status||1);}
+const fs=require('fs');const cp=require('child_process');const args=process.argv.slice(2);const marker=${JSON.stringify(marker)};const previous=${JSON.stringify(otherHead)};if(args[2]==='rev-parse'&&args[3]==='HEAD'&&fs.existsSync(marker)){fs.unlinkSync(marker);process.stdout.write(previous+String.fromCharCode(10));process.exit(0);}try{const result=cp.execFileSync(${JSON.stringify(realGit)},args,{stdio:['pipe','pipe','pipe']});if(args[2]==='update-ref'&&args[3]===${JSON.stringify(branchRef)}&&args[4]!==previous)fs.writeFileSync(marker,'fault');process.stdout.write(result);}catch(e){process.stderr.write(e.stderr||e.message);process.exit(e.status||1);}
 `;
  await writeFile(path.join(shimDir,'git'),shim,{mode:0o755});const oldPath=process.env.PATH;process.env.PATH=shimDir+path.delimiter+oldPath;
  try {await assert.rejects(authorizedHistoryOperation({workspace,taskId:task.id,repo,decisionId:amendDecision.id,operation:'amend_message',expectedHead:otherHead,message:'fixture amendment'}),/GIT_HISTORY_ROLLED_BACK/);}finally{process.env.PATH=oldPath;}

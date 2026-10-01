@@ -51,7 +51,7 @@ export function trustedProgram(program: string, _repo: string) {
   let check = resolved;
   while (check !== "/") {
     const st = lstatSync(check);
-    if (st.uid !== 0 || (st.mode & 0o022)) throw new Error("EXECUTION_POLICY_DENIED: toolchain entry point or parent is writable/untrusted");
+    if (st.uid !== 0 || (st.mode & 0o022)) throw new Error("EXECUTION_POLICY_DENIED: toolchain entry point or parent is writable/untrusted: " + check);
     check = path.dirname(check);
   }
   return resolved;
