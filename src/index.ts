@@ -51,7 +51,7 @@ import { CODE_PROFILE_POLICY } from "./style.js";
 import { describeReadRoots, makeContextReadTool, resolveReadRoots, type ReadRootSpec } from "./readroots.js";
 import { buildSessionTrace, buildTaskTrace } from "./trace.js";
 import { buildGlobalUsageReport } from "./usage.js";
-import { PREMIUM_PROBE_POLICY, parsePremiumProbePlan } from "./premium.js";
+import { PREMIUM_PROBE_POLICY, parsePremiumProbePlan, validatePlanRequirementCoverage } from "./premium.js";
 import { readMcpDiagnostics, recordDiagnosticCrash, recordDiagnosticEvent } from "./diagnostics.js";
 
 import { enforceImplementationGovernor } from "./policy.js";
@@ -62,7 +62,7 @@ import { serialized } from "./failures.js";
 import { compileHandoff, type HandoffRole } from "./context.js";
 import { saveArtifact, makeArtifactReadTool, artifactRead, listArtifacts } from "./artifacts.js";
 import { saveInsight, validInsights } from "./insights.js";
-import { plannerEnvelope, plannerFallback } from "./planner.js";
+import { plannerEnvelope, plannerFallback, pendingPlanSliceValidation } from "./planner.js";
 import { beginSupervisorTurn } from "./turns.js";
 import { stopBlocks, failureHistory, repairGovernor } from "./failures.js";
 import { taskCapabilitySource, normalizedScope } from "./capabilities.js";
@@ -592,7 +592,7 @@ async function sendWorkerTurn(
   prompt: string,
   options: {
     workspace?: string;
-    telemetry?: { liveSnapshot?: () => any } | null;
+    telemetry?: { liveSnapshot?: () => any; flushFailures?: () => Promise<void> } | null;
     expensiveImplementation?: boolean;
     cheapImplementation?: boolean;
     sparseReasoning?: boolean;
@@ -749,6 +749,9 @@ async function sendWorkerTurn(
 
   try {
     const result = await session.sendAndWait({ prompt }, WORKER_TURN_TIMEOUT_MS);
+    await options.telemetry?.flushFailures?.();
+    const toolHealth = options.telemetry?.liveSnapshot?.();
+    if (toolHealth?.circuitBreakerTriggered) throw new Error("TOOL_HEALTH_CIRCUIT_BREAKER: turn aborted after 3 infrastructure tool failures in this turn. Preserve the current slice and inspect TOOL_FAILURE_ARTIFACT records before retrying.");
     if (abortKind === "sparse-budget") throw new Error("SPARSE_SUPERVISION_BUDGET: bounded reasoning cap reached; do not retry the same checkpoint.");
     if (abortKind === "expensive-no-edit") {
       throw new Error(`EXPENSIVE_NO_EDIT_WATCHDOG: profile '${options.profile || "unknown"}' was aborted after prolonged no-edit exploration. Re-route to Scout/cheap or ask the user before another expensive lane.`);
@@ -789,7 +792,12 @@ Do not restart broad discovery. Run Validator/read-only diff inspection on the c
     });
     return result;
   } catch (error) {
+    await options.telemetry?.flushFailures?.();
     const message = error instanceof Error ? error.message : String(error);
+    const toolHealth = options.telemetry?.liveSnapshot?.();
+    if (toolHealth?.circuitBreakerTriggered && !message.startsWith("TOOL_HEALTH_CIRCUIT_BREAKER:")) {
+      throw new Error(`TOOL_HEALTH_CIRCUIT_BREAKER: turn aborted after 3 infrastructure tool failures in this turn. Preserve the current slice and inspect TOOL_FAILURE_ARTIFACT records. Underlying SDK abort: ${message}`);
+    }
     recordDiagnosticEvent("worker.turn.error", {
       instanceId: MCP_INSTANCE_ID,
       sessionId: sessionId || null,
@@ -1154,7 +1162,7 @@ When the user changes to a materially different technical objective (for example
       });
 
       const usageBefore = await safeUsageSnapshot(session);
-      const telemetryCollector = attachTurnTelemetry(session);
+      const telemetryCollector = attachTurnTelemetry(session, { workspace: effectiveWorkspace, sessionId });
       try {
         const response = await sendWorkerTurn(session, CODE_PROFILE_POLICY, { workspace });
         const usageAfter = await safeUsageSnapshot(session);
@@ -2247,7 +2255,7 @@ When the user changes to a materially different technical objective (for example
       });
 
       const usageBefore = await safeUsageSnapshot(session);
-      const turnTelemetry = attachTurnTelemetry(session);
+      const turnTelemetry = attachTurnTelemetry(session, { workspace, taskId: durableTask.id, requirementVersion: durableTask.requirementVersion || 1, sessionId });
       const scoutHandoff = await compileHandoff(workspace, durableTask.id, "scout", null, question);
       const prompt = `${SCOUT_POLICY}
 TASK_CAPSULE
@@ -2465,13 +2473,16 @@ ${JSON.stringify(acceptanceCriteria)}`;
       const scoutEvidence = await latestCurrentPackForTask(workspace, "EVID", durableTask.id);
       const priorValidation = await latestCurrentPackForTask(workspace, "VALID", durableTask.id);
       const validationAuthorization = await validationAuthorizationStatus(workspace, durableTask, capabilities);
+      const activePlan = await latestCurrentPackForTask(workspace, "PLAN", durableTask.id);
+      const planSliceWorkers = await listWorkers(workspace);
+      const planRequiresSliceValidation = Boolean(pendingPlanSliceValidation(durableTask, activePlan, planSliceWorkers));
       if (validationAuthorization.auth?.enabled && !validationAuthorization.allowed && validationAuthorization.reason === "task_validation_budget_exhausted") {
         throw new Error(`Task-level validation authorization is exhausted (${validationAuthorization.spent.toFixed(2)} / ${validationAuthorization.auth.maxTaskAiCredits.toFixed(2)} AI credits). Ask the user whether to renew/increase the validation authorization before spawning another Validator.`);
       }
       if (!scoutEvidence && !allowWithoutEvidenceReason?.trim() && !validationAuthorization.allowed) {
         throw new Error("spawn_validator requires a scout EVIDENCE_PACK, a precise allowWithoutEvidenceReason, or an active task-level validation authorization.");
       }
-      if (scoutEvidence && scoutEvidence.recommendedAction !== "validator" && !validationAuthorization.allowed) {
+      if (scoutEvidence && scoutEvidence.recommendedAction !== "validator" && !validationAuthorization.allowed && !planRequiresSliceValidation) {
         const sprintForRoute = await loadSprint(workspace);
         const decision = routingDecisionId ? sprintForRoute?.pendingDecisions?.find((d) => d.id === routingDecisionId) : null;
         const explicitValidatorRoute =
@@ -2544,7 +2555,7 @@ ${JSON.stringify(acceptanceCriteria)}`;
       });
 
       const usageBefore = await safeUsageSnapshot(session);
-      const telemetryCollector = attachTurnTelemetry(session);
+      const telemetryCollector = attachTurnTelemetry(session, { workspace, taskId: durableTask.id, requirementVersion: durableTask.requirementVersion || 1, sessionId });
       const effectiveAcceptanceCriteria = finalValidation ? durableTask.acceptanceCriteria : acceptanceCriteria;
       const prompt = `${VALIDATOR_POLICY}
 TASK_CAPSULE
@@ -2863,7 +2874,7 @@ Use artifact_read for a precise omitted detail. Never claim a referenced durable
       });
 
       const usageBefore = await safeUsageSnapshot(session);
-      const telemetryCollector = attachTurnTelemetry(session);
+      const telemetryCollector = attachTurnTelemetry(session, { workspace, taskId: durableTask.id, requirementVersion: durableTask.requirementVersion || 1, sessionId });
       const prompt = `${WRITER_POLICY}
 TASK_CAPSULE
 ${explicitlyReferencedPacks}
@@ -3118,7 +3129,7 @@ COST TARGET: ${writerTargetAiCredits}; SDK cap: ${resolvedMaxAiCredits}.`;
       });
 
       const before = await safeUsageSnapshot(session);
-      const collector = attachTurnTelemetry(session);
+      const collector = attachTurnTelemetry(session, { workspace, taskId, requirementVersion: durableTask.requirementVersion || 1, sessionId });
       try {
         const taskDecisions = (sprint?.pendingDecisions || [])
           .filter((d) => decisionIsCurrent(d, durableTask))
@@ -3204,6 +3215,8 @@ BUDGET
         const answer = clip(response?.data?.content ?? null, 18000);
         const plan = parsePremiumProbePlan(String(response?.data?.content || ""));
         if (!plan) throw new Error("Planner did not emit a valid PREMIUM_PROBE_JSON. Do not infer a plan/default escalation from prose.");
+        const coverageIssues = validatePlanRequirementCoverage(plan, durableTask.acceptanceCriteria || []);
+        if (coverageIssues.length) throw new Error(`PLAN_INVALID_INCOMPLETE_COVERAGE: ${coverageIssues.join("; ")}`);
         if (plan.sourcePackId !== sourcePack.id) throw new Error(`Planner references stale source pack ${plan.sourcePackId}; expected ${sourcePack.id}.`);
         if (mode === "delta" && plan.revisionOfPlanId !== priorPlanId) {
           throw new Error(`Delta planner must set revisionOfPlanId=${priorPlanId}; got ${plan.revisionOfPlanId || "null"}.`);
@@ -3897,7 +3910,7 @@ BUDGET
         onPermissionRequest: async () => ({ kind: "approve-once" }),
       });
 
-      const turnTelemetry = attachTurnTelemetry(session);
+      const turnTelemetry = attachTurnTelemetry(session, { workspace, taskId: durableTask.id, requirementVersion: durableTask.requirementVersion || 1, sessionId });
       const usageBefore = await safeUsageSnapshot(session);
       const selectedPlanSlice = currentPremiumPlan && planSliceKey
         ? (currentPremiumPlan.plan?.slices || []).find((item: any) => item.key === planSliceKey) || null
@@ -4216,7 +4229,7 @@ ${JSON.stringify(acceptanceCriteria)}`;
       await updateTask({ workspace, id: taskId, workerSessionId: newSessionId, status: "active", blockedReason: null });
 
       const usageBefore = await safeUsageSnapshot(session);
-      const telemetryCollector = attachTurnTelemetry(session);
+      const telemetryCollector = attachTurnTelemetry(session, { workspace, taskId, requirementVersion: task.requirementVersion || 1, sessionId: newSessionId });
 
       const rolloverPolicy = workerRole === "scout" ? SCOUT_POLICY : workerRole === "validator" ? VALIDATOR_POLICY : workerRole === "writer" ? WRITER_POLICY : WORKER_POLICY;
       const prompt = `${rolloverPolicy}
@@ -4820,7 +4833,7 @@ ${message}`;
       }
 
       await upsertWorker(workspace, { ...prior, sessionId: activeSessionId, model: activeModel, contextAiCreditsSpent, recoveredFromSessionId, status: "running", updatedAt: new Date().toISOString(), ownerInstanceId: MCP_INSTANCE_ID });
-      const turnTelemetry = attachTurnTelemetry(session);
+      const turnTelemetry = attachTurnTelemetry(session, { workspace, taskId: durableTask?.id ?? prior.taskId ?? undefined, requirementVersion: durableTask?.requirementVersion || 1, sessionId: activeSessionId });
       try {
       const staleRecoveryNote = staleRunningWorker
         ? `The persisted worker was marked running by an older MCP instance (${prior.ownerInstanceId || "unknown"}). Treat that status as stale after restart and recover/resume this same task lane.\n`

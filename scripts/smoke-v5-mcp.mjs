@@ -5,6 +5,10 @@ import { spawn, execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ensureSprint, createTask, updateTask, saveEvidencePack, requestDecision, resolveDecision, loadTask, saveValidationPack, upsertWorker, listRuns, savePremiumProbePack, listWorkers } from '../dist/state.js';
+import { listArtifacts } from '../dist/artifacts.js';
+import { attachTurnTelemetry, classifyToolFailure } from '../dist/telemetry.js';
+import { validatePlanRequirementCoverage } from '../dist/premium.js';
+import { pendingPlanSliceValidation } from '../dist/planner.js';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const tmp=await mkdtemp('/tmp/orch-v5-mcp-'),repo=path.join(tmp,'repo'),workspaceRoot=path.join(tmp,'sprints');
 await mkdir(repo);execFileSync('git',['init','-q',repo]);execFileSync('git',['-C',repo,'config','user.email','fixture@example.test']);execFileSync('git',['-C',repo,'config','user.name','Fixture']);
@@ -13,6 +17,37 @@ const workspace=path.join(workspaceRoot,`repo-${execFileSync('git',['-C',repo,'b
 const config=path.join(tmp,'models.json');await writeFile(config,JSON.stringify({profiles:{cheap:{model:'offline-fixture',maxAiCredits:30,targetAiCredits:12},validator:{model:'offline-fixture',maxAiCredits:30}}}));
 await ensureSprint({workspace,title:'Offline MCP',projectKey:'MCP'});
 const task=await createTask({workspace,title:'repair governor',goal:'repair fixture',repo,objectiveKey:'fixture',status:'active',acceptanceCriteria:['repair fixture'],constraints:['keep fixture invariant']});
+assert.equal(classifyToolFailure('validator_exec',{result:{exitCode:2}}).classification,'validation');
+assert.equal(classifyToolFailure('validator_exec',{error:{message:'Tool execution failed'},result:{}}).classification,'infrastructure');
+const fakeEvents=new Map();let abortCount=0;
+const telemetrySession={sessionId:'worker-telemetry',on:(name,cb)=>{const list=fakeEvents.get(name)||[];list.push(cb);fakeEvents.set(name,list);},abort:async()=>{abortCount++;}};
+const telemetry=attachTurnTelemetry(telemetrySession,{workspace,taskId:task.id,sessionId:telemetrySession.sessionId});
+function emitTool(id,name,args,result,success=false,error={message:'Tool execution failed'}){
+ for(const cb of fakeEvents.get('tool.execution_start')||[])cb({data:{toolCallId:id,toolName:name,arguments:args}});
+ for(const cb of fakeEvents.get('tool.execution_complete')||[])cb({data:{toolCallId:id,success,result,error}});
+}
+emitTool('infra-1','repo_read',{path:'src/token.ts',token:'super-secret'},null);
+emitTool('infra-2','repo_read',{path:'src/token.ts'},null);
+emitTool('validator-fail','validator_exec',{program:'npm',args:['test']},{exitCode:2,stderr:'assertion failed'},true,null);
+assert.equal(telemetry.liveSnapshot().validationCheckFailures,1);
+assert.equal(telemetry.liveSnapshot().infrastructureFailuresInTurn,2,'a process-level validation failure must not count as infrastructure');
+emitTool('infra-3','repo_read',{path:'src/token.ts',content:'private source'},null);
+assert.equal(abortCount,1,'three infrastructure failures in one turn open the circuit breaker even if a validation process failed between them');
+assert.equal(telemetry.liveSnapshot().circuitBreakerTriggered,true);
+await telemetry.flushFailures();
+const toolFailureArtifacts=await listArtifacts(workspace,'TOOL_FAILURE_ARTIFACT',task.id);
+assert.equal(toolFailureArtifacts.length,3);
+assert.equal(toolFailureArtifacts.find(a=>a.payload.invocationId==='infra-1').payload.sanitizedArgs.token,'[REDACTED]');
+assert.match(toolFailureArtifacts.find(a=>a.payload.invocationId==='infra-3').payload.sanitizedArgs.content,/^\[OMITTED length=/);
+const planFixture={id:'PLAN-current',requirementVersion:1,plan:{slices:[{key:'slice-a'}]}};
+const plannedTask={id:'task-current',requirementVersion:1,planRevisionRequired:false,completedPlanSlices:[]};
+const sliceWorker={role:'implementation',taskId:'task-current',planId:'PLAN-current',planSliceKey:'slice-a',status:'completed',updatedAt:new Date().toISOString()};
+assert.equal(pendingPlanSliceValidation(plannedTask,planFixture,[sliceWorker]),sliceWorker);
+assert.equal(pendingPlanSliceValidation({...plannedTask,completedPlanSlices:[{planId:'PLAN-current',sliceKey:'slice-a'}]},planFixture,[sliceWorker]),null);
+assert.equal(pendingPlanSliceValidation({...plannedTask,requirementVersion:2},planFixture,[sliceWorker]),null);
+const coveredPlan={slices:[{key:'slice-a'}],openDecisions:[],externalEvidence:[],defaultWork:null,requirementCoverage:[{criterionIndex:1,disposition:'planned',target:'slice-a',reason:''},{criterionIndex:2,disposition:'deferred',target:'',reason:'out of scope'}]};
+assert.deepEqual(validatePlanRequirementCoverage(coveredPlan,['a','b']),[]);
+assert.match(validatePlanRequirementCoverage({...coveredPlan,requirementCoverage:coveredPlan.requirementCoverage.slice(0,1)},['a','b']).join(' '),/criterion 2 has no PLAN coverage/);
 const f={classification:'fixture',criterionKeys:['fixture'],targetSymbols:['fixture'],failingChecks:['fake helper'],actual:'fake does not dispatch',fingerprint:'legacy-prose',localized:true,rootCauseKnown:true,scopeShape:'localized'};
 for(let i=0;i<2;i++)await saveValidationPack(workspace,{taskId:task.id,sessionId:'validator',model:'offline',profile:'validator',content:'VALIDATION_DECISION: cheap',recommendedAction:'cheap',failure:f});
 const createdAt=new Date().toISOString();
@@ -36,6 +71,12 @@ const copilot = {
    rpc: { usage: { getMetrics: async () => ({totalNanoAiu:credits,modelMetrics:{}}) } },
    sendAndWait: async ({prompt}) => {
     if (prompt.includes('INJECT_TRANSPORT_FAILURE')) throw new Error('fixture transport failure');
+    if (options.availableTools.includes('validator_exec')) {
+     assert.equal(options.availableTools.includes('source_edit'),false);
+     assert.match(prompt,/VALIDATION INSTRUCTION/);
+     credits+=1e9;
+     return {data:{content:'VALIDATION_DECISION: stop'}};
+    }
     assert.match(prompt,/TASK_CAPSULE/);assert.match(prompt,/keep fixture invariant/);
     const capsule=JSON.parse(prompt.split('TASK_CAPSULE\n')[1].split('\n')[0]);
     assert.equal(capsule.currentSlice.key,'next');assert.equal(capsule.executionPolicy.runBuild,false);
@@ -71,6 +112,14 @@ try{
  launch();await initialize();
  const names=(await rpc('tools/list',{})).result.tools.map(t=>t.name);for(const n of ['begin_supervisor_turn','task_capsule','artifact_read','patch_graph','run_sparse_supervision','orchestration_metrics','git_history_operation'])assert.ok(names.includes(n),n);
  const turn=JSON.parse((await call('begin_supervisor_turn',{client:'fixture',label:'work',repoHint:repo,requestId:'work-1'})).content[0].text);assert.equal(turn.markerCreated,true);assert.equal(turn.workspace,workspace);authority={turnToken:turn.turnToken,client:"fixture"};
+ const validatorTask=await createTask({workspace,repo,title:'PLAN slice validation precedence',objectiveKey:'validator-precedence',goal:'validate current planned slice',status:'active',acceptanceCriteria:['validate the slice']});
+ const validatorEvidence=await saveEvidencePack(workspace,{taskId:validatorTask.id,sessionId:'scout-old-route',model:'offline',profile:'scout',content:'pre-plan route suggested default',recommendedAction:'default'});
+ const validatorPlan=await savePremiumProbePack(workspace,{taskId:validatorTask.id,sessionId:'planner',model:'offline',content:'current plan requires validation after slice',sourcePackId:validatorEvidence.id,requirementVersion:1,plan:{decision:'cheap_slices',implementationReady:true,slices:[{key:'current-slice',goal:'make bounded change',dependencies:[],allowedPaths:['file.txt'],targetSymbols:['file'],acceptanceCriteria:['validate the slice'],doNotChange:[],recommendedProfile:'cheap'}]}});
+ const completedSliceWorker={sessionId:'slice-worker',taskId:validatorTask.id,repo,role:'implementation',profile:'cheap',model:'offline',maxAiCredits:30,targetAiCredits:12,planId:validatorPlan.id,planSliceKey:'current-slice',status:'completed',createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
+ await upsertWorker(workspace,completedSliceWorker);
+ const validatorRoute=await call('spawn_validator',{workspace,repo,taskId:validatorTask.id,objectiveKey:'validator-precedence',instruction:'Validate the current PLAN slice.',capabilities:['readonly']});
+ assert.equal(validatorRoute.isError,undefined,validatorRoute.content?.[0]?.text);
+ assert.match(validatorRoute.content[0].text,/"role":\s*"validator"/);
  const networkEscalation=await call('set_execution_policy',{workspace,taskId:task.id,editProduction:true,editTests:true,runTests:true,runBuild:true,commit:false,networkPolicy:'unrestricted'});assert.equal(networkEscalation.isError,true);assert.match(networkEscalation.content[0].text,/fresh exact user DEC/);
  const validationEscalation=await call('set_validation_authorization',{workspace,taskId:task.id,enabled:true,maxTaskAiCredits:15,capabilities:['readonly','focused_tests'],note:'fixture'});assert.equal(validationEscalation.isError,true);assert.match(validationEscalation.content[0].text,/fresh exact user DEC/);
  const gitEscalation=await call('git_push_scoped',{workspace,taskId:task.id,repo,remote:'origin',branch:'main',expectedCommit:'1234'});assert.equal(gitEscalation.isError,true);
@@ -89,7 +138,7 @@ try{
   const response=await call(name,args);assert.equal(response.isError,true,name);assert.match(response.content.map(c=>c.text).join(' '),/REPAIR_LOOP_BLOCKED/,name);
  }
  const capsule=JSON.parse((await call('task_capsule',{workspace,taskId:task.id})).content[0].text);assert.equal(capsule.capsule.repairGovernor.blocked,true);
- assert.equal((await listRuns(workspace)).filter(r=>String(r.kind).startsWith('worker.')).length,0,'Blocked entry points must not invoke a model');
+ assert.equal((await listRuns(workspace)).filter(r=>r.taskId===task.id&&String(r.kind).startsWith('worker.')).length,0,'Blocked entry points must not invoke a model');
  // A scope-local stop on a validated prep slice must allow the next mandatory slice.
  const plan=await savePremiumProbePack(workspace,{taskId:task.id,sessionId:'planner',model:'offline',content:'plan',sourcePackId:'EVID-fixture',requirementVersion:1,plan:{decision:'cheap_slices',implementationReady:true,openDecisions:[],externalEvidence:[],slices:[{key:'prep',goal:'prepare',dependencies:[],allowedPaths:['file.txt'],targetSymbols:['file'],acceptanceCriteria:['repair fixture'],doNotChange:[],recommendedProfile:'cheap'},{key:'next',goal:'next',dependencies:['prep'],allowedPaths:['file.txt'],targetSymbols:['file'],acceptanceCriteria:['repair fixture'],doNotChange:[],recommendedProfile:'cheap'}]}});
  const validation=await saveValidationPack(workspace,{taskId:task.id,sessionId:'validator',model:'offline',profile:'validator',content:'VALIDATION_STOP_JSON: '+JSON.stringify({kind:'stop_repairing_current_slice',planId:plan.id,sliceKey:'prep'})+'\nVALIDATION_DECISION: stop',recommendedAction:'stop',planId:plan.id,planSliceKey:'prep',finalCoverage:{requirementVersion:1,criteria:[{index:1,criterion:'repair fixture',status:'pass',evidence:'fixture prepared'}]}});

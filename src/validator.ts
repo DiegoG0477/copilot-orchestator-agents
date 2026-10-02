@@ -250,9 +250,11 @@ export function makeValidatorExecTool(repo: string, capabilities: ValidatorCapab
           stderr: clip(sanitizeOutput(program, args, stderr), 2000),
         };
       } catch (error: any) {
+        const exitCode = typeof error?.code === "number" ? error.code : null;
+        if (exitCode == null) throw error;
         return {
           ok: false,
-          exitCode: typeof error?.code === "number" ? error.code : null,
+          exitCode,
           signal: error?.signal || null,
           timedOut: Boolean(error?.killed && error?.signal),
           program,
