@@ -1,6 +1,23 @@
-# Copilot Orchestrator V4.5.3.1
+# Copilot Orchestrator V5-alpha.2
+
 
 A technology-agnostic MCP control plane for delegating coding work from a lightweight supervisor (Antigravity or Codex) to autonomous GitHub Copilot workers.
+
+## V5-alpha.2 / 1.5.2 — segunda revisión de seguridad y ejecución
+
+Cierra wrappers genéricos de comandos y DEC stale. Source es readonly en exec; `source_edit` publica bytes completos con SHA previo. Los builds pueden usar outputDirs privados descartables y cachés por tarea, manteniendo planningRequired tras revisiones locales y artefactos aislados por task. Reutilización de hashes con metadata completa y mediciones del sandbox/capture. [Cobertura y límites de la segunda revisión](docs/V5_ALPHA2_REVIEW.md).
+
+La implementación sigue el diseño técnico de `ref/copilot_orchestrator_v4531_v5_architecture_technical_design.md`: fixes primero, después cápsulas, artifacts, insights, PatchGraph, routing determinista y supervisión sparse.
+
+- `begin_supervisor_turn` devuelve workspace/turnToken: client y token son obligatorios en work tools; trace/usage siguen siendo diagnósticos sin boundary nueva.
+- Stop scope-aware y fingerprints durables protegen spawn, continue y rollover. Planner reserva cierre y persiste fallback estructurado.
+- `executionPolicy` y WRITE_SCOPE/PLAN son capacidades reales; source_edit usa SHA esperado. `worker_exec` aísla filesystem/HOME/env/network con bubblewrap; mutaciones autorizadas pasan por operadores scoped y un history tool con backup/recibo.
+- TASK_CAPSULE por rol, WORKER_RESULT_PACK, artifact_read paginado y reasoning cache invalidado por cambios reemplazan handoffs narrativos.
+- PatchGraph declara confidence y mantiene CodeGraph opcional, sin inicializar índices.
+- ROI cuenta progreso delta, snapshots separan dirty preexistente y ART inmutables se separan de CHK mutables. Critic/Advisor se activan sólo por exceptions; cooldown/caps y un envelope de Advisor evitan loops y aprobaciones repetidas dentro del alcance autorizado.
+- `npm test` verifica los contratos sin workloads pagados, incluyendo protocolo MCP, un siguiente slice obligatorio y recovery con gasto previo.
+
+[Mapa del diseño, uso, límites y activación](docs/V5_IMPLEMENTATION.md). Los apartados V4 que siguen conservan la historia de versiones; las reglas V5 prevalecen para el runtime actual.
 
 ## V4.5.3.1 / 1.4.9 — Quarkus continuation hotfix
 

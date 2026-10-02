@@ -42,6 +42,16 @@
       "model": "gpt-5.6-terra",
       "maxAiCredits": 30,
       "extensionAiCredits": 45
+    },
+    "critic": {
+      "model": "gpt-6-luna",
+      "maxAiCredits": 30,
+      "targetAiCredits": 1.5
+    },
+    "advisor": {
+      "model": "claude-sonnet-5",
+      "maxAiCredits": 30,
+      "targetAiCredits": 3
     }
   }
 }

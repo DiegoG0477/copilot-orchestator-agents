@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-VERSION="1.4.9"
+VERSION="1.5.2"
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INSTALL_DIR="${ORCH_HOME:-$HOME/.local/share/copilot-orchestrator-v4}"
 SPRINTS_ROOT="${ORCHESTRATOR_SPRINTS_ROOT:-$HOME/ai-sprints}"
@@ -28,7 +28,7 @@ NODE_MAJOR="$(node -p 'Number(process.versions.node.split(".")[0])')"
 (( NODE_MAJOR >= 22 )) || die "Node 22+ required; found $(node -v)."
 mkdir -p "$BACKUP_ROOT" "$BIN_DIR" "$SPRINTS_ROOT" "$(dirname "$MODELS_CONFIG")"
 
-log "1/9 Installing Copilot Orchestrator V4.5.3.1"
+log "1/9 Installing Copilot Orchestrator V5-alpha"
 if [[ "$SRC_DIR" != "$INSTALL_DIR" ]]; then
   mkdir -p "$INSTALL_DIR"
   tar -C "$SRC_DIR" --exclude='./node_modules' --exclude='./dist' --exclude='./.git' -cf - . | tar -C "$INSTALL_DIR" -xf -
@@ -308,7 +308,7 @@ python3 -m json.tool "$AG_SETTINGS" >/dev/null
 ok "JSON/TOML configs and V4.5.1–V4.5.3.1 regression smokes are valid"
 
 log "9/9 Finished"
-printf '\nCopilot Orchestrator V4.5.3.1 (%s) installed.\n' "$VERSION"
+printf '\nCopilot Orchestrator V5-alpha (%s) installed.\n' "$VERSION"
 printf '  Code:           %s\n' "$INSTALL_DIR"
 printf '  MCP:            %s\n' "$MCP_BIN"
 printf '  Profiles:       %s\n' "$MODELS_CONFIG"

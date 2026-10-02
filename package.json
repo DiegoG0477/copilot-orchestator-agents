@@ -1,6 +1,6 @@
 {
   "name": "copilot-orchestrator-v4",
-  "version": "1.4.9",
+  "version": "1.5.2",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,13 +8,21 @@
     "check": "tsc --noEmit",
     "start": "node dist/index.js",
     "configure-models": "node scripts/configure-models.mjs",
+    "benchmark:enforcement": "node scripts/benchmark-v5-enforcement.mjs",
     "doctor": "node scripts/doctor.mjs",
     "smoke:compact": "node bin/compact-run.mjs -- bash -lc 'printf \"hello\\n\"; printf \"err\\n\" >&2'",
     "smoke:multirepo": "node scripts/smoke-multirepo-startup.mjs",
     "smoke:v451": "node scripts/smoke-v451-routing.mjs",
     "smoke:v452": "node scripts/smoke-v452-planning.mjs",
     "smoke:v453": "node scripts/smoke-v453-evidence-ready.mjs",
-    "smoke:v4531": "node scripts/smoke-v4531-hotfix.mjs"
+    "smoke:v4531": "node scripts/smoke-v4531-hotfix.mjs",
+    "smoke:v454": "node scripts/smoke-v454-stabilization.mjs",
+    "smoke:v5": "node scripts/smoke-v5-context.mjs",
+    "smoke:v5:alpha2": "node scripts/smoke-v5-alpha2.mjs",
+    "smoke:v5:alpha1": "node scripts/smoke-v5-alpha1.mjs",
+    "smoke:v5:mcp": "node scripts/smoke-v5-mcp.mjs",
+    "test": "npm run check && npm run build && npm run smoke:v451 && npm run smoke:v452 && npm run smoke:v453 && npm run smoke:v4531 && npm run smoke:v454 && npm run smoke:v5 && npm run smoke:v5:mcp && npm run smoke:v5:alpha1 && npm run smoke:v5:alpha2 && npm run smoke:multirepo",
+    "smoke:authz": "npm run build && node scripts/smoke-authz-policy.mjs"
   },
   "dependencies": {
     "@github/copilot-sdk": "latest",

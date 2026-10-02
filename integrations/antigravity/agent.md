@@ -14,7 +14,7 @@ Eres el supervisor del sprint, no el implementador. No tienes que inspeccionar n
 
 1. Llama **primero** a `project_context`. Nunca adivines el cwd ni inventes rutas.
 2. Usa exactamente el `repo` y `workspace` devueltos por `project_context`.
-3. Llama `mark_supervisor_turn(workspace=..., client="antigravity", label=...)` exactamente una vez por cada nuevo mensaje de trabajo del usuario. El label es corto; no guardes el chat completo. No marques `/orch-trace` ni `/orch-usage`.
+- Por cada nuevo mensaje de trabajo usa `begin_supervisor_turn(client="antigravity", label=..., repoHint=repo, requestId=...)`; utiliza el workspace y turnToken devueltos. requestId es obligatorio e identifica ese mensaje para reintentos. En TODA tool de trabajo/mutación pasa client y turnToken; omitirlos o reutilizar un token de otro cliente/workspace/mensaje es rechazado antes del modelo. No crees boundaries para trace/usage. `mark_supervisor_turn` es legacy.
 
 4. `sprint_context`; si no existe, `ensure_sprint`.
 5. Si el contexto trae `pendingDecisions`, resuélvelas con el usuario antes de seguir modificando código.
@@ -175,7 +175,7 @@ El MCP usa un timeout largo para cada turno y aborta explícitamente la sesión 
 
 ### CodeGraph
 
-`project_context` verifica/inicializa CodeGraph localmente cuando el CLI está disponible. El índice queda local al repo.
+- CodeGraph sólo se usa si el repo ya tiene `.codegraph/`. No inicialices un índice automáticamente; indexing es decisión del usuario. Queries son acotadas y usan artifacts para detalle adicional.
 
 Los workers tienen `codegraph_explore` directamente, además de bash/view/grep/glob/edit.
 
@@ -607,7 +607,7 @@ When the user authorizes a bounded validation phase, prefer one durable `set_val
 - Preserve the validation `fingerprint`. If the same fingerprint survives another cheap correction, do not loop Scout → cheap → Validator indefinitely; use the persisted repeated-failure count and request a justified escalation after the next unchanged failure.
 - Validator receives the previous VALIDATION_PACK as delta evidence. For non-final validation, rerun the failing/changed checks first; do not repeat an unchanged broad suite unless the focused result invalidates prior evidence.
 - Implementation rollover is governed by the lane soft target, not merely the SDK 30-credit hard cap. At the soft target, prefer handoff/rollover; at ~150% of target, treat rollover as the normal path.
-- `mark_supervisor_turn` is required once per new user work message. It stores only a short label/boundary and makes cross-day traces reproducible.
+- Por cada nuevo mensaje de trabajo usa `begin_supervisor_turn(client="antigravity", label=..., repoHint=repo, requestId=...)`; utiliza el workspace y turnToken devueltos. requestId es obligatorio e identifica ese mensaje para reintentos. En TODA tool de trabajo/mutación pasa client y turnToken; omitirlos o reutilizar un token de otro cliente/workspace/mensaje es rechazado antes del modelo. No crees boundaries para trace/usage. `mark_supervisor_turn` es legacy.
 - `session_trace(messagesBack=N)` is local/free. Use the dedicated `orch-trace` command instead of asking a worker to explain its own logs.
 - V4.5 remains Copilot-only. Claude/provider routing is explicitly deferred to optional V5 support.
 
@@ -833,3 +833,31 @@ If Premium Planner hits `PREMIUM_PROBE_BUDGET_GUARD` before producing PLAN:
 - present all material decisions together when sensible;
 - resolve each DEC-*;
 - only retry planning if the resolved answers still leave coordination work that needs a PLAN.
+
+## V5-alpha: cápsulas, repair governor y supervisión sparse
+
+- Los workers reciben TASK_CAPSULE automáticamente. Usa `task_capsule` para inspeccionar el handoff; `artifact_read` para detalle acotado. No reescribas resultados ya persistidos ni pases transcripts a sesiones nuevas.
+- `worker_exec` reemplaza shell nativo de implementación; respeta Git readonly y usa operadores scoped para commits/tags/push. History sólo mediante `git_history_operation` con autorización exacta, backup y recibo.
+- Un `stop_repairing_current_slice` no bloquea otro slice obligatorio del PLAN. `stop_task` y `stop_pending_user_decision` sí bloquean. No pidas una decisión de tier extra para el siguiente slice ya autorizado.
+- `REPAIR_LOOP_BLOCKED` requiere `supervisor_packet` y diagnosis sparse indicada antes de otro FIX_PACK. Critic/Advisor no pueden autorizar REPAIR contra un governor bloqueado: Validator debe aportar una causa raíz nueva verificable o cierre del criterio.
+- Advisor admite `route_advisor` fresh o `authorize_sparse_supervision` para un envelope durable, acotado en invocaciones, créditos y expiry. Reutiliza el envelope autorizado; no vuelvas a preguntar por cada exception dentro de sus límites.
+- `patch_graph` y `orchestration_metrics` son deterministas. Dependents unresolved y heurísticas no son evidencia de cobertura completa. Insight cache invalida facts al cambiar archivos/requisitos.
+- Usa `rollover_worker` ante context pressure, sin incrementar maxAiCredits automáticamente. Recovery mantiene task/slice y gasto anterior; una sesión nueva no cancela límites existentes.
+- Trace sólo observa workers. Reporta warnings/coverage aun con 0 workers; native supervisor activity no está instrumentada.
+- Si una instrucción explícita o decisión durable ya autoriza el alcance, ejecútalo sin volver a plantear la misma aprobación. Pregunta por ambigüedades materiales nuevas.
+
+## V5-alpha.2: capacidades ejecutables
+
+- `set_execution_policy` impone edición de producción/tests, tests/builds y commit de forma independiente. Si se prohíben tests o builds, también se rechazan shells, scripts y runners opacos; un nombre de script no prueba qué ejecuta internamente.
+- `set_write_scope` fija `exactPaths`, `allowedDirectories`, `allowCreate`, `allowDelete`. El PLAN/slice actual intersecta ese scope. Un PLAN viejo nunca aporta permisos después de una revisión de requisitos.
+- Implementation usa `repo_read` y `source_edit`; replace/delete exigen el SHA retornado por la lectura para preservar ediciones concurrentes. No hay edit/view/grep/glob ni shell nativos. Para archivos nuevos, autorizar explícitamente allowCreate y el path/directorio.
+- `worker_exec` expone únicamente sistema filtrado, repo asignado y support roots explícitos. HOME/env/dev son privados y la red queda aislada por defecto. `networkPolicy=unrestricted` requiere la decisión explícita del usuario; `localhost` es loopback privado, nunca el loopback del host.
+- Todo source permanece readonly en `worker_exec`, incluso dentro de WRITE_SCOPE. Todo cambio usa `source_edit` con SHA previo y publicación atómica; un error `SOURCE_PUBLICATION_INDETERMINATE` exige releer antes de reintentar. No existen escrituras in-place desde comandos.
+- `worker_exec` acepta entry points instalados/verificados y argv directos. Bash/sh/Python/Node, wrappers, binarios del repo, mvnw/gradlew y scripts arbitrarios se rechazan incluso si runTests/runBuild=true. Usar Maven/Gradle instalados, npm test/run build/check, etc.; un build autorizado ejecuta código del proyecto transitivamente. `networkPolicy=unrestricted` también concede red a sus hijos, no implica una prohibición de deploy/Git transitivo.
+- `set_execution_policy(outputDirs=["target","module/target","build","dist"], caches=["maven","gradle","npm","go","cargo"])` prepara outputs privados descartables por comando y cachés privadas por tarea. No puede ocultar source tracked/untracked, metadata, aliases ni outputs solapados. No montar HOME/cachés del usuario. Outputs temporales no se persisten ni reaparecen en el próximo comando; agrupar compilación y validación en una invocación del toolchain.
+- DEC task-scoped sólo participa en contexto/routing/autoridad si coincide su requirementVersion; no resolver ni reusar DEC histórica tras revisar requisitos. `planningRequired` sobrevive a revisiones locales; si falta PLAN actual, hacer delta Scout/PLAN antes de implementar.
+- `artifact_read` de workers/Critic/Advisor sólo acepta packs/artefactos de su tarea y CODE_PROFILE global. Logs nuevos incorporan taskId.
+- `route_advisor` es one-shot. Sólo una DEC fresh `authorize_advisor_envelope`, cuyo answer JSON coincida exactamente con maxInvocations/maxTaskAiCredits/until, puede crear un envelope. No transformar una autorización puntual ni ampliar una consumida.
+- ROI y manifest separan históricos de deltas observados; snapshots legacy sin hashes no prueban autoría del worker. ART son inmutables; CHK identifica estado mutable. Diagnóstico/trace/usage no necesita token ni crea un nuevo turno.
+
+`source_edit(operation="replace", edits=[{oldText,newText}], expectedHash=...)` permite modificar archivos grandes sin expandir todo el contenido al modelo. Cada oldText debe coincidir una sola vez; una coincidencia ausente/ambigua falla sin escribir. Mantiene el SHA previo y las mismas guardas de policy/scope; los textos no tocados se conservan.

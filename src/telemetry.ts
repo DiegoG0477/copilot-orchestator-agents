@@ -1,6 +1,7 @@
 type AnyRecord = Record<string, any>;
 
 type UsageSnapshot = {
+  observed?: boolean;
   totalNanoAiu: number;
   totalPremiumRequestCost: number;
   modelMetrics: Record<string, {
@@ -32,6 +33,7 @@ export function snapshotUsageMetrics(metrics: any): UsageSnapshot {
     modelMetrics[model] = modelMetricSnapshot(metric);
   }
   return {
+    observed: typeof metrics?.totalNanoAiu === "number",
     totalNanoAiu: n(metrics?.totalNanoAiu),
     totalPremiumRequestCost: n(metrics?.totalPremiumRequestCost),
     modelMetrics,
@@ -42,7 +44,7 @@ export async function safeUsageSnapshot(session: any): Promise<UsageSnapshot> {
   try {
     return snapshotUsageMetrics(await session.rpc.usage.getMetrics());
   } catch {
-    return { totalNanoAiu: 0, totalPremiumRequestCost: 0, modelMetrics: {} };
+    return { observed: false, totalNanoAiu: 0, totalPremiumRequestCost: 0, modelMetrics: {} };
   }
 }
 
@@ -59,6 +61,7 @@ function diffUsage(before: UsageSnapshot, after: UsageSnapshot) {
     };
   }
   return {
+    creditsObserved: before.observed !== false && after.observed !== false,
     aiCredits: Math.max(0, after.totalNanoAiu - before.totalNanoAiu) / 1e9,
     sessionAiCreditsTotal: after.totalNanoAiu / 1e9,
     premiumRequestCostDelta: Math.max(0, after.totalPremiumRequestCost - before.totalPremiumRequestCost),
@@ -68,6 +71,8 @@ function diffUsage(before: UsageSnapshot, after: UsageSnapshot) {
 
 export function attachTurnTelemetry(session: any) {
   const startedAtMs = Date.now();
+  let timeToFirstSuccessfulEditMs: number | null = null;
+  let outputCharacters = 0;
   const toolStarts = new Map<string, { name: string; at: number }>();
   const modelCallsByModel: Record<string, number> = {};
   const toolCallsByName: Record<string, number> = {};
@@ -137,6 +142,8 @@ export function attachTurnTelemetry(session: any) {
     const toolCallId = String(d.toolCallId || "");
     const started = toolStarts.get(toolCallId);
     const toolName = started?.name || "unknown";
+    if (d.result != null) outputCharacters += JSON.stringify(d.result).length;
+    if (d.success && ["source_edit", "edit", "apply_patch", "docs_write_file"].includes(toolName) && timeToFirstSuccessfulEditMs == null) timeToFirstSuccessfulEditMs = Date.now() - startedAtMs;
     if (d.success) live.toolSuccesses += 1;
     else {
       live.toolFailures += 1;
@@ -149,7 +156,7 @@ export function attachTurnTelemetry(session: any) {
       const timedOut = /timed?\s*out|timeout|ETIMEDOUT/i.test(failureText) || d?.result?.timedOut === true;
       if (timedOut) live.toolTimeouts += 1;
       else if (toolName === "validator_exec") live.validationCheckFailures += 1;
-      else if (["edit", "apply_patch", "docs_write_file"].includes(toolName)) live.editFailures += 1;
+      else if (["source_edit", "edit", "apply_patch", "docs_write_file"].includes(toolName)) live.editFailures += 1;
       else live.toolInfrastructureFailures += 1;
     }
     if (started) {
@@ -223,6 +230,8 @@ export function attachTurnTelemetry(session: any) {
           apiDurationMsByModel,
         },
         tools: {
+          timeToFirstSuccessfulEditMs,
+          outputCharacters,
           total: live.toolCalls,
           successes: live.toolSuccesses,
           failures: live.toolFailures,
@@ -358,7 +367,7 @@ export function aggregateRunTelemetry(runs: Array<Record<string, any>>) {
 }
 
 
-export type WorkerRole = "scout" | "validator" | "writer" | "planner" | "implementation" | "reviewer";
+export type WorkerRole = "scout" | "validator" | "writer" | "planner" | "implementation" | "reviewer" | "critic" | "advisor";
 
 export type RolloverRecommendation = {
   recommendation: "continue" | "rollover" | "ask";

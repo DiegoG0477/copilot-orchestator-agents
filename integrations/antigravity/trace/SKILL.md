@@ -34,3 +34,5 @@ Ejemplos:
 - `/orch-trace 3 full`
 - `/orch-trace task GT-001 full`
 - `/orch-trace objective pausas-genericas-modelo full`
+
+V5 semantics: last selects the latest persisted work boundary. Return `selection.boundaryConfidence`, `windowClosed`, `openEnded`, `coverage` and `warnings`; never omit stale/open-window notices. Coverage is orchestrator-workers, supervisorNativeToolsObserved=false. Zero worker runs do not prove zero supervisor activity. `includeQuota=false` keeps the trace offline. Diagnostics never create a boundary.
