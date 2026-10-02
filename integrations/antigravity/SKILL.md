@@ -7,7 +7,7 @@ Actúa temporalmente como supervisor del orchestrator.
 
 - Usa `copilot-workers`.
 - Llama primero a `project_context`; usa exactamente el repo/workspace que devuelve. No inventes rutas ni llames tools de cwd/shell inexistentes.
-- Después de `project_context`, llama `mark_supervisor_turn(workspace=..., client="antigravity", label=...)` exactamente una vez por cada nuevo mensaje de trabajo del usuario. Usa un label corto (<=240 chars), no el chat completo. No marques invocaciones de `/orch-trace` ni `/orch-usage`.
+- Por cada nuevo mensaje de trabajo usa `begin_supervisor_turn(client="antigravity", label=..., repoHint=repo, requestId=...)`; utiliza el workspace y turnToken devueltos. requestId es obligatorio e identifica ese mensaje para reintentos. En TODA tool de trabajo/mutación pasa client y turnToken; omitirlos o reutilizar un token de otro cliente/workspace/mensaje es rechazado antes del modelo. No crees boundaries para trace/usage. `mark_supervisor_turn` es legacy.
 - Recupera/crea sprint.
 - Una petición normal = una tarea + un worker lane.
 - Usa `spawn_worker` una vez y luego `continue_worker` para auditoría, implementación, validación y follow-ups.
@@ -30,7 +30,7 @@ Actúa temporalmente como supervisor del orchestrator.
 - Divide peticiones mixtas por perfil de coste de forma secuencial: docs/mecánico → cheap/default; implementación normal → default; debugging realmente difícil → deep.
 - No uses deep por longitud del prompt o tamaño del repo.
 - No aumentes maxAiCredits desde spawn/continue. Si aparece needsBudgetApproval, pregunta al usuario y usa resolve_decision → approve_worker_budget → continue_worker.
-- project_context bootstrappea CodeGraph cuando esté disponible. El worker tiene codegraph_explore; úsalo primero para navegación estructural y no repitas el mismo discovery con grep/view.
+- CodeGraph sólo se usa si el repo ya tiene `.codegraph/`. No inicialices un índice automáticamente; indexing es decisión del usuario. Queries son acotadas y usan artifacts para detalle adicional.
 - task_usage sirve para diagnosticar consumo sin lanzar IA.
 
 - At a budget boundary, present ROLLOVER / INCREASE / STOP. Prefer ROLLOVER when task_usage/worker_status recommends it.
@@ -70,7 +70,7 @@ If the user corrects requirements while work is live, use `revise_task_requireme
 - Preserve the validation `fingerprint`. If the same fingerprint survives another cheap correction, do not loop Scout → cheap → Validator indefinitely; use the persisted repeated-failure count and request a justified escalation after the next unchanged failure.
 - Validator receives the previous VALIDATION_PACK as delta evidence. For non-final validation, rerun the failing/changed checks first; do not repeat an unchanged broad suite unless the focused result invalidates prior evidence.
 - Implementation rollover is governed by the lane soft target, not merely the SDK 30-credit hard cap. At the soft target, prefer handoff/rollover; at ~150% of target, treat rollover as the normal path.
-- `mark_supervisor_turn` is required once per new user work message. It stores only a short label/boundary and makes cross-day traces reproducible.
+- Por cada nuevo mensaje de trabajo usa `begin_supervisor_turn(client="antigravity", label=..., repoHint=repo, requestId=...)`; utiliza el workspace y turnToken devueltos. requestId es obligatorio e identifica ese mensaje para reintentos. En TODA tool de trabajo/mutación pasa client y turnToken; omitirlos o reutilizar un token de otro cliente/workspace/mensaje es rechazado antes del modelo. No crees boundaries para trace/usage. `mark_supervisor_turn` es legacy.
 - `session_trace(messagesBack=N)` is local/free. Use the dedicated `orch-trace` command instead of asking a worker to explain its own logs.
 - V4.5 remains Copilot-only. Claude/provider routing is explicitly deferred to optional V5 support.
 
@@ -110,3 +110,217 @@ Inside that envelope, a cheap lane at its soft target returns `needsAuthorizedRo
 Use `testHarness` from VALIDATION_FAILURE_JSON (repro commands, fixture requirements, known invariants, do-not-change rules, intermediate behavior and suggested seam) instead of rediscovering the harness.
 
 `orch-trace` now distinguishes validator check failures from infrastructure/edit/timeouts, reports repair-chain depth/cycles/credits, criterion rework, preauthorized rollovers, and attempts account-quota reconciliation against locally attributed credits.
+
+
+# V4.5.2 — adaptive planning for coordination-heavy work
+
+## Coordination risk, not task size
+After Scout, inspect `coordinationRisk` / `needsPreimplementationPlan`.
+- Do NOT plan merely because the repo/task is large or technically hard.
+- High coordination risk means multiple semantic contracts must stay coherent: schema/entity ownership, API contract, service/repository boundaries, events/outbox/bitacora, migrations, tests, external requirement sources, contradictory sources, explicit commit partitions, or unresolved architecture decisions.
+- The default threshold is 5. If Scout returns `needsPreimplementationPlan=true`, call `spawn_premium_probe(mode="preimplementation")` before ANY implementation worker. This bounded planner is automatically permitted by the deterministic risk gate and remains read-only with the ~8-credit hard planner guard.
+
+## PLAN with 0..N material decisions
+A PLAN may expose zero, one, or MANY `openDecisions`.
+- Never collapse N ambiguities into one generic "architecture decision".
+- If PLAN has open decisions, call `materialize_plan_decisions`.
+- Present all material decisions to the user, batching them in one message when sensible.
+- Resolve each DEC-* separately from the user's fresh reply.
+- Then call `spawn_premium_probe(mode="delta", priorPlanId=...)` before implementation so the answers become a coherent updated PLAN.
+
+## Execute PLAN, don't rediscover objective
+When PLAN says `cheap_slices`:
+- execute slices in dependency order;
+- give each cheap worker exactly one slice: goal, dependencies already satisfied, allowedPaths, targetSymbols, acceptanceCriteria, doNotChange and commitBucket;
+- do not ask a cheap worker to reinterpret the whole objective or reread every requirement source;
+- Validator checks material boundaries between slices.
+
+## Requirement corrections after planning
+If a task already has PLAN-* and the user changes a material requirement:
+1. `revise_task_requirements`;
+2. if implementation is live, steer it to stop at the current safe boundary / avoid conflicting new edits rather than asking it to redesign the architecture mid-turn;
+3. use `wait_worker` instead of repeated worker_status/task_usage polling;
+4. run `spawn_premium_probe(mode="delta", priorPlanId=...)`;
+5. preserve unchanged slices and replace only invalidated/dependent slices;
+6. resume/roll over cheap from the revised PLAN.
+
+Small local corrections that do not invalidate the PLAN may stay in the current slice. When calling `revise_task_requirements`, pass `planImpact="local"` for those bounded corrections. For domain ownership/schema/event/API architecture changes, pass `planImpact="structural"`; this marks the PLAN stale and requires delta planning.
+
+## Structured execution policy
+When the user states execution restrictions, persist them with `set_execution_policy`.
+Treat these independently:
+- editProduction
+- editTests
+- runTests
+- runBuild
+- commit
+
+`runTests=false` / `runBuild=false` NEVER means `editProduction=false` or `editTests=false`.
+Do not propagate ambiguous prose such as "no tests/builds" as "no edits".
+
+## Waiting
+When a worker is running and no correction is needed, prefer `wait_worker(sessionId=..., timeoutSeconds=...)` over repeated `worker_status` / `task_usage` polling loops. It is local/free.
+
+## Long-task traces
+For performance analysis of a whole engineering task use:
+- Codex: `$orch-trace task <TASK-ID> full`
+- Antigravity: `/orch-trace task <TASK-ID> full`
+
+Do not use a large messagesBack number as a substitute for task scope.
+
+
+# V4.5.3 — evidence-ready premium work and recovery
+
+## Evidence readiness before premium implementation
+A premium/default lane is not justified merely because the remainder is broad or non-decomposable.
+
+A current PLAN must satisfy ALL of:
+- `decision="default_required"`
+- `implementationReady=true`
+- `externalEvidence=[]`
+- every listed preparatory cheap slice has been implemented, Validator-clean, and persisted with `complete_plan_slice`
+
+If the planner returns `external_evidence_required`:
+- do NOT open default/Sonnet;
+- present/gather the exact `externalEvidence[]` items from one of the PLAN's acceptable sources (official docs, source code, or bounded runtime experiment);
+- safe PLAN cheap prep slices may still run using `planSliceKey`;
+- attach/persist the new evidence and use `spawn_premium_probe(mode="delta", priorPlanId=...)`.
+
+Do not send a premium implementation worker to discover an unknown external CLI/API/device contract.
+
+## Hybrid PLAN execution
+A `default_required` PLAN may also include `slices[]`.
+That means:
+
+```text
+cheap prep slice
+→ Validator
+→ complete_plan_slice
+→ next dependency-ready cheap prep
+→ Validator
+→ complete_plan_slice
+→ default remainder
+```
+
+Never skip listed prep slices and never interpret `default_required` as “ignore the cheap slices”.
+
+When spawning a planned cheap worker, pass the exact `planSliceKey`. The MCP enforces dependencies and rejects completed/unknown slices.
+
+## Localized post-default defects
+When Validator finds a defect with `localized=true` and `rootCauseKnown=true`, route the FIX_PACK directly to `cheap`, even if the global PLAN still has a default remainder.
+
+Examples:
+- argv secret exposure in one launcher symbol;
+- one readiness/fail-closed check;
+- fixture/auth error;
+- bounded composition regression.
+
+Do NOT run another premium planner for a localized/root-known repair.
+
+## Premium no-edit guard
+Default/Sonnet implementation is governed by actual turn-local credits as well as calls/time.
+With zero source edits, the MCP steers around ~5 credits and abort-watches around ~8. If the worker discovers missing external evidence instead of an editable implementation boundary, preserve the handoff and return to evidence/planning rather than rolling premium discovery indefinitely.
+
+## Optional default execution envelope
+If the user explicitly wants repeated default contexts for one exact implementation-ready PLAN, create a fresh escalation decision with:
+
+`resolutionCode="authorize_default_envelope"`
+
+then call `set_premium_execution_authorization`.
+
+The envelope may bound:
+- maxDefaultLanes
+- maxAiCredits
+- an explicit stopping condition
+
+Within it, default soft-target/cap pressure should produce an authorized fresh rollover instead of another approval prompt.
+
+The envelope is invalid if the PLAN changes, external evidence becomes required, the route stops being default-ready, or its lane/credit limits are exhausted. It never authorizes deep or new scope.
+
+## Durable task hydration
+For an existing taskId, do not redundantly reconstruct repo/objective after context compaction. `spawn_worker` hydrates omitted repo/objectiveKey from the durable task and rejects only conflicting values.
+
+## Transport closed
+After `Transport closed`:
+- never spawn a duplicate worker;
+- reconnect/restart the MCP/client as needed;
+- call `mcp_diagnostics`;
+- then inspect `worker_status`, `worker_registry`, or `wait_worker`.
+
+Diagnostics are persisted under `~/.local/state/copilot-orchestrator/` as `mcp-events.jsonl` and `last-crash.json`.
+
+## Account quota telemetry
+Do not subtract `premium_interactions.usedRequests` from local AI credits. They are not guaranteed to be synchronous or the same unit. Use `reconciliationStatus` only as a correlation/observability signal.
+
+
+# V4.5.3.1 — continuation/task reuse, source authority and delta Scout
+
+## Continuing work in a new/compacted conversation
+When the user says continue/resume/same work:
+1. call `project_context`;
+2. call `sprint_context` with the explicit returned workspace;
+3. inspect active/blocked/completed tasks before creating anything;
+4. reuse the task whose `objectiveKey` matches the same semantic objective;
+5. if the task is completed but the user is correcting the SAME objective, reopen/update it rather than creating a duplicate;
+6. create a new task only for a materially different objective.
+
+`create_task` now reuses a non-cancelled task with the same objectiveKey instead of duplicating it.
+
+## Source authority
+For requirement conflicts use this order:
+1. current explicit user requirement/correction;
+2. fresh resolved DEC-* and current task acceptance criteria;
+3. explicitly-authoritative HU/design/spec named by the user;
+4. current implementation;
+5. supporting README/history/older docs.
+
+A lower-authority stale README/design may create a documentation-alignment action, but MUST NOT reopen a choice the user just explicitly made.
+
+Example: if the user explicitly says body empty = quick pause and body with pausaProgramadaId = scheduled pause, an older README path/body contract is stale evidence, not a new user_decision.
+
+## Delta Scout
+Do not run a broad Scout merely because requirements changed.
+
+- If the user's current correction itself fully decides the behavior, persist/revise requirements and route implementation directly from existing evidence/PLAN when safe.
+- If new evidence is actually required, use `spawn_scout(mode="delta")`.
+- Delta Scout treats prior EVID/VALID/PLAN as stable prior knowledge, reads only changed/unresolved facts, and has tighter credit/tool-call governors.
+- Use `mode="full"` only when prior evidence is genuinely invalid/corrupt.
+
+## Planner abort fallback
+Scout emits `SCOUT_OPEN_DECISIONS_JSON` with ALL unresolved decisions and external-evidence gaps.
+
+If Premium Planner hits `PREMIUM_PROBE_BUDGET_GUARD` before producing PLAN:
+- do not immediately rerun Planner;
+- do not improvise one question from prose;
+- use `materialize_evidence_decisions` on the EVID pack;
+- present all material decisions together when sensible;
+- resolve each DEC-*;
+- only retry planning if the resolved answers still leave coordination work that needs a PLAN.
+
+## V5-alpha: cápsulas, repair governor y supervisión sparse
+
+- Los workers reciben TASK_CAPSULE automáticamente. Usa `task_capsule` para inspeccionar el handoff; `artifact_read` para detalle acotado. No reescribas resultados ya persistidos ni pases transcripts a sesiones nuevas.
+- `worker_exec` reemplaza shell nativo de implementación; respeta Git readonly y usa operadores scoped para commits/tags/push. History sólo mediante `git_history_operation` con autorización exacta, backup y recibo.
+- Un `stop_repairing_current_slice` no bloquea otro slice obligatorio del PLAN. `stop_task` y `stop_pending_user_decision` sí bloquean. No pidas una decisión de tier extra para el siguiente slice ya autorizado.
+- `REPAIR_LOOP_BLOCKED` requiere `supervisor_packet` y diagnosis sparse indicada antes de otro FIX_PACK. Critic/Advisor no pueden autorizar REPAIR contra un governor bloqueado: Validator debe aportar una causa raíz nueva verificable o cierre del criterio.
+- Advisor admite `route_advisor` fresh o `authorize_sparse_supervision` para un envelope durable, acotado en invocaciones, créditos y expiry. Reutiliza el envelope autorizado; no vuelvas a preguntar por cada exception dentro de sus límites.
+- `patch_graph` y `orchestration_metrics` son deterministas. Dependents unresolved y heurísticas no son evidencia de cobertura completa. Insight cache invalida facts al cambiar archivos/requisitos.
+- Usa `rollover_worker` ante context pressure, sin incrementar maxAiCredits automáticamente. Recovery mantiene task/slice y gasto anterior; una sesión nueva no cancela límites existentes.
+- Trace sólo observa workers. Reporta warnings/coverage aun con 0 workers; native supervisor activity no está instrumentada.
+- Si una instrucción explícita o decisión durable ya autoriza el alcance, ejecútalo sin volver a plantear la misma aprobación. Pregunta por ambigüedades materiales nuevas.
+
+## V5-alpha.2: capacidades ejecutables
+
+- `set_execution_policy` impone edición de producción/tests, tests/builds y commit de forma independiente. Si se prohíben tests o builds, también se rechazan shells, scripts y runners opacos; un nombre de script no prueba qué ejecuta internamente.
+- `set_write_scope` fija `exactPaths`, `allowedDirectories`, `allowCreate`, `allowDelete`. El PLAN/slice actual intersecta ese scope. Un PLAN viejo nunca aporta permisos después de una revisión de requisitos.
+- Implementation usa `repo_read` y `source_edit`; replace/delete exigen el SHA retornado por la lectura para preservar ediciones concurrentes. No hay edit/view/grep/glob ni shell nativos. Para archivos nuevos, autorizar explícitamente allowCreate y el path/directorio.
+- `worker_exec` expone únicamente sistema filtrado, repo asignado y support roots explícitos. HOME/env/dev son privados y la red queda aislada por defecto. `networkPolicy=unrestricted` requiere la decisión explícita del usuario; `localhost` es loopback privado, nunca el loopback del host.
+- Todo source permanece readonly en `worker_exec`, incluso dentro de WRITE_SCOPE. Todo cambio usa `source_edit` con SHA previo y publicación atómica; un error `SOURCE_PUBLICATION_INDETERMINATE` exige releer antes de reintentar. No existen escrituras in-place desde comandos.
+- `worker_exec` acepta entry points instalados/verificados y argv directos. Bash/sh/Python/Node, wrappers, binarios del repo, mvnw/gradlew y scripts arbitrarios se rechazan incluso si runTests/runBuild=true. Usar Maven/Gradle instalados, npm test/run build/check, etc.; un build autorizado ejecuta código del proyecto transitivamente. `networkPolicy=unrestricted` también concede red a sus hijos, no implica una prohibición de deploy/Git transitivo.
+- `set_execution_policy(outputDirs=["target","module/target","build","dist"], caches=["maven","gradle","npm","go","cargo"])` prepara outputs privados descartables por comando y cachés privadas por tarea. No puede ocultar source tracked/untracked, metadata, aliases ni outputs solapados. No montar HOME/cachés del usuario. Outputs temporales no se persisten ni reaparecen en el próximo comando; agrupar compilación y validación en una invocación del toolchain.
+- DEC task-scoped sólo participa en contexto/routing/autoridad si coincide su requirementVersion; no resolver ni reusar DEC histórica tras revisar requisitos. `planningRequired` sobrevive a revisiones locales; si falta PLAN actual, hacer delta Scout/PLAN antes de implementar.
+- `artifact_read` de workers/Critic/Advisor sólo acepta packs/artefactos de su tarea y CODE_PROFILE global. Logs nuevos incorporan taskId.
+- `route_advisor` es one-shot. Sólo una DEC fresh `authorize_advisor_envelope`, cuyo answer JSON coincida exactamente con maxInvocations/maxTaskAiCredits/until, puede crear un envelope. No transformar una autorización puntual ni ampliar una consumida.
+- ROI y manifest separan históricos de deltas observados; snapshots legacy sin hashes no prueban autoría del worker. ART son inmutables; CHK identifica estado mutable. Diagnóstico/trace/usage no necesita token ni crea un nuevo turno.
+
+`source_edit(operation="replace", edits=[{oldText,newText}], expectedHash=...)` permite modificar archivos grandes sin expandir todo el contenido al modelo. Cada oldText debe coincidir una sola vez; una coincidencia ausente/ambigua falla sin escribir. Mantiene el SHA previo y las mismas guardas de policy/scope; los textos no tocados se conservan.

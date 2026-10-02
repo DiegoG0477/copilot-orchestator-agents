@@ -22,21 +22,21 @@ assert.equal(decomposition.slices.length, 1);
 assert.equal(decomposition.slices[0].recommendedProfile, "cheap");
 
 const cheapPlan = parsePremiumProbePlan(
-  'PREMIUM_PROBE_JSON: {"decision":"cheap_slices","reason":"work splits cleanly","sourcePackId":"VALID-abcd1234","slices":[{"key":"launcher","goal":"implement launcher","allowedPaths":["wrappers/soloist-audio/entrypoint.sh"],"targetSymbols":["entrypoint.sh"],"acceptanceCriteria":["starts correctly"],"recommendedProfile":"cheap"}],"defaultWork":null}'
+  'PREMIUM_PROBE_JSON: {"decision":"cheap_slices","reason":"work splits cleanly","sourcePackId":"VALID-abcd1234","revisionOfPlanId":null,"implementationReady":true,"coordinationRisk":null,"openDecisions":[],"externalEvidence":[],"slices":[{"key":"launcher","goal":"implement launcher","dependencies":[],"allowedPaths":["wrappers/soloist-audio/entrypoint.sh"],"targetSymbols":["entrypoint.sh"],"acceptanceCriteria":["starts correctly"],"doNotChange":[],"commitBucket":"","recommendedProfile":"cheap"}],"invalidatedSlices":[],"unchangedSlices":[],"defaultWork":null}'
 );
 assert.ok(cheapPlan);
 assert.equal(cheapPlan.decision, "cheap_slices");
 assert.equal(cheapPlan.slices.length, 1);
 
 const defaultPlan = parsePremiumProbePlan(
-  'PREMIUM_PROBE_JSON: {"decision":"default_required","reason":"security boundary is non-decomposable","sourcePackId":"VALID-abcd1234","slices":[],"defaultWork":{"targetSymbols":["isolation.go:Boundary"],"ownedPaths":["isolation.go"],"intendedSemanticChange":"define one atomic secret-isolation boundary","cheapLimitation":"splitting ownership would invalidate the security invariant"}}'
+  'PREMIUM_PROBE_JSON: {"decision":"default_required","reason":"security boundary is non-decomposable","sourcePackId":"VALID-abcd1234","revisionOfPlanId":null,"implementationReady":true,"coordinationRisk":null,"openDecisions":[],"externalEvidence":[],"slices":[],"invalidatedSlices":[],"unchangedSlices":[],"defaultWork":{"targetSymbols":["isolation.go:Boundary"],"ownedPaths":["isolation.go"],"intendedSemanticChange":"define one atomic secret-isolation boundary","cheapLimitation":"splitting ownership would invalidate the security invariant"}}'
 );
 assert.ok(defaultPlan);
 assert.equal(defaultPlan.decision, "default_required");
 assert.match(defaultPlan.defaultWork?.cheapLimitation || "", /security invariant/);
 
 assert.equal(parsePremiumProbePlan(
-  'PREMIUM_PROBE_JSON: {"decision":"default_required","reason":"broad","sourcePackId":"VALID-abcd1234","slices":[],"defaultWork":null}'
+  'PREMIUM_PROBE_JSON: {"decision":"default_required","reason":"broad","sourcePackId":"VALID-abcd1234","revisionOfPlanId":null,"implementationReady":false,"coordinationRisk":null,"openDecisions":[],"externalEvidence":[],"slices":[],"invalidatedSlices":[],"unchangedSlices":[],"defaultWork":null}'
 ), null);
 
 process.stdout.write("V4.5.1 routing contract smoke passed\n");

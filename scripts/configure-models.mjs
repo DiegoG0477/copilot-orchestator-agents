@@ -137,11 +137,13 @@ try {
 
   const out = {
     profiles: {
+      critic: { model: oldProfiles.critic?.model || validator.model, maxAiCredits: 30, targetAiCredits: softTarget("critic", 1.5) },
+      advisor: { model: oldProfiles.advisor?.model || premiumProbe.model, maxAiCredits: 30, targetAiCredits: softTarget("advisor", 3) },
       validator: { model: validator.model, maxAiCredits: budget("validator"), targetAiCredits: softTarget("validator", 8) },
       writer: { model: writer.model, maxAiCredits: budget("writer"), targetAiCredits: softTarget("writer", 6) },
       scout: { model: scout.model, maxAiCredits: budget("scout"), targetAiCredits: scoutTarget },
       cheap: { model: cheap.model, maxAiCredits: budget("cheap"), targetAiCredits: softTarget("cheap", 12), extensionAiCredits: Number(oldProfiles?.cheap?.extensionAiCredits) || 40 },
-      premium_probe: { model: premiumProbe.model, maxAiCredits: budget("premium_probe"), targetAiCredits: softTarget("premium_probe", 6) },
+      premium_probe: { model: premiumProbe.model, maxAiCredits: budget("premium_probe"), targetAiCredits: softTarget("premium_probe", 5) },
       default: { model: def.model, maxAiCredits: budget("default"), targetAiCredits: softTarget("default", 14), extensionAiCredits: Number(oldProfiles?.default?.extensionAiCredits) || 45 },
       deep: { model: deep.model, maxAiCredits: budget("deep"), targetAiCredits: softTarget("deep", 18), extensionAiCredits: Number(oldProfiles?.deep?.extensionAiCredits) || 50 },
       fallback: { model: fallback.model, maxAiCredits: budget("fallback"), extensionAiCredits: Number(oldProfiles?.fallback?.extensionAiCredits) || 45 },

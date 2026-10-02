@@ -1,0 +1,103 @@
+import { isUtf8 } from "node:buffer";
+import { createHash, randomUUID } from "node:crypto";
+import { constants } from "node:fs";
+import { open, unlink, mkdir, lstat, rename, link } from "node:fs/promises";
+import path from "node:path";
+import { defineTool } from "@github/copilot-sdk";
+import * as z from "zod/v4";
+import { assertWriteAllowed, resolveCapabilities, type CapabilitySource } from "./capabilities.js";
+import { serialized } from "./failures.js";
+import { makeContextReadTool } from "./readroots.js";
+const hash = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
+export async function guardedSourceEdit(repo: string, source: CapabilitySource, input: { path: string; content?: string; edits?: Array<{ oldText: string; newText: string }>; operation?: "replace" | "create" | "delete"; expectedHash?: string }) {
+  return serialized(`source:${path.resolve(repo)}`, async () => {
+    const caps = await resolveCapabilities(source), operation = input.operation ?? "replace";
+    const target = assertWriteAllowed(repo, input.path, caps, operation);
+    if (operation !== "delete" && input.content == null && !input.edits?.length) throw new Error("Source edit requires content or bounded literal edits");
+    if (input.edits && (operation !== "replace" || input.content != null || input.edits.length < 1 || input.edits.length > 64 || input.edits.some(e => !e.oldText || e.oldText.length > 32000 || typeof e.newText !== "string" || e.newText.length > 32000))) throw new Error("SOURCE_PATCH_INVALID: literal edits require replace, 1..64 nonempty bounded oldText/newText pairs, and no complete content");
+    if (operation !== "create" && !input.expectedHash) throw new Error("Source edit requires expectedHash from repo_read to prevent stale overwrite");
+    if (operation === "create") await mkdir(path.dirname(target), { recursive: true });
+    // Publish complete bytes from a sibling temporary file. The shared source
+    // mutex serializes cooperating edits; external same-UID check/rename races
+    // remain explicitly outside the optimistic CAS contract.
+    const readCurrent = async () => {
+      assertWriteAllowed(repo, input.path, caps, operation);
+      const file = await open(target, constants.O_RDONLY | constants.O_NOFOLLOW);
+      try {
+        const stat = await file.stat();
+        if (stat.size > 2 * 1024 * 1024 || !stat.isFile() || stat.nlink !== 1) throw new Error("SOURCE_PATCH_INVALID: requires bounded regular unaliased source");
+        const buffer = Buffer.alloc(2 * 1024 * 1024 + 1);
+        let length = 0;
+        while (length < buffer.length) { const { bytesRead } = await file.read(buffer, length, buffer.length - length, length); if (!bytesRead) break; length += bytesRead; }
+        if (length > 2 * 1024 * 1024) throw new Error("SOURCE_PATCH_INVALID: source grew beyond bounded edit limit");
+        const original = buffer.subarray(0, length);
+        const current = await lstat(target);
+        if (current.ino !== stat.ino || current.dev !== stat.dev || hash(original) !== input.expectedHash) throw new Error("SOURCE_CONFLICT: bytes/path changed since repo_read; preserve current file and reread");
+        return { stat, original };
+      } finally { await file.close(); }
+    };
+    const initial = operation === "create" ? null : await readCurrent();
+    let content = input.content;
+    if (input.edits) {
+      const original = initial!.original;
+      if (!isUtf8(original) || original.includes(0)) throw new Error("SOURCE_PATCH_INVALID: requires UTF-8 text file");
+      content = original.toString("utf8");
+      for (const edit of input.edits) {
+        const at = content.indexOf(edit.oldText);
+        if (at < 0 || content.indexOf(edit.oldText, at + 1) >= 0) throw new Error("SOURCE_PATCH_AMBIGUOUS: each oldText must match exactly once; preserve bytes and narrow the edit");
+        content = content.slice(0, at) + edit.newText + content.slice(at + edit.oldText.length);
+      }
+    }
+    const data = Buffer.from(content ?? "");
+    if (data.length > 2 * 1024 * 1024) throw new Error("SOURCE_PATCH_INVALID: result exceeds bounded source limit");
+    const directory = await open(path.dirname(target), constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
+    const temporary = path.join(path.dirname(target), `.orchestrator-source-${randomUUID()}.tmp`);
+    let staged = false, published = false;
+    try {
+      if (operation !== "delete") {
+        const file = await open(temporary, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
+        staged = true;
+        try {
+          await file.writeFile(data);
+          if (initial) await file.chown(initial.stat.uid, initial.stat.gid);
+          await file.chmod(initial ? initial.stat.mode & 0o7777 : 0o644);
+          await file.sync();
+        } finally { await file.close(); }
+      }
+      const currentCaps = await resolveCapabilities(source);
+      if (caps.requirementVersion && currentCaps.requirementVersion !== caps.requirementVersion) throw new Error("SOURCE_CONFLICT: task requirements changed during edit");
+      assertWriteAllowed(repo, input.path, currentCaps, operation);
+      if (initial) {
+        const current = await readCurrent();
+        if (current.stat.ino !== initial.stat.ino || current.stat.dev !== initial.stat.dev) throw new Error("SOURCE_CONFLICT: target inode replaced; preserve current file");
+      }
+      if (operation === "delete") await unlink(target);
+      else if (operation === "create") {
+        // Exclusive atomic publication; rename would overwrite another creator.
+        try { await link(temporary, target); } catch(e: any) { if(e.code === "EEXIST") throw new Error("SOURCE_CONFLICT: another creator published this path"); throw e; }
+        published = true;
+        await unlink(temporary); staged = false;
+      } else { await rename(temporary, target); staged = false; }
+      published = true;
+      await directory.sync();
+      return { path: input.path, operation, sha256: operation === "delete" ? null : hash(data), bytes: data.length, publication: "atomic", durability: "file-and-directory-fsync" };
+    } catch(e) {
+      if (published) throw new Error(`SOURCE_PUBLICATION_INDETERMINATE: complete change published but durability acknowledgement failed; reread before retry. ${e instanceof Error ? e.message : e}`);
+      throw e;
+    } finally {
+      if (staged) await unlink(temporary).catch(() => {});
+      await directory.close();
+    }
+  });
+}
+export function makeSourceEditTool(repo: string, source: CapabilitySource) {
+  return defineTool("source_edit", { description: "Edit only current policy/WRITE_SCOPE source files. Read with repo_read first and pass expectedHash for replace/delete. Use edits=[{oldText,newText}] to preserve the rest of a large file; each oldText must match exactly once. Creation/deletion require explicit scope authority. No native edit/shell bypass.", parameters: z.object({ path: z.string(), operation: z.enum(["replace", "create", "delete"]).default("replace"), expectedHash: z.string().optional(), content: z.string().max(1024*1024).optional(), edits: z.array(z.object({ oldText: z.string().min(1).max(32000), newText: z.string().max(32000) })).min(1).max(64).optional() }), handler: input => guardedSourceEdit(repo, source, input) });
+}
+export function makeRepoReadTool(repo: string) {
+  const delegate = makeContextReadTool([{id:"repo",path:path.resolve(repo),kind:"directory"}]);
+  return defineTool("repo_read", { description: "Bounded read/list/grep within the assigned repository. Symlinks cannot escape; read returns sha256 for source_edit. Host paths are unavailable.", parameters: z.object({ operation: z.enum(["read", "list", "grep"]), path: z.string().optional(), pattern: z.string().optional(), maxLines: z.number().int().min(10).max(1200).default(300) }), handler: async input => {
+    if (/(?:^|\/)(?:\.git|\.orchestrator)(?:\/|$)/.test(path.posix.normalize(input.path ?? "."))) throw new Error("READ_SCOPE_DENIED: protected metadata");
+    const result = await (delegate as any).handler({ ...input, root:"repo" }, {});
+    return result;
+  } });
+}

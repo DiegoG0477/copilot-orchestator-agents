@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, readdir, writeFile, appendFile, stat } from "node:fs/promises";
+import { mkdir, readFile, readdir, writeFile, appendFile, stat, rename } from "node:fs/promises";
 import path from "node:path";
+import { recordFailure, parseStopScope, serialized } from "./failures.js";
 
 export type TaskStatus = "planned" | "active" | "blocked" | "completed" | "cancelled";
 export type TaskWorkKind = "investigation" | "validation" | "documentation" | "implementation" | "mixed";
@@ -23,6 +24,7 @@ export type DecisionCategory =
   | "other";
 
 export type DecisionRequest = {
+  requirementVersion?: number;
   id: string;
   taskId?: string | null;
   category: DecisionCategory;
@@ -33,10 +35,11 @@ export type DecisionRequest = {
   sourceWorkerSessionId?: string | null;
   requiresFreshUserReply?: boolean;
   freshUserReplyConfirmed?: boolean;
-  persistHint?: "decision" | "constraint" | "preference" | "scope_approval" | "none";
+  persistHint?: "decision" | "constraint" | "preference" | "none";
   status: "pending" | "resolved" | "cancelled";
   answer?: string | null;
   resolutionCode?: string | null;
+  consumedAt?: string | null;
   createdAt: string;
   resolvedAt?: string | null;
 };
@@ -69,6 +72,7 @@ export type RequirementRevision = {
 };
 
 export type ValidationAuthorization = {
+  requirementVersion?: number;
   enabled: boolean;
   maxTaskAiCredits: number;
   capabilities: Array<"readonly" | "focused_tests" | "docker_readonly">;
@@ -77,6 +81,7 @@ export type ValidationAuthorization = {
 };
 
 export type RolloverAuthorization = {
+  requirementVersion?: number;
   enabled: boolean;
   profile: "cheap";
   maxRollovers: number;
@@ -88,7 +93,53 @@ export type RolloverAuthorization = {
   consumedRollovers: number;
 };
 
+export type PremiumExecutionAuthorization = {
+  requirementVersion?: number;
+  enabled: boolean;
+  planId: string;
+  profile: "default";
+  maxDefaultLanes: number;
+  maxAiCredits: number;
+  until: string;
+  note: string;
+  grantedAt: string;
+  decisionId: string;
+  consumedLanes: number;
+};
+
+export type PlanSliceCompletion = {
+  planId: string;
+  sliceKey: string;
+  validationPackId: string;
+  completedAt: string;
+};
+
+
+export type WriteScope = {
+  exactPaths: string[]; allowedDirectories: string[]; allowCreate: boolean; allowDelete: boolean;
+};
+
+export type TaskExecutionPolicy = {
+  requirementVersion?: number;
+  networkPolicy?: "none" | "localhost" | "unrestricted";
+  outputDirs?: string[];
+  caches?: Array<"maven" | "gradle" | "npm" | "go" | "cargo">;
+  editProduction: boolean;
+  editTests: boolean;
+  runTests: boolean;
+  runBuild: boolean;
+  commit: boolean;
+  note?: string | null;
+  updatedAt: string;
+};
+
+
 export type TaskState = {
+  advisorAuthorization?: {
+    requirementVersion?: number;
+    enabled: boolean; maxInvocations: number; maxTaskAiCredits: number; until: string;
+    note: string; decisionId: string; grantedAt: string;
+  } | null;
   id: string;
   title: string;
   goal: string;
@@ -112,11 +163,19 @@ export type TaskState = {
   latestValidationPackId?: string | null;
   validationAuthorization?: ValidationAuthorization | null;
   rolloverAuthorization?: RolloverAuthorization | null;
+  premiumExecutionAuthorization?: PremiumExecutionAuthorization | null;
   latestPremiumProbePackId?: string | null;
+  completedPlanSlices?: PlanSliceCompletion[];
+  planningRequired?: boolean;
+  planRevisionRequired?: boolean;
+  executionPolicy?: TaskExecutionPolicy | null;
+  writeScope?: WriteScope | null;
   supportingReadRoots?: string[];
 };
 
 export type WorkerState = {
+  contextAiCreditsSpent?: number;
+  recoveredFromSessionId?: string | null;
   sessionId: string;
   taskId?: string | null;
   repo: string;
@@ -130,12 +189,14 @@ export type WorkerState = {
   lastCredits?: number | null;
   lastRunId?: string | null;
   ownerInstanceId?: string | null;
-  role?: "scout" | "validator" | "writer" | "planner" | "implementation" | "reviewer";
+  role?: "scout" | "validator" | "writer" | "planner" | "implementation" | "reviewer" | "critic" | "advisor";
   allowedPaths?: string[];
   validatorCapabilities?: Array<"readonly" | "focused_tests" | "docker_readonly">;
   plugins?: string[];
   readRoots?: string[];
   allowShell?: boolean;
+  planId?: string | null;
+  planSliceKey?: string | null;
   escalationContract?: {
     sourcePackId: string;
     targetSymbols: string[];
@@ -193,7 +254,9 @@ async function exists(file: string) {
 }
 
 async function writeJson(file: string, value: unknown) {
-  await writeFile(file, JSON.stringify(value, null, 2) + "\n", "utf8");
+  const temporary = `${file}.${randomUUID()}.tmp`;
+  await writeFile(temporary, JSON.stringify(value, null, 2) + "\n", "utf8");
+  await rename(temporary, file);
 }
 
 async function readJson<T>(file: string): Promise<T> {
@@ -255,7 +318,7 @@ export async function listTasks(workspace?: string): Promise<TaskState[]> {
   const p = await ensureStateDirs(workspace);
   const files = (await readdir(p.tasks)).filter((f) => f.endsWith(".json")).sort();
   const out: TaskState[] = [];
-  for (const file of files) out.push(await readJson<TaskState>(path.join(p.tasks, file)));
+  for (const file of files) { const task = await loadTask(workspace, file.slice(0,-5)); if (task) out.push(task); }
   return out;
 }
 
@@ -396,7 +459,7 @@ async function appendTaskEvent(workspace: string | undefined, event: Record<stri
   await appendFile(p.taskEvents, JSON.stringify({ at: now(), ...event }) + "\n", "utf8");
 }
 
-export async function createTask(input: {
+async function createTaskInternal(input: {
   workspace?: string;
   id?: string;
   title: string;
@@ -407,30 +470,54 @@ export async function createTask(input: {
   constraints?: string[];
   approvedScopeChanges?: string[];
   supportingReadRoots?: string[];
+  executionPolicy?: TaskExecutionPolicy | null;
+  writeScope?: WriteScope | null;
   objectiveKey?: string;
   workKind?: TaskWorkKind;
 }) {
   const sprint = await loadSprint(input.workspace);
   if (!sprint) throw new Error("No active sprint. Call ensure_sprint first.");
+
+  const objectiveKey = input.objectiveKey?.trim().toLowerCase() || "";
+  if (objectiveKey && !input.id) {
+    const existing = (await listTasks(input.workspace)).find((task) =>
+      (task.objectiveKey || "").trim().toLowerCase() === objectiveKey &&
+      task.status !== "cancelled"
+    );
+    if (existing) {
+      await appendTaskEvent(input.workspace, {
+        type: "task.reused",
+        taskId: existing.id,
+        objectiveKey,
+        requestedTitle: input.title,
+      });
+      return existing;
+    }
+  }
+
   const id = input.id || await nextTaskId(input.workspace, sprint.projectKey);
   const task: TaskState = {
     id,
     title: input.title,
     goal: input.goal,
-    objectiveKey: input.objectiveKey?.trim() || null,
+    objectiveKey: objectiveKey || null,
     workKind: input.workKind || "mixed",
     repo: input.repo ? path.resolve(input.repo) : null,
     status: input.status || "planned",
     acceptanceCriteria: input.acceptanceCriteria || [],
     requirementVersion: 1,
+    planningRequired: false,
     requirementHistory: [],
     constraints: input.constraints || [],
     approvedScopeChanges: input.approvedScopeChanges || [],
+    executionPolicy: input.executionPolicy ?? null,
+    writeScope: input.writeScope ?? null,
     supportingReadRoots: [...new Set((input.supportingReadRoots || []).map((x) => path.resolve(x)))],
     baselineSnapshotId: null,
     createdAt: now(),
     updatedAt: now(),
     workerSessions: [],
+    completedPlanSlices: [],
     latestResult: null,
     latestCredits: null,
     blockedReason: null,
@@ -451,6 +538,8 @@ export async function startObjective(input: {
   workKind?: TaskWorkKind;
   acceptanceCriteria?: string[];
   constraints?: string[];
+  executionPolicy?: TaskExecutionPolicy | null;
+  writeScope?: WriteScope | null;
   supportingReadRoots?: string[];
 }) {
   const sprint = await loadSprint(input.workspace);
@@ -479,6 +568,8 @@ export async function startObjective(input: {
     status: "active",
     acceptanceCriteria: input.acceptanceCriteria || [],
     constraints: input.constraints || [],
+    executionPolicy: input.executionPolicy ?? null,
+    writeScope: input.writeScope ?? null,
     supportingReadRoots: input.supportingReadRoots || [],
     objectiveKey: key,
     workKind: input.workKind || "mixed",
@@ -502,10 +593,18 @@ export async function loadTask(workspace: string | undefined, id: string) {
   const p = statePaths(workspace);
   const file = path.join(p.tasks, `${id}.json`);
   if (!(await exists(file))) return null;
-  return readJson<TaskState>(file);
+  const task = await readJson<TaskState>(file);
+  // Legacy records infer the durable classification from historical pointers;
+  // freshness of their detailed evidence is intentionally irrelevant here.
+  if (task.planningRequired === undefined) {
+    const evidence = task.latestEvidencePackId ? await loadEvidencePack(workspace, task.latestEvidencePackId) : null;
+    task.planningRequired = Boolean(task.latestPremiumProbePackId || task.planRevisionRequired || evidence?.coordinationRisk?.requiresPlanning);
+  }
+  return task;
 }
 
-export async function updateTask(input: {
+async function updateTaskInternal(input: {
+  advisorAuthorization?: TaskState["advisorAuthorization"];
   workspace?: string;
   id: string;
   status?: TaskStatus;
@@ -527,13 +626,20 @@ export async function updateTask(input: {
   requirementRevisionSummary?: string;
   validationAuthorization?: ValidationAuthorization | null;
   rolloverAuthorization?: RolloverAuthorization | null;
+  premiumExecutionAuthorization?: PremiumExecutionAuthorization | null;
   latestPremiumProbePackId?: string | null;
+  completedPlanSlices?: PlanSliceCompletion[];
+  planningRequired?: boolean;
+  planRevisionRequired?: boolean;
+  executionPolicy?: TaskExecutionPolicy | null;
+  writeScope?: WriteScope | null;
   supportingReadRootsToAdd?: string[];
   supportingReadRootsToRemove?: string[];
 }) {
   const task = await loadTask(input.workspace, input.id);
   if (!task) throw new Error(`Unknown task ${input.id}`);
   if (input.status !== undefined) task.status = input.status;
+  if (input.advisorAuthorization !== undefined) task.advisorAuthorization = input.advisorAuthorization;
   if (input.goal !== undefined || input.acceptanceCriteriaReplace !== undefined) {
     const summary = input.requirementRevisionSummary?.trim();
     if (!summary) throw new Error("Requirement changes require requirementRevisionSummary so superseded criteria remain auditable.");
@@ -545,6 +651,7 @@ export async function updateTask(input: {
       previousAcceptanceCriteria: [...task.acceptanceCriteria],
     });
     task.requirementVersion = (task.requirementVersion || 1) + 1;
+    if (task.planningRequired) task.planRevisionRequired = true;
     if (input.goal !== undefined) task.goal = input.goal;
     if (input.acceptanceCriteriaReplace !== undefined) task.acceptanceCriteria = [...input.acceptanceCriteriaReplace];
   }
@@ -566,13 +673,20 @@ export async function updateTask(input: {
   const removeApprovals = new Set((input.approvedScopeChangesToRemove || []).map((x) => x.trim()).filter(Boolean));
   if (removeApprovals.size) task.approvedScopeChanges = task.approvedScopeChanges.filter((x) => !removeApprovals.has(x));
   if (input.baselineSnapshotId !== undefined) task.baselineSnapshotId = input.baselineSnapshotId;
-  if (input.latestEvidencePackId !== undefined) task.latestEvidencePackId = input.latestEvidencePackId;
-  if (input.latestValidationPackId !== undefined) task.latestValidationPackId = input.latestValidationPackId;
+  if (input.latestEvidencePackId !== undefined && (!input.latestEvidencePackId || packIsCurrent(await loadEvidencePack(input.workspace, input.latestEvidencePackId), task))) task.latestEvidencePackId = input.latestEvidencePackId;
+  if (input.latestValidationPackId !== undefined && (!input.latestValidationPackId || packIsCurrent(await loadValidationPack(input.workspace, input.latestValidationPackId), task))) task.latestValidationPackId = input.latestValidationPackId;
   if (input.objectiveKey !== undefined) task.objectiveKey = input.objectiveKey?.trim() || null;
   if (input.workKind !== undefined) task.workKind = input.workKind;
   if (input.validationAuthorization !== undefined) task.validationAuthorization = input.validationAuthorization;
   if (input.rolloverAuthorization !== undefined) task.rolloverAuthorization = input.rolloverAuthorization;
-  if (input.latestPremiumProbePackId !== undefined) task.latestPremiumProbePackId = input.latestPremiumProbePackId;
+  if (input.premiumExecutionAuthorization !== undefined) task.premiumExecutionAuthorization = input.premiumExecutionAuthorization;
+  if (input.latestPremiumProbePackId !== undefined && (!input.latestPremiumProbePackId || packIsCurrent(await loadPremiumProbePack(input.workspace, input.latestPremiumProbePackId), task))) task.latestPremiumProbePackId = input.latestPremiumProbePackId;
+  if (input.completedPlanSlices !== undefined) task.completedPlanSlices = input.completedPlanSlices;
+  // Classification is monotonic; detailed packs may expire without downgrading it.
+  if (input.planningRequired) task.planningRequired = true;
+  if (input.planRevisionRequired !== undefined) task.planRevisionRequired = input.planRevisionRequired || Boolean(task.planningRequired && (input.goal !== undefined || input.acceptanceCriteriaReplace !== undefined));
+  if (input.executionPolicy !== undefined) task.executionPolicy = input.executionPolicy;
+  if (input.writeScope !== undefined) task.writeScope = input.writeScope;
   task.supportingReadRoots ||= [];
   for (const root of input.supportingReadRootsToAdd || []) {
     const value = path.resolve(root);
@@ -589,7 +703,7 @@ export async function updateTask(input: {
   return task;
 }
 
-export async function upsertWorker(workspace: string | undefined, worker: WorkerState) {
+async function upsertWorkerInternal(workspace: string | undefined, worker: WorkerState) {
   const p = await ensureStateDirs(workspace);
   const file = await readJson<WorkersFile>(p.workers);
   const index = file.workers.findIndex((w) => w.sessionId === worker.sessionId);
@@ -606,12 +720,15 @@ export async function listWorkers(workspace?: string) {
 
 export async function saveEvidencePack(workspace: string | undefined, input: {
   taskId: string;
+  requirementVersion?: number;
   sessionId: string;
   model: string;
   profile: string;
   content: string;
   usage?: Record<string, unknown> | null;
   recommendedAction?: "stop" | "writer" | "validator" | "default" | "deep" | "user_decision" | "unknown";
+  coordinationRisk?: Record<string, unknown> | null;
+  decisionFallback?: Record<string, unknown> | null;
 }) {
   const p = await ensureStateDirs(workspace);
   const evidenceId = `EVID-${randomUUID().slice(0, 8)}`;
@@ -620,6 +737,7 @@ export async function saveEvidencePack(workspace: string | undefined, input: {
     schemaVersion: 1,
     id: evidenceId,
     taskId: input.taskId,
+    requirementVersion: input.requirementVersion ?? (await loadTask(workspace, input.taskId))?.requirementVersion ?? 1,
     sessionId: input.sessionId,
     model: input.model,
     profile: input.profile,
@@ -627,9 +745,11 @@ export async function saveEvidencePack(workspace: string | undefined, input: {
     content: input.content,
     usage: input.usage ?? null,
     recommendedAction: input.recommendedAction || "unknown",
+    coordinationRisk: input.coordinationRisk ?? null,
+    decisionFallback: input.decisionFallback ?? null,
   };
   await writeJson(path.join(p.evidence, `${evidenceId}.json`), value);
-  await updateTask({ workspace, id: input.taskId, latestEvidencePackId: evidenceId });
+  if ((await loadTask(workspace, input.taskId))?.requirementVersion === value.requirementVersion) await updateTask({ workspace, id: input.taskId, latestEvidencePackId: evidenceId, ...(value.coordinationRisk?.requiresPlanning ? { planningRequired: true } : {}) });
   return value;
 }
 
@@ -649,7 +769,7 @@ export async function latestEvidencePackForTask(workspace: string | undefined, t
 export type GitOperationReceipt = {
   id: string;
   taskId?: string | null;
-  kind: "prepare_commit" | "commit" | "tag" | "push";
+  kind: "prepare_commit" | "commit" | "tag" | "push" | "history";
   repo: string;
   createdAt: string;
   data: Record<string, unknown>;
@@ -694,6 +814,10 @@ export async function saveValidationPack(workspace: string | undefined, input: {
   failure?: Record<string, unknown> | null;
   decomposition?: Record<string, unknown> | null;
   repeatedFailureCount?: number;
+  stopScope?: Record<string, unknown> | null;
+  planId?: string | null;
+  planSliceKey?: string | null;
+  requirementVersion?: number;
   priorValidationPackId?: string | null;
   finalCoverage?: {
     requirementVersion: number;
@@ -709,6 +833,7 @@ export async function saveValidationPack(workspace: string | undefined, input: {
   const p = await ensureStateDirs(workspace);
   const validationId = `VALID-${randomUUID().slice(0, 8)}`;
   const createdAt = now();
+  const requirementVersion = input.requirementVersion ?? (await loadTask(workspace, input.taskId))?.requirementVersion ?? 1;
   const value = {
     schemaVersion: 1,
     id: validationId,
@@ -723,11 +848,16 @@ export async function saveValidationPack(workspace: string | undefined, input: {
     failure: input.failure ?? null,
     decomposition: input.decomposition ?? null,
     repeatedFailureCount: input.repeatedFailureCount ?? 0,
+    stopScope: input.stopScope ?? parseStopScope(input.content),
+    planId: input.planId ?? null,
+    planSliceKey: input.planSliceKey ?? null,
+    requirementVersion,
+    failureRecord: await recordFailure(workspace, input.taskId, input.failure ? { ...input.failure, requirementVersion } : null, validationId, !input.failure && input.finalCoverage?.requirementVersion === requirementVersion && (!!input.finalCoverage?.criteria.length && input.finalCoverage.criteria.every(c => c.status === "pass")), requirementVersion),
     priorValidationPackId: input.priorValidationPackId ?? null,
     finalCoverage: input.finalCoverage ?? null,
   };
   await writeJson(path.join(p.validations, `${validationId}.json`), value);
-  await updateTask({ workspace, id: input.taskId, latestValidationPackId: validationId });
+  if ((await loadTask(workspace, input.taskId))?.requirementVersion === value.requirementVersion) await updateTask({ workspace, id: input.taskId, latestValidationPackId: validationId });
   return value;
 }
 
@@ -752,6 +882,9 @@ export async function savePremiumProbePack(workspace: string | undefined, input:
   usage?: Record<string, unknown> | null;
   sourcePackId: string;
   plan: Record<string, unknown>;
+  planningMode?: "preimplementation" | "escalation" | "delta";
+  revisionOfPlanId?: string | null;
+  requirementVersion?: number | null;
 }) {
   const p = await ensureStateDirs(workspace);
   const planId = `PLAN-${randomUUID().slice(0, 8)}`;
@@ -767,10 +900,13 @@ export async function savePremiumProbePack(workspace: string | undefined, input:
     content: input.content,
     usage: input.usage ?? null,
     sourcePackId: input.sourcePackId,
+    planningMode: input.planningMode || "escalation",
+    revisionOfPlanId: input.revisionOfPlanId ?? null,
+    requirementVersion: input.requirementVersion ?? (await loadTask(workspace, input.taskId))?.requirementVersion ?? 1,
     plan: input.plan,
   };
   await writeJson(path.join(p.premiumPlans, `${planId}.json`), value);
-  await updateTask({ workspace, id: input.taskId, latestPremiumProbePackId: planId });
+  if ((await loadTask(workspace, input.taskId))?.requirementVersion === value.requirementVersion) await updateTask({ workspace, id: input.taskId, latestPremiumProbePackId: planId, planningRequired: true, planRevisionRequired: false });
   return value;
 }
 
@@ -790,7 +926,9 @@ export async function latestPremiumProbePackForTask(workspace: string | undefine
 export async function saveRun(workspace: string | undefined, value: Record<string, unknown>) {
   const p = await ensureStateDirs(workspace);
   const runId = String(value.runId || `run-${randomUUID()}`);
-  await writeJson(path.join(p.runs, `${runId}.json`), { ...value, runId });
+  const progress = await (await import("./progress.js")).completeRunProgress(workspace, value);
+  const turn = (await import("./turns.js")).currentWorkTurn();
+  await writeJson(path.join(p.runs, `${runId}.json`), { ...value, ...(progress ? { progress } : {}), ...(turn ? { turnToken: turn.turnToken, client: turn.client } : {}), runId });
   return runId;
 }
 
@@ -829,7 +967,7 @@ export async function sprintContext(workspace?: string) {
     decisions: sprint.decisions.slice(-20),
     constraints: (sprint.constraints || []).slice(-20),
     preferences: (sprint.preferences || []).slice(-20),
-    pendingDecisions: (sprint.pendingDecisions || []).filter((d) => d.status === "pending").slice(-12),
+    pendingDecisions: (sprint.pendingDecisions || []).filter((d) => d.status === "pending" && (!d.taskId || tasks.some(t => decisionIsCurrent(d, t)))).slice(-12),
     active: active.map((t) => ({
       id: t.id,
       title: t.title,
@@ -840,9 +978,15 @@ export async function sprintContext(workspace?: string) {
       status: t.status,
       acceptanceCriteria: t.acceptanceCriteria,
       requirementVersion: t.requirementVersion || 1,
+      advisorAuthorization: t.advisorAuthorization || null,
       validationAuthorization: t.validationAuthorization || null,
       rolloverAuthorization: t.rolloverAuthorization || null,
+      premiumExecutionAuthorization: t.premiumExecutionAuthorization || null,
       latestPremiumProbePackId: t.latestPremiumProbePackId || null,
+      completedPlanSlices: t.completedPlanSlices || [],
+      planningRequired: Boolean(t.planningRequired),
+      planRevisionRequired: Boolean(t.planRevisionRequired),
+      executionPolicy: t.executionPolicy || null,
       constraints: t.constraints || [],
       approvedScopeChanges: t.approvedScopeChanges || [],
       baselineSnapshotId: t.baselineSnapshotId || null,
@@ -851,14 +995,14 @@ export async function sprintContext(workspace?: string) {
       workerSessions: t.workerSessions,
       latestResult: t.latestResult,
     })),
-    blocked: blocked.map((t) => ({ id: t.id, objectiveKey: t.objectiveKey || null, workKind: t.workKind || "mixed", title: t.title, requirementVersion: t.requirementVersion || 1, validationAuthorization: t.validationAuthorization || null, rolloverAuthorization: t.rolloverAuthorization || null, latestPremiumProbePackId: t.latestPremiumProbePackId || null, reason: t.blockedReason })),
+    blocked: blocked.map((t) => ({ id: t.id, objectiveKey: t.objectiveKey || null, workKind: t.workKind || "mixed", title: t.title, requirementVersion: t.requirementVersion || 1, validationAuthorization: t.validationAuthorization || null, rolloverAuthorization: t.rolloverAuthorization || null, premiumExecutionAuthorization: t.premiumExecutionAuthorization || null, latestPremiumProbePackId: t.latestPremiumProbePackId || null, completedPlanSlices: t.completedPlanSlices || [], planRevisionRequired: Boolean(t.planRevisionRequired), executionPolicy: t.executionPolicy || null, reason: t.blockedReason })),
     recentlyCompleted: completed.map((t) => ({ id: t.id, objectiveKey: t.objectiveKey || null, workKind: t.workKind || "mixed", title: t.title, requirementVersion: t.requirementVersion || 1, latestValidationPackId: t.latestValidationPackId || null, latestResult: t.latestResult, latestCredits: t.latestCredits })),
     supervisorBindings: sprint.supervisorBindings.slice(-8),
   };
 }
 
 
-export async function requestDecision(input: {
+async function requestDecisionInternal(input: {
   workspace?: string;
   taskId?: string;
   category: DecisionCategory;
@@ -874,15 +1018,18 @@ export async function requestDecision(input: {
   if (!sprint) throw new Error("No active sprint. Call ensure_sprint first.");
   sprint.pendingDecisions ||= [];
 
+  const task = input.taskId ? await loadTask(input.workspace, input.taskId) : null;
+  if (input.taskId && !task) throw new Error(`Unknown task ${input.taskId}`);
   const normalizedQuestion = input.question.trim();
   const duplicate = sprint.pendingDecisions.find(
-    (d) => d.status === "pending" && d.taskId === (input.taskId ?? null) && d.question === normalizedQuestion,
+    (d) => d.status === "pending" && d.taskId === (input.taskId ?? null) && d.question === normalizedQuestion && (!task || decisionIsCurrent(d, task)),
   );
   if (duplicate) return duplicate;
 
   const decision: DecisionRequest = {
     id: `DEC-${randomUUID().slice(0, 8)}`,
     taskId: input.taskId ?? null,
+    requirementVersion: task ? task.requirementVersion || 1 : undefined,
     category: input.category,
     question: normalizedQuestion,
     options: (input.options || []).map((x) => x.trim()).filter(Boolean),
@@ -901,11 +1048,11 @@ export async function requestDecision(input: {
   return decision;
 }
 
-export async function resolveDecision(input: {
+async function resolveDecisionInternal(input: {
   workspace?: string;
   decisionId: string;
   answer: string;
-  persistAs?: "decision" | "constraint" | "preference" | "scope_approval" | "none";
+  persistAs?: "decision" | "constraint" | "preference" | "none";
   persistedText?: string;
   resolutionCode?: string;
   freshUserReply?: boolean;
@@ -918,6 +1065,10 @@ export async function resolveDecision(input: {
 
   const decision = sprint.pendingDecisions.find((d) => d.id === input.decisionId);
   if (!decision) throw new Error(`Unknown decision ${input.decisionId}`);
+  if (decision.taskId) {
+    const task = await loadTask(input.workspace, decision.taskId);
+    if (!task || !decisionIsCurrent(decision, task)) throw new Error("DECISION_STALE: decision belongs to superseded requirements; request a current decision");
+  }
   if (decision.status !== "pending") throw new Error(`Decision ${decision.id} is already ${decision.status}`);
   if (decision.requiresFreshUserReply && input.freshUserReply !== true) {
     throw new Error(`Decision ${decision.id} requires a fresh user reply. Do not self-resolve from an earlier/general authorization. Present the decision to the user, wait for a new user message, then call resolve_decision with freshUserReply=true and the user's answer.`);
@@ -938,10 +1089,73 @@ export async function resolveDecision(input: {
 
   await saveSprint(input.workspace, sprint);
 
-  if (text && persistAs === "scope_approval") {
-    if (!decision.taskId) throw new Error("A scope approval decision must be associated with a task.");
-    await updateTask({ workspace: input.workspace, id: decision.taskId, approvedScopeChangesToAdd: [text], status: "active", blockedReason: null });
-  }
-
   return { decision, persistedAs: persistAs, persistedText: text || null };
+}
+
+export async function upsertWorker(workspace: string | undefined, worker: WorkerState) { return serialized(`workers:${resolveWorkspace(workspace)}`, () => upsertWorkerInternal(workspace, worker)); }
+
+export async function createTask(input: Parameters<typeof createTaskInternal>[0]) { return serialized(`tasks:${resolveWorkspace(input.workspace)}`, () => createTaskInternal(input)); }
+
+export async function updateTask(input: Parameters<typeof updateTaskInternal>[0]) { return serialized(`task:${resolveWorkspace(input.workspace)}:${input.id}`, () => updateTaskInternal(input)); }
+
+export function packIsCurrent(pack: any, task: TaskState): pack is Record<string, any> {
+  return !!pack && pack.taskId === task.id && (pack.requirementVersion ?? 1) === (task.requirementVersion || 1);
+}
+export async function latestCurrentPackForTask(workspace: string | undefined, kind: "EVID" | "VALID" | "PLAN", taskOrId: TaskState | string) {
+  const task = typeof taskOrId === "string" ? await loadTask(workspace, taskOrId) : taskOrId;
+  if (!task) return null;
+  const pack = kind === "EVID" ? await latestEvidencePackForTask(workspace, task.id) : kind === "VALID" ? await latestValidationPackForTask(workspace, task.id) : await latestPremiumProbePackForTask(workspace, task.id);
+  return packIsCurrent(pack, task) ? pack : null;
+}
+
+// Global materialized constraints/preferences survive revisions; historical task
+// decisions remain auditable, but never grant current authority.
+export function decisionIsCurrent(decision: any, task: Pick<TaskState, "id" | "requirementVersion">): boolean {
+  return !!decision && decision.taskId === task.id && (decision.requirementVersion ?? 1) === (task.requirementVersion || 1);
+}
+
+export async function requestDecision(input: Parameters<typeof requestDecisionInternal>[0]) {
+  return serialized(`decisions:${resolveWorkspace(input.workspace)}`, () => input.taskId
+    ? serialized(`task:${resolveWorkspace(input.workspace)}:${input.taskId}`, () => requestDecisionInternal(input)) : requestDecisionInternal(input));
+}
+export async function resolveDecision(input: Parameters<typeof resolveDecisionInternal>[0]) {
+  return serialized(`decisions:${resolveWorkspace(input.workspace)}`, async () => {
+    const decision = (await loadSprint(input.workspace))?.pendingDecisions?.find(d => d.id === input.decisionId);
+    return decision?.taskId ? serialized(`task:${resolveWorkspace(input.workspace)}:${decision.taskId}`, () => resolveDecisionInternal(input)) : resolveDecisionInternal(input);
+  });
+}
+
+/** Consume one fresh DEC whose answer is exactly the structured grant requested by a capability mutation. */
+export async function consumeFreshAuthorizationDecision(input: {
+  workspace?: string;
+  taskId: string;
+  decisionId: string;
+  category: DecisionCategory;
+  resolutionCode: string;
+  expectedAnswer: Record<string, unknown>;
+}) {
+  return serialized(`decisions:${resolveWorkspace(input.workspace)}`, () => serialized(`task:${resolveWorkspace(input.workspace)}:${input.taskId}`, async () => {
+    const sprint = await loadSprint(input.workspace);
+    const task = await loadTask(input.workspace, input.taskId);
+    if (!sprint || !task) throw new Error("AUTHORIZATION_DENIED: current sprint/task is unavailable");
+    const decision = sprint.pendingDecisions?.find((d) => d.id === input.decisionId);
+    if (!decision || decision.status !== "resolved" || decision.taskId !== input.taskId || !decisionIsCurrent(decision, task) ||
+      decision.category !== input.category || decision.resolutionCode !== input.resolutionCode ||
+      decision.requiresFreshUserReply !== true || decision.freshUserReplyConfirmed !== true || decision.consumedAt) {
+      throw new Error("AUTHORIZATION_DENIED: requires one unused, current, fresh user decision of the exact category and resolution code");
+    }
+    let answer: unknown;
+    try { answer = JSON.parse(decision.answer || ""); } catch { throw new Error("AUTHORIZATION_DENIED: decision answer must be exact structured JSON"); }
+    const canonicalJson = (value: unknown): string => {
+      if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+      if (value && typeof value === "object") return `{${Object.keys(value as Record<string, unknown>).sort().map((key) => `${JSON.stringify(key)}:${canonicalJson((value as Record<string, unknown>)[key])}`).join(",")}}`;
+      return JSON.stringify(value);
+    };
+    if (canonicalJson(answer) !== canonicalJson(input.expectedAnswer)) {
+      throw new Error("AUTHORIZATION_DENIED: decision answer does not exactly match the requested capability and bounds");
+    }
+    decision.consumedAt = now();
+    await saveSprint(input.workspace, sprint);
+    return decision;
+  }));
 }

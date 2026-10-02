@@ -1,6 +1,307 @@
-# Copilot Orchestrator V4.5.1
+# Copilot Orchestrator V5-alpha.2
+
 
 A technology-agnostic MCP control plane for delegating coding work from a lightweight supervisor (Antigravity or Codex) to autonomous GitHub Copilot workers.
+
+## V5-alpha.2 / 1.5.2 — segunda revisión de seguridad y ejecución
+
+Cierra wrappers genéricos de comandos y DEC stale. Source es readonly en exec; `source_edit` publica bytes completos con SHA previo. Los builds pueden usar outputDirs privados descartables y cachés por tarea, manteniendo planningRequired tras revisiones locales y artefactos aislados por task. Reutilización de hashes con metadata completa y mediciones del sandbox/capture. [Cobertura y límites de la segunda revisión](docs/V5_ALPHA2_REVIEW.md).
+
+La implementación sigue el diseño técnico de `ref/copilot_orchestrator_v4531_v5_architecture_technical_design.md`: fixes primero, después cápsulas, artifacts, insights, PatchGraph, routing determinista y supervisión sparse.
+
+- `begin_supervisor_turn` devuelve workspace/turnToken: client y token son obligatorios en work tools; trace/usage siguen siendo diagnósticos sin boundary nueva.
+- Stop scope-aware y fingerprints durables protegen spawn, continue y rollover. Planner reserva cierre y persiste fallback estructurado.
+- `executionPolicy` y WRITE_SCOPE/PLAN son capacidades reales; source_edit usa SHA esperado. `worker_exec` aísla filesystem/HOME/env/network con bubblewrap; mutaciones autorizadas pasan por operadores scoped y un history tool con backup/recibo.
+- TASK_CAPSULE por rol, WORKER_RESULT_PACK, artifact_read paginado y reasoning cache invalidado por cambios reemplazan handoffs narrativos.
+- PatchGraph declara confidence y mantiene CodeGraph opcional, sin inicializar índices.
+- ROI cuenta progreso delta, snapshots separan dirty preexistente y ART inmutables se separan de CHK mutables. Critic/Advisor se activan sólo por exceptions; cooldown/caps y un envelope de Advisor evitan loops y aprobaciones repetidas dentro del alcance autorizado.
+- `npm test` verifica los contratos sin workloads pagados, incluyendo protocolo MCP, un siguiente slice obligatorio y recovery con gasto previo.
+
+[Mapa del diseño, uso, límites y activación](docs/V5_IMPLEMENTATION.md). Los apartados V4 que siguen conservan la historia de versiones; las reglas V5 prevalecen para el runtime actual.
+
+## V4.5.3.1 / 1.4.9 — Quarkus continuation hotfix
+
+V4.5.3.1 fixes regressions and scheduler inefficiencies observed while continuing a Quarkus/Java 21 pause-refactor objective.
+
+### Codex installer / cwd hotfix
+- removes duplicate `ORCHESTRATOR_EXPENSIVE_NO_EDIT_*_CALLS` keys that made `orchestrator.config.toml` invalid;
+- validates generated TOML during installation;
+- `codex-orchestrator` captures the original launch directory in `ORCHESTRATOR_SESSION_CWD`;
+- MCP launcher prefers that durable directory over volatile `PWD` after compaction/restart;
+- trace skills always resolve `project_context` and pass the explicit workspace.
+
+### Same objective = same task
+`create_task` now reuses an existing non-cancelled task when the same `objectiveKey` already exists. Supervisor instructions also require `project_context → sprint_context` before creating anything when the user says continue/resume.
+
+### Source-authority hierarchy
+Scout and Planner use:
+1. current explicit user correction;
+2. fresh DEC-* / current acceptance criteria;
+3. explicitly-authoritative HU/design/spec;
+4. current implementation;
+5. supporting/stale README/history.
+
+Older docs can be reported as stale, but cannot reopen a behavior the user just explicitly chose.
+
+### Delta Scout
+`spawn_scout` adds `mode=auto|delta|full`.
+- `auto` becomes delta when durable EVID/VALID/PLAN exists;
+- delta uses compact prior evidence instead of rereading the full task;
+- default delta target ~2 credits;
+- steer around 15 tool calls;
+- abort-watch around 4 credits or 25 tool calls;
+- `full` is reserved for genuinely invalid/corrupt prior evidence.
+
+### Planner-budget fallback
+Scout emits `SCOUT_OPEN_DECISIONS_JSON` containing every unresolved material decision and external-evidence gap.
+
+If Premium Planner aborts on budget before creating PLAN:
+- the MCP returns the Scout fallback instead of forcing another blind planner attempt;
+- `materialize_evidence_decisions` persists all Scout decisions as DEC-*;
+- the supervisor presents them together when sensible and only replans after the answers if still needed.
+
+
+
+## V4.5.3 / 1.4.8 — evidence-ready premium implementation
+
+V4.5.3 is based on a measured ZombieBox sequence where two premium planners cost about 9–10 AI credits each, one default lane consumed ~25 credits without editing, a later default lane consumed ~28 credits for a partial implementation, and a localized Validator result triggered another premium planning pass. The release targets those scheduler failure modes rather than changing MAI/Luna targets.
+
+### Implementation-ready gate
+
+Planner output adds:
+
+```text
+implementationReady: true|false
+externalEvidence: [...]
+```
+
+New route:
+
+```text
+external_evidence_required
+```
+
+A full default/Sonnet implementation can start only when the current PLAN:
+- says `default_required`;
+- has `implementationReady=true`;
+- has no unresolved `externalEvidence`;
+- has no unresolved user decisions;
+- has completed all preparatory cheap slices.
+
+An unknown external CLI/API/device/runtime contract is therefore an evidence problem, not an implementation-model problem.
+
+### Smaller/tighter planner
+
+Planner input is now a compact structured packet instead of concatenating large EVID/VALID/PLAN excerpts.
+
+Runtime defaults:
+- planner target ~5 credits;
+- steer at ~5 / ~3 model calls;
+- abort-watch around ~6 / ~5 model calls.
+
+The SDK session safety cap remains >=30 because of Copilot SDK constraints; the planner guard is an orchestrator-side turn governor, so one model call may still overshoot before telemetry becomes observable.
+
+### Credit-aware default no-edit governor
+
+Premium implementation now checks actual turn-local AI credits as well as calls/time.
+
+With zero source edits:
+- steer at roughly 5 credits;
+- abort-watch at roughly 8 credits.
+
+A default worker is instructed to either make the evidence-justified bounded edit or stop with the exact missing evidence instead of spending 20–30 credits on open-ended archaeology.
+
+### Hybrid PLANs
+
+A `default_required` PLAN may contain preparatory `slices[]`.
+
+Those slices are mandatory before the default remainder:
+
+```text
+cheap(planSliceKey)
+→ Validator
+→ complete_plan_slice
+→ next dependency-ready slice
+→ ...
+→ default remainder
+```
+
+`complete_plan_slice` stores durable PLAN-slice completion only after a later clean Validator pack. Dependencies are enforced when spawning planned cheap workers.
+
+### Localized post-default repair
+
+A localized, root-known Validator failure after Sonnet preserves the global PLAN and routes directly to a cheap FIX_PACK. It does not require another premium planner.
+
+This separates:
+- **global architecture/remainder planning**, from
+- **local defects introduced by an implementation lane**.
+
+### Optional PLAN-scoped premium execution envelope
+
+New `set_premium_execution_authorization` can persist an explicit user-approved default envelope for one exact implementation-ready PLAN.
+
+Typical bounds:
+- `maxDefaultLanes=2`
+- `maxAiCredits=50`
+- explicit stopping condition
+
+Within the envelope, default soft-target/cap pressure can roll to a fresh default context without asking again. The envelope is invalidated by PLAN changes, external-evidence blockers, non-default routing, or exhausted lane/credit bounds. It never authorizes deep or new scope.
+
+### Durable task hydration
+
+For an existing `taskId`, `spawn_worker` hydrates omitted `repo` and `objectiveKey` from durable task state. This prevents post-compaction failures caused by forgetting information the task already stores.
+
+### Quota semantics
+
+Trace format v3 no longer computes:
+
+```text
+unattributedUnits = accountCounterDelta - localAiCredits
+```
+
+because `premium_interactions.usedRequests` is not guaranteed to be synchronous or denominated in AI credits.
+
+Instead it reports:
+- `accountCounterDelta`
+- `localAiCredits`
+- `reconciliationStatus`
+
+such as `stale_counter_or_different_unit` or `both_counters_moved`.
+
+### Transport/crash diagnostics
+
+New local/free `mcp_diagnostics` reads durable lifecycle diagnostics from:
+
+```text
+~/.local/state/copilot-orchestrator/mcp-events.jsonl
+~/.local/state/copilot-orchestrator/last-crash.json
+```
+
+The MCP records process start/exit, signals, Copilot client startup failures, worker turn starts/finishes/errors, uncaught exceptions and stdin/stdout errors.
+
+After `Transport closed`, reconnect first and inspect diagnostics/worker state before attempting another worker. Never assume the original lane failed.
+
+
+
+## V4.5.2 / 1.4.7 — adaptive planning by coordination risk
+
+V4.5.2 adds a **planner-before-implementation** path for work that is not necessarily technically hard but coordinates many semantic contracts at once.
+
+The gate is based on coordination risk, not repository size or task length.
+
+Scout emits `COORDINATION_RISK_JSON`; the orchestrator deterministically scores signals such as:
+- schema/entity ownership;
+- API contract;
+- service/repository boundary;
+- event/outbox/bitacora semantics;
+- migration/DDL;
+- test restructuring;
+- external read-only requirement sources;
+- contradictory sources;
+- explicit multi-commit partitioning;
+- unresolved architecture/domain decisions;
+- cross-subsystem fan-out.
+
+Default threshold: **5**.
+
+```text
+Scout
+  ↓
+coordination risk < threshold
+  └── normal cheap/validator routing
+
+coordination risk >= threshold
+  ↓
+premium planner (~6 target / ~8 guard)
+  ↓
+PLAN-*
+  ├── 0..N open decisions
+  ├── dependency-ordered cheap slices
+  ├── doNotChange invariants
+  ├── optional commit buckets
+  └── optional default-required remainder
+```
+
+A high-risk Scout pack blocks the first implementation worker until `spawn_premium_probe(mode="preimplementation")` produces a current PLAN. This bounded read-only planner does not require a separate premium-escalation decision; its hard guard is the protection against runaway premium planning.
+
+### Zero to N open decisions
+
+Planner output now contains `openDecisions[]`, not a single architecture question.
+
+Each decision carries:
+- stable key;
+- category;
+- question;
+- options;
+- recommendation;
+- reason;
+- blocking slice keys.
+
+If one or more material ambiguities exist, PLAN decision must be `user_decision`. `materialize_plan_decisions` persists every question as a DEC-* so the supervisor can present all of them—batched when sensible—and resolve each answer separately.
+
+After answers, use:
+
+```text
+spawn_premium_probe(
+  mode="delta",
+  priorPlanId="PLAN-..."
+)
+```
+
+to create a coherent revised plan.
+
+### Delta planning instead of replanning everything
+
+A PLAN stores the task requirement version. If `revise_task_requirements` changes the task, the previous plan becomes stale and implementation is blocked until a delta plan is produced.
+
+Delta plans explicitly record:
+- `revisionOfPlanId`;
+- `invalidatedSlices`;
+- `unchangedSlices`.
+
+`revise_task_requirements` accepts `planImpact="local"|"structural"`:
+- `local` preserves the existing PLAN for bounded corrections inside a slice;
+- `structural` marks the PLAN stale and blocks further implementation until delta planning completes.
+
+The planner receives the old PLAN plus the new durable requirements and resolved decisions. It should preserve unaffected slices rather than rereading/replanning the whole objective.
+
+### Structured execution policy
+
+New `set_execution_policy` persists independent task capabilities:
+
+```text
+editProduction
+editTests
+runTests
+runBuild
+commit
+```
+
+This prevents handoff ambiguity such as interpreting “do not run tests/builds” as “do not edit”. The structured policy is propagated through implementation continuations and rollovers.
+
+### Local worker waiting
+
+New `wait_worker` waits locally for a persisted worker to leave `running` state. It replaces repeated `worker_status → task_usage → worker_status` polling loops without consuming model credits.
+
+### Task-wide trace
+
+New `task_trace` ignores supervisor message boundaries and aggregates every persisted worker run for a durable task.
+
+Commands:
+
+```text
+Codex
+$orch-trace task GT-001 full
+$orch-trace objective pausas-genericas-modelo full
+
+Antigravity
+/orch-trace task GT-001 full
+/orch-trace objective pausas-genericas-modelo full
+```
+
+In V4.5.2, `full` through the installed trace skills also enables result excerpts (up to 8k characters per worker run) in addition to token/cache/tool/rework/planner telemetry.
+
+
 
 ## V4.5.1 / 1.4.6 — premium amplification control
 

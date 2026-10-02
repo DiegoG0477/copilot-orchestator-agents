@@ -105,6 +105,9 @@ export function buildSessionTrace(
   let cheapGovernorTriggers = 0;
   let rolloverRuns = 0;
   let preauthorizedRolloverRuns = 0;
+  let premiumEnvelopeRuns = 0;
+  let externalEvidencePlannerRuns = 0;
+  let implementationReadyPlannerRuns = 0;
   let failedRuns = 0;
   let repeatedFailureFingerprints = 0;
   let validatorToCheapCycles = 0;
@@ -123,6 +126,9 @@ export function buildSessionTrace(
     if (run.cheapGovernorTriggered) cheapGovernorTriggers += 1;
     if (/rollover/.test(String(run.kind || ""))) rolloverRuns += 1;
     if (run.rolloverAuthorizationUsed) preauthorizedRolloverRuns += 1;
+    if (run.premiumExecutionAuthorizationUsed) premiumEnvelopeRuns += 1;
+    if (run.kind === "worker.premium_probe" && run.premiumProbeDecision === "external_evidence_required") externalEvidencePlannerRuns += 1;
+    if (run.kind === "worker.premium_probe" && run.implementationReady === true) implementationReadyPlannerRuns += 1;
 
     if (run.kind?.startsWith("worker.validator")) {
       const action = validationDecision(run);
@@ -185,7 +191,13 @@ export function buildSessionTrace(
       validationDecomposition: run.validationDecomposition ?? null,
       premiumProbeDecision: run.premiumProbeDecision ?? null,
       premiumProbePackId: run.premiumProbePackId ?? null,
+      implementationReady: run.implementationReady ?? null,
+      externalEvidenceCount: run.externalEvidenceCount ?? null,
+      planningMode: run.planningMode ?? null,
+      planId: run.planId ?? null,
+      planSliceKey: run.planSliceKey ?? null,
       rolloverAuthorizationUsed: run.rolloverAuthorizationUsed ?? false,
+      premiumExecutionAuthorizationUsed: run.premiumExecutionAuthorizationUsed ?? false,
     };
     if (detail === "full") {
       base.inputTokens = run.telemetry?.usage?.inputTokens ?? null;
@@ -199,7 +211,7 @@ export function buildSessionTrace(
       base.toolFailuresByName = run.telemetry?.tools?.failuresByName ?? null;
       base.recoveredFromSessionId = run.recoveredFromSessionId ?? null;
     }
-    if (includeResults) base.resultExcerpt = clip(run.answer || run.error || "", detail === "full" ? 1800 : 600);
+    if (includeResults) base.resultExcerpt = clip(run.answer || run.error || "", detail === "full" ? 8000 : 1200);
     return base;
   });
 
@@ -211,31 +223,41 @@ export function buildSessionTrace(
   const endReset = quotaSnapshotReset(endQuota);
   let quotaReconciliation: AnyRun = {
     available: false,
-    reason: startUsed == null
-      ? "start_marker_has_no_account_quota_snapshot"
+    reconciliationStatus: startUsed == null
+      ? "start_snapshot_missing"
       : endUsed == null
-        ? "end_account_quota_snapshot_unavailable"
+        ? "end_snapshot_missing"
         : startReset && endReset && startReset !== endReset
-          ? "quota_reset_changed_inside_selection"
+          ? "reset_crossed"
           : "unknown",
+    note: "premium_interactions.usedRequests is an account quota counter, not guaranteed to be synchronous or denominated in local aiCredits.",
   };
   if (
     startUsed != null &&
     endUsed != null &&
     (!startReset || !endReset || startReset === endReset)
   ) {
-    const accountDeltaUnits = endUsed - startUsed;
+    const accountCounterDelta = endUsed - startUsed;
+    const localAiCredits = aggregate.totals.aiCredits;
+    const reconciliationStatus =
+      accountCounterDelta === 0 && localAiCredits > 0
+        ? "stale_counter_or_different_unit"
+        : accountCounterDelta > 0 && localAiCredits === 0
+          ? "account_activity_not_locally_observed"
+          : accountCounterDelta > 0 && localAiCredits > 0
+            ? "both_counters_moved"
+            : "no_activity_observed";
     quotaReconciliation = {
       available: true,
       quotaKey: "premium_interactions",
       sdkCounterField: "usedRequests",
       startUsed,
       endUsed,
-      accountDeltaUnits,
-      locallyAttributedCredits: aggregate.totals.aiCredits,
-      unattributedUnits: accountDeltaUnits - aggregate.totals.aiCredits,
+      accountCounterDelta,
+      localAiCredits,
+      reconciliationStatus,
       resetDate: endReset || startReset || null,
-      note: "SDK account quota names this counter premium_interactions.usedRequests. Compare it with local AI-credit attribution as a reconciliation signal; do not assume units are interchangeable on every Copilot plan/runtime.",
+      note: "Do not subtract these values or interpret them as 1:1 accounting. V4.5.3 only reports whether the account counter and local aiCredit telemetry moved in the same trace window.",
     };
   }
 
@@ -246,13 +268,13 @@ export function buildSessionTrace(
   if (aggregate.totals.toolInfrastructureFailures > 0) flags.push(`${aggregate.totals.toolInfrastructureFailures} tool infrastructure failure(s) observed.`);
   if (aggregate.totals.editFailures > 0) flags.push(`${aggregate.totals.editFailures} edit/write failure(s) observed.`);
   if (aggregate.totals.toolTimeouts > 0) flags.push(`${aggregate.totals.toolTimeouts} tool timeout(s) observed.`);
-  if (quotaReconciliation.available && Math.abs(n(quotaReconciliation.unattributedUnits)) >= 1) {
-    flags.push(`Account/local usage mismatch: ${n(quotaReconciliation.unattributedUnits).toFixed(2)} quota units are not locally attributed in this trace window.`);
+  if (quotaReconciliation.available && quotaReconciliation.reconciliationStatus === "account_activity_not_locally_observed") {
+    flags.push("Account quota counter moved while no local worker credits were observed in this trace window; inspect other Copilot activity or missing run telemetry.");
   }
 
   return {
     found: true,
-    formatVersion: 2,
+    formatVersion: 4,
     selection: {
       messagesBack: depth,
       markerId: startMarker.runId,
@@ -261,7 +283,31 @@ export function buildSessionTrace(
       from: startMarker.createdAt,
       to: nextMarker?.createdAt || null,
       nextMarkerId: nextMarker?.runId || null,
+      openEnded: !nextMarker,
+      windowClosed: !!nextMarker,
+      boundaryConfidence: startMarker.boundarySource === "begin_supervisor_turn" ? "known" : "legacy-marker",
     },
+    coverage: {
+      telemetryScope: "orchestrator-workers",
+      fieldCoverage: Object.fromEntries([
+        ["modelCalls", (r: any) => typeof r.telemetry?.usage?.modelCalls === "number"],
+        ["toolCalls", (r: any) => typeof r.telemetry?.tools?.total === "number"],
+        ["aiCredits", (r: any) => r.telemetry?.usage?.creditsObserved !== false && (typeof r.aiCredits === "number" || typeof r.telemetry?.usage?.aiCredits === "number")],
+        ["inputTokens", (r: any) => typeof r.telemetry?.usage?.inputTokens === "number"],
+        ["outputTokens", (r: any) => typeof r.telemetry?.usage?.outputTokens === "number"],
+        ["contextPressure", (r: any) => typeof r.telemetry?.context?.maxUtilizationPct === "number"],
+        ["progress", (r: any) => r.progress?.coverage === "observed-turn-boundaries"],
+      ].map(([field, check]) => { const observed = workerRuns.filter(check as (r: any) => boolean).length; return [field, { observedRuns: observed, totalRuns: workerRuns.length, completeness: observed && observed === workerRuns.length ? "complete" : observed ? "partial" : "absent" }]; })),
+      workerRuns: workerRuns.length,
+      workerModelCalls: workerRuns.length && !workerRuns.some(r => typeof r.telemetry?.usage?.modelCalls === "number") ? null : aggregate.totals.modelCalls,
+      workerToolCalls: workerRuns.length && !workerRuns.some(r => typeof r.telemetry?.tools?.total === "number") ? null : aggregate.totals.toolCalls,
+      workerAiCredits: workerRuns.length && !workerRuns.some(r => r.telemetry?.usage?.creditsObserved !== false && (typeof r.aiCredits === "number" || typeof r.telemetry?.usage?.aiCredits === "number")) ? null : aggregate.totals.aiCredits,
+      supervisorNativeToolsObserved: false,
+      telemetryCompleteness: workerRuns.length > 0 && workerRuns.every(r => typeof r.telemetry?.usage?.inputTokens === "number" && typeof r.telemetry?.usage?.modelCalls === "number" && typeof r.telemetry?.tools?.total === "number" && r.telemetry?.usage?.creditsObserved !== false && (typeof r.aiCredits === "number" || typeof r.telemetry?.usage?.aiCredits === "number")) ? "complete" : workerRuns.some(r => !!r.telemetry) ? "partial" : "absent",
+    },
+    warnings: ["supervisor_activity_not_observed", ...(!nextMarker ? ["open_window", "stale_marker_possible"] : []),
+      ...(startMarker.boundarySource !== "begin_supervisor_turn" ? ["legacy_boundary"] : []),
+      ...(workerRuns.some(r => !r.telemetry || r.telemetry?.usage?.creditsObserved === false) ? ["missing_worker_telemetry"] : [])],
     totals: aggregate.totals,
     models: aggregate.models,
     creditsByRole,
@@ -273,6 +319,9 @@ export function buildSessionTrace(
       cheapGovernorTriggers,
       rolloverRuns,
       preauthorizedRolloverRuns,
+      premiumEnvelopeRuns,
+      externalEvidencePlannerRuns,
+      implementationReadyPlannerRuns,
       failedRuns,
       repeatedFailureFingerprints,
       validatorToCheapCycles,
@@ -284,7 +333,51 @@ export function buildSessionTrace(
     },
     runs,
     note: detail === "compact"
-      ? "Compact V4.5.1 trace omits raw worker answers and high-cardinality tool/model detail. Validation-check failures are separated from infrastructure/edit/timeouts. Re-run with detail=full or includeResults=true only when diagnosis needs it."
-      : "Full V4.5.1 trace includes token/cache/tool breakdown but still avoids full raw worker transcripts unless includeResults=true.",
+      ? "Compact V4.5.3 trace omits raw worker answers and high-cardinality tool/model detail. Validation-check failures are separated from infrastructure/edit/timeouts. Re-run with detail=full or includeResults=true only when diagnosis needs it."
+      : "Full V4.5.3 trace includes token/cache/tool breakdown but still avoids full raw worker transcripts unless includeResults=true.",
   };
+}
+
+
+export function buildTaskTrace(
+  allRuns: AnyRun[],
+  taskId: string,
+  detail: "compact" | "full" = "compact",
+  includeResults = false,
+) {
+  const taskRuns = allRuns
+    .filter((run) => workerLike(run) && run.taskId === taskId)
+    .sort((a, b) => isoMs(a.createdAt || a.finishedAt) - isoMs(b.createdAt || b.finishedAt));
+
+  if (!taskRuns.length) {
+    return { found: false, error: `No observed worker runs for task ${taskId}.`, taskId };
+  }
+
+  const firstMs = isoMs(taskRuns[0].createdAt || taskRuns[0].finishedAt);
+  const lastMs = isoMs(taskRuns.at(-1)?.finishedAt || taskRuns.at(-1)?.createdAt);
+  const startAt = new Date(Math.max(0, firstMs - 1)).toISOString();
+  const endAt = new Date(lastMs + 1).toISOString();
+  const synthetic = [
+    { runId: `task-start-${taskId}`, kind: "supervisor.turn", client: "task-trace", label: taskId, createdAt: startAt },
+    ...taskRuns,
+    { runId: `task-end-${taskId}`, kind: "supervisor.turn", client: "task-trace", label: taskId, createdAt: endAt },
+  ];
+  const report: AnyRun = buildSessionTrace(synthetic, 2, detail, includeResults, null);
+  if (!report.found) return report;
+  report.selection = {
+    scope: "task",
+    taskId,
+    from: taskRuns[0].createdAt || taskRuns[0].finishedAt || null,
+    to: taskRuns.at(-1)?.finishedAt || taskRuns.at(-1)?.createdAt || null,
+    wallClockMs: Math.max(0, lastMs - firstMs),
+    runCount: taskRuns.length,
+  };
+  report.quotaReconciliation = {
+    available: false,
+    reason: "task_trace_spans_multiple_user_turns; use message trace for boundary quota reconciliation",
+  };
+  report.note = detail === "full"
+    ? "Task-full trace spans every persisted worker run for the durable task. With includeResults=true, each worker result is included up to 8k characters."
+    : "Task trace spans every persisted worker run for the durable task, independent of supervisor message markers.";
+  return report;
 }

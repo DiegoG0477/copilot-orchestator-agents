@@ -241,7 +241,7 @@ Worker turns use a configurable long timeout (`ORCHESTRATOR_WORKER_TURN_TIMEOUT_
 
 ### CodeGraph-first structural discovery
 
-When CodeGraph is installed, `project_context` initializes/verifies the repository graph and workers receive a local `codegraph_explore` custom tool.
+When CodeGraph is installed, `project_context` verifies an already indexed repository graph; it never initializes `.codegraph/` and workers receive a local `codegraph_explore` custom tool.
 
 Use it for:
 - unknown code location;
@@ -698,3 +698,7 @@ This avoids changing primary repo merely to read a proposal/spec or sibling comp
 
 ## Validation authorization
 When the user authorizes a bounded validation phase, prefer one durable `set_validation_authorization` envelope with exact capabilities and a task-level credit ceiling rather than creating a new micro-decision for every sub-credit Validator turn. Exceeding the capability/budget envelope still requires a new user decision.
+
+## V5 runtime rules
+
+Use begin_supervisor_turn once per user work message; diagnostic trace/usage calls do not create boundaries. TASK_CAPSULE and durable packs own handoffs. Use artifact_read for exact missing detail. Worker implementation commands use worker_exec with readonly Git metadata. Stop scope and failure governors apply across spawn, continue and rollover. Sparse Critic/Advisor advice cannot override permissions; use bounded Advisor envelopes rather than repeated approval. See docs/V5_IMPLEMENTATION.md for contracts, confidence semantics and runtime limits.

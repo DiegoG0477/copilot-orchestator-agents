@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-VERSION="1.4.6"
+VERSION="1.5.2"
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INSTALL_DIR="${ORCH_HOME:-$HOME/.local/share/copilot-orchestrator-v4}"
 SPRINTS_ROOT="${ORCHESTRATOR_SPRINTS_ROOT:-$HOME/ai-sprints}"
@@ -28,7 +28,7 @@ NODE_MAJOR="$(node -p 'Number(process.versions.node.split(".")[0])')"
 (( NODE_MAJOR >= 22 )) || die "Node 22+ required; found $(node -v)."
 mkdir -p "$BACKUP_ROOT" "$BIN_DIR" "$SPRINTS_ROOT" "$(dirname "$MODELS_CONFIG")"
 
-log "1/9 Installing Copilot Orchestrator V4.5.1"
+log "1/9 Installing Copilot Orchestrator V5-alpha"
 if [[ "$SRC_DIR" != "$INSTALL_DIR" ]]; then
   mkdir -p "$INSTALL_DIR"
   tar -C "$SRC_DIR" --exclude='./node_modules' --exclude='./dist' --exclude='./.git' -cf - . | tar -C "$INSTALL_DIR" -xf -
@@ -63,6 +63,10 @@ EOM
 cat > "$CODEX_BIN" <<'EOM'
 #!/usr/bin/env bash
 set -Eeuo pipefail
+# Capture the user's launch directory once. Codex may recreate/restart MCP
+# processes after compaction from a different cwd; the MCP must keep the
+# original conversation/project root.
+export ORCHESTRATOR_SESSION_CWD="${ORCHESTRATOR_SESSION_CWD:-$PWD}"
 exec codex --profile orchestrator --dangerously-bypass-approvals-and-sandbox "$@"
 EOM
 cat > "$AGY_BIN" <<'EOM'
@@ -130,12 +134,19 @@ server.update({
     'ORCHESTRATOR_WORKER_TURN_TIMEOUT_MS':'3600000',
     'ORCHESTRATOR_BUDGET_RESERVE_CREDITS':'2',
     'ORCHESTRATOR_CODE_PROFILE_TARGET_AI_CREDITS':'6',
-    'ORCHESTRATOR_PREMIUM_PROBE_TARGET_AI_CREDITS':'6',
-    'ORCHESTRATOR_PREMIUM_PROBE_ABORT_AI_CREDITS':'8',
-    'ORCHESTRATOR_PREMIUM_PROBE_WARN_CALLS':'5',
-    'ORCHESTRATOR_PREMIUM_PROBE_ABORT_CALLS':'10',
-    'ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_CALLS':'4',
-    'ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_CALLS':'7',
+    'ORCHESTRATOR_PREMIUM_PROBE_TARGET_AI_CREDITS':'5',
+    'ORCHESTRATOR_PREMIUM_PROBE_ABORT_AI_CREDITS':'6',
+    'ORCHESTRATOR_PREMIUM_PROBE_WARN_CALLS':'3',
+    'ORCHESTRATOR_PREMIUM_PROBE_ABORT_CALLS':'5',
+    'ORCHESTRATOR_COORDINATION_PLANNER_THRESHOLD':'5',
+    'ORCHESTRATOR_SCOUT_DELTA_TARGET_AI_CREDITS':'2',
+    'ORCHESTRATOR_SCOUT_DELTA_ABORT_AI_CREDITS':'4',
+    'ORCHESTRATOR_SCOUT_DELTA_WARN_TOOL_CALLS':'15',
+    'ORCHESTRATOR_SCOUT_DELTA_ABORT_TOOL_CALLS':'25',
+    'ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_AI_CREDITS':'5',
+    'ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_AI_CREDITS':'8',
+    'ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_CALLS':'3',
+    'ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_CALLS':'5',
     'ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_MS':'20000',
     'ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_MS':'55000',
     'ORCHESTRATOR_CHEAP_TURN_WARN_CALLS':'16',
@@ -172,7 +183,7 @@ with open(p,'w',encoding='utf-8') as f: json.dump(data,f,indent=2,ensure_ascii=F
 if 'mcp(*)' in perms.get('ask',[]):
     print('WARNING: settings contains ask rule mcp(*); Ask has precedence over Allow, so MCP may still prompt.', file=sys.stderr)
 PY
-# Generated MCP schemas are only a cache; delete this server's old cache so V4.5.1 is rediscovered.
+# Generated MCP schemas are only a cache; delete this server's old cache so V4.5.3.1 is rediscovered.
 rm -rf "$HOME/.gemini/antigravity-cli/mcp/copilot-workers" 2>/dev/null || true
 ok "Antigravity MCP + agent + /orchestrate + /orch-trace + /orch-usage skills configured"
 
@@ -205,7 +216,7 @@ cat > "$CODEX_PROFILE" <<EOM
 [mcp_servers.copilot-workers]
 command = "$MCP_BIN"
 cwd = "$INSTALL_DIR"
-env_vars = ["PWD"]
+env_vars = ["ORCHESTRATOR_SESSION_CWD"]
 enabled = true
 startup_timeout_sec = 20
 tool_timeout_sec = 21600
@@ -219,12 +230,19 @@ ORCHESTRATOR_CODEGRAPH_MAX_OUTPUT_CHARS = "24000"
 ORCHESTRATOR_WORKER_TURN_TIMEOUT_MS = "3600000"
 ORCHESTRATOR_BUDGET_RESERVE_CREDITS = "2"
 ORCHESTRATOR_CODE_PROFILE_TARGET_AI_CREDITS = "6"
-ORCHESTRATOR_PREMIUM_PROBE_TARGET_AI_CREDITS = "6"
-ORCHESTRATOR_PREMIUM_PROBE_ABORT_AI_CREDITS = "8"
-ORCHESTRATOR_PREMIUM_PROBE_WARN_CALLS = "5"
-ORCHESTRATOR_PREMIUM_PROBE_ABORT_CALLS = "10"
-ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_CALLS = "4"
-ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_CALLS = "7"
+ORCHESTRATOR_PREMIUM_PROBE_TARGET_AI_CREDITS = "5"
+ORCHESTRATOR_PREMIUM_PROBE_ABORT_AI_CREDITS = "6"
+ORCHESTRATOR_PREMIUM_PROBE_WARN_CALLS = "3"
+ORCHESTRATOR_PREMIUM_PROBE_ABORT_CALLS = "5"
+ORCHESTRATOR_COORDINATION_PLANNER_THRESHOLD = "5"
+ORCHESTRATOR_SCOUT_DELTA_TARGET_AI_CREDITS = "2"
+ORCHESTRATOR_SCOUT_DELTA_ABORT_AI_CREDITS = "4"
+ORCHESTRATOR_SCOUT_DELTA_WARN_TOOL_CALLS = "15"
+ORCHESTRATOR_SCOUT_DELTA_ABORT_TOOL_CALLS = "25"
+ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_AI_CREDITS = "5"
+ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_AI_CREDITS = "8"
+ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_CALLS = "3"
+ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_CALLS = "5"
 ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_MS = "20000"
 ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_MS = "55000"
 ORCHESTRATOR_CHEAP_TURN_WARN_CALLS = "16"
@@ -236,6 +254,31 @@ ORCHESTRATOR_CHEAP_TURN_COMPACTION_ABORT_CALLS = "22"
 ORCHESTRATOR_CHEAP_TURN_WARN_TOOL_CALLS = "35"
 ORCHESTRATOR_CHEAP_TURN_ABORT_TOOL_CALLS = "60"
 EOM
+python3 - "$CODEX_PROFILE" <<'PY'
+import re, sys
+p=sys.argv[1]
+lines=open(p,encoding='utf-8').read().splitlines()
+section=None
+seen={}
+for n,line in enumerate(lines,1):
+    m=re.match(r'^\s*\[([^]]+)\]\s*(?:#.*)?$', line)
+    if m:
+        section=m.group(1).strip()
+        seen.setdefault(section,set())
+        continue
+    m=re.match(r'^\s*([A-Za-z0-9_.-]+)\s*=', line)
+    if not m or section is None:
+        continue
+    key=m.group(1)
+    bucket=seen.setdefault(section,set())
+    if key in bucket:
+        raise SystemExit(f"Duplicate TOML key in [{section}] at line {n}: {key}")
+    bucket.add(key)
+required='mcp_servers.copilot-workers.env'
+if required not in seen:
+    raise SystemExit(f"Missing TOML section [{required}]")
+print(f"Validated generated TOML keys: {p}")
+PY
 cp "$INSTALL_DIR/integrations/codex/SKILL.md" "$CODEX_SKILL"
 cp "$INSTALL_DIR/integrations/codex/trace/SKILL.md" "$CODEX_TRACE_SKILL"
 cp "$INSTALL_DIR/integrations/codex/usage/SKILL.md" "$CODEX_USAGE_SKILL"
@@ -258,11 +301,14 @@ python3 -m json.tool "$AG_SETTINGS" >/dev/null
  cd "$INSTALL_DIR"
  npm run smoke:compact >/dev/null
  npm run smoke:v451 >/dev/null
+ npm run smoke:v452 >/dev/null
+ npm run smoke:v453 >/dev/null
+ npm run smoke:v4531 >/dev/null
 )
-ok "JSON configs, compact-run and V4.5.1 routing smoke are valid"
+ok "JSON/TOML configs and V4.5.1–V4.5.3.1 regression smokes are valid"
 
 log "9/9 Finished"
-printf '\nCopilot Orchestrator V4.5.1 (%s) installed.\n' "$VERSION"
+printf '\nCopilot Orchestrator V5-alpha (%s) installed.\n' "$VERSION"
 printf '  Code:           %s\n' "$INSTALL_DIR"
 printf '  MCP:            %s\n' "$MCP_BIN"
 printf '  Profiles:       %s\n' "$MODELS_CONFIG"
@@ -275,4 +321,4 @@ printf '  3) Run: copilot-orchestrator doctor\n'
 printf '  4) Fully restart `agy` and Codex sessions.\n'
 printf '\nAntigravity: launch `agy-orchestrator` for copilot-orchestrator + auto-approved permissions, or use normal agy + /agents.\n'
 printf 'Codex:       launch `codex-orchestrator` (Full Access), verify /mcp, then use $orchestrate for explicit delegation.\n'
-printf '\nIf Antigravity hits the old exit-status-143 reload bug, V4.5.1 uses the signal-aware launcher and clears only the copilot-workers MCP schema cache.\n'
+printf '\nIf Antigravity hits the old exit-status-143 reload bug, V4.5.3.1 uses the signal-aware launcher and clears only the copilot-workers MCP schema cache.\n'

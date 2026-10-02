@@ -9,7 +9,7 @@ on:
 
 jobs:
   typecheck-and-build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     timeout-minutes: 10
     steps:
       - name: Checkout
@@ -24,14 +24,21 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Typecheck
-        run: npm run check
+      - name: Install immutable system toolchain for protected execution
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap npm
+          # Hosted images make /usr/share writable for provisioning. The worker
+          # contract requires immutable toolchain parents, including npm's.
+          sudo chown root:root /usr/share
+          sudo chmod 0755 /usr/share
+          # The preinstalled Temurin JDK is also writable by the runner. Keep
+          # the installed compiler, but make its tree and parents immutable.
+          protected_jdk="$(dirname "$(dirname "$(readlink -f /usr/bin/javac)")")"
+          sudo chown -R root:root "$protected_jdk"
+          sudo chmod -R go-w "$protected_jdk"
+          sudo chown root:root /usr/lib/jvm
+          sudo chmod 0755 /usr/lib/jvm
 
-      - name: Build
-        run: npm run build
-
-      - name: V4.5.1 routing smoke
-        run: npm run smoke:v451
-
-      - name: Multi-repo startup smoke
-        run: npm run smoke:multirepo
+      - name: Typecheck, build and all regressions
+        run: npm test

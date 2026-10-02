@@ -1,8 +1,13 @@
+import { taskCaches } from "./execstorage.js";
+import { resolveCapabilities, type CapabilitySource } from "./capabilities.js";
+import { enforceCommandPolicy, trustedProgram } from "./commandpolicy.js";
 import { execFile } from "node:child_process";
 import path from "node:path";
 import { promisify } from "node:util";
 import { defineTool } from "@github/copilot-sdk";
 import * as z from "zod/v4";
+import { protectedExec } from "./workerexec.js";
+import { saveArtifact } from "./artifacts.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -18,7 +23,7 @@ function sanitizeOutput(program: string, args: string[], value: unknown) {
   if (path.basename(program) === "git" && args[0] === "remote") {
     text = text.replace(/(https?:\/\/)([^\s/@]+(?::[^\s/@]*)?)@/g, "$1***@");
   }
-  return clip(text);
+  return text;
 }
 
 function safeRepoCwd(repo: string, relative?: string | null) {
@@ -31,6 +36,7 @@ function safeRepoCwd(repo: string, relative?: string | null) {
 }
 
 function requireReadonlyGit(args: string[]) {
+  if (args.some(a => /^--(?:output|ext-diff|textconv|exec)(?:=|$)/.test(a))) throw new Error("validator Git forbids output/external execution options");
   const sub = args[0] || "";
   const simple = new Set(["status", "diff", "log", "show", "rev-parse", "ls-files", "rev-list", "ls-remote", "show-ref", "for-each-ref"]);
   if (simple.has(sub)) return;
@@ -194,7 +200,7 @@ function validateProgram(program: string, args: string[], caps: Set<ValidatorCap
   throw new Error(`validator program '${base}' is not allowed by granted capabilities`);
 }
 
-export function makeValidatorExecTool(repo: string, capabilities: ValidatorCapability[]) {
+export function makeValidatorExecTool(repo: string, capabilities: ValidatorCapability[], workspace?: string, source?: CapabilitySource) {
   const capSet = new Set(capabilities);
   return defineTool("validator_exec", {
     description: "Execute one bounded validation command without generic shell access. Supports read-only inspection, explicitly granted focused test runners, and safe read-only Docker inspection. No source edits, builds, deploys, service mutation, mounts, or privileged containers.",
@@ -207,28 +213,41 @@ export function makeValidatorExecTool(repo: string, capabilities: ValidatorCapab
     skipPermission: true,
     defer: "never",
     handler: async ({ program, args, cwd, timeoutMs }) => {
+      const current = await resolveCapabilities(source);
+      if (path.basename(program) !== "git" && path.basename(program) !== "docker") enforceCommandPolicy(program, args, current);
+      if (path.basename(program) === "docker" && (current.executionPolicy?.runTests === false || current.executionPolicy?.runBuild === false)) throw new Error("EXECUTION_POLICY_DENIED: opaque container execution under restricted policy");
       validateProgram(program, args, capSet);
       const runCwd = safeRepoCwd(repo, cwd);
       try {
-        const { stdout, stderr } = await execFileAsync(program, args, {
+        const protectedResult = path.basename(program) !== "docker" ? await protectedExec(repo, program, args, cwd || ".", timeoutMs, async () => {
+          const fresh = await resolveCapabilities(source);
+          return { ...fresh, cacheMounts:taskCaches(workspace,repo,fresh.taskId,fresh.executionPolicy?.caches), writeScope: { exactPaths: [], allowedDirectories: [], allowCreate: false, allowDelete: false }, internalReadonlyGit: path.basename(program) === "git" };
+        }) : null;
+        const dockerProgram = path.basename(program) === "docker" ? trustedProgram(program,repo) : program;
+        if (path.basename(program) === "docker" && path.basename(dockerProgram) !== "docker") throw new Error("EXECUTION_POLICY_DENIED: Docker entry point identity mismatch");
+        const { stdout, stderr } = protectedResult || await execFileAsync(dockerProgram, args, {
           cwd: runCwd,
           encoding: "utf8",
           timeout: timeoutMs,
           maxBuffer: 16 * 1024 * 1024,
           env: {
-            ...process.env,
+            PATH: "/usr/local/bin:/usr/bin:/bin",
+            HOME: "/nonexistent",
             NO_COLOR: "1",
             PYTHONDONTWRITEBYTECODE: "1",
           },
         });
+        const artifact = await saveArtifact(workspace, "VALIDATOR_OUTPUT", { program, args, stdout: sanitizeOutput(program, args, stdout), stderr: sanitizeOutput(program, args, stderr) }, { repo, taskId:current.taskId, requirementVersion:current.requirementVersion });
         return {
-          ok: true,
-          exitCode: 0,
+          ok: !protectedResult || protectedResult.exitCode === 0,
+          exitCode: protectedResult?.exitCode ?? 0,
+          artifactId: artifact.artifactId,
+          timedOut: protectedResult?.timedOut ?? false,
           program,
           args,
           cwd: runCwd,
-          stdout: sanitizeOutput(program, args, stdout),
-          stderr: sanitizeOutput(program, args, stderr),
+          stdout: clip(sanitizeOutput(program, args, stdout), 3000),
+          stderr: clip(sanitizeOutput(program, args, stderr), 2000),
         };
       } catch (error: any) {
         return {
@@ -279,6 +298,13 @@ Efficiency:
 - Stop once the requested evidence is established.
 - Do not use the SDK hard cap as a spending goal.
 
+V4.5.3 post-implementation repair routing:
+- A current global PLAN may still contain a premium/default remainder. Do NOT invalidate or re-plan that global architecture merely because Validator finds a NEW localized defect in code just produced by default/Sonnet.
+- If the observed defect is localized=true AND rootCauseKnown=true, route it directly as VALIDATION_DECISION: cheap with recommendedProfile=cheap, even when the surrounding PLAN remains default_required.
+- Typical examples: argv secret exposure in one launcher symbol, missing readiness/fail-closed check, fixture/auth mistake, a bounded regression, or one concrete composition defect.
+- premium_probe is NOT justified for a localized/root-known repair. It is only for a genuinely broad/non-localized architecture/security decomposition question whose cause/boundary is still unresolved.
+- After the cheap FIX_PACK is applied, revalidate the same focused evidence. The global PLAN may then resume from its remaining prep/default work.
+
 Final response format:
 VALIDATION_PACK
 1. Scope validated
@@ -303,12 +329,13 @@ Rules:
 - Emit this line only when implementation is justified.
 - classification must describe the concrete failure, not the model or worker.
 - fingerprint must remain stable across retries of the same root cause so the orchestrator can measure rework.
+- failure JSON also includes errorSignature (normalized failing error, no timestamps), progress (none|partial|new-root-cause|criterion-closed), rootCause (concrete diagnosis when new-root-cause). Cosmetic error changes are not progress.
 - criterionKeys should name the durable acceptance criterion(s) or stable sub-goal affected so repair-chain telemetry can distinguish progress from looping.
 - localized=true only when the failing file/symbol/fixture is sufficiently identified to implement without another broad Scout pass.
 - rootCauseKnown=true only when evidence establishes the cause rather than a symptom.
 - scopeShape=localized for one bounded correction; broad_decomposable when the cause is known but spans separable independently verifiable slices; non_decomposable only when the semantic change cannot safely be split.
 - For test/fixture/composition failures, populate testHarness with the exact focused reproduction, fixture preconditions, already-established invariants, do-not-change constraints, expected intermediate behavior, and preferred test seam. Use empty arrays/string only when genuinely not applicable.
-- recommendedProfile=cheap for a narrow evidence-backed fix; decompose for broad known-cause work that can be split into cheap slices; premium_probe when a short read-only stronger-model plan is needed to decide architecture/security decomposition; default only when a concrete non-decomposable implementation remains; deep only for genuinely hard debugging/architecture.
+- recommendedProfile=cheap for a narrow evidence-backed fix, INCLUDING a localized/root-known defect introduced by a prior default/Sonnet lane; decompose for broad known-cause work that can be split into cheap slices; premium_probe only when a genuinely broad/non-localized architecture/security boundary is still unresolved; default only when a concrete non-decomposable implementation remainder is already evidence-ready; deep only for genuinely hard debugging/architecture.
 
 When VALIDATION_DECISION is decompose, also emit ONE minified line before the routing decision:
 VALIDATION_DECOMPOSITION_JSON: {"reason":"why breadth can be split without premium implementation","slices":[{"key":"stable-short-key","goal":"bounded implementation goal","allowedPaths":["repo-relative path"],"targetSymbols":["file:symbol"],"acceptanceCriteria":["deterministic criterion"],"recommendedProfile":"cheap"}],"premiumSlice":null}
@@ -319,6 +346,7 @@ Rules:
 - premiumSlice is reserved for a clearly identified non-decomposable remainder and otherwise null. If a premium architectural plan is needed before deciding, use premium_probe instead of decompose.
 
 End with EXACTLY ONE machine-readable line:
+VALIDATION_STOP_JSON: {"kind":"stop_repairing_current_slice|stop_task|stop_pending_user_decision|stop_no_change_needed","planId":"PLAN-* when slice-local","sliceKey":"exact validated slice key"}
 VALIDATION_DECISION: stop
 VALIDATION_DECISION: writer
 VALIDATION_DECISION: cheap
@@ -333,8 +361,8 @@ Use:
 - writer: validation is complete and only durable documentation remains;
 - cheap: a localized evidence-backed correction is justified and should go directly to cheap implementation without another Scout pass;
 - decompose: the cause is known and broad, but work should be split into bounded cheap slices before any premium implementation;
-- premium_probe: spend a short 5-8 credit read-only premium planning probe to decide decomposition/architecture; do not open a full Sonnet implementation lane yet;
-- default: a concrete non-decomposable normal implementation remains after cheap/decomposition is unsuitable or after a premium probe confirms it is still needed;
+- premium_probe: use bounded read-only premium planning only for a broad/non-localized unresolved architecture/security boundary; never use it to re-plan a localized root-known post-default defect;
+- default: a concrete evidence-ready non-decomposable implementation remains after bounded cheap/decomposition work; localized defects in a default result still route back to cheap;
 - deep: genuinely hard implementation/debugging is justified;
 - user_decision: material next-step choice requires the user.
 `.trim();
@@ -351,10 +379,13 @@ export type ValidationTestHarness = {
 };
 
 export type ValidationFailure = {
-  classification: "production_regression" | "test_regression" | "fixture" | "infra" | "stale_expectation" | "contract" | "unknown";
+  classification: "production_regression" | "test_regression" | "fixture" | "infra" | "stale_expectation" | "contract" | "edit" | "unknown";
   localized: boolean;
   rootCauseKnown: boolean;
   scopeShape: "localized" | "broad_decomposable" | "non_decomposable";
+  progress?: "none" | "partial" | "new-root-cause" | "criterion-closed";
+  errorSignature?: string;
+  rootCause?: string;
   fingerprint: string;
   criterionKeys: string[];
   targetSymbols: string[];
@@ -391,7 +422,7 @@ export function parseValidationFailure(content: string): ValidationFailure | nul
     const classification = String(value?.classification || "").toLowerCase();
     const recommendedProfile = String(value?.recommendedProfile || "").toLowerCase();
     const scopeShape = String(value?.scopeShape || (value?.localized === true ? "localized" : "broad_decomposable")).toLowerCase();
-    const allowedClassifications = new Set(["production_regression", "test_regression", "fixture", "infra", "stale_expectation", "contract", "unknown"]);
+    const allowedClassifications = new Set(["production_regression", "test_regression", "fixture", "infra", "stale_expectation", "contract", "edit", "unknown"]);
     if (!allowedClassifications.has(classification)) return null;
     if (!["cheap", "decompose", "premium_probe", "default", "deep"].includes(recommendedProfile)) return null;
     if (!["localized", "broad_decomposable", "non_decomposable"].includes(scopeShape)) return null;
@@ -416,6 +447,9 @@ export function parseValidationFailure(content: string): ValidationFailure | nul
       localized: value?.localized === true,
       rootCauseKnown: value?.rootCauseKnown === true,
       scopeShape: scopeShape as ValidationFailure["scopeShape"],
+      progress: ["none", "partial", "new-root-cause", "criterion-closed"].includes(value.progress) ? value.progress : "none",
+      errorSignature: String(value.errorSignature || value.actual || ""),
+      rootCause: typeof value.rootCause === "string" ? value.rootCause : undefined,
       fingerprint,
       criterionKeys: toStrings(value?.criterionKeys, 16),
       targetSymbols: toStrings(value?.targetSymbols, 16),

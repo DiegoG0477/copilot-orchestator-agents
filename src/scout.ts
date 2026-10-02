@@ -1,15 +1,15 @@
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
+import { protectedExec } from "./workerexec.js";
+import { resolveCapabilities, type CapabilitySource } from "./capabilities.js";
 import { defineTool } from "@github/copilot-sdk";
 import * as z from "zod/v4";
+import { saveArtifact } from "./artifacts.js";
 
-const execFileAsync = promisify(execFile);
 
 function clip(value: string, max = 18000) {
   return value.length <= max ? value : value.slice(0, max) + "\n...[read-only git output truncated; narrow the request]";
 }
 
-export function makeReadonlyGitTool(repo: string) {
+export function makeReadonlyGitTool(repo: string, workspace?: string, source?: CapabilitySource) {
   return defineTool("git_inspect", {
     description: "Read-only Git history/diff/status inspection for scout workers. Cannot commit, checkout, reset, rebase, clean, push, or modify the working tree.",
     parameters: z.object({
@@ -21,6 +21,7 @@ export function makeReadonlyGitTool(repo: string) {
     skipPermission: true,
     defer: "never",
     handler: async ({ operation, ref, path, maxLines }) => {
+      if (ref?.startsWith("-")) throw new Error("Git ref cannot be an option");
       const args: string[] = ["-C", repo];
       if (operation === "status") {
         args.push("status", "--short", "--branch");
@@ -30,7 +31,7 @@ export function makeReadonlyGitTool(repo: string) {
         if (path) args.push("--", path);
       } else if (operation === "show") {
         if (!ref) throw new Error("git_inspect show requires ref");
-        args.push("show", "--no-ext-diff", "--no-color", "--format=fuller", "--stat", "--patch", ref);
+        args.push("show", "--no-ext-diff", "--no-textconv", "--no-color", "--format=fuller", "--stat", "--patch", ref);
         if (path) args.push("--", path);
       } else {
         args.push("diff", "--no-ext-diff", "--no-color");
@@ -38,17 +39,16 @@ export function makeReadonlyGitTool(repo: string) {
         if (path) args.push("--", path);
       }
 
-      const { stdout, stderr } = await execFileAsync("git", args, {
-        encoding: "utf8",
-        timeout: 60_000,
-        maxBuffer: 16 * 1024 * 1024,
-      });
+      const current = await resolveCapabilities(source);
+      const { stdout, stderr } = await protectedExec(repo, "git", args, ".", 60000, { ...current, internalReadonlyGit: true, writeScope: { exactPaths: [], allowedDirectories: [], allowCreate: false, allowDelete: false } });
       const text = String(stdout || stderr || "");
       const lines = text.split(/\r?\n/);
+      const artifact = await saveArtifact(workspace, "GIT_INSPECTION", { output: text, operation, ref: ref ?? null }, { repo, taskId:current.taskId, requirementVersion:current.requirementVersion });
       return {
         operation,
         ref: ref || null,
         path: path || null,
+        artifactId: artifact.artifactId,
         output: clip(lines.slice(0, maxLines).join("\n")),
         truncatedByLines: lines.length > maxLines,
       };
@@ -67,13 +67,26 @@ Mission:
 Hard read-only rules:
 - Never edit, create, delete, rename, chmod, format, generate, build, test, install, commit, checkout, reset, rebase, clean, push, deploy, or mutate external state.
 - You do not have edit or shell tools. Do not ask the supervisor to perform those operations for you.
-- Use only codegraph_explore, view, grep, glob, and git_inspect.
+- Use only codegraph_explore, repo_read, artifact_read, context_read (when attached), and git_inspect.
 - If evidence requires a mutating/reproduction command, report that as an unresolved next step instead of attempting it.
+
+Source authority hierarchy:
+1. The user's CURRENT explicit requirement/correction in this turn.
+2. Fresh resolved DEC-* decisions and current durable task acceptance criteria.
+3. Explicitly-authoritative HU/design/spec sources named by the user.
+4. Current production/code behavior.
+5. Supporting README/history/older design documents.
+
+Rules:
+- A stale README or older design must NOT reopen a behavior the user just explicitly decided.
+- When a lower-authority source conflicts with a higher-authority source, record it as stale/supporting evidence, not as a new user_decision.
+- user_decision is only for a material ambiguity that remains AFTER applying this hierarchy.
+- If the user says "I want X" or gives exact endpoint/schema/commit conventions, treat X as authoritative for this objective unless it conflicts with a safety constraint or another equally-fresh explicit decision.
 
 Token discipline:
 - For unknown structure/cross-file flows, use codegraph_explore FIRST.
 - Keep CodeGraph queries narrow. Treat returned source as already read; do not immediately re-read it.
-- Use glob/grep/view only for exact gaps CodeGraph did not answer or for precise known-file evidence.
+- Use repo_read only for exact gaps CodeGraph did not answer or for precise known-file evidence.
 - Use git_inspect instead of asking for arbitrary shell/git commands.
 - Batch related evidence in one tool call when possible.
 - Stop discovery once the evidence pack can answer the requested audit question. Do not "understand the whole repo."
@@ -89,6 +102,32 @@ EVIDENCE_PACK
 7. Exact unresolved gaps
 8. Recommended next action
 9. Suggested compact handoff (<=1200 words)
+
+Before ROUTING_DECISION, emit EXACTLY ONE minified decision/evidence fallback line:
+SCOUT_OPEN_DECISIONS_JSON: {"decisions":[{"key":"stable-key","category":"scope|workflow|architecture|validation|git|deployment|other","question":"material ambiguity still unresolved after applying source authority","options":["option A","option B"],"recommendation":"optional recommendation","reason":"why the user must decide"}],"externalEvidence":[{"key":"stable-key","question":"fact unavailable from current repo/readRoots","acceptableSources":["official docs","source code","bounded runtime experiment"],"reason":"why this evidence matters"}]}
+Rules:
+- Use empty arrays when none exist.
+- Include ALL currently-known independent material ambiguities, not just the first.
+- Do not include conflicts already resolved by a higher-authority current user requirement or DEC-*.
+- externalEvidence is for facts that require evidence, not opinions/architecture choices.
+- This line is a durable fallback if Premium Planner later aborts before producing PLAN.
+
+Before ROUTING_DECISION, when any implementation is justified, emit EXACTLY ONE minified coordination-risk line:
+COORDINATION_RISK_JSON: {"schemaOrEntityChange":false,"apiContractChange":false,"serviceRepositoryContractChange":false,"eventOutboxSemantics":false,"migrationOrDdl":false,"testRestructure":false,"externalReadRoots":false,"contradictorySources":false,"commitPartitions":0,"architectureDecision":false,"crossSubsystemCount":1,"reason":"brief evidence-grounded explanation"}
+
+Set fields from evidence, not task length:
+- schemaOrEntityChange: persistent/domain entity ownership or schema meaning changes;
+- apiContractChange: REST/DTO/public contract changes;
+- serviceRepositoryContractChange: service/repository boundary or ownership changes;
+- eventOutboxSemantics: event/outbox/bitacora semantics or state source-of-truth changes;
+- migrationOrDdl: SQL migration/DDL changes;
+- testRestructure: existing tests/fixtures require semantic restructuring, not a single assertion tweak;
+- externalReadRoots: authoritative/supporting requirements live outside the edit repo;
+- contradictorySources: user/HU/design/current code sources materially disagree;
+- commitPartitions: number of distinct semantic commit buckets explicitly requested (0 when none);
+- architectureDecision: at least one unresolved architecture/domain ownership decision is visible;
+- crossSubsystemCount: distinct implementation subsystems materially touched (model/schema/API/service/repository/events/tests/etc.; 1 for localized work).
+Do NOT inflate risk merely because the repo is large or the task is technically difficult.
 
 End with EXACTLY ONE machine-readable line:
 ROUTING_DECISION: stop
@@ -126,4 +165,128 @@ export function parseScoutRoutingDecision(content: string): ScoutRoutingDecision
     return "unknown";
   }
   return matches.at(-1)![1].toLowerCase() as ScoutRoutingDecision;
+}
+
+
+export type ScoutCoordinationRisk = {
+  score: number;
+  requiresPlanning: boolean;
+  threshold: number;
+  signals: {
+    schemaOrEntityChange: boolean;
+    apiContractChange: boolean;
+    serviceRepositoryContractChange: boolean;
+    eventOutboxSemantics: boolean;
+    migrationOrDdl: boolean;
+    testRestructure: boolean;
+    externalReadRoots: boolean;
+    contradictorySources: boolean;
+    commitPartitions: number;
+    architectureDecision: boolean;
+    crossSubsystemCount: number;
+  };
+  reason: string;
+};
+
+export function parseScoutCoordinationRisk(content: string, threshold = 5): ScoutCoordinationRisk | null {
+  const match = String(content).match(/^COORDINATION_RISK_JSON:\s*(\{.*\})\s*$/m);
+  if (!match) return null;
+  try {
+    const raw = JSON.parse(match[1]);
+    const signals = {
+      schemaOrEntityChange: raw?.schemaOrEntityChange === true,
+      apiContractChange: raw?.apiContractChange === true,
+      serviceRepositoryContractChange: raw?.serviceRepositoryContractChange === true,
+      eventOutboxSemantics: raw?.eventOutboxSemantics === true,
+      migrationOrDdl: raw?.migrationOrDdl === true,
+      testRestructure: raw?.testRestructure === true,
+      externalReadRoots: raw?.externalReadRoots === true,
+      contradictorySources: raw?.contradictorySources === true,
+      commitPartitions: Math.max(0, Math.min(12, Number(raw?.commitPartitions) || 0)),
+      architectureDecision: raw?.architectureDecision === true,
+      crossSubsystemCount: Math.max(1, Math.min(20, Number(raw?.crossSubsystemCount) || 1)),
+    };
+    let score = 0;
+    if (signals.schemaOrEntityChange) score += 2;
+    if (signals.apiContractChange) score += 1;
+    if (signals.serviceRepositoryContractChange) score += 1;
+    if (signals.eventOutboxSemantics) score += 2;
+    if (signals.migrationOrDdl) score += 1;
+    if (signals.testRestructure) score += 1;
+    if (signals.externalReadRoots) score += 1;
+    if (signals.contradictorySources) score += 2;
+    if (signals.commitPartitions >= 2) score += 1;
+    if (signals.architectureDecision) score += 2;
+    if (signals.crossSubsystemCount >= 4) score += 1;
+    if (signals.crossSubsystemCount >= 7) score += 1;
+    const normalizedThreshold = Math.max(3, Math.min(12, threshold));
+    return {
+      score,
+      requiresPlanning: score >= normalizedThreshold,
+      threshold: normalizedThreshold,
+      signals,
+      reason: String(raw?.reason || "").trim().slice(0, 1600),
+    };
+  } catch {
+    return null;
+  }
+}
+
+
+export type ScoutOpenDecision = {
+  key: string;
+  category: "scope" | "workflow" | "architecture" | "validation" | "git" | "deployment" | "other";
+  question: string;
+  options: string[];
+  recommendation: string;
+  reason: string;
+};
+
+export type ScoutExternalEvidence = {
+  key: string;
+  question: string;
+  acceptableSources: string[];
+  reason: string;
+};
+
+export type ScoutDecisionFallback = {
+  decisions: ScoutOpenDecision[];
+  externalEvidence: ScoutExternalEvidence[];
+};
+
+export function parseScoutDecisionFallback(content: string): ScoutDecisionFallback | null {
+  const match = String(content).match(/^SCOUT_OPEN_DECISIONS_JSON:\s*(\{.*\})\s*$/m);
+  if (!match) return null;
+  try {
+    const raw = JSON.parse(match[1]);
+    const categories = new Set(["scope","workflow","architecture","validation","git","deployment","other"]);
+    const str = (x: unknown, max = 1600) => String(x ?? "").trim().slice(0, max);
+    const arr = (x: unknown, max = 12) => Array.isArray(x)
+      ? x.map((v) => String(v ?? "").trim()).filter(Boolean).slice(0, max)
+      : [];
+    const decisions: ScoutOpenDecision[] = Array.isArray(raw?.decisions)
+      ? raw.decisions.slice(0, 20).map((item: any) => {
+          const category = String(item?.category || "other").toLowerCase();
+          return {
+            key: str(item?.key, 120),
+            category: (categories.has(category) ? category : "other") as ScoutOpenDecision["category"],
+            question: str(item?.question, 1800),
+            options: arr(item?.options),
+            recommendation: str(item?.recommendation, 1200),
+            reason: str(item?.reason, 1800),
+          };
+        }).filter((item: ScoutOpenDecision) => item.key && item.question && item.reason)
+      : [];
+    const externalEvidence: ScoutExternalEvidence[] = Array.isArray(raw?.externalEvidence)
+      ? raw.externalEvidence.slice(0, 20).map((item: any) => ({
+          key: str(item?.key, 120),
+          question: str(item?.question, 1800),
+          acceptableSources: arr(item?.acceptableSources),
+          reason: str(item?.reason, 1800),
+        })).filter((item: ScoutExternalEvidence) => item.key && item.question && item.reason && item.acceptableSources.length)
+      : [];
+    return { decisions, externalEvidence };
+  } catch {
+    return null;
+  }
 }

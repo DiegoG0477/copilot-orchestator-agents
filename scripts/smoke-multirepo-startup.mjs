@@ -23,12 +23,14 @@ let exitCode = null;
 const responses = new Map();
 
 const child = spawn(process.execPath, [path.join(root, "bin", "mcp-launcher.mjs")], {
-  // Simulate Codex: the MCP subprocess runs from a stable configured cwd,
-  // while the user's real session directory is explicitly forwarded as PWD.
+  // Simulate Codex after compaction/restart: the MCP subprocess runs from a
+  // stable configured cwd and PWD may be wrong, but the launch wrapper keeps
+  // the original user project directory in ORCHESTRATOR_SESSION_CWD.
   cwd: root,
   env: {
     ...process.env,
-    PWD: container,
+    PWD: root,
+    ORCHESTRATOR_SESSION_CWD: container,
     ORCHESTRATOR_AUTO_WORKSPACE: "1",
     ORCHESTRATOR_SPRINTS_ROOT: sprints,
   },
@@ -68,11 +70,11 @@ async function waitFor(predicate, timeoutMs, label) {
 }
 
 try {
-  await waitFor(() => exited || stderr.includes("copilot-workers MCP v1.4.6 ready"), 2500, "ready banner");
+  await waitFor(() => exited || stderr.includes("copilot-workers MCP v1.5.2 ready"), 2500, "ready banner");
   if (exited) throw new Error(`MCP exited during non-repo startup with code ${exitCode}. stderr:\n${stderr}`);
   if (!stderr.includes("repo=(unselected)")) throw new Error(`MCP startup did not preserve unselected repo state. stderr:\n${stderr}`);
-  if (!stderr.includes("contextRoot=" + container)) throw new Error(`MCP startup lost forwarded logical PWD/context root. stderr:\n${stderr}`);
-  if (stderr.includes("contextRoot=" + root)) throw new Error(`MCP incorrectly used stable process cwd as user context root. stderr:\n${stderr}`);
+  if (!stderr.includes("contextRoot=" + container)) throw new Error(`MCP startup lost durable ORCHESTRATOR_SESSION_CWD/context root. stderr:\n${stderr}`);
+  if (stderr.includes("contextRoot=" + root)) throw new Error(`MCP incorrectly used stable/volatile cwd as user context root. stderr:\n${stderr}`);
 
   send({
     jsonrpc: "2.0",

@@ -1,4 +1,7 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { guardedSourceEdit } from "./sourceio.js";
+import { type CapabilitySource } from "./capabilities.js";
+import { readFile, lstat } from "node:fs/promises";
 import path from "node:path";
 import { defineTool } from "@github/copilot-sdk";
 import * as z from "zod/v4";
@@ -11,7 +14,7 @@ function normalizeRelative(value: string) {
   return normalized;
 }
 
-export function makeWriterFileTool(repo: string, allowedPaths: string[]) {
+export function makeWriterFileTool(repo: string, allowedPaths: string[], source?: CapabilitySource) {
   const resolvedRepo = path.resolve(repo);
   const allowed = new Map<string, string>();
   for (const item of allowedPaths) {
@@ -37,8 +40,9 @@ export function makeWriterFileTool(repo: string, allowedPaths: string[]) {
       if (!absolute) {
         throw new Error(`Writer path '${rel}' is not allowed. Allowed paths: ${[...allowed.keys()].join(", ")}`);
       }
-      await mkdir(path.dirname(absolute), { recursive: true });
-      await writeFile(absolute, content, "utf8");
+      let expectedHash: string | undefined;
+      try { const info = await lstat(absolute); if (!info.isFile() || info.nlink !== 1) throw new Error("Unsafe writer target"); expectedHash = createHash("sha256").update(await readFile(absolute)).digest("hex"); } catch(e: any) { if (e.code !== "ENOENT") throw e; }
+      await guardedSourceEdit(repo, source ?? { writeScope: { exactPaths: allowedPaths, allowedDirectories: [], allowCreate: true, allowDelete: false } }, { path: rel, content, expectedHash, operation: expectedHash ? "replace" : "create" });
       return {
         ok: true,
         path: rel,
@@ -60,7 +64,7 @@ Hard scope:
 - Documentation/config prose only.
 - No product-code edits.
 - No shell, build, tests, ADB, deploy, commit, push, package install, network actions, or architecture changes.
-- Use only view/grep/glob and docs_write_file.
+- Use only repo_read and docs_write_file.
 - docs_write_file is hard restricted to the exact ALLOWED PATHS supplied by the orchestrator.
 - Modify only those explicitly allowed paths.
 - If evidence is insufficient for a requested factual claim, say so in the document instead of researching broadly.
