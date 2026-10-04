@@ -37,3 +37,12 @@ La matriz de los 16 DoD y los comandos/API de las seis iteraciones están en `do
 `git diff --cached --check` detectó trailing whitespace presente en los snapshots originales de Taste/Vercel. Se preservaron sus bytes/checksums mediante atributos específicos `-text -whitespace` para third_party, catálogo externo y la especificación técnica original del usuario (hard breaks Markdown); el check del resto del cambio queda activo y el comando completo pasó después de aplicar esos atributos. Esto es fidelidad al upstream, no limpieza de código propio. Instante individual de detección: desconocido.
 
 Se verificó además que una política vigente que prohíbe tests y builds no provoca un intento prohibido para satisfacer el gate de debugging: DEBUG_PACK conserva un límite de política confirmado y los fixes permanecen static-only, sin claims de éxito ejecutable. La evidencia de política pierde validez si se levanta esa prohibición. Se añadió telemetría de categorías también para sesiones sparse/vision, y búsquedas de catch vacío omiten parsers HTML/CSS incompatibles en un repo mixto. Evidencia: tests V6 y runtime correspondiente.
+
+
+## Revisión final: comparación equivalente del Workbench
+
+**Documentado:** 2026-10-04T01:40:12-06:00 America/Mexico_City (2026-10-04T07:40:12+00:00 UTC). **Versiones:** package/MCP 1.6.0; SDK 1.0.15; Node 22.22.2. **Instante de detección:** desconocido; revisión local posterior a la publicación inicial de PR #20.
+
+Se detectó que las comprobaciones de sesiones independientes y configuración WITH/WITHOUT no bastaban para impedir comparar tareas o fuentes iniciales distintas. El controlador ahora registra versión, firma de tarea/política, hash de código previo, rol, modelo y perfil; el benchmark exige contextos actuales del mismo intervalo de ejecución y grupos con esas condiciones equivalentes. La validación de un Validator dentro de su propia sesión se admite sin reutilizar la misma muestra de validación. Evidencia: `src/capability-evals.ts`, `src/index.ts`, prueba negativa `BENCHMARK_CASE_MISMATCH` y prueba positiva de promoción en `scripts/smoke-v6-adaptive.mjs`.
+
+`npm test` volvió a terminar con exit 0 tras el ajuste (check/build, regresiones anteriores, V6/MCP y 32/32 casos de routing). Evidencia local: `/tmp/orch-v6-matched-final.log`. Las muestras de Workbench siguen siendo fixtures explícitos; no se infiere rendimiento de modelos reales.

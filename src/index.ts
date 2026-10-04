@@ -1,3 +1,4 @@
+import {benchmarkCaseSignature} from './capability-evals.js';
 import { adaptiveContext, registerAdaptiveTools, makeCapabilityResourceTool } from './adaptive.js';
 import { makeCodeSearchTool } from './code-search.js';
 import { makeDebugTool, assertCompletionClaims, sourceFingerprint, currentDebug, recordDebugPack, localizedCompilerFailure } from './debug.js';
@@ -677,7 +678,7 @@ async function sendWorkerTurn(
     prompt=frame.prompt;
     sessionPromptFrames.set(sessionId,{stablePrefixHash:frame.stablePrefixHash,capsuleHash:frame.capsuleHash,dynamicSectionHash:frame.dynamicSectionHash,continuationDelta:frame.continuationDelta,acknowledged:false});
     const budget=sessionContextBudgets.get(sessionId)??new ContextBudgetManager();sessionContextBudgets.set(sessionId,budget);Object.assign(budget.used,{stablePromptTokens:frame.stablePromptTokens,capsuleTokens:frame.capsuleTokens,historyTokens:frame.historyTokens});
-    await saveRun(options.workspace,{kind:"adaptive.context",sessionId,taskId:activeTask.id,route:adaptive.route,promptFrame:sessionPromptFrames.get(sessionId),health:contextHealth({tokens:frame.stablePromptTokens+frame.capsuleTokens+frame.historyTokens,progress:1})});
+    await saveRun(options.workspace,{kind:"adaptive.context",sessionId,taskId:activeTask.id,role,requirementVersion:activeTask.requirementVersion||1,caseSignature:benchmarkCaseSignature(activeTask),sourceBeforeHash:await sourceFingerprint(activeTask.repo),route:adaptive.route,promptFrame:sessionPromptFrames.get(sessionId),health:contextHealth({tokens:frame.stablePromptTokens+frame.capsuleTokens+frame.historyTokens,progress:1})});
   }
 
   if(!activeTask?.repo){const budget=sessionContextBudgets.get(sessionId);if(budget)budget.used.stablePromptTokens=Math.ceil(prompt.length/4);}
