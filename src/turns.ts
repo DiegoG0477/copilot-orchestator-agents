@@ -7,7 +7,7 @@ import { serialized } from "./failures.js";
 // requestId provides explicit retry idempotency; equal labels are distinct turns.
 export async function beginSupervisorTurn(projectContext: Record<string, any>, input: { client: string; label?: string; requestId?: string }) {
   if (["codex", "antigravity"].includes(input.client.toLowerCase()) && !input.requestId?.trim()) throw new Error("Official clients require requestId for each user work message");
-  if (projectContext.requiresRepoSelection || !projectContext.repo) return { workspace: null, projectContext, markerId: null, markerCreated: false, requiresRepoSelection: true, reused: false };
+  if (projectContext.requiresRepoSelection || (!projectContext.repo && projectContext.executionMode !== "ADHOC_UTILITY" && projectContext.executionMode !== "ARTIFACT_TRANSFORM")) return { workspace: null, projectContext, markerId: null, markerCreated: false, requiresRepoSelection: true, reused: false };
   const workspace = resolveWorkspace(projectContext.workspace);
   return serialized(`turn:${workspace}`, async () => {
     const markers = (await listRuns(workspace)).filter(x => x.kind === "supervisor.turn");
@@ -20,8 +20,8 @@ export async function beginSupervisorTurn(projectContext: Record<string, any>, i
       previousMarkerId: previous?.runId || null, createdAt: new Date(Math.max(Date.now(), (Date.parse(previous?.createdAt || "") || 0) + 1)).toISOString(),
     };
     if (!existing) await saveRun(workspace, marker);
-    return { workspace, turnToken: marker.runId, active: !existing || previous?.runId === marker.runId, markerId: marker.runId, projectContext, sprintId: (await loadSprint(workspace))?.id ?? null,
-      context: await sprintContext(workspace), previousMarkerId: marker.previousMarkerId,
+    return { workspace, turnToken: marker.runId, active: !existing || previous?.runId === marker.runId, markerId: marker.runId, projectContext, sprintId: projectContext.repo ? (await loadSprint(workspace))?.id ?? null : null,
+      context: projectContext.repo ? await sprintContext(workspace) : null, previousMarkerId: marker.previousMarkerId,
       markerCreated: !existing, reused: !!existing };
   });
 }

@@ -1,3 +1,4 @@
+import { EVIDENCE_DISCIPLINE } from "./intelligence.js";
 import { protectedExec } from "./workerexec.js";
 import { resolveCapabilities, type CapabilitySource } from "./capabilities.js";
 import { defineTool } from "@github/copilot-sdk";
@@ -57,6 +58,8 @@ export function makeReadonlyGitTool(repo: string, workspace?: string, source?: C
 }
 
 export const SCOUT_POLICY = `
+${EVIDENCE_DISCIPLINE}
+If the task references a user specification, materialize every requirement before PLAN using REQUIREMENTS_JSON: [{id,authority:"USER_PROVIDED_SPEC",text,sourceLocation:"path:section",status:"active"}]. Preserve source semantics and stable IDs. Do not silently discard source requirements or introduce deferrals.
 You are a READ-ONLY evidence scout, not an implementer.
 
 Mission:

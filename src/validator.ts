@@ -1,3 +1,4 @@
+import { EVIDENCE_DISCIPLINE } from "./intelligence.js";
 import { taskCaches } from "./execstorage.js";
 import { resolveCapabilities, type CapabilitySource } from "./capabilities.js";
 import { enforceCommandPolicy, trustedProgram } from "./commandpolicy.js";
@@ -269,6 +270,8 @@ export function makeValidatorExecTool(repo: string, capabilities: ValidatorCapab
 }
 
 export const VALIDATOR_POLICY = `
+${EVIDENCE_DISCIPLINE}
+
 You are a low-cost validation runner, not an implementer and not a broad code archaeologist.
 
 Mission:
@@ -317,6 +320,7 @@ VALIDATION_PACK
 6. Recommended next action
 
 When the prompt says FINAL VALIDATION, additionally cover EVERY numbered task acceptance criterion exactly once and include ONE minified JSON line before the routing decision:
+Final coverage must also include requirements:[{requirementId,status,evidence,reason?,deferralAuthority?}] for every active authoritative RequirementItem. Deferred criteria/requirements need explicit deferralAuthority referencing a real DEC, external BLOCKER_PACK or successor task.
 FINAL_COVERAGE_JSON: {"requirementVersion":N,"criteria":[{"index":1,"status":"pass|deferred|fail","evidence":"concrete evidence","reason":"required for deferred/fail"}]}
 Rules:
 - index is 1-based and must match every current acceptance criterion exactly once;
@@ -500,11 +504,13 @@ export type FinalCriterionCoverage = {
   status: "pass" | "deferred" | "fail";
   evidence: string;
   reason?: string | null;
+  deferralAuthority?: import("./intelligence.js").DeferralAuthority;
 };
 
 export type FinalCoverage = {
   requirementVersion: number;
   criteria: FinalCriterionCoverage[];
+  requirements?: Array<{requirementId:string;status:"pass"|"deferred"|"fail";evidence:string;reason?:string;deferralAuthority?:import("./intelligence.js").DeferralAuthority}>;
 };
 
 export function parseFinalCoverage(content: string): FinalCoverage | null {
@@ -514,6 +520,7 @@ export function parseFinalCoverage(content: string): FinalCoverage | null {
     const value = JSON.parse(match[1]);
     if (!Number.isInteger(value?.requirementVersion) || !Array.isArray(value?.criteria)) return null;
     const criteria = value.criteria.map((item: any) => ({
+      deferralAuthority:item?.deferralAuthority,
       index: Number(item?.index),
       status: String(item?.status || "").toLowerCase(),
       evidence: String(item?.evidence || "").trim(),
@@ -521,7 +528,7 @@ export function parseFinalCoverage(content: string): FinalCoverage | null {
     }));
     if (criteria.some((item: any) => !Number.isInteger(item.index) || item.index < 1 || !["pass", "deferred", "fail"].includes(item.status) || !item.evidence)) return null;
     if (criteria.some((item: any) => item.status !== "pass" && !item.reason)) return null;
-    return { requirementVersion: value.requirementVersion, criteria } as FinalCoverage;
+    return { requirementVersion: value.requirementVersion, criteria, requirements: value.requirements } as FinalCoverage;
   } catch {
     return null;
   }

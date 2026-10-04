@@ -36,7 +36,7 @@ function runOutcome(run: AnyRun) {
 }
 
 function workerLike(run: AnyRun) {
-  return String(run.kind || "").startsWith("worker.");
+  return String(run.kind || "").startsWith("worker.") || run.kind === "utility.run";
 }
 
 function quotaSnapshotUsed(snapshot: AnyRun | null | undefined) {
@@ -180,6 +180,8 @@ export function buildSessionTrace(
       modelCalls: run.telemetry?.usage?.modelCalls ?? null,
       toolCalls: run.telemetry?.tools?.total ?? null,
       toolFailures: run.telemetry?.tools?.failures ?? null,
+      failureArtifactIds:run.telemetry?.tools?.failureArtifactIds ?? [],
+      circuit:run.telemetry?.tools?.circuit ?? null,
       validationCheckFailures: run.telemetry?.tools?.validationCheckFailures ?? null,
       toolInfrastructureFailures: run.telemetry?.tools?.infrastructureFailures ?? null,
       editFailures: run.telemetry?.tools?.editFailures ?? null,

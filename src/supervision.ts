@@ -20,7 +20,7 @@ export function advisorPack(packet: any) {
     exactQuestion: "Choose strategy; do not implement or rediscover repo", permittedTransitions: packet.permittedTransitions };
 }
 export function deterministicRoute(packet: any) {
-  if (["completed", "cancelled"].includes(packet.taskStatus)) return { transition: "STOP", reasonCode: "task_closed", modelCallRequired: false };
+  if (["completed", "completed_with_deferred_validation", "cancelled"].includes(packet.taskStatus)) return { transition: "STOP", reasonCode: "task_closed", modelCallRequired: false };
   if (packet.pendingDecisions?.length) return { transition: "STOP", reasonCode: "pending_user_decision", modelCallRequired: false };
   if (packet.destructiveActionProposed || packet.contradictions?.length || packet.blastRadiusUnexpected) return { transition: "ESCALATE_ADVISOR", reasonCode: "material_exception", modelCallRequired: true };
   if (packet.repairGovernor?.blocked) return { transition: packet.repairGovernor.route === "advisor" ? "ESCALATE_ADVISOR" : "VALIDATE", reasonCode: "repeated_failure", diagnosisRole: packet.repairGovernor.route, modelCallRequired: true };
@@ -70,7 +70,7 @@ export async function supervisorPacket(workspace: string | undefined, taskId: st
     contextPressure: Math.max(0, ...runs.slice(-3).map(r => Number(r.telemetry?.context?.maxUtilizationPct ?? 0))),
     contextRoi: contextRoi(runs.slice(-3), accepted), destructiveActionProposed, contradictions: capsule.contradictions ?? [], pendingDecisions: capsule.pendingDecisions,
     stopBlocked: stopBlocks(validation, plan?.id, sliceKey),
-    permittedTransitions: ["completed", "cancelled"].includes(capsule.status) || capsule.pendingDecisions.length ? ["STOP"] : governor.blocked ? ["VALIDATE", "ESCALATE_ADVISOR", "STOP"] : ["CONTINUE", "VALIDATE", "REPAIR", "ROLLOVER", "ESCALATE_ADVISOR", "STOP"],
+    permittedTransitions: ["completed", "completed_with_deferred_validation", "cancelled"].includes(capsule.status) || capsule.pendingDecisions.length ? ["STOP"] : governor.blocked ? ["VALIDATE", "ESCALATE_ADVISOR", "STOP"] : ["CONTINUE", "VALIDATE", "REPAIR", "ROLLOVER", "ESCALATE_ADVISOR", "STOP"],
     taskCapsule: capsule };
   packet.taskCapsule.permittedTransitions = packet.permittedTransitions;
   return { ...packet, routing: deterministicRoute(packet) };

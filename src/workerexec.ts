@@ -86,7 +86,7 @@ export async function protectedExec(repo: string, program: string, args: string[
     const descriptors:number[]=[];
     const bind=(s:string,d:string,ro:boolean)=>{if(descriptors.length>=256)throw new Error("OUTPUT_LAYOUT_DENIED: namespace mount layout exceeds bounded descriptor budget; narrow outputs or reorganize a flat source root");const fd=openSync(s,constants.O_RDONLY|constants.O_NOFOLLOW);const info=fstatSync(fd);if(!ro&&!info.isDirectory()){closeSync(fd);throw new Error("WRITE_SCOPE_DENIED: writable mounts are restricted to controlled cache directories");}descriptors.push(fd);return [ro?"--ro-bind-fd":"--bind-fd",String(descriptors.length+2),d];};
     let invocation:string[];
-    try {invocation=sandboxArgs(repo,cwd,gitProtectedPaths(repo),executable,args,caps,bind);if(invocation.some(a=>Buffer.byteLength(a)>32*1024)||invocation.reduce((n,a)=>n+Buffer.byteLength(a)+1,0)>256*1024)throw new Error("OUTPUT_LAYOUT_DENIED: namespace argument budget exceeded");}catch(e){descriptors.forEach(closeSync);throw e;}
+    try {invocation=sandboxArgs(repo,cwd,caps.utilityExecution ? [] : gitProtectedPaths(repo),executable,args,caps,bind);if(invocation.some(a=>Buffer.byteLength(a)>32*1024)||invocation.reduce((n,a)=>n+Buffer.byteLength(a)+1,0)>256*1024)throw new Error("OUTPUT_LAYOUT_DENIED: namespace argument budget exceeded");}catch(e){descriptors.forEach(closeSync);throw e;}
     const setupMs=performance.now()-started;
     const controller=new AbortController();let release!:()=>void;const done=new Promise<void>(r=>release=r), record={abort:()=>controller.abort(),done};
     if(caps.authorityKey){const set=active.get(caps.authorityKey)??new Set();set.add(record);active.set(caps.authorityKey,set);}
@@ -110,6 +110,6 @@ export function workerSafetyHooks(repo:string,source?:CapabilitySource){return{o
   if(["bash","shell","powershell","terminal","edit","apply_patch","create","write_file","view","grep","glob"].includes(input.toolName))return deny("Use bounded source_edit/repo_read/worker_exec; native filesystem/shell tools are disabled");
   try { await resolveCapabilities(source); } catch(e) { return deny(e instanceof Error ? e.message : String(e)); }
   if(["source_edit","docs_write_file"].includes(input.toolName)){try{const a=input.toolArgs as any;if(typeof a?.path!=="string")return deny("Explicit source path required");const operation=a.operation??(existsSync(path.resolve(repo,a.path))?"replace":"create");assertWriteAllowed(repo,a.path,await resolveCapabilities(source),operation);}catch(e){return deny(e instanceof Error?e.message:String(e));}}
-  if (!["source_edit", "docs_write_file", "repo_read", "artifact_read", "context_read", "worker_exec", "validator_exec", "git_inspect", "codegraph_explore"].includes(input.toolName)) return deny("Tool outside current worker capability allowlist");
+  if (!["source_edit", "docs_write_file", "repo_read", "artifact_read", "context_read", "worker_exec", "validator_exec", "git_inspect", "codegraph_explore", "git_operation_read"].includes(input.toolName)) return deny("Tool outside current worker capability allowlist");
   return{permissionDecision:"allow" as const};
 }};}

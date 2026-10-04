@@ -21,6 +21,7 @@ export function commandFamily(program: string, args: string[]) {
 export function enforceCommandPolicy(program: string, args: string[], caps: WorkerCapabilities) {
   if (args.some(a => a.includes("\0"))) throw new Error("EXECUTION_POLICY_DENIED: invalid argument");
   const family = commandFamily(program, args), policy = caps.executionPolicy, name = path.basename(program).toLowerCase();
+  if (caps.utilityExecution && /^python3(?:\.\d+)?$/.test(name) && args.length === 4 && args[0] === "-I" && args[1] === "-S" && args[2] === "-c" && caps.networkPolicy === "none") return "utility";
   if (caps.internalReadonlyInspection && name === "codegraph" && args.length === 2 && args[0] === "explore") return "inspection";
   if (family === "git" && caps.internalReadonlyGit) return family;
   if (family === "git") throw new Error("GIT_MUTATION_DENIED: use deterministic Git control-plane tools");

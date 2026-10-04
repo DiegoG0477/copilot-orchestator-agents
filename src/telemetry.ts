@@ -1,30 +1,11 @@
 import { createHash } from "node:crypto";
 import { saveArtifact } from "./artifacts.js";
+import { redact, toolFailureFingerprint, failureCircuit, takeToolException } from "./toolhealth.js";
 import { recordDiagnosticEvent } from "./diagnostics.js";
 
 type AnyRecord = Record<string, any>;
 
 type TelemetryContext = { workspace?: string; taskId?: string; sessionId?: string; requirementVersion?: number };
-
-function redact(value: unknown): unknown {
-  if (Array.isArray(value)) return value.slice(0, 40).map(redact);
-  if (value && typeof value === "object") {
-    const output: Record<string, unknown> = {};
-    for (const [key, item] of Object.entries(value as Record<string, unknown>).slice(0, 80)) {
-      if (/(?:token|secret|password|passwd|authorization|api.?key|credential)/i.test(key)) output[key] = "[REDACTED]";
-      else if (/(?:content|oldText|newText|patch|diff)/i.test(key) && typeof item === "string") output[key] = `[OMITTED length=${item.length} sha256=${createHash("sha256").update(item).digest("hex")}]`;
-      else output[key] = redact(item);
-    }
-    return output;
-  }
-  if (typeof value !== "string") return value;
-  return value.slice(0, 2400)
-    .replace(/(https?:\/\/)([^\s/@]+(?::[^\s/@]*)?)@/gi, "$1[REDACTED]@")
-    .replace(/\bBearer\s+[^\s,;]+/gi, "Bearer [REDACTED]")
-    .replace(/\b(?:gh[pousr]_[A-Za-z0-9_]{12,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{16,})\b/g, "[REDACTED]")
-    .replace(/((?:token|secret|password|api[_-]?key|authorization)\s*[=:]\s*)[^\s,;]+/gi, "$1[REDACTED]")
-    .replace(/((?:--)?(?:token|secret|password|api[_-]?key)\s+)[^\s,;]+/gi, "$1[REDACTED]");
-}
 
 function resultExitCode(value: any): number | null {
   if (typeof value?.exitCode === "number" && Number.isFinite(value.exitCode)) return value.exitCode;
@@ -41,14 +22,21 @@ function resultExitCode(value: any): number | null {
   return null;
 }
 
+function resultTimedOut(value:any): boolean {
+  if(value?.timedOut===true)return true;
+  if(value?.structuredContent)return resultTimedOut(value.structuredContent);
+  if(Array.isArray(value?.content))return value.content.some((item:any)=>resultTimedOut(item?.text ?? item));
+  if(typeof value === "string") {try{return resultTimedOut(JSON.parse(value));}catch{return false;}}
+  return false;
+}
 export function classifyToolFailure(toolName: string, eventData: any) {
-  const text = JSON.stringify({ error: eventData?.error ?? null, message: eventData?.message ?? null, result: eventData?.result ?? null });
-  const timedOut = /timed?\s*out|timeout|ETIMEDOUT/i.test(text) || eventData?.result?.timedOut === true;
+  const message = eventData?.error?.message ?? eventData?.message ?? (typeof eventData?.error==="string"?eventData.error:"");
+  const timedOut = resultTimedOut(eventData?.result) || eventData?.error?.code === "ETIMEDOUT" || /\b(?:timed?\s+out|ETIMEDOUT)\b/i.test(String(message));
+  if (timedOut) return { timedOut: true, exitCode: resultExitCode(eventData?.result), classification: "infrastructure" } as const;
   if (toolName === "validator_exec") {
     const exitCode = resultExitCode(eventData?.result);
     return { timedOut, exitCode, classification: exitCode == null ? "infrastructure" : "validation" } as const;
   }
-  if (timedOut) return { timedOut: true, exitCode: null, classification: "infrastructure" } as const;
   if (["source_edit", "edit", "apply_patch", "docs_write_file"].includes(toolName)) return { timedOut: false, exitCode: null, classification: "edit" } as const;
   return { timedOut: false, exitCode: null, classification: "infrastructure" } as const;
 }
@@ -125,9 +113,14 @@ function diffUsage(before: UsageSnapshot, after: UsageSnapshot) {
 export function attachTurnTelemetry(session: any, context: TelemetryContext = {}) {
   const startedAtMs = Date.now();
   let timeToFirstSuccessfulEditMs: number | null = null;
+  let timeToFirstUsefulExecutionMs: number | null = null;
   let outputCharacters = 0;
   const toolStarts = new Map<string, { name: string; at: number; args: unknown }>();
   const pendingFailureArtifacts: Promise<unknown>[] = [];
+  const failureArtifactIds: string[] = [];
+  const completedInvocations = new Set<string>();
+  const healthWindow: Array<{ infrastructure: boolean; fingerprint?: string }> = [];
+  let circuit: ReturnType<typeof failureCircuit> | null = null;
   const modelCallsByModel: Record<string, number> = {};
   const toolCallsByName: Record<string, number> = {};
   const toolFailuresByName: Record<string, number> = {};
@@ -195,57 +188,55 @@ export function attachTurnTelemetry(session: any, context: TelemetryContext = {}
   session.on("tool.execution_complete", (event: any) => {
     const d = event.data || {};
     const toolCallId = String(d.toolCallId || "");
+    if (toolCallId && completedInvocations.has(toolCallId)) return;
+    if (toolCallId) completedInvocations.add(toolCallId);
     const started = toolStarts.get(toolCallId);
-    const toolName = started?.name || "unknown";
+    const toolName = started?.name || String(d.toolName || d.mcpToolName || "unknown");
     if (d.result != null) outputCharacters += JSON.stringify(d.result).length;
     if (d.success && ["source_edit", "edit", "apply_patch", "docs_write_file"].includes(toolName) && timeToFirstSuccessfulEditMs == null) timeToFirstSuccessfulEditMs = Date.now() - startedAtMs;
     const completedExitCode = toolName === "validator_exec" ? resultExitCode(d.result) : null;
-    if (d.success) {
+    const completedTimeout = classifyToolFailure(toolName, d).timedOut;
+    if(d.success && !completedTimeout && timeToFirstUsefulExecutionMs == null &&
+      (["source_edit","edit","apply_patch","docs_write_file","utility_write"].includes(toolName) ||
+       (["worker_exec","validator_exec","utility_exec"].includes(toolName) && resultExitCode(d.result) != null)))timeToFirstUsefulExecutionMs=Date.now()-startedAtMs;
+    if (d.success && !completedTimeout) {
+      healthWindow.push({ infrastructure: false });
       live.toolSuccesses += 1;
       if (toolName === "validator_exec" && completedExitCode != null && completedExitCode !== 0) live.validationCheckFailures += 1;
     }
     else {
       live.toolFailures += 1;
       addRecord(toolFailuresByName, toolName);
-      const failure = classifyToolFailure(toolName, d);
+      const captured = takeToolException(context.sessionId || session.sessionId || "", toolName,toolCallId);
+      const failure = classifyToolFailure(toolName, captured ? { ...d, error: captured.message } : d);
+      const errorValue = captured?.message ?? d.error ?? d.message ?? d.result?.error ?? d.result?.stderr ?? d.result ?? "Tool execution failed";
+      const safeError = redact(errorValue);
+      const identity = captured ?? toolFailureFingerprint(toolName, d.error?.code ?? d.result?.code, String(d.error?.stack ?? d.result?.stack ?? ""), safeError);
       if (failure.timedOut) live.toolTimeouts += 1;
       if (failure.classification === "validation") live.validationCheckFailures += 1;
       else if (failure.classification === "edit") live.editFailures += 1;
-      else {
-        live.toolInfrastructureFailures += 1;
-        if (live.toolInfrastructureFailures >= 3 && !live.circuitBreakerTriggered) {
-          live.circuitBreakerTriggered = true;
-          recordDiagnosticEvent("worker.tool_health.circuit_breaker.open", {
-            taskId: context.taskId ?? null,
-            sessionId: context.sessionId || session.sessionId || null,
-            infrastructureFailures: live.toolInfrastructureFailures,
-            triggeringTool: toolName,
-          });
-          try { Promise.resolve(session.abort()).catch(() => {}); } catch {}
-        }
-      }
-      const errorValue = d.error ?? d.message ?? d.result?.error ?? d.result?.stderr ?? d.result ?? "Tool execution failed";
-      const errorText = String(typeof errorValue === "string" ? errorValue : JSON.stringify(errorValue));
-      const stack = String(d.error?.stack ?? d.result?.stack ?? "");
-      pendingFailureArtifacts.push(saveArtifact(context.workspace, "TOOL_FAILURE_ARTIFACT", {
-        tool: toolName,
-        invocationId: toolCallId || null,
-        taskId: context.taskId ?? null,
-        sessionId: context.sessionId || session.sessionId || null,
-        requirementVersion: context.requirementVersion ?? null,
-        capabilityVersion: 1,
-        phase: "tool_execution",
-        classification: failure.classification,
-        errorCode: d.error?.code ?? d.result?.code ?? null,
-        message: redact(errorText),
-        stackHash: stack ? createHash("sha256").update(stack).digest("hex") : null,
-        sanitizedArgs: redact(started?.args ?? null),
-        exitCode: failure.exitCode,
-        startedAt: started ? new Date(started.at).toISOString() : null,
-        failedAt: new Date().toISOString(),
+      else live.toolInfrastructureFailures += 1;
+      healthWindow.push({ infrastructure: failure.classification === "infrastructure", fingerprint: identity.fingerprint });
+      if (captured?.artifactId) failureArtifactIds.push(captured.artifactId);
+      else pendingFailureArtifacts.push(saveArtifact(context.workspace, "TOOL_FAILURE_ARTIFACT", {
+        tool: toolName, invocationId: toolCallId || null, taskId: context.taskId ?? null,
+        sessionId: context.sessionId || session.sessionId || null, requirementVersion: context.requirementVersion ?? null,
+        capabilityVersion: 1, phase: "tool_execution", classification: failure.classification,
+        errorCode: d.error?.code ?? d.result?.code ?? null, message: safeError,
+        stackHash: identity.stackHash, fingerprint: identity.fingerprint, sanitizedArgs: redact(started?.args ?? null),
+        exitCode: failure.exitCode, timedOut: failure.timedOut,
+        startedAt: started ? new Date(started.at).toISOString() : null, failedAt: new Date().toISOString(),
       }, { taskId: context.taskId ?? null, sessionId: context.sessionId || session.sessionId || null, requirementVersion: context.requirementVersion ?? null, tool: toolName })
-        .catch(() => null));
+        .then(a => { failureArtifactIds.push(a.artifactId); return a; }).catch(() => null));
+      const next = failureCircuit(healthWindow);
+      if (next.open && !live.circuitBreakerTriggered) {
+        circuit = { ...next }; live.circuitBreakerTriggered = true;
+        recordDiagnosticEvent("worker.tool_health.circuit_breaker.open", { taskId: context.taskId ?? null, sessionId: context.sessionId || session.sessionId || null, infrastructureFailures: live.toolInfrastructureFailures, triggeringTool: toolName, circuit });
+        // Persist failure evidence before aborting the SDK transport.
+        Promise.allSettled(pendingFailureArtifacts).then(() => session.abort()).catch(() => {});
+      }
     }
+
     if (started) {
       addRecord(toolDurationMsByName, toolName, Math.max(0, Date.now() - started.at));
       toolStarts.delete(toolCallId);
@@ -288,6 +279,7 @@ export function attachTurnTelemetry(session: any, context: TelemetryContext = {}
         toolTimeouts: live.toolTimeouts,
         infrastructureFailuresInTurn: live.toolInfrastructureFailures,
         circuitBreakerTriggered: live.circuitBreakerTriggered,
+        circuit, failureArtifactIds: [...failureArtifactIds],
         inputTokens: live.inputTokens,
         outputTokens: live.outputTokens,
         reasoningTokens: live.reasoningTokens,
@@ -320,10 +312,12 @@ export function attachTurnTelemetry(session: any, context: TelemetryContext = {}
         },
         tools: {
           timeToFirstSuccessfulEditMs,
+          timeToFirstUsefulExecutionMs,
           outputCharacters,
           total: live.toolCalls,
           successes: live.toolSuccesses,
           failures: live.toolFailures,
+          failureArtifactIds: [...failureArtifactIds], circuit,
           validationCheckFailures: live.validationCheckFailures,
           infrastructureFailures: live.toolInfrastructureFailures,
           editFailures: live.editFailures,

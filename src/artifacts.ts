@@ -67,6 +67,12 @@ export async function saveArtifact(workspace: string | undefined, kind: string, 
 }
 export async function loadArtifact(workspace: string | undefined, id: string) {
   if (/^CHK-[a-f0-9-]{36}$/.test(id)) return JSON.parse(await readFile(path.join(root(workspace), "checkpoints", `${id}.json`), "utf8"));
+  if (/^GITOP-[A-Za-z0-9_-]+$/.test(id)) {
+    const state=await import("./state.js");
+    const op=(await state.listGitOperations(workspace)).find(o=>o.id===id);
+    if(!op)throw new Error("Unknown Git operation");
+    return {artifactId:id,kind:op.kind==="prepare_commit"?"GIT_PREPARE_RECEIPT":"GIT_OPERATION",metadata:{taskId:op.taskId},payload:op};
+  }
   if (/^(?:EVID|VALID|PLAN)-[A-Za-z0-9_-]+$/.test(id) || id === "CODE_PROFILE") {
     const state = await import("./state.js");
     const pack = id.startsWith("EVID-") ? await state.loadEvidencePack(workspace, id) : id.startsWith("VALID-") ? await state.loadValidationPack(workspace, id) : id.startsWith("PLAN-") ? await state.loadPremiumProbePack(workspace, id) : await state.loadCodeProfile(workspace);
@@ -84,6 +90,19 @@ export async function loadArtifact(workspace: string | undefined, id: string) {
 }
 export async function listArtifactMetadata(workspace: string | undefined, kind?: string, taskId?: string): Promise<ArtifactMeta[]> {
   const index = await metadataIndex(workspace);
+  // Other MCP instances publish immutable artifacts into the same workspace.
+  // Refresh only unknown IDs; warm reads retain the small metadata index.
+  const dir=root(workspace);
+  for(const file of (await readdir(dir)).filter(f=>/^ART-[a-f0-9]{24}\.json$/.test(f) && !index.has(f.slice(0,-5)))) {
+    let meta:ArtifactMeta;
+    try {meta=JSON.parse(await readFile(path.join(dir,"index",file),"utf8"));}
+    catch(error:any) {
+      if(error.code!=="ENOENT")throw error;
+      const artifact=JSON.parse(await readFile(path.join(dir,file),"utf8"));
+      meta={artifactId:artifact.artifactId,kind:artifact.kind,metadata:artifact.metadata,createdAt:artifact.createdAt,role:artifact.payload?.role};
+    }
+    index.set(meta.artifactId,meta);addLatest(dir,meta);
+  }
   return [...index.values()].filter(a => (!kind || a.kind === kind) && (!taskId || a.metadata.taskId === taskId)).sort((a,b) => a.createdAt.localeCompare(b.createdAt));
 }
 export async function latestArtifact(workspace: string | undefined, kind: string, taskId?: string, role?: string) {

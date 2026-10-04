@@ -1,4 +1,6 @@
-import { readFile } from "node:fs/promises";
+import { saveArtifact } from "./artifacts.js";
+import { readFile, mkdtemp, writeFile, rm } from "node:fs/promises";
+import os from "node:os";
 import { captureWorktree } from "./progress.js";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -234,8 +236,10 @@ async function prepareScopedCommitInternal(input: {
       stagedPatchSha256: hashed.sha256,
     },
   });
+  const immutable=await saveArtifact(input.workspace,"GIT_PREPARE_RECEIPT",receipt,{taskId:input.taskId,operationId:receipt.id});
   return {
     prepareId: receipt.id,
+    receiptArtifactId: immutable.artifactId,
     repo,
     expectedHead,
     message: input.message,
@@ -252,7 +256,7 @@ async function commitScopedInternal(input: {
   prepareId: string;
 }) {
   const repo = repoRoot(input.repo);
-  if ((await loadTask(input.workspace, input.taskId))?.executionPolicy?.commit === false) throw new Error("EXECUTION_POLICY_DENIED: commits prohibited");
+  if ((await loadTask(input.workspace, input.taskId))?.executionPolicy?.commit === false || (await loadTask(input.workspace,input.taskId))?.workflowConstraints?.commitRequired === false) throw new Error("EXECUTION_POLICY_DENIED: commits prohibited");
   const ops = await listGitOperations(input.workspace, input.taskId);
   const prep = ops.find((op) => op.id === input.prepareId && op.kind === "prepare_commit");
   if (!prep) throw new Error(`Unknown prepare receipt ${input.prepareId} for task ${input.taskId}`);
@@ -449,4 +453,25 @@ export async function tagAnnotated(...args: Parameters<typeof tagAnnotatedIntern
 
 export async function pushScoped(...args: Parameters<typeof pushScopedInternal>) {
   return serialized(`git:${repoRoot(args[0].repo)}`, () => pushScopedInternal(...args));
+}
+
+export async function createPullRequest(input: {workspace?:string;taskId:string;repo:string;remote:string;branch:string;base:string;title:string;body:string;expectedCommit:string}) {
+  const repo=repoRoot(input.repo);
+  return serialized(`git:${repo}`,async()=>{
+    const branch=validateBranch(repo,input.branch),base=validateBranch(repo,input.base),remote=safeRemote(input.remote);
+    const pushes=(await listGitOperations(input.workspace,input.taskId)).filter(op=>op.kind==="push" && op.repo===repo && op.data.remote===remote && op.data.branch===branch && op.data.commit===input.expectedCommit);
+    if(!pushes.length)throw new Error("PR_AUTHORITY_DENIED: exact branch/commit must have a verified push receipt");
+    const remoteSha=git(repo,["ls-remote","--heads",remote,`refs/heads/${branch}`]).split(/\s+/)[0];
+    if(remoteSha!==input.expectedCommit)throw new Error("PR_AUTHORITY_DENIED: remote branch changed after verified push");
+    const remoteUrl=git(repo,["remote","get-url",remote]);
+    const match=/^(?:https:\/\/github\.com\/|git@github\.com:)([^/]+\/[^/]+?)(?:\.git)?$/.exec(remoteUrl);
+    if(!match)throw new Error("PR_CAPABILITY_UNAVAILABLE: GitHub remote required by gh transport");
+    const dir=await mkdtemp(path.join(os.tmpdir(),"orch-pr-"));
+    try {
+      const file=path.join(dir,"body.md");await writeFile(file,input.body,{mode:0o600});
+      const url=execFileSync("gh",["pr","create","--repo",match[1],"--head",branch,"--base",base,"--title",input.title,"--body-file",file],{cwd:repo,encoding:"utf8",timeout:60000}).trim();
+      const receipt=await recordGitOperation(input.workspace,{taskId:input.taskId,repo,kind:"pull_request",data:{remote,branch,base,commit:input.expectedCommit,url}});
+      return {receiptId:receipt.id,url};
+    } finally {await rm(dir,{recursive:true,force:true});}
+  });
 }
