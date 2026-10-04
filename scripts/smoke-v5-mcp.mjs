@@ -32,6 +32,8 @@ emitTool('validator-fail','validator_exec',{program:'npm',args:['test']},{exitCo
 assert.equal(telemetry.liveSnapshot().validationCheckFailures,1);
 assert.equal(telemetry.liveSnapshot().infrastructureFailuresInTurn,2,'a process-level validation failure must not count as infrastructure');
 emitTool('infra-3','repo_read',{path:'src/token.ts',content:'private source'},null);
+await telemetry.flushFailures();
+await new Promise(r=>setImmediate(r));
 assert.equal(abortCount,1,'three infrastructure failures in one turn open the circuit breaker even if a validation process failed between them');
 assert.equal(telemetry.liveSnapshot().circuitBreakerTriggered,true);
 await telemetry.flushFailures();
@@ -45,7 +47,7 @@ const sliceWorker={role:'implementation',taskId:'task-current',planId:'PLAN-curr
 assert.equal(pendingPlanSliceValidation(plannedTask,planFixture,[sliceWorker]),sliceWorker);
 assert.equal(pendingPlanSliceValidation({...plannedTask,completedPlanSlices:[{planId:'PLAN-current',sliceKey:'slice-a'}]},planFixture,[sliceWorker]),null);
 assert.equal(pendingPlanSliceValidation({...plannedTask,requirementVersion:2},planFixture,[sliceWorker]),null);
-const coveredPlan={slices:[{key:'slice-a'}],openDecisions:[],externalEvidence:[],defaultWork:null,requirementCoverage:[{criterionIndex:1,disposition:'planned',target:'slice-a',reason:''},{criterionIndex:2,disposition:'deferred',target:'',reason:'out of scope'}]};
+const coveredPlan={slices:[{key:'slice-a'}],openDecisions:[],externalEvidence:[],defaultWork:null,requirementCoverage:[{criterionIndex:1,disposition:'planned',target:'slice-a',reason:''},{criterionIndex:2,disposition:'deferred',target:'',reason:'explicit fixture deferral',deferralAuthority:{type:'USER_DECISION',decisionId:'DEC-fixture'}}]};
 assert.deepEqual(validatePlanRequirementCoverage(coveredPlan,['a','b']),[]);
 assert.match(validatePlanRequirementCoverage({...coveredPlan,requirementCoverage:coveredPlan.requirementCoverage.slice(0,1)},['a','b']).join(' '),/criterion 2 has no PLAN coverage/);
 const f={classification:'fixture',criterionKeys:['fixture'],targetSymbols:['fixture'],failingChecks:['fake helper'],actual:'fake does not dispatch',fingerprint:'legacy-prose',localized:true,rootCauseKnown:true,scopeShape:'localized'};
