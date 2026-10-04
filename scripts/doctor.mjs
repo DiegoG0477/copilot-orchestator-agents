@@ -28,7 +28,7 @@ try {
   const { stdout, stderr } = await execFileAsync("codegraph", ["--version"], { encoding: "utf8", timeout: 10000 });
   console.log(`[OK] CodeGraph: ${String(stdout || stderr).trim() || "installed"}`);
 } catch {
-  console.log("[OPTIONAL] CodeGraph not found. Workers will fall back to grep/view. Install: npm i -g @colbymchenry/codegraph");
+  console.log("[OPTIONAL] CodeGraph not found. Scoped text and AST code_search remain available; graph relationship queries require an opt-in index. Install: npm i -g @colbymchenry/codegraph");
 }
 console.log(`Worker turn timeout: ${process.env.ORCHESTRATOR_WORKER_TURN_TIMEOUT_MS || "3600000"} ms`);
 console.log(`Budget reserve: ${process.env.ORCHESTRATOR_BUDGET_RESERVE_CREDITS || "2"} credits`);

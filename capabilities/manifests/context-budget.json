@@ -23,12 +23,10 @@
   },
   "phases": [
     "implementation",
-    "validator",
-    "scout",
-    "planner",
-    "reviewer",
-    "writer",
-    "critic",
-    "advisor"
+    "validation",
+    "discovery",
+    "planning",
+    "documentation",
+    "supervision"
   ]
 }

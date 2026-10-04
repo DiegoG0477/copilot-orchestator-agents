@@ -1,7 +1,8 @@
+import {capabilityPhaseForRole,type CapabilityPhase} from './capability-phase.js';
 import {matchCapabilityTriggers} from './capability-triggers.js';
 import {capabilityRegistry,canonicalCapabilityIds,CAPABILITY_ALIASES,type CapabilityManifest} from './capability-registry.js';
 export type CapabilityMode='auto'|'manual'|'off';
-export type RouteInput={intent:string;role:string;executionMode?:string;files?:string[];frameworks?:string[];languages?:string[];signals?:string[];phase?:string;hasCodeProfile?:boolean;hasDesignProfile?:boolean;visualReference?:boolean;explicitDesign?:boolean;designDriver?:string;capabilityMode?:CapabilityMode;capabilities?:string[];testsAllowed?:boolean;hasTestHarness?:boolean;disabled?:string[]};
+export type RouteInput={intent:string;role:string;executionMode?:string;files?:string[];frameworks?:string[];languages?:string[];signals?:string[];phase?:CapabilityPhase;hasCodeProfile?:boolean;hasDesignProfile?:boolean;visualReference?:boolean;explicitDesign?:boolean;designDriver?:string;capabilityMode?:CapabilityMode;capabilities?:string[];testsAllowed?:boolean;hasTestHarness?:boolean;disabled?:string[]};
 export function bugIntent(text:string){return /\b(?:debug|depurar|bug|failure|failing|regression|crash|exception|NullPointerException|TypeError|ReferenceError|SyntaxError|broken|unexpected runtime|test fails|error de ejecuci[oó]n|fallo|falla|error inesperado)\b/i.test(text) && !/\b(?:docs-only|documentation-only|mechanical rename)\b/i.test(text);}
 export function reactCategories(input:RouteInput){const text=input.intent+' '+(input.files??[]).join(' ');const categories=new Set<string>();
   if(/fetch|async|server|api|waterfall/i.test(text)){categories.add('async');categories.add('server');}
@@ -17,7 +18,9 @@ export function routeCapabilities(input:RouteInput,catalog:CapabilityManifest[]=
   const mode=input.capabilityMode??'auto',chosen=new Set<string>(),enforced=new Set<string>();
   const reasons:Record<string,string>={},scores:Record<string,number>={},triggerEvidence:Record<string,any>={},skipped:Record<string,string>={};
   const disabled=[...new Set((input.disabled??[]).map(id=>CAPABILITY_ALIASES[id]??id))],explicit=mode==='off'?[]:canonicalCapabilityIds(input.capabilities??[]);
-  const allowed=(c:CapabilityManifest)=>c.roles.includes(input.role)&&(!input.phase||!c.phases?.length||c.phases.includes(input.phase));
+  const phase=input.phase??capabilityPhaseForRole(input.role);
+  const allowed=(c:CapabilityManifest)=>c.roles.includes(input.role)&&(!c.phases?.length||c.phases.includes(phase));
+  for(const c of catalog)if(c.roles.includes(input.role)&&!allowed(c))skipped[c.id]=`phase mismatch: ${phase}`;
   const add=(id:string,reason:string,confidence:number,mandatory=false)=>{const c=catalog.find(c=>c.id===id);if(c&&(mandatory?c.roles.includes(input.role):allowed(c))&&(mandatory||!disabled.includes(id))){chosen.add(id);reasons[id]=reason;scores[id]=Math.max(scores[id]??0,confidence);if(mandatory)enforced.add(id);}};
   const repo=!input.executionMode||input.executionMode==='REPO_ENGINEERING';
   const ui=!!input.visualReference||(input.files??[]).some(f=>/\.(tsx|jsx|vue|svelte|css|scss|html)$/i.test(f))||/\b(ui|frontend|landing|dashboard|form|button|overflow|responsive|aria|screen|screenshot|mockup|page|portfolio|interfaz|pantalla)\b/i.test(input.intent);
@@ -60,5 +63,5 @@ export function routeCapabilities(input:RouteInput,catalog:CapabilityManifest[]=
   for(const key of Object.keys(reasons))if(!chosen.has(key)){delete reasons[key];delete scores[key];}
   for(const c of catalog.filter(c=>chosen.has(c.id)))for(const conflict of c.conflicts)if(chosen.has(conflict))throw new Error('CAPABILITY_CONFLICT: '+c.id+' '+conflict);
   const ids=catalog.filter(c=>chosen.has(c.id));
-  return {builtins:ids.filter(c=>c.kind==='builtin').map(c=>c.id),enforcedBuiltins:[...enforced].sort(),overlays:ids.filter(c=>c.kind==='overlay').map(c=>c.id),workflows:ids.filter(c=>c.kind==='workflow').map(c=>c.id),resources:ids.filter(c=>c.kind==='resource').map(c=>c.id),designDriver,reactCategories:chosen.has('react-best-practices')?reactCategories(input):[],confidence:Math.min(...ids.filter(c=>!enforced.has(c.id)).map(c=>scores[c.id]),1),scores,reasons,triggerEvidence,skipped,modelCalls:0};
+  return {phase,builtins:ids.filter(c=>c.kind==='builtin').map(c=>c.id),enforcedBuiltins:[...enforced].sort(),overlays:ids.filter(c=>c.kind==='overlay').map(c=>c.id),workflows:ids.filter(c=>c.kind==='workflow').map(c=>c.id),resources:ids.filter(c=>c.kind==='resource').map(c=>c.id),designDriver,reactCategories:chosen.has('react-best-practices')?reactCategories(input):[],confidence:Math.min(...ids.filter(c=>!enforced.has(c.id)).map(c=>scores[c.id]),1),scores,reasons,triggerEvidence,skipped,modelCalls:0};
 }

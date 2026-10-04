@@ -30,7 +30,6 @@
     ]
   },
   "phases": [
-    "validator",
-    "reviewer"
+    "validation"
   ]
 }

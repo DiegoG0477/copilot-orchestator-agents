@@ -43,6 +43,6 @@
   },
   "phases": [
     "implementation",
-    "validator"
+    "validation"
   ]
 }

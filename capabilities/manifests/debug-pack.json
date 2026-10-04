@@ -27,9 +27,8 @@
   },
   "phases": [
     "implementation",
-    "validator",
-    "scout",
-    "planner",
-    "reviewer"
+    "validation",
+    "discovery",
+    "planning"
   ]
 }

@@ -10,7 +10,7 @@ import {adaptiveContext,makeCapabilityResourceTool,registerAdaptiveTools} from '
 import {ensureSprint,createTask,loadTask,updateTask,saveRun,saveValidationPack,requestDecision,resolveDecision} from '../dist/state.js';
 import {saveArtifact,loadArtifact,listArtifacts} from '../dist/artifacts.js';
 import {skillCandidate,skillBenchmark,promoteSkill,benchmarkCaseSignature} from '../dist/capability-evals.js';
-import {workspaceCapabilities,latestSkillProfile} from '../dist/skill-profile.js';
+import {workspaceCapabilities,latestSkillProfile,approvedBenchmarkRoles} from '../dist/skill-profile.js';
 import {sourceFingerprint,assertDebugEdit,currentDebug,recordDebugPack} from '../dist/debug.js';
 import {perceptualMetrics} from '../dist/visual-spec.js';
 import {contentHash} from '../dist/prompt-frame.js';
@@ -29,7 +29,7 @@ try{
   ])assert.equal(classifyExecution(request).executionMode,mode,request);
   assert.equal(classifyExecution('fix endpoint',{repoRequired:false}).executionMode,'ADHOC_UTILITY','explicit structured user constraint still wins');
   const pkg=JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8'));
-  assert.equal(PACKAGE_VERSION,pkg.version);assert.equal(pkg.version,'1.6.1');
+  assert.equal(PACKAGE_VERSION,pkg.version);assert.match(pkg.version,/^1\.6\.\d+$/);
   assert.match(execFileSync(process.execPath,['bin/orchestrator-cli.mjs','version'],{encoding:'utf8'}),new RegExp(pkg.version.replaceAll('.','\\.')));
   const install=await readFile(new URL('../install.sh',import.meta.url),'utf8');assert.match(install,/package\.json/);assert.doesNotMatch(install,/V5-alpha|VERSION="1\.5\.2"/);execFileSync('bash',['-n','install.sh']);
   const drivers=r=>[...r.overlays,...r.workflows].filter(id=>['frontend-quality','taste','gpt-taste'].includes(id));
@@ -84,7 +84,11 @@ try{
     await saveValidationPack(workspace,{taskId:task.id,sessionId:'validation-'+sessionId,model:'fixture',profile:'validator',content:'synthetic fixture',recommendedAction:'stop',finalCoverage:{requirementVersion:1,criteria:[{index:1,criterion:'case',status:enabled?'pass':'fail',evidence:'synthetic telemetry fixture'}]}});groups[enabled?'with':'without'].push(runId);
   }return groups;}
   async function promote(owner,id){const candidate=await skillCandidate(workspace,owner.id,{id,repeatedPattern:'landing',sourceTasks:sources,proposedKind:'overlay',triggerExamples:['landing'],negativeTriggerExamples:['backend'],expectedBenefit:'fixture comparison',body:'CUSTOM BODY '.repeat(1000)}),groups=await trials(id);
-    const bench=await skillBenchmark(workspace,candidate.artifactId,groups.with,groups.without,[{intent:'landing',shouldTrigger:true,triggered:true,split:'holdout'},{intent:'backend',shouldTrigger:false,triggered:false,split:'holdout'}]);
+    const benchHandle=await skillBenchmark(workspace,candidate.artifactId,groups.with,groups.without,[{intent:'landing',shouldTrigger:true,triggered:true,split:'holdout'},{intent:'backend',shouldTrigger:false,triggered:false,split:'holdout'}]);
+    const bench=await loadArtifact(workspace,benchHandle.artifactId);
+    assert.deepEqual(bench.payload.evaluatedRoles,['implementation']);assert.deepEqual(bench.payload.evaluatedModels,['synthetic-fixture']);assert.deepEqual(bench.payload.evaluatedProfiles,['cheap']);
+    const legacy=structuredClone(bench);delete legacy.payload.evaluatedRoles;delete legacy.payload.withCapability.evaluatedRoles;delete legacy.payload.withoutCapability.evaluatedRoles;assert.deepEqual(await approvedBenchmarkRoles(workspace,legacy),['implementation']);
+    legacy.payload.withCapability.caseSignatures=[];assert.deepEqual(await approvedBenchmarkRoles(workspace,legacy),[]);
     const decision=await requestDecision({workspace,taskId:owner.id,category:'scope',question:'fixture approval',requiresFreshUserReply:true}),payload=(await loadArtifact(workspace,candidate.artifactId)).payload;
     await resolveDecision({workspace,decisionId:decision.id,freshUserReply:true,answer:JSON.stringify({candidateId:candidate.artifactId,benchmarkId:bench.artifactId,candidateHash:contentHash(payload)}),resolutionCode:'authorize_capability'});
     await promoteSkill(workspace,candidate.artifactId,bench.artifactId,decision.id);return candidate;
@@ -93,6 +97,8 @@ try{
   const b=await promote(ownerB,'fixture-b');const profileB=await latestSkillProfile(workspace,repo);
   assert.deepEqual(profileA.payload.custom.map(c=>c.id),['fixture-a']);assert.deepEqual(profileB.payload.custom.map(c=>c.id),['fixture-a','fixture-b']);assert.equal(profileB.payload.revision,2);
   assert.deepEqual((await workspaceCapabilities(workspace,ownerB,'implementation')).map(c=>c.id),['fixture-a','fixture-b']);
+  assert.deepEqual(profileB.payload.custom.map(c=>c.approvedRoles),[['implementation'],['implementation']]);
+  for(const role of ['validator','reviewer'])assert.deepEqual(await workspaceCapabilities(workspace,ownerB,role),[]);
   const context=await adaptiveContext(workspace,ownerB,'implementation');for(const id of ['fixture-a','fixture-b']){const body=context.sections.find(s=>s.id===id);assert.ok(body.text.length<2200);const handle=body.text.match(/ART-[a-f0-9]{24}/)[0];assert.equal((await loadArtifact(workspace,handle)).payload.body.length,12000);}
   const page=await makeCapabilityResourceTool(workspace,ownerB.id,'implementation').handler({id:'fixture-a',offset:11000,limit:1000},{});assert.equal(page.totalCharacters,12000);assert.equal(page.content.length,1000);
   const tight=await adaptiveContext(workspace,ownerB,'implementation',[],[],100);assert.ok(tight.sections.filter(s=>s.id.startsWith('fixture-')).every(s=>s.text.length<200));
@@ -104,6 +110,8 @@ try{
   await saveArtifact(workspace,'SKILL_PROFILE',{revision:1,custom:[],preferred:[],disabled:[]},{repo:otherRepo,taskId:other.id,requirementVersion:1});assert.equal((await workspaceCapabilities(workspace,ownerA,'implementation')).length,2);
   const resourceCandidate=await skillCandidate(workspace,source.id,{id:'fixture-resource',repeatedPattern:'landing',sourceTasks:sources,proposedKind:'resource',triggerExamples:['landing'],negativeTriggerExamples:['backend'],expectedBenefit:'paged resource',body:'RESOURCE BODY '.repeat(800)});
   await updateTask({workspace,id:source.id,capabilitySettings:{mode:'auto',capabilities:[],evaluationCandidates:[resourceCandidate.artifactId]}});
+  const resourceContext=await adaptiveContext(workspace,await loadTask(workspace,source.id),'implementation');
+  assert.ok(resourceContext.route.resources.includes('fixture-resource'));assert.ok(!resourceContext.sections.some(s=>s.text.includes('RESOURCE BODY')));
   const resourcePage=await makeCapabilityResourceTool(workspace,source.id,'implementation').handler({id:'fixture-resource',offset:0,limit:100},{});assert.equal(resourcePage.content.length,100);assert.equal(resourcePage.totalCharacters,11200);
   const denied=await createTask({workspace,repo,title:'policy',goal:'debug regression',status:'active',executionPolicy:{runTests:false,runBuild:false,editProduction:true,editTests:false,commit:false,updatedAt:new Date().toISOString()}});
   await assert.rejects(assertDebugEdit(workspace,denied),/SOURCE_EVIDENCE_REQUIRED/);assert.equal((await listArtifacts(workspace,'BLOCKER_PACK',denied.id)).length,0);

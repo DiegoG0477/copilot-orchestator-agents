@@ -1,7 +1,11 @@
-# Copilot Orchestrator V6.0.1
+# Copilot Orchestrator V6.0.2
 
 
 A technology-agnostic MCP control plane for delegating coding work from a lightweight supervisor (Antigravity or Codex) to autonomous GitHub Copilot workers.
+
+## V6.0.2 / 1.6.2 — Runtime usability and scoped capabilities
+
+See [docs/v6.0.2.md](docs/v6.0.2.md) for the patch contract, incident regressions and verification.
 
 ## V6.0.1 / 1.6.1 — Adaptive Capability Layer
 
