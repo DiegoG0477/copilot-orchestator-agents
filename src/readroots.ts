@@ -108,10 +108,10 @@ async function resolveTarget(root: ReadRootSpec, rel?: string | null) {
     return root.path;
   }
   const requested = rel?.trim() || ".";
-  if (path.isAbsolute(requested)) throw new Error("context_read path must be relative to its selected root");
+  if (path.isAbsolute(requested)) throw new Error("READ_SCOPE_DENIED: context_read path must be relative to its selected root");
   const joined = path.resolve(root.path, requested);
   const real = await canonical(joined);
-  if (!inside(root.path, real)) throw new Error("context_read path escapes the selected read-only root");
+  if (!inside(root.path, real)) throw new Error("READ_SCOPE_DENIED: context_read path escapes the selected read-only root");
   if (real.split(path.sep).some((part) => part === ".orchestrator" || part === ".git")) throw new Error("READ_SCOPE_DENIED: internal metadata is not supporting context");
   return real;
 }
@@ -145,7 +145,7 @@ export function describeReadRoots(roots: ReadRootSpec[]) {
 
 async function readBounded(root: string, target: string) {
   const file = await canonical(target);
-  if (!inside(root, file)) throw new Error("context_read path escapes selected root");
+  if (!inside(root, file)) throw new Error("READ_SCOPE_DENIED: context_read path escapes selected root");
   const fd = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
     const info = await fd.stat(); if (!info.isFile() || info.nlink !== 1) throw new Error("context_read requires regular file without hardlink aliases");
@@ -176,7 +176,11 @@ export function makeContextReadTool(roots: ReadRootSpec[]) {
 
       if (operation === "read") {
         const s = await stat(target);
-        if (!s.isFile() || s.nlink !== 1) throw new Error("context_read requires a regular file without hardlink aliases");
+        if(s.isDirectory()){
+          const entries=(await readdir(target,{withFileTypes:true})).filter(e=>!['.git','.orchestrator'].includes(e.name));
+          return {root:root.id,path:path.relative(root.path,target)||'.',operation:'list',guidance:'Requested path is a directory; returned its bounded listing.',entries:entries.slice(0,300).map(e=>({name:e.name,kind:e.isDirectory()?'directory':e.isFile()?'file':'other'})),truncated:entries.length>300};
+        }
+        if (!s.isFile() || s.nlink !== 1) throw new Error("READ_SCOPE_DENIED: context_read requires a regular file without hardlink aliases");
         if (s.size > MAX_FILE_BYTES) throw new Error(`Attached file is too large for direct read (${s.size} bytes); use grep or a narrower source artifact.`);
         const buf = await readBounded(root.kind === "file" ? path.dirname(root.path) : root.path, target);
         if (looksBinary(buf)) throw new Error("Binary files are not rendered by context_read");

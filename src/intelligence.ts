@@ -52,21 +52,56 @@ export function assertBlocker(pack: BlockerPack) {
   if (!pack.claim.trim() || !pack.checks.length || pack.checks.some(c => !c.evidence.trim())) throw new Error("BLOCKER_EVIDENCE_GUARD: concrete inspection evidence required");
   if (pack.confidence === "confirmed" && (pack.remainingChecks.length || !pack.observedFailure.trim() || !pack.attemptedExecution)) throw new Error("BLOCKER_EVIDENCE_GUARD: confirmed blocker requires bounded execution failure and no remaining checks");
 }
+const CLAIM_CONFIDENCES=['OBSERVED','CORRELATED','HYPOTHESIS','CONFIRMED_ROOT_CAUSE'];
 export function assertClaims(claims: Claim[], content = "") {
-  for (const c of claims) {
-    if (!c.id || !c.statement || !["OBSERVED", "CORRELATED", "HYPOTHESIS", "CONFIRMED_ROOT_CAUSE"].includes(c.confidence)) throw new Error("CLAIM_CONFIDENCE_GUARD: malformed claim");
-    if(!Array.isArray(c.evidence) || !Array.isArray(c.alternatives) || c.evidence.some(e=>typeof e!=="string"||!e.trim()) || c.alternatives.some(e=>typeof e!=="string"||!e.trim()))throw new Error("CLAIM_CONFIDENCE_GUARD: explicit evidence and alternatives arrays required");
-    if (c.confidence !== "HYPOTHESIS" && !c.evidence?.length) throw new Error("CLAIM_CONFIDENCE_GUARD: observation requires evidence");
-    if (c.confidence === "CORRELATED" && c.evidence.length < 2) throw new Error("CLAIM_CONFIDENCE_GUARD: correlation requires two observations");
+  if(!Array.isArray(claims))throw new Error('CLAIM_CONFIDENCE_GUARD: CLAIMS_JSON must be an array');
+  for (const [index,c] of claims.entries()) {
+    const invalid=(reason:string)=>{throw new Error(`CLAIM_CONFIDENCE_GUARD: claim[${index}] ${reason}. Expected {id:string,statement:string,confidence:OBSERVED|CORRELATED|HYPOTHESIS|CONFIRMED_ROOT_CAUSE,evidence:string[],alternatives:string[],reproduction?:{before,change,after,controlledAlternatives}}`);};
+    if (!c || typeof c.id!=='string'||!c.id.trim()||typeof c.statement!=='string'||!c.statement.trim()||!CLAIM_CONFIDENCES.includes(c.confidence))invalid('malformed claim');
+    if(!Array.isArray(c.evidence) || !Array.isArray(c.alternatives) || c.evidence.some(e=>typeof e!=="string"||!e.trim()) || c.alternatives.some(e=>typeof e!=="string"||!e.trim()))invalid('explicit evidence and alternatives arrays required');
+    if (c.confidence !== "HYPOTHESIS" && !c.evidence?.length)invalid('observation requires evidence');
+    if (c.confidence === "CORRELATED" && c.evidence.length < 2)invalid('correlation requires two observations');
     const r = c.reproduction;
-    if (c.confidence === "CONFIRMED_ROOT_CAUSE" && (!r?.before || !r.change || !r.after || !r.controlledAlternatives?.length)) throw new Error("CLAIM_CONFIDENCE_GUARD: root cause requires discriminating reproduction");
+    if (c.confidence === "CONFIRMED_ROOT_CAUSE" && (!r || [r.before,r.change,r.after].some(x=>typeof x!=='string'||!x.trim())||!Array.isArray(r.controlledAlternatives)||!r.controlledAlternatives.length||r.controlledAlternatives.some(x=>typeof x!=='string'||!x.trim())))invalid('root cause requires discriminating reproduction');
   }
   if (/(?:root cause confirmed|confirmed root cause|exact cause|definitively caused by|causa (?:exacta|ra[ií]z confirmada))/i.test(content) && !claims.some(c => c.confidence === "CONFIRMED_ROOT_CAUSE")) throw new Error("CLAIM_CONFIDENCE_GUARD: language promotes an unconfirmed cause");
 }
+function claimsArray(content:string):unknown {
+  const markers=[...content.matchAll(/^CLAIMS_JSON:\s*/gm)];
+  if(markers.length>1)throw new Error('CLAIM_CONFIDENCE_GUARD: emit exactly one CLAIMS_JSON block');
+  if(!markers.length)return [];
+  const start=markers[0].index!+markers[0][0].length;
+  let quoted=false,escaped=false,depth=0,end=-1;
+  if(content[start]!=='[')throw new Error('CLAIM_CONFIDENCE_GUARD: CLAIMS_JSON must start with [');
+  for(let i=start;i<content.length;i++){
+    const c=content[i];if(quoted){if(escaped)escaped=false;else if(c==='\\')escaped=true;else if(c==='"')quoted=false;continue;}
+    if(c==='"')quoted=true;else if(c==='[')depth++;else if(c===']'&&--depth===0){end=i+1;break;}
+  }
+  if(end<0)throw new Error('CLAIM_CONFIDENCE_GUARD: unterminated CLAIMS_JSON array');
+  try{return JSON.parse(content.slice(start,end));}catch{throw new Error('CLAIM_CONFIDENCE_GUARD: invalid CLAIMS_JSON JSON; use quoted keys and values');}
+}
 export function parseEvidenceClaims(content: string): Claim[] {
-  const line = content.match(/^CLAIMS_JSON:\s*(\[.*\])\s*$/m);
-  const claims: Claim[] = line ? JSON.parse(line[1]) : [];
-  assertClaims(claims, content); return claims;
+  const claims=claimsArray(content) as Claim[];assertClaims(claims,content);return claims;
+}
+export const claimRepairSessions=new Set<string>();
+export async function repairEvidenceClaims(content:string,repair:(prompt:string)=>Promise<string>){
+  try{return {content,claims:parseEvidenceClaims(content),repaired:false};}catch(error){
+    // Only structural repair, with the original evidence frozen. No fresh discovery or weaker confidence gate.
+    let original:any;try{original=claimsArray(content);}catch{throw error;}
+    if(!Array.isArray(original)||!original.length)throw error;
+    const answer=await repair(`CLAIM_FORMAT_REPAIR_ONLY: No tools or new investigation. Return exactly one CLAIMS_JSON line with the same number and order of claims. Preserve statements, confidence, evidence and reproduction; repair field shape only, never invent evidence, drop a claim or promote confidence. Schema: {id:string,statement:string,confidence:OBSERVED|CORRELATED|HYPOTHESIS|CONFIRMED_ROOT_CAUSE,evidence:string[],alternatives:string[],reproduction?:{before:string,change:string,after:string,controlledAlternatives:string[]}}. Error: ${String(error).slice(0,1500)}\nORIGINAL_CLAIMS\n${JSON.stringify(original)}`);
+    const claims=parseEvidenceClaims(answer);if(claims.length!==original.length)throw new Error('CLAIM_CONFIDENCE_GUARD: repair cannot drop claims');
+    for(const [i,c] of claims.entries()){
+      const prior=original[i];
+      if(!prior||c.statement!==prior.statement||c.confidence!==prior.confidence||JSON.stringify(c.evidence)!==JSON.stringify(prior.evidence)||JSON.stringify(c.reproduction)!==JSON.stringify(prior.reproduction))throw new Error('CLAIM_CONFIDENCE_GUARD: repair changed factual claim or evidence');
+    }
+    const marker=content.search(/^CLAIMS_JSON:/m);
+    // Preserve the entire narrative and machine contracts; replace only the original claims block.
+    const tail=content.slice(marker),begin=tail.indexOf('[');let quoted=false,escaped=false,depth=0,end=begin;
+    for(;end<tail.length;end++){const c=tail[end];if(quoted){if(escaped)escaped=false;else if(c==='\\')escaped=true;else if(c==='"')quoted=false;}else if(c==='"')quoted=true;else if(c==='[')depth++;else if(c===']'&&--depth===0){end++;break;}}
+    const corrected=content.slice(0,marker)+'CLAIMS_JSON: '+JSON.stringify(claims)+tail.slice(end);
+    assertClaims(claims,corrected);return {content:corrected,claims,repaired:true};
+  }
 }
 export function validatorRequiredByControlPlane(input: { pendingPlanSliceValidation?: boolean; finalValidation?: boolean; pendingGitPrepareReview?: boolean; activeValidationEnvelope?: boolean }) {
   return Boolean(input.pendingPlanSliceValidation || input.finalValidation || input.pendingGitPrepareReview || input.activeValidationEnvelope);
@@ -84,6 +119,6 @@ export function automaticCheapRollover(task: any, prior: any, runs: any[], curre
 export const EVIDENCE_DISCIPLINE = `
 Execution ownership: execute requested actions with the granted tools. A user handoff must include USER_ACTION_REQUIRED_JSON with kind, allowed reason, action, whySystemCannotPerform and resumeCondition. Never ask a user to run an available local command.
 Before declaring a technical blocker inspect the configuration and attempt bounded execution. Emit BLOCKER_PACK_JSON with checks/evidence, attemptedExecution, observedFailure, confidence and remainingChecks. Unfinished feasible checks mean hypothesis.
-Separate OBSERVED, CORRELATED, HYPOTHESIS and CONFIRMED_ROOT_CAUSE. Emit CLAIMS_JSON: [{id,statement,confidence,evidence,alternatives,reproduction?}]. Confirmed root cause requires before/change/after evidence and controlledAlternatives. Do not say exact/confirmed cause for a hypothesis.
+Separate OBSERVED, CORRELATED, HYPOTHESIS and CONFIRMED_ROOT_CAUSE. Emit exactly one line CLAIMS_JSON: [{"id":"c1","statement":"Observed fact","confidence":"OBSERVED","evidence":["path:line or ART-id"],"alternatives":[]}]. Use CLAIMS_JSON: [] when no structured claims are needed. Every claim requires a nonempty string id and statement, uppercase confidence, explicit evidence and alternatives arrays; reproduction is optional except for CONFIRMED_ROOT_CAUSE. Confirmed root cause requires before/change/after evidence and controlledAlternatives. Do not say exact/confirmed cause for a hypothesis.
 Current explicit user constraints outrank routing history. Never reintroduce a negated repo/build/tests/commit/network prerequisite. Internal routing, required validation and unchanged cheap context refresh are control-plane decisions.
 `.trim();

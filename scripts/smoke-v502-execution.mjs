@@ -27,7 +27,9 @@ if (process.argv.includes('--serve')) {
     let toolId=0;
     const use=async(name,args)=>{
       const toolCallId=`call-${++toolId}`;emit('tool.execution_start',{toolCallId,toolName:name,arguments:args});
-      try {const result=await options.tools.find(t=>t.name===name).handler(args,{sessionId:options.sessionId,toolCallId});emit('tool.execution_complete',{toolCallId,success:true,result});return result;}
+      try {let tool=options.tools.find(t=>t.name===name);
+        if(args.path==='INFRA_FIXTURE_EMFILE')tool=captureToolExceptions({...tool,handler:()=>{throw Object.assign(new Error('simulated EMFILE infrastructure fixture'),{code:'EMFILE',stack:'Error: simulated EMFILE infrastructure fixture\n    at infraFixture (fixture:1:1)'});}},{workspace:process.env.ORCHESTRATOR_WORKSPACE,taskId:(await listWorkers(process.env.ORCHESTRATOR_WORKSPACE)).find(w=>w.sessionId===options.sessionId)?.taskId,sessionId:options.sessionId});
+        const result=await tool.handler(args,{sessionId:options.sessionId,toolCallId});emit('tool.execution_complete',{toolCallId,success:true,result});return result;}
       catch(error){emit('tool.execution_complete',{toolCallId,success:false,error:{code:'failure',message:'Tool execution failed'}});throw error;}
     };
     session.sendAndWait=async({prompt})=>{
@@ -53,8 +55,22 @@ if (process.argv.includes('--serve')) {
         assert.equal((await options.hooks.onPreToolUse({toolName:'repo_read'})).permissionDecision,'deny');
         return {data:{content:'PLANNER_FALLBACK_JSON: {"kind":"PLANNER_FALLBACK","known":[],"missing":["localized dependency"],"recommendedNextAction":"inspect exact dependency"}'}};
       }
+      if(prompt.includes('CLAIM_FORMAT_REPAIR_ONLY')){
+        assert.equal((await options.hooks.onPreToolUse({toolName:'repo_read',toolArgs:{operation:'read',path:'.env'}})).permissionDecision,'deny');
+        await assert.rejects(options.tools.find(t=>t.name==='repo_read').handler({operation:'read',path:'.env'},{}),/claim format repair is zero-tool/);
+        const claims=JSON.parse(prompt.split('ORIGINAL_CLAIMS\n')[1]);
+        return {data:{content:'CLAIMS_JSON: '+JSON.stringify(claims.map((c,i)=>({...c,id:c.id??'C'+i,alternatives:c.alternatives??[]})))}};
+      }
+      if(prompt.includes('V602_SCOUT_CLAIMS')){
+        await use('repo_read',{operation:'list',path:'.',maxLines:30});
+        await use('repo_read',{operation:'list',path:'tests',maxLines:30}).catch(()=>{});
+        await use('repo_read',{operation:'status',path:null,maxLines:30}).catch(()=>{});
+        const read=await use('repo_read',{operation:'read',path:options.workingDirectory+'/.env',maxLines:30});
+        const claims=[{statement:'Inspected repository configuration',confidence:'OBSERVED',evidence:[read.evidenceArtifactId]}];
+        return {data:{content:'EVIDENCE_PACK\nRepository configuration inspected.\nCLAIMS_JSON: '+JSON.stringify(claims)+'\nSCOUT_OPEN_DECISIONS_JSON: {"decisions":[],"externalEvidence":[]}\nROUTING_DECISION: stop'}};
+      }
       if(prompt.includes('INFRA_FIXTURE')) {
-        for(let i=0;i<3;i++)await use('repo_read',{operation:'read',path:'missing.ts',maxLines:30}).catch(()=>{});
+        for(let i=0;i<3;i++)await use('repo_read',{operation:'read',path:'INFRA_FIXTURE_EMFILE',maxLines:30}).catch(()=>{});
         return {data:{content:'Failed reads preserved.'}};
       }
       if(prompt.includes('V6_CLAIM_WITHOUT_EVIDENCE'))return {data:{content:'Tests passed.'}};
@@ -209,9 +225,17 @@ try {
     const routed=await call('capability_route',{intent:'create new landing page',role:'implementation',frameworks:['next']});assert.equal(routed.modelCalls,0);assert.equal(routed.designDriver,'openai-frontend');const search=await call('code_search',{workspace,taskId:claim.id,query:'module.exports'});assert.equal(search.engine,'text');
     console.log('V6 MCP runtime: real failed reproduction -> hypothesis -> source CAS -> successful verification; three failed fix cycles reject fourth edit; missing evidence claim rejected; native context telemetry recorded.');
   }
+  // V6.0.2: real MCP/worker handler path with one bounded, zero-tool format correction.
+  const scoutTask=await createTask({workspace,repo,title:'Scout format recovery',goal:'inspect existing configuration',objectiveKey:'v602-scout',status:'active'});
+  const recovered=await call('spawn_scout',{workspace,taskId:scoutTask.id,objectiveKey:'v602-scout',question:'V602_SCOUT_CLAIMS',acceptanceCriteria:['report configuration']});
+  const scoutPack=(await listArtifacts(workspace,'WORKER_RESULT_PACK',scoutTask.id)).at(-1);
+  assert.match(scoutPack.payload.content,/EVIDENCE_PACK/);assert.match(scoutPack.payload.content,/ROUTING_DECISION: stop/);
+  assert.equal((await listArtifacts(workspace,'CLAIM_FORMAT_REPAIR',scoutTask.id)).length,1);assert.equal((await listArtifacts(workspace,'WORKER_OUTPUT_REJECTED',scoutTask.id)).length,1);
+  const scoutRun=(await listRuns(workspace)).find(r=>r.taskId===scoutTask.id&&r.kind==='worker.scout');assert.equal(scoutRun.telemetry.tools.infrastructureFailures,0);assert.equal(scoutRun.telemetry.tools.failures,2);
+  assert.equal((await listWorkers(workspace)).find(w=>w.taskId===scoutTask.id).status,'completed');
   const infra=await createTask({workspace,repo,title:'infra failures',goal:'recover reads',objectiveKey:'infra',status:'active'});await saveEvidencePack(workspace,{taskId:infra.id,sessionId:'scout',model:'fixture',profile:'scout',content:'localized',recommendedAction:'default'});
   const aborted=await call('spawn_worker',{workspace,taskId:infra.id,task:'INFRA_FIXTURE',profile:'cheap'},true);assert.match(aborted,/TOOL_HEALTH_CIRCUIT_BREAKER/);assert.match(aborted,/ART-/);
-  const failures=await call('tool_failure_artifacts',{workspace,taskId:infra.id});assert.equal(failures.artifacts.length,3);assert.ok(failures.artifacts.every(a=>JSON.stringify(a.payload.message).includes('ENOENT')));
+  const failures=await call('tool_failure_artifacts',{workspace,taskId:infra.id});assert.equal(failures.artifacts.length,3);assert.ok(failures.artifacts.every(a=>JSON.stringify(a.payload.message).includes('EMFILE')));
   const requirements=Array.from({length:5},(_,i)=>({id:'R'+(i+1),text:'requirement '+(i+1),authority:'USER_PROVIDED_SPEC',sourceLocation:'ref/spec.md:R'+(i+1),status:'active'}));
   const plannerTask=await createTask({workspace,repo,title:'planner fallback',goal:'localized integration',objectiveKey:'planner-fallback',status:'active'});await updateTask({workspace,id:plannerTask.id,planningRequired:true});await saveEvidencePack(workspace,{taskId:plannerTask.id,sessionId:'scout',model:'fixture',profile:'scout',content:'exact dependency missing',recommendedAction:'decompose'});
   const planned=await call('spawn_premium_probe',{workspace,taskId:plannerTask.id,objectiveKey:'planner-fallback',instruction:'Emit bounded fallback instead of more reads',mode:'preimplementation'});assert.ok(planned.artifactId);const fallback=await loadArtifact(workspace,planned.artifactId);assert.equal(fallback.kind,'PLANNER_FALLBACK');assert.deepEqual(fallback.payload.missing,['localized dependency']);assert.equal(fallback.payload.recommendedNextAction,'inspect exact dependency');

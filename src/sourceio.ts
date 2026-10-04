@@ -96,9 +96,19 @@ export function makeSourceEditTool(repo: string, source: CapabilitySource) {
 }
 export function makeRepoReadTool(repo: string) {
   const delegate = makeContextReadTool([{id:"repo",path:path.resolve(repo),kind:"directory"}]);
-  return defineTool("repo_read", { description: "Bounded read/list/grep within the assigned repository. Symlinks cannot escape; read returns sha256 for source_edit. Host paths are unavailable.", parameters: z.object({ operation: z.enum(["read", "list", "grep"]), path: z.string().optional(), pattern: z.string().optional(), maxLines: z.number().int().min(10).max(1200).default(300) }), handler: async input => {
+  return defineTool("repo_read", { description: "Bounded read/list/grep within the assigned repository. Symlinks cannot escape; read returns sha256 for source_edit. Absolute paths within the assigned repo are normalized; external host paths are unavailable. Read a directory to list it. Discover test paths from package.json and a root listing.", parameters: z.object({ operation: z.enum(["read", "list", "grep"]), path: z.string().optional(), pattern: z.string().optional(), maxLines: z.number().int().min(10).max(1200).default(300) }), handler: async input => {
+    if(input.path&&path.isAbsolute(input.path)){
+      const relative=path.relative(path.resolve(repo),input.path);
+      if(relative==='..'||relative.startsWith('..'+path.sep)||path.isAbsolute(relative))throw new Error('READ_SCOPE_DENIED: absolute path outside assigned repository; use repo-relative paths');
+      input={...input,path:relative||'.'};
+    }
     if (/(?:^|\/)(?:\.git|\.orchestrator)(?:\/|$)/.test(path.posix.normalize(input.path ?? "."))) throw new Error("READ_SCOPE_DENIED: protected metadata");
-    const result = await (delegate as any).handler({ ...input, root:"repo" }, {});
+    let result;
+    try{result=await (delegate as any).handler({ ...input, root:"repo" }, {});}
+    catch(error:any){
+      if(error.code==='ENOENT')throw new Error(`TOOL_ARGUMENT_INVALID: path does not exist: ${input.path??'.'}. List the nearest existing parent with repo_read(operation="list") before guessing test directories.`);
+      throw error;
+    }
     return result;
   } });
 }

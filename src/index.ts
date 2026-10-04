@@ -7,7 +7,7 @@ import { assertVisualClaim } from './visual-spec.js';
 import { ContextBudgetManager, sessionContextBudgets, sessionPromptFrames, contextHealth } from './context-budget.js';
 import { promptFrame } from './prompt-frame.js';
 import { commandFamily } from './commandpolicy.js';
-import { classifyExecution, EVIDENCE_DISCIPLINE, assertBlocker, assertOwnership, requiresUserDecision, validatorRequiredByControlPlane, automaticCheapRollover, rolloverAuthority, parseEvidenceClaims } from "./intelligence.js";
+import { classifyExecution, EVIDENCE_DISCIPLINE, assertBlocker, assertOwnership, requiresUserDecision, validatorRequiredByControlPlane, automaticCheapRollover, rolloverAuthority, parseEvidenceClaims, repairEvidenceClaims, claimRepairSessions } from "./intelligence.js";
 import { assertCoverageDeferrals, assertDeferralAuthority } from "./requirements.js";
 import { captureToolExceptions, redact } from "./toolhealth.js";
 import { registerUtilityTools } from "./utility.js";
@@ -201,8 +201,8 @@ Engineering behavior:
 - Stop when acceptance criteria are met; avoid speculative cleanup.
 
 Code navigation discipline:
-- If codegraph_explore is available, use it FIRST for unknown code paths, cross-file flows, call relationships, or blast-radius questions.
-- Treat CodeGraph's returned verbatim source as already read. Do not immediately repeat the same discovery with repo_read. Implementation uses source_edit with expectedHash from repo_read; native edit/shell is unavailable.
+- If CodeGraph has an available index, use codegraph_explore FIRST for unknown code paths, cross-file flows, call relationships, or blast-radius questions.
+- Treat CodeGraph's returned verbatim source as already read. Do not immediately repeat the same discovery with repo_read. Implementation uses source_edit with expectedHash from repo_read; native edit/shell tools are unavailable; worker_exec supplies sandboxed execution.
 - Use repo_read directly when the exact file is already known, after edits when you need a precise re-read, or when CodeGraph reports unavailable/stale/missing data.
 - Keep CodeGraph queries focused. A broad graph dump can cost more context than a targeted query.
 
@@ -211,7 +211,7 @@ Scope expansion gate:
 - If one of those changes appears necessary but is not approved, STOP before making it and report NEEDS_APPROVAL with: what you found, why the expansion seems necessary, the smallest options, and the trade-offs. Do not implement the expansion speculatively.
 
 Shell/token discipline:
-- Use worker_exec for command execution. Pass an installed supported executable and args directly. Shells/interpreters are not granted; report the actual capability boundary if an unsupported entry point is required.
+- Use worker_exec for command execution. Prefer an installed supported executable and args directly. bash/sh wrappers, node -e, python3 -c and sed are available inside the same sandbox when both tests and builds are allowed. Processes cannot publish source edits; use source_edit. Do not infer whole-repo write denial from a read-only build-output error.
 - worker_exec persists complete stdout/stderr and returns compact excerpts plus an artifactId.
 - Read additional command output with artifact_read(section="stdout" or "stderr", offset, limit). Do not rerun a command just to recover truncated output.
 - Keep tool output small and group related local inspection where useful.
@@ -404,7 +404,7 @@ function workerSessionTools(
 ) {
   const authority = currentWorkTurn();
   const load = taskCapabilitySource(workspace, taskId, role, allowedPaths, sessionId);
-  const source = async () => { if (authority) await assertWorkTurn(authority); const caps = await load(); if (requirementVersion && caps.requirementVersion !== requirementVersion) throw new Error("CAPABILITY_DENIED: session tools refer to superseded requirements; continue with a fresh capsule"); return caps; };
+  const source = async () => { if(sessionId&&claimRepairSessions.has(sessionId))throw new Error("CAPABILITY_DENIED: claim format repair is zero-tool"); if (authority) await assertWorkTurn(authority); const caps = await load(); if (requirementVersion && caps.requirementVersion !== requirementVersion) throw new Error("CAPABILITY_DENIED: session tools refer to superseded requirements; continue with a fresh capsule"); return caps; };
   const manager = new ContextBudgetManager();
   if (sessionId) sessionContextBudgets.set(sessionId, manager);
   const guarded = (tool: any) => captureToolExceptions({ ...tool, handler: async (...args: any[]) => {
@@ -466,6 +466,7 @@ function compactTelemetry(telemetry: any) {
     toolFailures: telemetry?.tools?.failures ?? null,
     validationCheckFailures: telemetry?.tools?.validationCheckFailures ?? null,
     toolInfrastructureFailures: telemetry?.tools?.infrastructureFailures ?? null,
+    toolContractFailures: telemetry?.tools?.contractFailures ?? null,
     failureArtifactIds: telemetry?.tools?.failureArtifactIds ?? [],
     circuit: telemetry?.tools?.circuit ?? null,
     editFailures: telemetry?.tools?.editFailures ?? null,
@@ -682,6 +683,7 @@ async function sendWorkerTurn(
     const frame=promptFrame(role,contracts,adaptive.sections,capsule,dynamic,sessionPromptFrames.get(sessionId)?.acknowledged?sessionPromptFrames.get(sessionId)?.capsuleHash:undefined);
     prompt=frame.prompt;
     sessionPromptFrames.set(sessionId,{stablePrefixHash:frame.stablePrefixHash,capsuleHash:frame.capsuleHash,dynamicSectionHash:frame.dynamicSectionHash,continuationDelta:frame.continuationDelta,acknowledged:false});
+    budget.progress=0; // A new turn starts a fresh progress window.
     budget.accountPrompt(frame);
     await saveRun(options.workspace,{kind:"adaptive.context",sessionId,taskId:activeTask.id,role,requirementVersion:activeTask.requirementVersion||1,caseSignature:benchmarkCaseSignature(activeTask),sourceBeforeHash:await sourceFingerprint(activeTask.repo),route:adaptive.route,promptFrame:sessionPromptFrames.get(sessionId),health:contextHealth({tokens:frame.stablePromptTokens+frame.capsuleTokens+frame.historyTokens,progress:1})});
   }
@@ -860,7 +862,20 @@ Do not restart broad discovery. Run Validator/read-only diff inspection on the c
     await finishRunProgress(options.workspace, sessionId);
     if (result?.data?.content) {
       const worker = (await listWorkers(options.workspace)).find(w => w.sessionId === sessionId);
-      const content=String(result.data.content);
+      let content=String(result.data.content);
+      let rejectedArtifact:any=null;
+      try{parseEvidenceClaims(content);}catch(error){
+        rejectedArtifact=await saveArtifact(options.workspace,'WORKER_OUTPUT_REJECTED',{content,error:String(error),reason:'CLAIM_CONFIDENCE_GUARD',repairLimit:1},{taskId:worker?.taskId,sessionId,requirementVersion:activeTask?.requirementVersion||1});
+        try{
+          const repaired=await repairEvidenceClaims(content,async repairPrompt=>{
+            claimRepairSessions.add(sessionId);
+            try{return String((await session.sendAndWait({prompt:repairPrompt},Math.min(WORKER_TURN_TIMEOUT_MS,60000)))?.data?.content??'');}
+            finally{claimRepairSessions.delete(sessionId);}
+          });
+          content=repaired.content;result.data.content=content;
+          await saveArtifact(options.workspace,'CLAIM_FORMAT_REPAIR',{rejectedArtifactId:rejectedArtifact.artifactId,repaired:repaired.repaired},{taskId:worker?.taskId,sessionId});
+        }catch(repairError){throw new Error(`${String(repairError)}; original output preserved in ${rejectedArtifact.artifactId}; no further automatic format retries`);}
+      }
       if(worker?.taskId){const task=await loadTask(options.workspace,worker.taskId);if(task){await assertCompletionClaims(options.workspace,task,content);await assertVisualClaim(options.workspace,task,content);}}
       const claims=parseEvidenceClaims(content);
       if(claims.length)await saveArtifact(options.workspace,"CLAIMS",claims,{taskId:worker?.taskId,sessionId});
@@ -1728,7 +1743,7 @@ When the user changes to a materially different technical objective (for example
         runTests: z.boolean(),
         runBuild: z.boolean(),
         commit: z.boolean(),
-        outputDirs: z.array(z.string().min(1)).max(8).default([]).describe("Private discarded build outputs relative to repo, e.g. target, module/target, build, dist. Cannot mask tracked/untracked source or protected paths."),
+        outputDirs: z.array(z.string().min(1)).max(8).optional().describe("Private discarded build outputs relative to repo, e.g. target, module/target, build, dist. Omit to infer safe project conventions (tsconfig outDir/Next/Vite/Maven/Gradle/Cargo); [] explicitly disables outputs. Cannot mask tracked/untracked source or protected paths."),
         caches: z.array(z.enum(["maven", "gradle", "npm", "go", "cargo"])).max(5).default([]).describe("Private persistent task caches; never host HOME."),
         networkPolicy: z.enum(["none", "localhost", "unrestricted"]).default("none"),
         note: z.string().optional(),

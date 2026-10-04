@@ -1,12 +1,12 @@
 import path from "node:path";
 import { existsSync, realpathSync, lstatSync } from "node:fs";
 import type { WorkerCapabilities } from "./capabilities.js";
-const inspection = /^(cat|head|tail|wc|echo|true|false|pwd|uname|ls|sleep|diff|rg)$/;
-const hosts = /^(?:ba|da|a|k|z|fi|tc|c)?sh$|^(?:busybox|env|xargs|find|parallel|timeout|sudo|su|chroot|bwrap|nsenter|unshare|python[\d.]*|node(?:js)?|perl|ruby|php|lua[\d.]*|deno|bun|java|jshell|npx|tsx|ts-node|powershell|pwsh)$/;
+const inspection = /^(cat|head|tail|wc|echo|true|false|pwd|uname|ls|sleep|diff|rg|grep)$/;
+const hosts = /^(?:ba|da|a|k|z|fi|tc|c)?sh$|^(?:busybox|env|xargs|find|parallel|timeout|sudo|su|chroot|bwrap|nsenter|unshare|python[\d.]*|node(?:js)?(?:-\d+(?:\.\d+)*)?|perl|ruby|php|lua[\d.]*|deno|bun|java|jshell|npx|tsx|ts-node|powershell|pwsh)$/;
 const toolchains = /^(mvn|gradle|make|npm|npm-cli\.js|pnpm|pnpm\.cjs|yarn|yarn\.js|go|cargo|dotnet|cmake|javac|gofmt)$/;
 export function commandFamily(program: string, args: string[]) {
   const name = path.basename(program).toLowerCase();
-  if (hosts.test(name)) return "host";
+  if (hosts.test(name)||name==='sed') return "host";
   if (name === "git") return "git";
   if (/^(kubectl|helm|terraform|ansible|aws|gcloud|ssh|scp|curl|wget|docker|podman)$/.test(name)) return "deploy";
   if (inspection.test(name)) return "inspection";
@@ -26,6 +26,10 @@ export function enforceCommandPolicy(program: string, args: string[], caps: Work
   if (family === "git" && caps.internalReadonlyGit) return family;
   if (family === "git") throw new Error("GIT_MUTATION_DENIED: use deterministic Git control-plane tools");
   if (family === "deploy") throw new Error("EXECUTION_POLICY_DENIED: deployment/network tools are outside worker entry-point capabilities");
+  if(family==='host'&&/^(?:bash|sh|dash|zsh|node(?:js)?(?:-\d+(?:\.\d+)*)?|python3(?:\.\d+)?|sed)$/.test(name)){
+    if(policy?.runTests===false||policy?.runBuild===false)throw new Error('EXECUTION_POLICY_DENIED: shell/interpreter cannot enforce tests/build prohibitions; use repo_read/code_search/source_edit');
+    return 'host';
+  }
   if (family === "host" || family === "generic") throw new Error("EXECUTION_POLICY_DENIED: arbitrary execution hosts, wrappers and project scripts are forbidden; use a supported direct executable and argv");
   if (name === "rg" && args.some(a => /^--(?:pre|pre-glob)(?:=|$)/.test(a))) throw new Error("EXECUTION_POLICY_DENIED: inspection cannot launch preprocessors");
   if (toolchains.test(name) && args.some(a => /^(?:exec|exec:.*|run-script|install|publish|deploy|execfile|--eval(?:=.*)?|--require(?:=.*)?|-e|-c)$/.test(a))) throw new Error("EXECUTION_POLICY_DENIED: unsupported toolchain execution mode");

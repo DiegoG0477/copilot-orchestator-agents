@@ -34,6 +34,8 @@ export function classifyToolFailure(toolName: string, eventData: any) {
   const message = eventData?.error?.message ?? eventData?.message ?? (typeof eventData?.error==="string"?eventData.error:"");
   const timedOut = resultTimedOut(eventData?.result) || eventData?.error?.code === "ETIMEDOUT" || /\b(?:timed?\s+out|ETIMEDOUT)\b/i.test(String(message));
   if (timedOut) return { timedOut: true, exitCode: resultExitCode(eventData?.result), classification: "infrastructure" } as const;
+  const error=eventData?.error;
+  if(error?.name==='ZodError'||Array.isArray(error?.issues)||/^(?:TOOL_ARGUMENT_INVALID|EXECUTION_POLICY_DENIED|READ_SCOPE_DENIED|WRITE_SCOPE_DENIED|SEARCH_SCOPE_DENIED|OUTPUT_SCOPE_DENIED|OUTPUT_LAYOUT_DENIED|CAPABILITY_SCOPE_DENIED|CAPABILITY_DENIED|GIT_MUTATION_DENIED):/.test(String(message)))return {timedOut:false,exitCode:null,classification:'contract'} as const;
   if (toolName === "validator_exec") {
     const exitCode = resultExitCode(eventData?.result);
     return { timedOut, exitCode, classification: exitCode == null ? "infrastructure" : "validation" } as const;
@@ -144,6 +146,7 @@ export function attachTurnTelemetry(session: any, context: TelemetryContext = {}
     toolFailures: 0,
     validationCheckFailures: 0,
     toolInfrastructureFailures: 0,
+    toolContractFailures: 0,
     editFailures: 0,
     toolTimeouts: 0,
     circuitBreakerTriggered: false,
@@ -216,7 +219,8 @@ export function attachTurnTelemetry(session: any, context: TelemetryContext = {}
       if (failure.timedOut) live.toolTimeouts += 1;
       if (failure.classification === "validation") live.validationCheckFailures += 1;
       else if (failure.classification === "edit") live.editFailures += 1;
-      else live.toolInfrastructureFailures += 1;
+      else if(failure.classification === "contract") live.toolContractFailures += 1;
+      else if(failure.classification === "infrastructure") live.toolInfrastructureFailures += 1;
       healthWindow.push({ infrastructure: failure.classification === "infrastructure", fingerprint: identity.fingerprint });
       if (captured?.artifactId) failureArtifactIds.push(captured.artifactId);
       else pendingFailureArtifacts.push(saveArtifact(context.workspace, "TOOL_FAILURE_ARTIFACT", {
@@ -232,7 +236,8 @@ export function attachTurnTelemetry(session: any, context: TelemetryContext = {}
       const next = failureCircuit(healthWindow);
       if (next.open && !live.circuitBreakerTriggered) {
         circuit = { ...next }; live.circuitBreakerTriggered = true;
-        recordDiagnosticEvent("worker.tool_health.circuit_breaker.open", { taskId: context.taskId ?? null, sessionId: context.sessionId || session.sessionId || null, infrastructureFailures: live.toolInfrastructureFailures, triggeringTool: toolName, circuit });
+        recordDiagnosticEvent("worker.tool_health.circuit_breaker.open", { taskId: context.taskId ?? null, sessionId: context.sessionId || session.sessionId || null, infrastructureFailures: live.toolInfrastructureFailures,
+          contractFailures: live.toolContractFailures, triggeringTool: toolName, circuit });
         // Persist failure evidence before aborting the SDK transport.
         Promise.allSettled(pendingFailureArtifacts).then(() => session.abort()).catch(() => {});
       }
@@ -276,6 +281,7 @@ export function attachTurnTelemetry(session: any, context: TelemetryContext = {}
         toolFailures: live.toolFailures,
         validationCheckFailures: live.validationCheckFailures,
         toolInfrastructureFailures: live.toolInfrastructureFailures,
+        toolContractFailures: live.toolContractFailures,
         editFailures: live.editFailures,
         toolTimeouts: live.toolTimeouts,
         infrastructureFailuresInTurn: live.toolInfrastructureFailures,
@@ -321,6 +327,7 @@ export function attachTurnTelemetry(session: any, context: TelemetryContext = {}
           failureArtifactIds: [...failureArtifactIds], circuit,
           validationCheckFailures: live.validationCheckFailures,
           infrastructureFailures: live.toolInfrastructureFailures,
+          contractFailures: live.toolContractFailures,
           editFailures: live.editFailures,
           timeouts: live.toolTimeouts,
           byName: toolCallsByName,
@@ -369,6 +376,7 @@ export function aggregateRunTelemetry(runs: Array<Record<string, any>>) {
     toolFailures: 0,
     validationCheckFailures: 0,
     toolInfrastructureFailures: 0,
+    toolContractFailures: 0,
     editFailures: 0,
     toolTimeouts: 0,
     compactions: 0,
@@ -399,6 +407,7 @@ export function aggregateRunTelemetry(runs: Array<Record<string, any>>) {
     totals.toolFailures += n(tools.failures);
     totals.validationCheckFailures += n(tools.validationCheckFailures);
     totals.toolInfrastructureFailures += n(tools.infrastructureFailures);
+    totals.toolContractFailures += n(tools.contractFailures);
     totals.editFailures += n(tools.editFailures);
     totals.toolTimeouts += n(tools.timeouts);
     totals.compactions += n(context.compactions);
