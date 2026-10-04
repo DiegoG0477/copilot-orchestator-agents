@@ -1,0 +1,29 @@
+{
+  "id": "brainstorming",
+  "kind": "workflow",
+  "version": "1.0.0",
+  "description": "Bounded design discovery for explicitly unspecified greenfield behavior",
+  "roles": [
+    "implementation",
+    "planner",
+    "scout"
+  ],
+  "phases": [
+    "planning"
+  ],
+  "body": "capabilities/workflows/brainstorming/WORKFLOW.md",
+  "priority": 45,
+  "contextCost": "small",
+  "autoApply": "high-confidence",
+  "requires": [],
+  "conflicts": [],
+  "triggers": {
+    "intents": [
+      "greenfield",
+      "unspecified behavior",
+      "explore architecture",
+      "architecture design request",
+      "comportamiento no definido"
+    ]
+  }
+}

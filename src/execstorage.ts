@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, realpathSync, mkdirSync, readdirSync, readlinkSync } from "node:fs";
+import { existsSync, lstatSync, realpathSync, mkdirSync, readdirSync, readlinkSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { statePaths } from "./state.js";
 export const cacheDestinations = { maven: "/home/worker/.m2", gradle: "/home/worker/.gradle", npm: "/home/worker/.npm", go: "/home/worker/.cache/go-build", cargo: "/home/worker/.cargo" };
@@ -25,6 +25,16 @@ export function validatedOutputDirs(repo: string, values: string[] = []) {
     if (source.some(f => dirs.some(d => f === d || f.startsWith(d + "/") || d.startsWith(f + "/")))) throw new Error("OUTPUT_SCOPE_DENIED: outputs cannot hide tracked or untracked source");
   }
   return dirs;
+}
+export function inferredOutputDirs(repo:string){
+  const candidates=new Set<string>();
+  try{const config=JSON.parse(readFileSync(path.join(repo,'tsconfig.json'),'utf8'));if(typeof config.compilerOptions?.outDir==='string')candidates.add(config.compilerOptions.outDir.replace(/^\.\//,''));}catch{}
+  try{const pkg=JSON.parse(readFileSync(path.join(repo,'package.json'),'utf8'));if(pkg.dependencies?.next||pkg.devDependencies?.next)candidates.add('.next');if(Object.values(pkg.scripts??{}).some(s=>typeof s==='string'&&/\b(?:vite|tsup)\s+build\b/.test(s)))candidates.add('dist');}catch{}
+  if(existsSync(path.join(repo,'pom.xml')))candidates.add('target');
+  if(existsSync(path.join(repo,'build.gradle'))||existsSync(path.join(repo,'build.gradle.kts')))candidates.add('build');
+  if(existsSync(path.join(repo,'Cargo.toml')))candidates.add('target');
+  const safe:string[]=[];for(const dir of candidates){try{validatedOutputDirs(repo,[dir]);safe.push(dir);}catch{ /* Source or unsupported outputs remain read-only. */ }}
+  return safe;
 }
 function privateDirectory(target: string) {
   if (!existsSync(target)) mkdirSync(target, { mode:0o700 });

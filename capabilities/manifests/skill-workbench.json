@@ -1,0 +1,29 @@
+{
+  "id": "skill-workbench",
+  "kind": "workflow",
+  "roles": [
+    "implementation",
+    "validator",
+    "scout",
+    "planner",
+    "reviewer"
+  ],
+  "autoApply": "explicit",
+  "priority": 5,
+  "contextCost": "tiny",
+  "version": "1.0.0",
+  "description": "skill workbench",
+  "conflicts": [],
+  "requires": [],
+  "triggers": {
+    "intents": [
+      "explicit-capability-evaluation"
+    ]
+  },
+  "phases": [
+    "implementation",
+    "validation",
+    "discovery",
+    "planning"
+  ]
+}

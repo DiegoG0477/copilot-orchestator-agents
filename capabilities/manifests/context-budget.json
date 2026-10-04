@@ -1,0 +1,32 @@
+{
+  "id": "context-budget",
+  "kind": "builtin",
+  "roles": [
+    "implementation",
+    "validator",
+    "scout",
+    "planner",
+    "reviewer",
+    "writer",
+    "critic",
+    "advisor"
+  ],
+  "autoApply": "always",
+  "priority": 5,
+  "contextCost": "tiny",
+  "version": "1.0.0",
+  "description": "context budget",
+  "conflicts": [],
+  "requires": [],
+  "triggers": {
+    "intents": []
+  },
+  "phases": [
+    "implementation",
+    "validation",
+    "discovery",
+    "planning",
+    "documentation",
+    "supervision"
+  ]
+}

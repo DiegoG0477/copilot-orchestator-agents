@@ -79,8 +79,8 @@ const copilot = {
      credits+=1e9;
      return {data:{content:'VALIDATION_DECISION: stop'}};
     }
-    assert.match(prompt,/TASK_CAPSULE/);assert.match(prompt,/keep fixture invariant/);
-    const capsule=JSON.parse(prompt.split('TASK_CAPSULE\n')[1].split('\n')[0]);
+    assert.match(prompt,/CURRENT DURABLE TASK/);assert.match(prompt,/keep fixture invariant/);
+    const capsule=JSON.parse(prompt.split('CURRENT DURABLE TASK\n')[1].split('\n')[0]);
     assert.equal(capsule.currentSlice.key,'next');assert.equal(capsule.executionPolicy.runBuild,false);
     assert.equal(options.availableTools.includes('edit'),false);assert.ok(options.availableTools.includes('source_edit'));
     const readTool=options.tools.find(t=>t.name==='repo_read'), editTool=options.tools.find(t=>t.name==='source_edit');

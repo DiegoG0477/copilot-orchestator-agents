@@ -1,0 +1,34 @@
+{
+  "id": "debug-pack",
+  "kind": "builtin",
+  "roles": [
+    "implementation",
+    "validator",
+    "scout",
+    "planner",
+    "reviewer"
+  ],
+  "autoApply": "high-confidence",
+  "priority": 5,
+  "contextCost": "tiny",
+  "version": "1.0.0",
+  "description": "debug pack",
+  "conflicts": [],
+  "requires": [],
+  "triggers": {
+    "intents": [
+      "bug",
+      "failure",
+      "regression"
+    ],
+    "signals": [
+      "bug"
+    ]
+  },
+  "phases": [
+    "implementation",
+    "validation",
+    "discovery",
+    "planning"
+  ]
+}

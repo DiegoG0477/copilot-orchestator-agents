@@ -40,7 +40,7 @@ export function toolFailureFingerprint(tool: string, code: unknown, stack: strin
 }
 export function failureCircuit(window: Array<{ infrastructure: boolean; fingerprint?: string }>) {
   const last = window.slice(-10), counts = new Map<string, number>();
-  for (const call of window) if (call.infrastructure && call.fingerprint) counts.set(call.fingerprint, (counts.get(call.fingerprint) ?? 0) + 1);
+  for (const call of last) if (call.infrastructure && call.fingerprint) counts.set(call.fingerprint, (counts.get(call.fingerprint) ?? 0) + 1);
   const repeated = [...counts].find(([,count]) => count >= 3);
   const infrastructureFailures = last.filter(c => c.infrastructure).length;
   return { open: Boolean(repeated) || infrastructureFailures >= 5, reason: repeated ? "same_fingerprint" : infrastructureFailures >= 5 ? "five_of_last_ten" : null, fingerprint: repeated?.[0] ?? null, repeatedCount: repeated?.[1] ?? 0, infrastructureFailures, windowSize: last.length };
@@ -61,7 +61,8 @@ export function captureToolExceptions(tool: any, context: { workspace?: string; 
       try { artifactId = (await saveArtifact(context.workspace, "TOOL_FAILURE_ARTIFACT", payload, { ...context, tool: tool.name })).artifactId; } catch {}
       const key = `${context.sessionId}:${tool.name}`, list = captured.get(key) ?? [];
       list.push({ ...payload, artifactId }); captured.set(key, list.slice(-20));
-      throw new Error(`${typeof safe?.message === "string" ? safe.message : "Tool handler failed"}${artifactId ? ` [${artifactId}]` : ""}`);
+      const wrapped=new Error(`${typeof safe?.message === "string" ? safe.message : "Tool handler failed"}${artifactId ? ` [${artifactId}]` : ""}`);
+      Object.assign(wrapped,{name:error?.name??"Error",code:error?.code});throw wrapped;
     }
   } };
 }

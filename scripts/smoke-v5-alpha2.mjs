@@ -35,8 +35,12 @@ try {
  const task=await createTask({workspace,repo,title:'second review',goal:'safety',status:'active'});
  await updateTask({workspace,id:task.id,executionPolicy:{...policy,outputDirs:['target','module/target'],caches:['npm']},writeScope:{exactPaths:['source.txt','created.txt'],allowedDirectories:[],allowCreate:true,allowDelete:true}});
  const source=taskCapabilitySource(workspace,task.id,'implementation');
- // The reviewed bypass must fail even under the broadest execution/network flags.
- for(const [program,args] of [['git',['push','origin','HEAD:foo']],['bash',['-lc','git push origin HEAD:foo']],['bash',['-lc','kubectl apply -f x']],['sh',['-c','ssh host cmd']],['python3',['-c',"import subprocess; subprocess.run(['git','push'])"]],['node',['-e',"require('child_process').execSync('git push')"]],['perl',['-e','system("git push")']],['env',['bash','-c','git push']],['npx',['-c','git push']],['npm',['exec','bash']],['npm',['run','arbitrary']]]) await assert.rejects(protectedExec(repo,program,args,'.',10000,source),/DENIED/);
+ // Direct Git/deploy/unsupported entry points remain denied. Supported wrappers
+ // now run in the same namespace; test the actual source/metadata boundary.
+ for(const [program,args] of [['git',['push','origin','HEAD:foo']],['docker',['ps']],['perl',['-e','system("git push")']],['env',['bash','-c','git push']],['npx',['-c','git push']],['npm',['exec','bash']],['npm',['run','arbitrary']]])await assert.rejects(protectedExec(repo,program,args,'.',10000,source),/DENIED/);
+ for(const [program,args] of [['bash',['-lc','echo BAD > .git/HEAD']],['sh',['-c','echo BAD > source.txt']],['python3',['-c',"open('.git/HEAD','w').write('BAD')"]],['node',['-e',"require('fs').writeFileSync('source.txt','BAD')"]]]){
+   const denied=await protectedExec(repo,program,args,'.',10000,source);assert.notEqual(denied.exitCode,0);assert.equal(await fs.readFile(path.join(repo,'source.txt'),'utf8'),'original');assert.equal(git('log','-1','--format=%s'),'fixture');
+ }
  await fs.copyFile('/usr/bin/bash',path.join(repo,'cat'));await fs.chmod(path.join(repo,'cat'),0o755);await assert.rejects(protectedExec(repo,path.join(repo,'cat'),['-c','git push'],'.',1000,source),/DENIED/);await fs.rm(path.join(repo,'cat'));
  await fs.symlink('/usr/bin/bash',path.join(repo,'npm'));await assert.rejects(protectedExec(repo,path.join(repo,'npm'),['-c','git push'],'.',1000,source),/DENIED/);await fs.rm(path.join(repo,'npm'));
  const tool=makeWorkerExecTool(repo,workspace,source);
@@ -105,5 +109,5 @@ try {
  // atomic inode replacement, deletions and mode changes remain observable.
  const m1={},m2={};const first=await captureWorktree(repo,{reuseHashes:true,metrics:m1});const warmCapture=await captureWorktree(repo,{reuseHashes:true,metrics:m2});assert.deepEqual(first,warmCapture);assert.equal(m2.hashedFiles,0);assert.ok(m2.reusedHashes>0);
  const old=await fs.stat(path.join(repo,'source.txt'));await fs.writeFile(path.join(repo,'source.txt'),'EXTERNAL EDIT');await fs.utimes(path.join(repo,'source.txt'),old.atime,old.mtime);await fs.chmod(path.join(repo,'source.txt'),0o600);await fs.rm(path.join(repo,'created.txt'));const after=await captureWorktree(repo,{reuseHashes:true});assert.deepEqual(after,await captureWorktree(repo));assert.ok(blobDelta(first,after).includes('source.txt'));assert.ok(blobDelta(first,after).includes('created.txt'));
- console.log('V5-alpha.2: wrapper denial, source RO, private build outputs/caches, DEC freshness, durable planning, task artifacts, atomic publication and warm hash reuse passed');
+ console.log('V5-alpha.2: scoped wrappers, denied unsupported entry points, source RO, private build outputs/caches, DEC freshness, durable planning, task artifacts, atomic publication and warm hash reuse passed');
 } finally {await fs.rm(tmp,{recursive:true,force:true});}

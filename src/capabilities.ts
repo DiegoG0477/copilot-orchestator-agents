@@ -4,6 +4,7 @@ import { loadTask, listWorkers, latestCurrentPackForTask, resolveWorkspace, type
 import { resolveReadRoots } from "./readroots.js";
 
 export type WorkerCapabilities = {
+  debugAuthority?: {workspace?:string;taskId:string};
   utilityExecution?: boolean;
   internalReadonlyInspection?: boolean; internalReadonlyGit?: boolean; authorityKey?: string; taskId?: string; requirementVersion?: number; executionPolicy?: TaskExecutionPolicy | null;
   cacheMounts?: Array<{ source: string; destination: string }>;
@@ -71,7 +72,7 @@ export function taskCapabilitySource(workspace: string | undefined, taskId: stri
     if(negated.buildRequired === false) effectivePolicy.runBuild=false;
     if(negated.commitRequired === false) effectivePolicy.commit=false;
     if(negated.networkRequired === false) effectivePolicy.networkPolicy="none";
-    return { authorityKey: `${resolveWorkspace(workspace)}:${taskId}`, taskId, requirementVersion: task.requirementVersion || 1, executionPolicy:effectivePolicy, writeScope: scope, supportRoots: supportRoots.map((root) => root.path), networkPolicy: effectivePolicy.networkPolicy ?? "none" };
+    return { debugAuthority:role==='implementation'?{workspace,taskId}:undefined,authorityKey: `${resolveWorkspace(workspace)}:${taskId}`, taskId, requirementVersion: task.requirementVersion || 1, executionPolicy:effectivePolicy, writeScope: scope, supportRoots: supportRoots.map((root) => root.path), networkPolicy: effectivePolicy.networkPolicy ?? "none" };
   };
 }
 

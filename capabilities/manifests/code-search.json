@@ -1,0 +1,29 @@
+{
+  "id": "code-search",
+  "kind": "builtin",
+  "roles": [
+    "implementation",
+    "validator",
+    "scout",
+    "planner",
+    "reviewer",
+    "writer"
+  ],
+  "autoApply": "always",
+  "priority": 5,
+  "contextCost": "tiny",
+  "version": "1.0.0",
+  "description": "code search",
+  "conflicts": [],
+  "requires": [],
+  "triggers": {
+    "intents": []
+  },
+  "phases": [
+    "implementation",
+    "validation",
+    "discovery",
+    "planning",
+    "documentation"
+  ]
+}

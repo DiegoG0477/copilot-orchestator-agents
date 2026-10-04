@@ -1,0 +1,36 @@
+{
+  "id": "repo-style",
+  "kind": "overlay",
+  "roles": [
+    "implementation",
+    "validator",
+    "scout",
+    "writer",
+    "reviewer",
+    "critic",
+    "advisor",
+    "planner"
+  ],
+  "body": "plugins/repo-style/PLUGIN.md",
+  "autoApply": "high-confidence",
+  "priority": 10,
+  "contextCost": "small",
+  "version": "1.0.0",
+  "description": "repo style",
+  "conflicts": [],
+  "requires": [],
+  "triggers": {
+    "intents": [],
+    "signals": [
+      "has-code-profile"
+    ]
+  },
+  "phases": [
+    "implementation",
+    "validation",
+    "discovery",
+    "documentation",
+    "supervision",
+    "planning"
+  ]
+}

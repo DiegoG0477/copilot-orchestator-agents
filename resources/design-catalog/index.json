@@ -1,0 +1,26 @@
+[
+  {
+    "id": "linear",
+    "title": "Linear",
+    "file": "linear.md",
+    "source": {
+      "repository": "https://github.com/VoltAgent/awesome-design-md",
+      "path": "design-md/linear.app/DESIGN.md",
+      "commit": "f6961238d5cddcf8042a74a70fc400ec67181abb",
+      "license": "MIT",
+      "sha256": "30bd30e72c48a16e4bdbd010f2d1c85fab657c6fae3cc85389399aab10f9cb5f"
+    }
+  },
+  {
+    "id": "vercel",
+    "title": "Vercel",
+    "file": "vercel.md",
+    "source": {
+      "repository": "https://github.com/VoltAgent/awesome-design-md",
+      "path": "design-md/vercel/DESIGN.md",
+      "commit": "f6961238d5cddcf8042a74a70fc400ec67181abb",
+      "license": "MIT",
+      "sha256": "d0951b93c2b4ce9840c715c9f9b3e58a386c6c58ae5cc0f804dec3b116b95bd8"
+    }
+  }
+]

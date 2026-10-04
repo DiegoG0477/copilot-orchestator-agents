@@ -3,6 +3,7 @@ import { loadCodeProfile, loadSprint, loadTask } from "./state.js";
 import { failureHistory, repairGovernor, stopBlocks } from "./failures.js";
 import { latestArtifact, saveArtifact, listArtifactMetadata } from "./artifacts.js";
 import { validInsights } from "./insights.js";
+import {adaptiveContext} from './adaptive.js';
 export type HandoffRole = "implementation" | "validator" | "scout" | "advisor" | "critic" | "writer" | "planner" | "reviewer";
 export async function compileTaskCapsule(workspace: string | undefined, taskId: string, role: HandoffRole, sliceKey?: string | null, instruction?: string) {
   const task = await loadTask(workspace, taskId);
@@ -56,6 +57,10 @@ export async function compileTaskCapsule(workspace: string | undefined, taskId: 
   if (role === "scout") capsule.evidenceGap = instruction ?? "Resolve only current missing evidence";
   if (task.planningRequired && (!plan || task.planRevisionRequired)) capsule.nextPermittedAction = "refresh_evidence_and_plan";
   if (capsule.repairGovernor.blocked) capsule.nextPermittedAction = `diagnose_${capsule.repairGovernor.route}`;
+  const adaptive=await adaptiveContext(workspace,task,role,capsule.changedFiles);
+  capsule.capabilityRoute=adaptive.route;capsule.designProfile=adaptive.designProfile;capsule.visualSpec=adaptive.visualSpec;
+  capsule.debugPack=adaptive.debug?{artifactId:adaptive.debug.artifactId,...adaptive.debug.payload}:null;
+  if(capsule.debugPack?.phase==='ARCHITECTURE_REVIEW')capsule.nextPermittedAction='diagnose_architecture';
   return capsule;
 }
 export async function compileHandoff(workspace: string | undefined, taskId: string, role: HandoffRole, sliceKey?: string | null, instruction?: string) {

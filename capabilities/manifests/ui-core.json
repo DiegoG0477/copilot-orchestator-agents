@@ -1,0 +1,48 @@
+{
+  "id": "ui-core",
+  "kind": "overlay",
+  "roles": [
+    "implementation",
+    "validator",
+    "reviewer"
+  ],
+  "body": "plugins/ui/PLUGIN.md",
+  "autoApply": "high-confidence",
+  "priority": 20,
+  "contextCost": "tiny",
+  "version": "1.0.0",
+  "description": "ui core",
+  "conflicts": [],
+  "requires": [],
+  "triggers": {
+    "intents": [
+      "ui",
+      "frontend",
+      "responsive",
+      "aria",
+      "dashboard",
+      "form",
+      "button",
+      "landing",
+      "portfolio",
+      "interfaz",
+      "pantalla"
+    ],
+    "signals": [
+      "ui-change"
+    ],
+    "fileGlobs": [
+      "*.tsx",
+      "*.jsx",
+      "*.vue",
+      "*.svelte",
+      "*.html",
+      "*.css",
+      "*.scss"
+    ]
+  },
+  "phases": [
+    "implementation",
+    "validation"
+  ]
+}

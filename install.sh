@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-VERSION="1.5.2"
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INSTALL_DIR="${ORCH_HOME:-$HOME/.local/share/copilot-orchestrator-v4}"
 SPRINTS_ROOT="${ORCHESTRATOR_SPRINTS_ROOT:-$HOME/ai-sprints}"
@@ -22,13 +21,14 @@ die(){ printf '\033[1;31m[ERROR]\033[0m %s\n' "$*" >&2; exit 1; }
 backup(){ local p="$1"; [[ -e "$p" ]] || return 0; local rel="${p#$HOME/}"; mkdir -p "$BACKUP_ROOT/$(dirname "$rel")"; cp -a "$p" "$BACKUP_ROOT/$rel"; }
 
 command -v node >/dev/null || die "Node.js is required (22+)."
+VERSION="$(node -p 'require(process.argv[1]).version' "$SRC_DIR/package.json")"
 command -v npm >/dev/null || die "npm is required."
 command -v python3 >/dev/null || die "python3 is required for safe config merging."
 NODE_MAJOR="$(node -p 'Number(process.versions.node.split(".")[0])')"
 (( NODE_MAJOR >= 22 )) || die "Node 22+ required; found $(node -v)."
 mkdir -p "$BACKUP_ROOT" "$BIN_DIR" "$SPRINTS_ROOT" "$(dirname "$MODELS_CONFIG")"
 
-log "1/9 Installing Copilot Orchestrator V5-alpha"
+log "1/9 Installing Copilot Orchestrator V6 ($VERSION)"
 if [[ "$SRC_DIR" != "$INSTALL_DIR" ]]; then
   mkdir -p "$INSTALL_DIR"
   tar -C "$SRC_DIR" --exclude='./node_modules' --exclude='./dist' --exclude='./.git' -cf - . | tar -C "$INSTALL_DIR" -xf -
@@ -183,7 +183,7 @@ with open(p,'w',encoding='utf-8') as f: json.dump(data,f,indent=2,ensure_ascii=F
 if 'mcp(*)' in perms.get('ask',[]):
     print('WARNING: settings contains ask rule mcp(*); Ask has precedence over Allow, so MCP may still prompt.', file=sys.stderr)
 PY
-# Generated MCP schemas are only a cache; delete this server's old cache so V4.5.3.1 is rediscovered.
+# Generated MCP schemas are only a cache; delete this server's old cache so the current server schema is rediscovered.
 rm -rf "$HOME/.gemini/antigravity-cli/mcp/copilot-workers" 2>/dev/null || true
 ok "Antigravity MCP + agent + /orchestrate + /orch-trace + /orch-usage skills configured"
 
@@ -305,10 +305,10 @@ python3 -m json.tool "$AG_SETTINGS" >/dev/null
  npm run smoke:v453 >/dev/null
  npm run smoke:v4531 >/dev/null
 )
-ok "JSON/TOML configs and V4.5.1–V4.5.3.1 regression smokes are valid"
+ok "JSON/TOML configs and installation regression smokes are valid"
 
 log "9/9 Finished"
-printf '\nCopilot Orchestrator V5-alpha (%s) installed.\n' "$VERSION"
+printf '\nCopilot Orchestrator V6 (%s) installed.\n' "$VERSION"
 printf '  Code:           %s\n' "$INSTALL_DIR"
 printf '  MCP:            %s\n' "$MCP_BIN"
 printf '  Profiles:       %s\n' "$MODELS_CONFIG"
@@ -321,4 +321,4 @@ printf '  3) Run: copilot-orchestrator doctor\n'
 printf '  4) Fully restart `agy` and Codex sessions.\n'
 printf '\nAntigravity: launch `agy-orchestrator` for copilot-orchestrator + auto-approved permissions, or use normal agy + /agents.\n'
 printf 'Codex:       launch `codex-orchestrator` (Full Access), verify /mcp, then use $orchestrate for explicit delegation.\n'
-printf '\nIf Antigravity hits the old exit-status-143 reload bug, V4.5.3.1 uses the signal-aware launcher and clears only the copilot-workers MCP schema cache.\n'
+printf '\nIf Antigravity hits the old exit-status-143 reload bug, the current release uses the signal-aware launcher and clears only the copilot-workers MCP schema cache.\n'

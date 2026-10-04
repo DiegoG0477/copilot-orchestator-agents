@@ -1,0 +1,35 @@
+{
+  "id": "web-design-guidelines",
+  "kind": "overlay",
+  "roles": [
+    "validator",
+    "reviewer"
+  ],
+  "body": "third_party/web-design-guidelines/UPSTREAM.md",
+  "autoApply": "high-confidence",
+  "priority": 60,
+  "contextCost": "medium",
+  "source": {
+    "repository": "https://github.com/vercel-labs/web-interface-guidelines",
+    "commit": "e3d624baaf29dc1fc645aff3e38f03e564d2d6b1",
+    "path": "AGENTS.md",
+    "license": "MIT",
+    "sha256": "113bce3da621b21bfd7cda006a20cbbdb9f3b1aee71bfa41150d460bebd41891",
+    "importedAt": "2026-10-04T06:57:36.707352+00:00"
+  },
+  "conflicts": [],
+  "version": "1.0.0",
+  "description": "web design guidelines",
+  "requires": [
+    "ui-core"
+  ],
+  "triggers": {
+    "intents": [],
+    "signals": [
+      "ui-audit"
+    ]
+  },
+  "phases": [
+    "validation"
+  ]
+}

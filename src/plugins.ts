@@ -1,6 +1,4 @@
-import { readFile } from "node:fs/promises";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { capabilityRegistry, canonicalCapabilityIds, capabilityBody } from './capability-registry.js';
 
 export const BUILTIN_PLUGIN_IDS = [
   "ui",
@@ -12,22 +10,21 @@ export const BUILTIN_PLUGIN_IDS = [
   "repo-style",
 ] as const;
 
-export type PluginId = typeof BUILTIN_PLUGIN_IDS[number];
+export type PluginId = string;
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.resolve(here, "..");
 const ALLOWED = new Set<string>(BUILTIN_PLUGIN_IDS);
 
 export function normalizePluginIds(input: string[] | undefined | null): PluginId[] {
   const out: PluginId[] = [];
   for (const raw of input || []) {
-    const id = String(raw).trim().toLowerCase();
-    if (!ALLOWED.has(id)) {
+    const rawId=String(raw).trim().toLowerCase();
+    const id=rawId=== "ui" ? "ui" : canonicalCapabilityIds([rawId])[0];
+    if (!ALLOWED.has(id) && !capabilityRegistry().some(c => c.id === id && ["overlay", "workflow"].includes(c.kind))) {
       throw new Error(`Unknown orchestrator plugin '${raw}'. Available: ${BUILTIN_PLUGIN_IDS.join(", ")}`);
     }
     if (!out.includes(id as PluginId)) out.push(id as PluginId);
   }
-  return out;
+  return out.sort((a,b) => (capabilityRegistry().find(c=>c.id===canonicalCapabilityIds([a])[0])?.priority??0)-(capabilityRegistry().find(c=>c.id===canonicalCapabilityIds([b])[0])?.priority??0)||a.localeCompare(b));
 }
 
 export async function loadPluginOverlay(ids: string[] | undefined | null, codeProfile?: string | null) {
@@ -39,8 +36,7 @@ export async function loadPluginOverlay(ids: string[] | undefined | null, codePr
     if (id === "repo-style" && !codeProfile?.trim()) {
       throw new Error("Plugin 'repo-style' requires a persisted CODE_PROFILE. Run scan_code_profile first.");
     }
-    const p = path.join(ROOT, "plugins", id, "PLUGIN.md");
-    sections.push((await readFile(p, "utf8")).trim());
+    sections.push(capabilityBody(canonicalCapabilityIds([id])[0]).trim());
   }
   if (normalized.includes("repo-style") && codeProfile?.trim()) {
     sections.push(`# Persisted CODE_PROFILE\n\n${codeProfile.trim()}`);
@@ -60,5 +56,6 @@ export function pluginCatalog() {
     { id: "functional", purpose: "Use pure/composable functional techniques where they fit local style" },
     { id: "solid", purpose: "Flexible SOLID heuristics without forcing Clean Architecture" },
     { id: "repo-style", purpose: "Conform new code to the persisted repository CODE_PROFILE" },
+    ...capabilityRegistry().filter(c => ["overlay","workflow"].includes(c.kind) && c.id !== "ui-core" && !ALLOWED.has(c.id)).map(c=>({id:c.id,purpose:c.description})),
   ];
 }

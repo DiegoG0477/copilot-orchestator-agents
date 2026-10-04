@@ -1,0 +1,1 @@
+Upstream document preserved byte for byte. Runtime adapter: no live-fetch, no implicit dependency installation, no native edit/shell bypass. Browser/ImageGen/vision instructions require declared runtime availability; otherwise DEFERRED_VISUAL. Current user/task/design authority takes precedence. Only the selected role loads this snapshot; large sections use artifact handles.

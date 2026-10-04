@@ -1,0 +1,6 @@
+
+# Pinned upstream snapshots retain exact bytes and intentional Markdown whitespace.
+third_party/** -text -whitespace
+resources/design-catalog/*.md -text -whitespace
+# Preserve the user-supplied technical specification, including Markdown hard breaks.
+ref/disenio_tecnico_v6.md -text -whitespace

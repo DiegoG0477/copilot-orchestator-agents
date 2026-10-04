@@ -1,0 +1,29 @@
+{
+  "id": "theme-factory",
+  "kind": "resource",
+  "roles": [
+    "implementation",
+    "validator",
+    "scout",
+    "planner",
+    "reviewer"
+  ],
+  "autoApply": "explicit",
+  "priority": 5,
+  "contextCost": "tiny",
+  "version": "1.0.0",
+  "description": "theme factory",
+  "conflicts": [],
+  "requires": [],
+  "triggers": {
+    "intents": [
+      "explicit-theme"
+    ]
+  },
+  "phases": [
+    "implementation",
+    "validation",
+    "discovery",
+    "planning"
+  ]
+}

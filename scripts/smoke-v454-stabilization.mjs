@@ -71,12 +71,13 @@ try {
   const fallback=plannerFallback('EVID-a',1,'budget guard',{decisionFallback:{decisions:[{key:'a'}],externalEvidence:[]}},null);
   assert.equal(fallback.implementationReady,false); assert.equal(fallback.decisions.length,1);
   assert.ok(fallback.forbiddenTransitions.includes('automatic_default_implementation'));
-  // Quarkus history regression, including script indirection and direct metadata writes.
+  // Quarkus history regression, including sandboxed wrappers and direct metadata writes.
+  const baselineSource=await readFile(path.join(repo,'source.txt'),'utf8');
   for (const command of ["git reset --soft HEAD~1", "git reset --hard HEAD~1", "git -c alias.r=\"reset --soft HEAD~1\" r", "git rebase HEAD~1", "git commit --amend -m bad", "echo bad > .git/HEAD", "python3 -c 'open(\".git/HEAD\",\"w\").write(\"bad\")'"]) {
-    await assert.rejects(protectedExec(repo,'bash',['-lc',command]),/EXECUTION_POLICY_DENIED/); assert.equal(git('rev-parse','HEAD'),second,command);
+    const executed=await protectedExec(repo,'bash',['-lc',command]);assert.equal(executed.gitMetadataReadonly,true);assert.equal(git('rev-parse','HEAD'),second,command);
   }
-  await assert.rejects(protectedExec(repo,'bash',['-lc','echo changed > source.txt']),/EXECUTION_POLICY_DENIED/);
-  const unchangedSource=await readFile(path.join(repo,'source.txt'),'utf8');
+  assert.notEqual((await protectedExec(repo,'bash',['-lc','echo changed > source.txt'])).exitCode,0);
+  const unchangedSource=await readFile(path.join(repo,'source.txt'),'utf8');assert.equal(unchangedSource,baselineSource);
   assert.equal((await workerSafetyHooks(repo).onPreToolUse({toolName:'bash',toolArgs:{command:'git reset --soft HEAD~1'}})).permissionDecision,'deny');
   assert.equal((await workerSafetyHooks(repo).onPreToolUse({toolName:'edit',toolArgs:{path:'.git/HEAD'}})).permissionDecision,'deny');
   const noSandbox=path.join(tmp,'no-sandbox');await mkdir(noSandbox);

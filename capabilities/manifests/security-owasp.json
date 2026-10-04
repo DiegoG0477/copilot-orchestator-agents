@@ -1,0 +1,40 @@
+{
+  "id": "security-owasp",
+  "kind": "overlay",
+  "roles": [
+    "implementation",
+    "validator",
+    "scout",
+    "writer",
+    "reviewer",
+    "critic",
+    "advisor",
+    "planner"
+  ],
+  "body": "plugins/security-owasp/PLUGIN.md",
+  "autoApply": "high-confidence",
+  "priority": 30,
+  "contextCost": "small",
+  "version": "1.0.0",
+  "description": "security owasp",
+  "conflicts": [],
+  "requires": [],
+  "triggers": {
+    "intents": [
+      "security",
+      "auth",
+      "owasp",
+      "injection",
+      "credential",
+      "seguridad"
+    ]
+  },
+  "phases": [
+    "implementation",
+    "validation",
+    "discovery",
+    "documentation",
+    "supervision",
+    "planning"
+  ]
+}

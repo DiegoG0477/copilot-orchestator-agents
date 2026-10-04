@@ -1,0 +1,41 @@
+{
+  "id": "taste",
+  "kind": "overlay",
+  "roles": [
+    "implementation"
+  ],
+  "body": "third_party/taste/UPSTREAM.md",
+  "autoApply": "high-confidence",
+  "priority": 60,
+  "contextCost": "medium",
+  "source": {
+    "repository": "https://github.com/Leonxlnx/taste-skill",
+    "commit": "ce26fc25c0e5e8cab638f883de62d9a86ee5e45b",
+    "path": "skills/taste-skill-v1/SKILL.md",
+    "license": "MIT",
+    "sha256": "033d45af1ed23832730642f95f40ab49db7fb5222848489a6c5656144bfc6dae",
+    "importedAt": "2026-10-04T06:57:36.707352+00:00"
+  },
+  "conflicts": [
+    "frontend-quality",
+    "gpt-taste"
+  ],
+  "version": "1.0.0",
+  "description": "taste",
+  "requires": [
+    "ui-core"
+  ],
+  "triggers": {
+    "intents": [
+      "premium landing",
+      "editorial frontend"
+    ],
+    "signals": [
+      "high-style-ui"
+    ]
+  },
+  "phases": [
+    "implementation"
+  ],
+  "designDriver": "taste"
+}

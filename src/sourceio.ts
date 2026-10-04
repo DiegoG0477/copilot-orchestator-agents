@@ -12,6 +12,7 @@ const hash = (b: Buffer | string) => createHash("sha256").update(b).digest("hex"
 export async function guardedSourceEdit(repo: string, source: CapabilitySource, input: { path: string; content?: string | Buffer; edits?: Array<{ oldText: string; newText: string }>; operation?: "replace" | "create" | "delete"; expectedHash?: string }) {
   return serialized(`source:${path.resolve(repo)}`, async () => {
     const caps = await resolveCapabilities(source), operation = input.operation ?? "replace";
+    if(caps.debugAuthority){const {loadTask}=await import('./state.js');const {assertDebugEdit}=await import('./debug.js');const task=await loadTask(caps.debugAuthority.workspace,caps.debugAuthority.taskId);if(!task)throw new Error('Unknown debug task');await assertDebugEdit(caps.debugAuthority.workspace,task);}
     const target = assertWriteAllowed(repo, input.path, caps, operation);
     if (operation !== "delete" && input.content == null && !input.edits?.length) throw new Error("Source edit requires content or bounded literal edits");
     if (input.edits && (operation !== "replace" || input.content != null || input.edits.length < 1 || input.edits.length > 64 || input.edits.some(e => !e.oldText || e.oldText.length > 32000 || typeof e.newText !== "string" || e.newText.length > 32000))) throw new Error("SOURCE_PATCH_INVALID: literal edits require replace, 1..64 nonempty bounded oldText/newText pairs, and no complete content");
@@ -95,9 +96,19 @@ export function makeSourceEditTool(repo: string, source: CapabilitySource) {
 }
 export function makeRepoReadTool(repo: string) {
   const delegate = makeContextReadTool([{id:"repo",path:path.resolve(repo),kind:"directory"}]);
-  return defineTool("repo_read", { description: "Bounded read/list/grep within the assigned repository. Symlinks cannot escape; read returns sha256 for source_edit. Host paths are unavailable.", parameters: z.object({ operation: z.enum(["read", "list", "grep"]), path: z.string().optional(), pattern: z.string().optional(), maxLines: z.number().int().min(10).max(1200).default(300) }), handler: async input => {
+  return defineTool("repo_read", { description: "Bounded read/list/grep within the assigned repository. Symlinks cannot escape; read returns sha256 for source_edit. Absolute paths within the assigned repo are normalized; external host paths are unavailable. Read a directory to list it. Discover test paths from package.json and a root listing.", parameters: z.object({ operation: z.enum(["read", "list", "grep"]), path: z.string().optional(), pattern: z.string().optional(), maxLines: z.number().int().min(10).max(1200).default(300) }), handler: async input => {
+    if(input.path&&path.isAbsolute(input.path)){
+      const relative=path.relative(path.resolve(repo),input.path);
+      if(relative==='..'||relative.startsWith('..'+path.sep)||path.isAbsolute(relative))throw new Error('READ_SCOPE_DENIED: absolute path outside assigned repository; use repo-relative paths');
+      input={...input,path:relative||'.'};
+    }
     if (/(?:^|\/)(?:\.git|\.orchestrator)(?:\/|$)/.test(path.posix.normalize(input.path ?? "."))) throw new Error("READ_SCOPE_DENIED: protected metadata");
-    const result = await (delegate as any).handler({ ...input, root:"repo" }, {});
+    let result;
+    try{result=await (delegate as any).handler({ ...input, root:"repo" }, {});}
+    catch(error:any){
+      if(error.code==='ENOENT')throw new Error(`TOOL_ARGUMENT_INVALID: path does not exist: ${input.path??'.'}. List the nearest existing parent with repo_read(operation="list") before guessing test directories.`);
+      throw error;
+    }
     return result;
   } });
 }

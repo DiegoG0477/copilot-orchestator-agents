@@ -6,6 +6,7 @@ import { readFile } from "node:fs/promises";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
+const {version} = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
 const cmd = process.argv[2] || "help";
 const args = process.argv.slice(3);
 
@@ -25,7 +26,7 @@ switch (cmd) {
     catch { console.error(`No model config at ${p}. Run: copilot-orchestrator configure-models`); process.exit(2); }
     break;
   }
-  case "version": console.log("copilot-orchestrator 1.5.2"); break;
+  case "version": console.log(`copilot-orchestrator ${version}`); break;
   default:
-    console.log(`copilot-orchestrator 1.5.2\n\nCommands:\n  configure-models   Discover live Copilot model IDs and write logical profiles\n  doctor             Validate installation, profiles and Copilot quota\n  models             Print logical model profiles\n  serve              Run the MCP server on stdio\n  repair-antigravity Kill stale MCP processes/cache before restarting agy\n  version             Print version`);
+    console.log(`copilot-orchestrator ${version}\n\nCommands:\n  configure-models   Discover live Copilot model IDs and write logical profiles\n  doctor             Validate installation, profiles and Copilot quota\n  models             Print logical model profiles\n  serve              Run the MCP server on stdio\n  repair-antigravity Kill stale MCP processes/cache before restarting agy\n  version             Print version`);
 }

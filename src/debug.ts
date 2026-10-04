@@ -1,0 +1,80 @@
+import {assertBlocker} from './intelligence.js';
+import path from 'node:path';
+import {commandFamily} from './commandpolicy.js';
+import * as z from 'zod/v4';
+import {defineTool} from '@github/copilot-sdk';
+import {createHash} from 'node:crypto';
+import {latestArtifact,saveArtifact,loadArtifact,listArtifacts} from './artifacts.js';
+import {loadTask} from './state.js';
+import {serialized} from './failures.js';
+import {bugIntent} from './capability-router.js';
+import {captureWorktree} from './progress.js';
+export const debugSchema=z.object({revision:z.number().int().min(0).optional(),taskId:z.string(),requirementVersion:z.number().int().min(1),symptom:z.string().min(1),phase:z.enum(['OBSERVE','REPRODUCE','ISOLATE','HYPOTHESIS','FIX','VERIFY','ARCHITECTURE_REVIEW']),observations:z.array(z.object({artifactId:z.string(),component:z.string().optional(),boundary:z.enum(['input','output','config','failure']).optional()})),reproduction:z.object({status:z.enum(['not-attempted','reproduced','not-reproducible','blocked']),commandOrSteps:z.array(z.string()).optional(),evidence:z.array(z.string()).default([])}),recentChangesChecked:z.boolean(),recentChangesEvidenceId:z.string().optional(),fixSourceHash:z.string().optional(),lastFailedSourceHash:z.string().optional(),componentBoundariesChecked:z.array(z.string()),hypotheses:z.array(z.object({id:z.string(),statement:z.string().min(1),status:z.enum(['active','rejected','confirmed']),evidence:z.array(z.string()),boundedTest:z.string().optional()})),fixAttempts:z.number().int().min(0),confirmedRootCause:z.string().optional(),deterministicEvidenceId:z.string().optional(),architectureReviewEvidenceId:z.string().optional()});
+export function localizedCompilerFailure(result:any){const text=String(result?.stderr??'')+'\n'+String(result?.stdout??'');return /(?:[^\s]+\(\d+,\d+\):\s*error TS\d+|[^\s]+:\d+:\d+[^\n]*error|[^\s]+\.java:\[\d+,\d+\])/.test(text)||(/SyntaxError/.test(text)&&/[^\s]+\.(?:js|mjs|cjs|py):\d+/.test(text));}
+export type DebugPack=z.infer<typeof debugSchema>;
+export async function currentDebug(workspace:string|undefined,task:any){const a=await latestArtifact(workspace,'DEBUG_PACK',task.id);return a?.metadata.requirementVersion===(task.requirementVersion||1)?a:null;}
+function executionForbidden(task:any){return (task.executionPolicy?.runTests===false||task.workflowConstraints?.testsRequired===false)&&(task.executionPolicy?.runBuild===false||task.workflowConstraints?.buildRequired===false);}
+export async function ensureDebugPack(workspace:string|undefined,task:any){if(!bugIntent(task.goal??'')||task.workKind==='documentation')return null;return serialized(`debug:${workspace}:${task.id}`,async()=>{
+  const previous=await currentDebug(workspace,task);
+  const legacyPolicyLimit=previous?.payload.reproduction.status==='blocked'&&(await Promise.all(previous.payload.reproduction.evidence.map((id:string)=>loadArtifact(workspace,id)))).some(a=>a.kind==='BLOCKER_PACK'&&a.payload.policyLimited===true);
+  if(executionForbidden(task)&&(!previous||previous.payload.reproduction.status==='not-attempted'||legacyPolicyLimit)){
+    const limit=await saveArtifact(workspace,'EXECUTION_POLICY_LIMIT',{reason:'USER_POLICY',testsAllowed:false,buildAllowed:false,runtimeVerification:'unavailable',executionPolicy:task.executionPolicy,workflowConstraints:task.workflowConstraints},{taskId:task.id,requirementVersion:task.requirementVersion||1});
+    const blocked=await saveArtifact(workspace,'DEBUG_PACK',{...(previous?.payload??{taskId:task.id,requirementVersion:task.requirementVersion||1,symptom:task.goal,observations:[],recentChangesChecked:false,componentBoundariesChecked:[],hypotheses:[],fixAttempts:0}),revision:(previous?.payload.revision??0)+1,phase:'OBSERVE',reproduction:{status:'blocked',evidence:[limit.artifactId]}},{taskId:task.id,requirementVersion:task.requirementVersion||1});return loadArtifact(workspace,blocked.artifactId);
+  }
+  if(previous)return previous;
+  const created=await saveArtifact(workspace,'DEBUG_PACK',{taskId:task.id,requirementVersion:task.requirementVersion||1,symptom:task.goal,phase:'OBSERVE',observations:[],reproduction:{status:'not-attempted',evidence:[]},recentChangesChecked:false,componentBoundariesChecked:[],hypotheses:[],fixAttempts:0},{taskId:task.id,requirementVersion:task.requirementVersion||1});return loadArtifact(workspace,created.artifactId);
+});}
+async function currentEvidence(workspace:string|undefined,task:any,id:string){const a=await loadArtifact(workspace,id);if(a.metadata.taskId!==task.id||a.metadata.requirementVersion!==(task.requirementVersion||1))throw new Error('DEBUG_EVIDENCE_STALE');return a;}
+export async function recordDebugPack(workspace:string|undefined,input:DebugPack){return serialized(`debug:${workspace}:${input.taskId}`,async()=>{
+  const pack=debugSchema.parse(input),task=await loadTask(workspace,pack.taskId);if(!task||pack.requirementVersion!==(task.requirementVersion||1))throw new Error('DEBUG_EVIDENCE_STALE');
+  const prior=await currentDebug(workspace,task);if(pack.fixAttempts<(prior?.payload.fixAttempts??0))throw new Error('DEBUG_ATTEMPTS_CANNOT_RESET');
+  if(pack.hypotheses.filter(h=>h.status==='active').length>1)throw new Error('DEBUG_SINGLE_HYPOTHESIS_REQUIRED');
+  for(const id of [...pack.observations.map(o=>o.artifactId),...pack.reproduction.evidence,...pack.hypotheses.flatMap(h=>h.evidence)])await currentEvidence(workspace,task,id);
+  if(pack.reproduction.status==='reproduced'){
+    if(!pack.reproduction.evidence.length)throw new Error('DEBUG_REPRODUCTION_EVIDENCE_REQUIRED');
+    const evidence=await Promise.all(pack.reproduction.evidence.map(id=>currentEvidence(workspace,task,id)));
+    if(!evidence.some(a=>a.kind==='PROCESS_RESULT'&&typeof a.payload.sourceHash==='string'&&!a.payload.sourceChangedDuringExecution&&a.payload.result?.exitCode!==0&&Number.isFinite(a.payload.result?.exitCode)&&!a.payload.result?.timedOut))throw new Error('DEBUG_REPRODUCTION_PROCESS_REQUIRED');
+  }
+  if(pack.reproduction.status==='blocked'){
+    const evidence=await Promise.all(pack.reproduction.evidence.map(id=>currentEvidence(workspace,task,id)));
+    for(const a of evidence.filter(a=>a.kind==='BLOCKER_PACK'))assertBlocker(a.payload);
+    if(evidence.some(a=>a.kind==='EXECUTION_POLICY_LIMIT')&&!executionForbidden(task))throw new Error('DEBUG_POLICY_LIMIT_STALE');
+    if(!evidence.some(a=>a.kind==='EXECUTION_POLICY_LIMIT'&&a.payload.reason==='USER_POLICY'&&a.payload.testsAllowed===false&&a.payload.buildAllowed===false||a.kind==='BLOCKER_PACK'&&a.payload.confidence==='confirmed'))throw new Error('DEBUG_BLOCKER_EVIDENCE_REQUIRED');
+  }
+  if(pack.recentChangesChecked){if(!pack.recentChangesEvidenceId)throw new Error('DEBUG_RECENT_CHANGES_EVIDENCE_REQUIRED');const changes=await currentEvidence(workspace,task,pack.recentChangesEvidenceId);if(changes.kind!=='GIT_INSPECTION'||!['log','diff','show','status'].includes(changes.payload.operation))throw new Error('DEBUG_RECENT_CHANGES_EVIDENCE_REQUIRED');}
+  if(pack.deterministicEvidenceId){const a=await currentEvidence(workspace,task,pack.deterministicEvidenceId);if(a.kind!=='PROCESS_RESULT'||!localizedCompilerFailure(a.payload.result)||a.payload.result?.exitCode===0||a.payload.result?.timedOut)throw new Error('DEBUG_DETERMINISTIC_LOCATION_REQUIRED');}
+  if(pack.architectureReviewEvidenceId){const a=await currentEvidence(workspace,task,pack.architectureReviewEvidenceId);if(!['ADVISOR_PACK','CRITIC_PACK','ARCHITECTURE_REVIEW'].includes(a.kind)||a.payload.fixAttempts!==pack.fixAttempts)throw new Error('DEBUG_ARCHITECTURE_REVIEW_REQUIRED');}
+  if(pack.fixAttempts>=3 && !pack.architectureReviewEvidenceId)pack.phase='ARCHITECTURE_REVIEW';
+  pack.revision=(prior?.payload.revision??0)+1;
+  return saveArtifact(workspace,'DEBUG_PACK',pack,{taskId:task.id,requirementVersion:pack.requirementVersion});
+});}
+export async function assertDebugEdit(workspace:string|undefined,task:any){if(!bugIntent(task.goal??'')||task.workKind==='documentation')return;
+  const a=await ensureDebugPack(workspace,task),p=a!.payload as DebugPack;
+  if(p.fixAttempts>=3&&!p.architectureReviewEvidenceId)throw new Error('DEBUG_ARCHITECTURE_REVIEW_REQUIRED: three unsuccessful fixes; no fourth blind patch');
+  if(p.deterministicEvidenceId)return;
+  if(p.reproduction.status==='blocked'){
+    const evidence=await Promise.all(p.reproduction.evidence.map(id=>currentEvidence(workspace,task,id)));
+    if(evidence.some(a=>a.kind==='EXECUTION_POLICY_LIMIT')&&!executionForbidden(task))throw new Error('DEBUG_POLICY_LIMIT_STALE');
+    if(!evidence.length)throw new Error('DEBUG_BLOCKER_EVIDENCE_REQUIRED');
+    for(const a of evidence.filter(a=>a.kind==='BLOCKER_PACK'))assertBlocker(a.payload);
+    const sourceHash=await sourceFingerprint(task.repo);
+    const observations=await Promise.all(p.observations.map(o=>currentEvidence(workspace,task,o.artifactId)));
+    if(!observations.some(a=>a.kind==='SOURCE_INSPECTION'&&a.payload.sourceHash===sourceHash&&a.payload.result?.sha256))throw new Error('DEBUG_SOURCE_EVIDENCE_REQUIRED: static-only edits require current source inspection');
+  }
+  if(/integration|multi-component|pipeline|frontend.*backend/i.test(task.goal??'')){const boundaries=new Set(p.observations.map(o=>o.boundary).filter(Boolean));if(p.componentBoundariesChecked.length<2||!boundaries.has('input')||!boundaries.has('output'))throw new Error('DEBUG_COMPONENT_EVIDENCE_REQUIRED: observe both sides of the failing integration boundary');}
+  const active=p.hypotheses.filter(h=>h.status==='active'||h.status==='confirmed');
+  if(!['reproduced','blocked'].includes(p.reproduction.status)||!p.recentChangesChecked||active.length!==1||!active[0].boundedTest||!['HYPOTHESIS','FIX','VERIFY'].includes(p.phase))throw new Error('DEBUG_REPRODUCTION_GATE: reproduce, inspect recent changes and isolate one bounded hypothesis before editing');
+}
+export async function sourceFingerprint(repo:string){return createHash('sha256').update(JSON.stringify(await captureWorktree(repo,{reuseHashes:true}))).digest('hex');}
+export async function assertCompletionClaims(workspace:string|undefined,task:any,content:string){
+  const claims:Array<{kind:string,pattern:RegExp}>=[{kind:'test',pattern:/\b(?:tests? (?:pass|passed|are passing)|pruebas (?:pasan|pasaron))\b/i},{kind:'build',pattern:/\b(?:build (?:passes|passed|succeeds|successful)|compilaci[oó]n (?:exitosa|correcta))\b/i}];
+  const needs=claims.filter(c=>c.pattern.test(content));const fixed=/\b(?:bug fixed|bug is fixed|regression fixed|fallo corregido)\b/i.test(content)&&!/static-only|unverified|not verified|sin verificar/i.test(content);
+  if(!needs.length&&!fixed)return;
+  const sourceHash=task.repo?await sourceFingerprint(task.repo):null;
+  const results=(await listArtifacts(workspace,'PROCESS_RESULT',task.id)).filter(a=>a.metadata.requirementVersion===(task.requirementVersion||1)&&a.payload.sourceHash===sourceHash&&a.payload.result?.exitCode===0&&!a.payload.result?.timedOut);
+  const commands=[...content.matchAll(/`((?:npm|pnpm|yarn|mvn|gradle|go|cargo|pytest|jest|vitest) [^`\n]{1,200})`/g)].map(m=>m[1].trim().split(/\s+/));
+  for(const command of commands){const family=commandFamily(command[0],command.slice(1));if(needs.some(c=>c.kind===family)&&!results.some(a=>path.basename(a.payload.program??'')===command[0]&&JSON.stringify(a.payload.args??[])===JSON.stringify(command.slice(1))))throw new Error('COMPLETION_CLAIM_GUARD: named command requires its own fresh result');}
+  for(const claim of needs)if(!results.some(a=>a.payload.family===claim.kind))throw new Error('COMPLETION_CLAIM_GUARD: '+claim.kind+' success requires a fresh matching process result');
+  if(fixed){const debug=await currentDebug(workspace,task);if(!debug||debug.payload.reproduction.status!=='reproduced'||!results.some(a=>JSON.stringify([a.payload.program,...(a.payload.args??[])])===JSON.stringify(debug.payload.reproduction.commandOrSteps)))throw new Error('COMPLETION_CLAIM_GUARD: reproduced failure and fresh post-fix verification required; otherwise qualify static-only');}
+}
+export function makeDebugTool(workspace:string|undefined,taskId:string){return defineTool('debug_record',{description:'Persist current reproduction, recent-change inspection and a single bounded hypothesis. References must be current task artifacts. Reproduce before edits; three failed fixes require architecture review.',parameters:debugSchema.omit({taskId:true,requirementVersion:true}),handler:async input=>{const task=await loadTask(workspace,taskId);if(!task)throw new Error('Unknown task');return recordDebugPack(workspace,{...input,taskId,requirementVersion:task.requirementVersion||1});}});}

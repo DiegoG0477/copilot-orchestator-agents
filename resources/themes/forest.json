@@ -1,0 +1,26 @@
+{
+  "id": "forest",
+  "source": "orchestrator-original",
+  "license": "MIT",
+  "palette": {
+    "background": "#f3f7f2",
+    "foreground": "#173326",
+    "accent": "#25724d"
+  },
+  "typography": {
+    "body": "system-ui, sans-serif",
+    "heading": "system-ui, sans-serif"
+  },
+  "spacing": [
+    "4px",
+    "8px",
+    "16px",
+    "24px",
+    "40px"
+  ],
+  "radii": [
+    "4px",
+    "8px"
+  ],
+  "motion": "respect prefers-reduced-motion"
+}
