@@ -1213,7 +1213,7 @@ Claims, completion, publication.
 
 # Lo resumiría con una regla
 
-> **Dentro del sandbox, confía en el agente.  
+> **Dentro del sandbox, confía en el agente.\
 > En los límites del sandbox, confía en el control plane.**
 
 Creo que ésa debería ser la nueva filosofía.
