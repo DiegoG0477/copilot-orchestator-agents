@@ -1,3 +1,5 @@
+import { ensureShadow, loadShadow, stageShadow, certifyShadow, publishShadow, shadowFingerprint } from './shadow.js';
+import { makeBoundaryTool, type AmberReviewer } from './boundary.js';
 import {PACKAGE_VERSION} from './version.js';
 import {benchmarkCaseSignature} from './capability-evals.js';
 import { adaptiveContext, registerAdaptiveTools, makeCapabilityResourceTool } from './adaptive.js';
@@ -7,7 +9,7 @@ import { assertVisualClaim } from './visual-spec.js';
 import { ContextBudgetManager, sessionContextBudgets, sessionPromptFrames, contextHealth } from './context-budget.js';
 import { promptFrame } from './prompt-frame.js';
 import { commandFamily } from './commandpolicy.js';
-import { classifyExecution, EVIDENCE_DISCIPLINE, assertBlocker, assertOwnership, requiresUserDecision, validatorRequiredByControlPlane, automaticCheapRollover, rolloverAuthority, parseEvidenceClaims, repairEvidenceClaims, claimRepairSessions } from "./intelligence.js";
+import { classifyExecution, EVIDENCE_DISCIPLINE, assertBlocker, assertOwnership, requiresUserDecision, validatorRequiredByControlPlane, automaticCheapRollover, rolloverAuthority, parseEvidenceClaims, repairEvidenceClaims, claimRepairSessions, untrustedScoutOutput } from "./intelligence.js";
 import { assertCoverageDeferrals, assertDeferralAuthority } from "./requirements.js";
 import { captureToolExceptions, redact } from "./toolhealth.js";
 import { registerUtilityTools } from "./utility.js";
@@ -75,7 +77,7 @@ import { buildPatchGraph } from "./patchgraph.js";
 import { supervisorPacket, supervisionEligibility, parseSupervision, contextRoi } from "./supervision.js";
 import { serialized } from "./failures.js";
 import { compileHandoff, compileTaskCapsule, type HandoffRole } from "./context.js";
-import { saveArtifact, makeArtifactReadTool, artifactRead, listArtifacts } from "./artifacts.js";
+import { saveArtifact, loadArtifact, makeArtifactReadTool, artifactRead, listArtifacts } from "./artifacts.js";
 import { saveInsight, validInsights } from "./insights.js";
 import { plannerEnvelope, plannerFallback, parsePlannerFallback, pendingPlanSliceValidation } from "./planner.js";
 import { beginSupervisorTurn } from "./turns.js";
@@ -132,6 +134,7 @@ const CHEAP_TURN_COMPACTION_ABORT_CALLS = Math.max(12, Number(process.env.ORCHES
 const CHEAP_TURN_WARN_TOOL_CALLS = Math.max(20, Number(process.env.ORCHESTRATOR_CHEAP_TURN_WARN_TOOL_CALLS || 35));
 const CHEAP_TURN_ABORT_TOOL_CALLS = Math.max(CHEAP_TURN_WARN_TOOL_CALLS + 10, Number(process.env.ORCHESTRATOR_CHEAP_TURN_ABORT_TOOL_CALLS || 60));
 
+let amberReviewer: AmberReviewer | undefined;
 let client: CopilotClient | null = null;
 let clientStart: Promise<CopilotClient> | null = null;
 const liveWorkerSessions = new Map<string, any>();
@@ -202,7 +205,7 @@ Engineering behavior:
 
 Code navigation discipline:
 - If CodeGraph has an available index, use codegraph_explore FIRST for unknown code paths, cross-file flows, call relationships, or blast-radius questions.
-- Treat CodeGraph's returned verbatim source as already read. Do not immediately repeat the same discovery with repo_read. Implementation uses source_edit with expectedHash from repo_read; native edit/shell tools are unavailable; worker_exec supplies sandboxed execution.
+- Treat CodeGraph's returned verbatim source as already read. Do not immediately repeat the same discovery with repo_read. Implementation edits its writable shadow with worker_exec or optional source_edit. Native host tools remain disabled; local Git AMBER uses boundary_request.
 - Use repo_read directly when the exact file is already known, after edits when you need a precise re-read, or when CodeGraph reports unavailable/stale/missing data.
 - Keep CodeGraph queries focused. A broad graph dump can cost more context than a targeted query.
 
@@ -211,7 +214,7 @@ Scope expansion gate:
 - If one of those changes appears necessary but is not approved, STOP before making it and report NEEDS_APPROVAL with: what you found, why the expansion seems necessary, the smallest options, and the trade-offs. Do not implement the expansion speculatively.
 
 Shell/token discipline:
-- Use worker_exec for command execution. Prefer an installed supported executable and args directly. bash/sh wrappers, node -e, python3 -c and sed are available inside the same sandbox when both tests and builds are allowed. Processes cannot publish source edits; use source_edit. Do not infer whole-repo write denial from a read-only build-output error.
+- Use worker_exec for command execution. Full local toolchains and project scripts are available inside the writable shadow. Real-repo publication is separate: exact PatchGraph + Validator proof + scope/policy + CAS. No host secrets or direct remote network.
 - worker_exec persists complete stdout/stderr and returns compact excerpts plus an artifactId.
 - Read additional command output with artifact_read(section="stdout" or "stderr", offset, limit). Do not rerun a command just to recover truncated output.
 - Keep tool output small and group related local inspection where useful.
@@ -390,7 +393,7 @@ function makeGitOperationReadTool(workspace?:string,taskId?:string) {
   return defineTool("git_operation_read",{description:"Read an exact deterministic GITOP receipt for this task, including staged patch identity.",parameters:z.object({operationId:z.string().regex(/^GITOP-[A-Za-z0-9_-]+$/)}),handler:({operationId})=>artifactRead(workspace,operationId,{taskId:taskId ?? "__unassigned__",limit:12000})});
 }
 
-function workerSessionTools(
+async function workerSessionTools(
   role: "scout" | "validator" | "writer" | "planner" | "implementation" | "reviewer" | "critic" | "advisor",
   repo: string,
   allowedPaths: string[] = [],
@@ -402,22 +405,36 @@ function workerSessionTools(
   sessionId?: string,
   requirementVersion?: number,
 ) {
+  const realRepo=repo;
+  let shadow = taskId&&sessionId ? await loadShadow(workspace,sessionId) : null;
+  if(taskId&&sessionId&&!shadow){
+    const patches=await listArtifacts(workspace,'SHADOW_PATCH',taskId);
+    const candidates=patches.filter(a=>a.metadata.requirementVersion===(requirementVersion||1));
+    const latest=candidates.at(-1);
+    const parent=latest ? await loadShadow(workspace,latest.payload.sessionId) : null;
+    const reuse=parent&&!parent.published;
+    shadow=await ensureShadow(workspace,repo,taskId,sessionId,role,requirementVersion||1,reuse?{root:parent.root,artifactId:latest!.artifactId}:undefined);
+  }
+  if(shadow){shadow=await ensureShadow(workspace,realRepo,taskId!,sessionId!,role,requirementVersion||1);repo=shadow.root;}
   const authority = currentWorkTurn();
   const load = taskCapabilitySource(workspace, taskId, role, allowedPaths, sessionId);
-  const source = async () => { if(sessionId&&claimRepairSessions.has(sessionId))throw new Error("CAPABILITY_DENIED: claim format repair is zero-tool"); if (authority) await assertWorkTurn(authority); const caps = await load(); if (requirementVersion && caps.requirementVersion !== requirementVersion) throw new Error("CAPABILITY_DENIED: session tools refer to superseded requirements; continue with a fresh capsule"); return caps; };
+  const source = async () => { if(sessionId&&claimRepairSessions.has(sessionId))throw new Error("CAPABILITY_DENIED: claim format repair is zero-tool"); if (authority) await assertWorkTurn(authority); const caps = await load(); if (requirementVersion && caps.requirementVersion !== requirementVersion) throw new Error("CAPABILITY_DENIED: session tools refer to superseded requirements; continue with a fresh capsule"); const candidate=shadow?.role==='validator'?(shadow.candidateId?(await loadArtifact(workspace,shadow.candidateId)).payload.current:shadow.baseline):null;return {...caps,readonlySourcePaths:candidate?Object.keys(candidate).filter(f=>candidate[f].type==='file'):undefined,sandboxMode:shadow ? (["implementation","writer"].includes(role)?"implementation" as const:role==="validator"?"validator" as const:"readonly" as const):undefined,shadowId:shadow?.id,cacheRepo:realRepo}; };
+  const observedFingerprint=async()=>shadow?.role==='validator'&&shadow.candidateId ? shadowFingerprint(repo,Object.keys((await loadArtifact(workspace,shadow.candidateId)).payload.current)) : shadowFingerprint(repo);
   const manager = new ContextBudgetManager();
   if (sessionId) sessionContextBudgets.set(sessionId, manager);
   const guarded = (tool: any) => captureToolExceptions({ ...tool, handler: async (...args: any[]) => {
-    await source();
+    const invocationCaps=await source();
     if(tool.name === "artifact_read")args[0]={...args[0],limit:Math.min(args[0]?.limit??2000,3000)};
-    const beforeProcessHash=taskId&&["worker_exec","validator_exec"].includes(tool.name)?await sourceFingerprint(repo):null;
-    const beforeReadHash=taskId&&tool.name==="repo_read"&&args[0].operation==="read"?await sourceFingerprint(repo):null;
+    const beforeEditHash=taskId&&tool.name==="source_edit"?await observedFingerprint():null;
+    const beforeProcessHash=taskId&&["worker_exec","validator_exec"].includes(tool.name)?await observedFingerprint():null;
+    const beforeReadHash=taskId&&tool.name==="repo_read"&&args[0].operation==="read"?await observedFingerprint():null;
     const result = await tool.handler(...args);
-    if(beforeReadHash&&taskId){const afterReadHash=await sourceFingerprint(repo);const receipt=await saveArtifact(workspace,"SOURCE_INSPECTION",{path:args[0].path,result,sourceHash:beforeReadHash===afterReadHash?afterReadHash:null},{taskId,sessionId,requirementVersion});if(result&&typeof result==='object')result.evidenceArtifactId=receipt.artifactId;}
+    if(beforeReadHash&&taskId){const afterReadHash=await observedFingerprint();const receipt=await saveArtifact(workspace,"SOURCE_INSPECTION",{path:args[0].path,result,sourceHash:beforeReadHash===afterReadHash?afterReadHash:null},{taskId,sessionId,requirementVersion});if(result&&typeof result==='object')result.evidenceArtifactId=receipt.artifactId;}
     if (taskId && ["worker_exec", "validator_exec"].includes(tool.name)) {
       const task = await loadTask(workspace, taskId);
-      const afterProcessHash=await sourceFingerprint(repo);
-      const process = await saveArtifact(workspace, "PROCESS_RESULT", {program:args[0].program,args:args[0].args??[],family:commandFamily(args[0].program,args[0].args??[]),result,sourceHash:beforeProcessHash===afterProcessHash?afterProcessHash:null,sourceChangedDuringExecution:beforeProcessHash!==afterProcessHash}, {taskId,sessionId,requirementVersion:task?.requirementVersion||1});
+      const afterProcessHash=await observedFingerprint();
+      if(beforeProcessHash!==afterProcessHash)manager.progress++;
+      const process = await saveArtifact(workspace, "PROCESS_RESULT", {program:args[0].program,args:args[0].args??[],family:commandFamily(args[0].program,args[0].args??[]),result,sourceHash:beforeProcessHash===afterProcessHash?afterProcessHash:null,sourceChangedDuringExecution:beforeProcessHash!==afterProcessHash}, {taskId,sessionId,requirementVersion:invocationCaps.requirementVersion??requirementVersion??1});
       const debug = task && await currentDebug(workspace, task);
       if (debug && beforeProcessHash===afterProcessHash && Number.isFinite(result?.exitCode) && result.exitCode !== 0 && !result.timedOut) {
         const pack = {...debug.payload, observations:[...debug.payload.observations,{artifactId:process.artifactId,boundary:"failure" as const}]};
@@ -429,24 +446,24 @@ function workerSessionTools(
       if(result && typeof result === 'object')result.evidenceArtifactId=process.artifactId;
     }
     if(tool.name === "source_edit")manager.progress++;
-    if (taskId && tool.name === "source_edit") {const task=await loadTask(workspace,taskId);const debug=task&&await currentDebug(workspace,task);if(debug)await recordDebugPack(workspace,{...debug.payload,phase:"FIX",fixSourceHash:await sourceFingerprint(repo)});}
+    if (taskId && tool.name === "source_edit" && beforeEditHash!==await observedFingerprint()) {const task=await loadTask(workspace,taskId);const debug=task&&await currentDebug(workspace,task);if(debug&&debug.payload.phase!=="ARCHITECTURE_REVIEW")await recordDebugPack(workspace,{...debug.payload,phase:"FIX",fixSourceHash:await observedFingerprint()});}
     return ["debug_record","source_edit"].includes(tool.name) ? result : manager.observation(workspace,{taskId,sessionId,requirementVersion},tool.name,result);
-  } }, {workspace, taskId, sessionId, requirementVersion});
+  } }, {workspace, taskId, sessionId, requirementVersion,recoverable:true,repo,originalRepo:realRepo});
   const readTools = [makeRepoReadTool(repo), makeArtifactReadTool(workspace, taskId), makeCodeSearchTool(repo,workspace,source,readRoots), ...(taskId ? [makeDebugTool(workspace,taskId),makeCapabilityResourceTool(workspace,taskId,role)] : []), ...(readRoots.length ? [makeContextReadTool(readRoots)] : [])];
   const boundedReadTools = readTools.map(guarded);
   const readNames = ["repo_read", "artifact_read", "code_search", ...(taskId ? ["debug_record","capability_resource"] : []), ...(readRoots.length ? ["context_read"] : [])];
   const hooks = workerSafetyHooks(repo, source);
-  if (role === "critic" || role === "advisor") return { tools: [guarded(makeArtifactReadTool(workspace, taskId))], availableTools: ["artifact_read"], hooks };
-  if (role === "scout" || role === "planner") return { tools: [guarded(makeCodegraphTool(repo, workspace, source)), guarded(makeReadonlyGitTool(repo, workspace, source)), ...boundedReadTools], availableTools: ["codegraph_explore", "git_inspect", ...readNames], hooks };
+  if (role === "critic" || role === "advisor") return { repo, tools: boundedReadTools, availableTools:readNames, hooks };
+  if (role === "scout" || role === "planner") return { repo, tools: [guarded(makeCodegraphTool(repo, workspace, source)), guarded(makeReadonlyGitTool(realRepo, workspace, source)), ...(role==="scout"&&shadow?[guarded(makeWorkerExecTool(repo,workspace,source))]:[]), ...boundedReadTools], availableTools: ["codegraph_explore", "git_inspect", ...(role==="scout"&&shadow?["worker_exec"]:[]), ...readNames], hooks };
   if (role === "validator") {
     if (!validatorCapabilities.length) throw new Error("Validator session requires explicit capabilities");
-    return { tools: [guarded(makeValidatorExecTool(repo, validatorCapabilities, workspace, source)), guarded(makeGitOperationReadTool(workspace,taskId)), ...boundedReadTools], availableTools: ["validator_exec", "git_operation_read", ...readNames], hooks };
+    return { repo, tools: [guarded(makeValidatorExecTool(repo, validatorCapabilities, workspace, source)), guarded(makeGitOperationReadTool(workspace,taskId)), ...boundedReadTools], availableTools: ["validator_exec", "git_operation_read", ...readNames], hooks };
   }
   if (role === "writer") {
     if (!allowedPaths.length) throw new Error("Writer session requires allowedPaths");
-    return { tools: [guarded(makeWriterFileTool(repo, allowedPaths, source)), ...boundedReadTools], availableTools: ["docs_write_file", ...readNames], hooks };
+    return { repo, tools: [guarded(makeWriterFileTool(repo, allowedPaths, source)), ...boundedReadTools], availableTools: ["docs_write_file", ...readNames], hooks };
   }
-  return { tools: [guarded(makeSourceEditTool(repo, source)), guarded(makeCodegraphTool(repo, workspace, source)), guarded(makeReadonlyGitTool(repo,workspace,source)), ...(implementationAllowShell ? [guarded(makeWorkerExecTool(repo, workspace, source))] : []), ...boundedReadTools], availableTools: ["source_edit", "codegraph_explore", "git_inspect", ...(implementationAllowShell ? ["worker_exec"] : []), ...readNames], hooks };
+  return { repo, tools: [guarded(makeBoundaryTool(repo,workspace,source,amberReviewer)),guarded(makeSourceEditTool(repo, source)), guarded(makeCodegraphTool(repo, workspace, source)), guarded(makeReadonlyGitTool(repo,workspace,source)), ...(implementationAllowShell ? [guarded(makeWorkerExecTool(repo, workspace, source))] : []), ...boundedReadTools], availableTools: ["boundary_request", "source_edit", "codegraph_explore", "git_inspect", ...(implementationAllowShell ? ["worker_exec"] : []), ...readNames], hooks };
 
 }
 
@@ -709,7 +726,7 @@ async function sendWorkerTurn(
     watchdogTimer = setInterval(async () => {
       try {
         const live = options.telemetry!.liveSnapshot!();
-        const edits = Number(live?.toolCallsByName?.source_edit || 0) + Number(live?.toolCallsByName?.edit || 0) + Number(live?.toolCallsByName?.apply_patch || 0);
+        const edits = Number(sessionContextBudgets.get(sessionId)?.progress??0) + Number(live?.toolCallsByName?.source_edit || 0) + Number(live?.toolCallsByName?.edit || 0) + Number(live?.toolCallsByName?.apply_patch || 0);
         const elapsedMs = Number(live?.elapsedMs || 0);
         const modelCalls = Number(live?.modelCalls || 0);
         const contextPct = Number(live?.maxContextUtilizationPct || 0);
@@ -874,9 +891,13 @@ Do not restart broad discovery. Run Validator/read-only diff inspection on the c
           });
           content=repaired.content;result.data.content=content;
           await saveArtifact(options.workspace,'CLAIM_FORMAT_REPAIR',{rejectedArtifactId:rejectedArtifact.artifactId,repaired:repaired.repaired},{taskId:worker?.taskId,sessionId});
-        }catch(repairError){throw new Error(`${String(repairError)}; original output preserved in ${rejectedArtifact.artifactId}; no further automatic format retries`);}
+        }catch(repairError){
+          if(worker?.role!=="scout")throw new Error(`${String(repairError)}; original output preserved in ${rejectedArtifact.artifactId}; no further automatic format retries`);
+          content=untrustedScoutOutput(content,rejectedArtifact.artifactId);result.data.content=content;
+          await saveArtifact(options.workspace,'CLAIM_METADATA_UNAVAILABLE',{rejectedArtifactId:rejectedArtifact.artifactId,error:String(repairError),trusted:false},{taskId:worker.taskId,sessionId});
+        }
       }
-      if(worker?.taskId){const task=await loadTask(options.workspace,worker.taskId);if(task){await assertCompletionClaims(options.workspace,task,content);await assertVisualClaim(options.workspace,task,content);}}
+      if(worker?.taskId){const task=await loadTask(options.workspace,worker.taskId);const shadow=await loadShadow(options.workspace,sessionId);if(task){await assertCompletionClaims(options.workspace,shadow?{...task,repo:shadow.root}:task,content);await assertVisualClaim(options.workspace,task,content);}}
       const claims=parseEvidenceClaims(content);
       if(claims.length)await saveArtifact(options.workspace,"CLAIMS",claims,{taskId:worker?.taskId,sessionId});
       const blockerLine=content.match(/^BLOCKER_PACK_JSON:\s*(\{.*\})\s*$/m);
@@ -887,7 +908,12 @@ Do not restart broad discovery. Run Validator/read-only diff inspection on the c
         assertOwnership(Boolean(availableLocalAction),action);await saveArtifact(options.workspace,"USER_ACTION_REQUIRED",action,{taskId:worker?.taskId,sessionId}); }
       if(!userActionLine && /(?:run this (?:in your terminal|yourself)|ejecuta (?:esto|el comando) en tu terminal|dime (?:cuando est[eé]s )?listo)/i.test(content)) throw new Error("EXECUTION_OWNERSHIP_GUARD: unstructured user execution handoff; execute with granted tools or return USER_ACTION_REQUIRED");
       const artifact = await saveArtifact(options.workspace, "WORKER_RESULT_PACK", { content: result.data.content, role: worker?.role ?? options.profile ?? "unknown", sessionId }, { taskId: worker?.taskId ?? null, sessionId });
-      if (worker?.taskId && worker.role === "implementation") await buildPatchGraph(options.workspace, worker.taskId);
+      if(worker?.taskId){const shadow=await loadShadow(options.workspace,sessionId);
+        if(shadow?.role==='validator'&&shadow.candidateId){
+          const evidence=(await listArtifacts(options.workspace,'PROCESS_RESULT',worker.taskId)).filter(a=>a.metadata.sessionId===sessionId&&a.payload.result?.exitCode===0&&!a.payload.result?.timedOut).map(a=>a.artifactId);
+          try{await certifyShadow(options.workspace,shadow,shadow.candidateId,parseValidationDecision(content)==='stop',evidence);}catch(error){await saveArtifact(options.workspace,'SHADOW_VALIDATION_REJECTED',{candidateId:shadow.candidateId,error:String(error)},{taskId:worker.taskId,sessionId,requirementVersion:shadow.requirementVersion});}
+        }
+      }
       await saveRun(options.workspace, { runId: `result-${randomUUID()}`, kind: "artifact.worker_result", taskId: worker?.taskId ?? null, sessionId, artifactId: artifact.artifactId, createdAt: new Date().toISOString() });
     }
     recordDiagnosticEvent("worker.turn.finish", {
@@ -946,6 +972,11 @@ Underlying SDK abort: ${message}`,
   } finally {
     if (watchdogTimer) clearInterval(watchdogTimer);
     await finishRunProgress(options.workspace, sessionId);
+    const checkpoint=await loadShadow(options.workspace,sessionId);
+    if(checkpoint&&['implementation','writer'].includes(checkpoint.role)){
+      const candidate=await stageShadow(options.workspace,checkpoint);
+      await buildPatchGraph(options.workspace,checkpoint.taskId,{repo:checkpoint.root,baselineCommit:checkpoint.baselineCommit,shadowPatchId:candidate.artifactId});
+    }
     if (sessionId && liveWorkerSessions.get(sessionId) === session) liveWorkerSessions.delete(sessionId);
   }
 }
@@ -1186,9 +1217,29 @@ When the user changes to a materially different technical objective (for example
     },
   );
 
+  amberReviewer=async request=>{
+    const workspace=String(request.workspace??currentProjectContext().workspace),taskId=String(request.taskId??'');
+    return serialized('amber-review:'+workspace+':'+taskId,async()=>{
+      const task=await loadTask(workspace,taskId);if(!task)return {allow:false,reason:'Current task missing'};
+      const requirementVersion=task.requirementVersion||1;
+      const key=JSON.stringify({...request,workspace,requirementVersion});
+      const previous=(await listRuns(workspace)).filter(r=>r.kind==='boundary.review'&&r.taskId===taskId&&r.requirementVersion===requirementVersion);
+      const cached=previous.find(r=>r.requestKey===key&&r.decision);if(cached)return cached.decision;
+      if(previous.length>=2||previous.reduce((sum,r)=>sum+Number(r.aiCredits??0),0)>=3)return {allow:false,reason:'Automatic AMBER review budget exhausted; deterministic local operations remain available'};
+      const copilot=await getClient();const profile=await resolveModelProfile('auto_reviewer').catch(()=>({model:'gpt-6-luna'}));
+      const sessionId='amber-'+randomUUID();const session=await copilot.createSession({sessionId,model:profile.model,sessionLimits:{maxAiCredits:30},tools:[],availableTools:[],onPermissionRequest:async()=>({kind:'reject'}),systemMessage:{mode:'replace',content:'Sparse AMBER reviewer. Decide ONLY the bounded local request. Never grant RED, credentials, host access, publication or network expansion. Return JSON {allow:boolean,reason:string}. No tools.'}});
+      const before=await safeUsageSnapshot(session),telemetry=attachTurnTelemetry(session,{sessionId,taskId,workspace,requirementVersion});
+      const guard=setInterval(async()=>{const live=telemetry.liveSnapshot(),usage=await safeUsageSnapshot(session);if(live.modelCalls>=2||(usage.totalNanoAiu-before.totalNanoAiu)/1e9>=1)session.abort().catch(()=>{});},1000);
+      let decision={allow:false,reason:'Sparse reviewer unavailable'};
+      try{const result=await session.sendAndWait({prompt:JSON.stringify(request)},30000);decision=z.object({allow:z.boolean(),reason:z.string().min(1)}).parse(JSON.parse(String(result?.data?.content??'')));return decision;}
+      catch(error){decision={allow:false,reason:'Sparse reviewer unavailable or invalid response: '+String(error)};return decision;}
+      finally{clearInterval(guard);const observed=telemetry.finish(before,await safeUsageSnapshot(session));await saveRun(workspace,{kind:'boundary.review',sessionId,taskId,requirementVersion,requestKey:key,model:profile.model,decision,aiCredits:observed.usage.aiCredits,telemetry:observed});await session.disconnect().catch(()=>{});}
+    });
+  };
+
   const workspaceField = z.string().optional().describe("Sprint/control workspace. State is stored in <workspace>/.orchestrator. In normal use omit it and use the workspace returned by project_context.");
 
-  const diagnostics = new Set(["design_catalog","theme_catalog","list_capabilities","capability_route","capability_explain","code_search","context_health","vendor_status","skill_candidates","debug_pack","begin_supervisor_turn", "mark_supervisor_turn", "list_plugins", "project_context", "sprint_context", "code_profile", "worker_status", "wait_worker", "worker_registry", "session_trace", "task_trace", "global_usage", "task_usage", "evidence_pack", "validation_pack", "premium_probe_pack", "mcp_diagnostics", "model_profiles", "validate_model_profiles", "copilot_quota", "copilot_models", "task_capsule", "artifact_read", "insight_cache", "supervisor_packet", "orchestration_metrics", "git_release_receipt", "utility_validate", "execution_mode", "tool_failure_artifacts", "git_operation_read", "authorization_bundle_read"]);
+  const diagnostics = new Set(["shadow_status","design_catalog","theme_catalog","list_capabilities","capability_route","capability_explain","code_search","context_health","vendor_status","skill_candidates","debug_pack","begin_supervisor_turn", "mark_supervisor_turn", "list_plugins", "project_context", "sprint_context", "code_profile", "worker_status", "wait_worker", "worker_registry", "session_trace", "task_trace", "global_usage", "task_usage", "evidence_pack", "validation_pack", "premium_probe_pack", "mcp_diagnostics", "model_profiles", "validate_model_profiles", "copilot_quota", "copilot_models", "task_capsule", "artifact_read", "insight_cache", "supervisor_packet", "orchestration_metrics", "git_release_receipt", "utility_validate", "execution_mode", "tool_failure_artifacts", "git_operation_read", "authorization_bundle_read"]);
   const register = server.registerTool.bind(server) as any;
   (server as any).registerTool = (name: string, config: any, handler: any) => {
     if (diagnostics.has(name)) return register(name, config, handler);
@@ -1208,6 +1259,15 @@ When the user changes to a materially different technical objective (for example
       });
     });
   };
+  server.registerTool('shadow_status',{description:'Read current shadow candidates and exact graph/Validator/publication handles for a task. No edits or network.',inputSchema:z.object({workspace:workspaceField,taskId:z.string()})},async({workspace,taskId})=>{
+    const task=await loadTask(workspace,taskId);if(!task)throw new Error('Unknown task');
+    const kinds=['SHADOW_PATCH','PATCH_GRAPH','SHADOW_VALIDATION','SHADOW_VALIDATION_REJECTED','SHADOW_PUBLICATION'];
+    const artifacts=(await Promise.all(kinds.map(kind=>listArtifacts(workspace,kind,taskId)))).flat().filter(a=>a.metadata.requirementVersion===(task.requirementVersion||1));
+    return textResult({taskId,requirementVersion:task.requirementVersion||1,artifacts:artifacts.map(a=>({artifactId:a.artifactId,kind:a.kind,sessionId:a.metadata.sessionId,shadowPatchId:a.metadata.shadowPatchId??a.payload.candidateId,changedFiles:a.payload.changedFiles,status:a.payload.status,createdAt:a.createdAt}))});
+  });
+
+  server.registerTool('shadow_publish',{description:'Publish a validated exact shadow patch into the real repo. Requires current scope/policy, exact PatchGraph, passing Validator proof and whole-baseline CAS. No commit/push/PR implied.',inputSchema:z.object({workspace:workspaceField,taskId:z.string(),candidateId:z.string(),validationId:z.string(),patchGraphId:z.string()})},async({workspace,taskId,candidateId,validationId,patchGraphId})=>textResult(await publishShadow(workspace,candidateId,validationId,patchGraphId,taskCapabilitySource(workspace,taskId,'implementation',[],(await loadArtifact(workspace,candidateId)).payload.sessionId))));
+
   server.registerTool("set_write_scope", { description: "Persist explicit hard source-write authority; current PLAN intersects this scope. Stops active commands before acknowledging revocation.", inputSchema: z.object({ workspace: workspaceField, taskId: z.string(), exactPaths: z.array(z.string()).default([]), allowedDirectories: z.array(z.string()).default([]), allowCreate: z.boolean().default(false), allowDelete: z.boolean().default(false) }) }, async ({ workspace, taskId, ...scope }) => {
     const task = await loadTask(workspace, taskId); if (!task?.repo) throw new Error("Task requires repository");
     const writeScope = normalizedScope(task.repo, scope);
@@ -1215,7 +1275,7 @@ When the user changes to a materially different technical objective (for example
   });
   registerAdaptiveTools(server,{getClient,resolveRepo:resolveRepoPath});
   registerUtilityTools(server,{getClient});
-  registerV5Tools(server, { getClient, sendWorkerTurn, instanceId: MCP_INSTANCE_ID });
+  registerV5Tools(server, { getClient, sendWorkerTurn, instanceId: MCP_INSTANCE_ID,sessionTools:(role,repo,workspace,taskId,sessionId,version)=>workerSessionTools(role,repo,[],[],false,[],workspace,taskId,sessionId,version) });
 
   server.registerTool(
     "list_plugins",
@@ -1265,12 +1325,12 @@ When the user changes to a materially different technical objective (for example
       const maxAiCredits = Math.max(30, styleProfile.maxAiCredits ?? 30);
       const sessionId = `style-${randomUUID()}`;
       const runId = `run-${randomUUID()}`;
-      const capability = workerSessionTools("scout", resolvedRepo, [], [], false, [], effectiveWorkspace, undefined, sessionId);
+      const capability = await workerSessionTools("scout", resolvedRepo, [], [], false, [], effectiveWorkspace, undefined, sessionId);
       const copilot = await getClient();
       const session = await copilot.createSession({
         sessionId,
         model: styleProfile.model,
-        workingDirectory: resolvedRepo,
+        workingDirectory: capability.repo,
         streaming: true,
         tools: capability.tools,
         availableTools: capability.availableTools,
@@ -1567,6 +1627,11 @@ When the user changes to a materially different technical objective (for example
     async ({ workspace, taskId, validationId, summary }) => {
       const task = await loadTask(workspace, taskId);
       if (!task) throw new Error(`Unknown task ${taskId}`);
+      const pendingShadows=await listArtifacts(workspace,'SHADOW_PATCH',taskId);
+      const publishedShadows=await listArtifacts(workspace,'SHADOW_PUBLICATION',taskId);
+      const unpublishedCandidates=pendingShadows.filter(a=>a.metadata.requirementVersion===(task.requirementVersion||1)&&a.payload.changedFiles?.length&&!publishedShadows.some(p=>p.payload.candidateId===a.artifactId));
+      // Earlier checkpoints are superseded by a publication from the same lane.
+      if(unpublishedCandidates.some(a=>!publishedShadows.some(p=>p.metadata.sessionId===a.metadata.sessionId&&p.createdAt>=a.createdAt)))throw new Error('SHADOW_PUBLICATION_REQUIRED: validate and publish the current shadow before finalizing real-repo work');
       if (task.workKind === "documentation") {
         const completed = await updateTask({
           workspace,
@@ -1746,19 +1811,22 @@ When the user changes to a materially different technical objective (for example
         outputDirs: z.array(z.string().min(1)).max(8).optional().describe("Private discarded build outputs relative to repo, e.g. target, module/target, build, dist. Omit to infer safe project conventions (tsconfig outDir/Next/Vite/Maven/Gradle/Cargo); [] explicitly disables outputs. Cannot mask tracked/untracked source or protected paths."),
         caches: z.array(z.enum(["maven", "gradle", "npm", "go", "cargo"])).max(5).default([]).describe("Private persistent task caches; never host HOME."),
         networkPolicy: z.enum(["none", "localhost", "unrestricted"]).default("none"),
+        registryDownloads:z.boolean().optional().describe("AMBER credential-free known-registry reads; false explicitly disables them. Explicit task network negation overrides true."),
+        networkDomains:z.array(z.string().regex(/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/)).max(32).optional(),
         note: z.string().optional(),
       }),
     },
-    async ({ workspace, taskId, decisionId, editProduction, editTests, runTests, runBuild, commit, networkPolicy, outputDirs, caches, note }) => {
+    async ({ workspace, taskId, decisionId, editProduction, editTests, runTests, runBuild, commit, networkPolicy, networkDomains, registryDownloads, outputDirs, caches, note }) => {
       const task = await loadTask(workspace, taskId);
       if (!task) throw new Error(`Unknown task ${taskId}`);
       const negated=task.workflowConstraints ?? {};
       if((negated.testsRequired===false && runTests) || (negated.buildRequired===false && runBuild) || (negated.commitRequired===false && commit) || (negated.networkRequired===false && networkPolicy!=="none"))throw new Error("USER_NEGATED_REQUIREMENT: policy cannot reintroduce a negated prerequisite");
       const networkRank = { none: 0, localhost: 1, unrestricted: 2 };
       const currentNetworkPolicy = task.executionPolicy?.requirementVersion === (task.requirementVersion || 1) ? task.executionPolicy?.networkPolicy ?? "none" : "none";
-      if (networkRank[networkPolicy] > networkRank[currentNetworkPolicy]) {
+      const domainsExpanded=networkDomains?.some((d:string)=>!(task.executionPolicy?.networkDomains??[]).includes(d));
+      if (networkRank[networkPolicy] > networkRank[currentNetworkPolicy] || domainsExpanded) {
         if (!decisionId) throw new Error("AUTHORIZATION_DENIED: network-policy expansion requires a fresh exact user DEC.");
-        await consumeFreshAuthorizationDecision({ workspace, taskId, decisionId, category: "workflow", resolutionCode: "authorize_network", expectedAnswer: { taskId, requirementVersion: task.requirementVersion || 1, networkPolicy } });
+        await consumeFreshAuthorizationDecision({ workspace, taskId, decisionId, category: "workflow", resolutionCode: "authorize_network", expectedAnswer: { taskId, requirementVersion: task.requirementVersion || 1, networkPolicy,...(domainsExpanded?{networkDomains}: {}) } });
       }
       const executionPolicy = {
         requirementVersion: task.requirementVersion || 1,
@@ -1768,6 +1836,8 @@ When the user changes to a materially different technical objective (for example
         runBuild,
         commit,
         networkPolicy,
+        networkDomains,
+        registryDownloads,
         outputDirs,
         caches,
         note: note?.trim() || null,
@@ -2393,11 +2463,11 @@ When the user changes to a materially different technical objective (for example
       await updateTask({ workspace, id: durableTask.id, workerSessionId: sessionId, status: "active" });
 
       const copilot = await getClient();
-      const capability = workerSessionTools("scout", resolvedRepo, [], [], true, attachedReadRoots, workspace, durableTask.id, sessionId, durableTask.requirementVersion || 1);
+      const capability = await workerSessionTools("scout", resolvedRepo, [], [], true, attachedReadRoots, workspace, durableTask.id, sessionId, durableTask.requirementVersion || 1);
       const session = await copilot.createSession({
         sessionId,
         model: resolvedScout.model,
-        workingDirectory: resolvedRepo,
+        workingDirectory: capability.repo,
         streaming: true,
         tools: capability.tools,
         availableTools: capability.availableTools,
@@ -2572,7 +2642,7 @@ ${JSON.stringify(acceptanceCriteria)}`;
   server.registerTool(
     "spawn_validator",
     {
-      description: "Run bounded deterministic validation with a cheap validator model after scout evidence: focused tests, read-only runtime/image provenance checks, and local command verification. Validator cannot edit source and has no generic shell.",
+      description: "Run bounded deterministic validation with a cheap validator model after scout evidence: focused tests, read-only runtime/image provenance checks, and local command verification. Validator runs full local toolchains in a disposable candidate copy; any source mutation invalidates its publication proof.",
       inputSchema: z.object({
         workspace: workspaceField,
         repo: z.string().optional(),
@@ -2696,11 +2766,11 @@ ${JSON.stringify(acceptanceCriteria)}`;
       await updateTask({ workspace, id: durableTask.id, workerSessionId: sessionId, status: "active" });
 
       const copilot = await getClient();
-      const capability = workerSessionTools("validator", resolvedRepo, [], validatorCaps, true, attachedReadRoots, workspace, durableTask.id, sessionId, durableTask.requirementVersion || 1);
+      const capability = await workerSessionTools("validator", resolvedRepo, [], validatorCaps, true, attachedReadRoots, workspace, durableTask.id, sessionId, durableTask.requirementVersion || 1);
       const session = await copilot.createSession({
         sessionId,
         model: validatorProfile.model,
-        workingDirectory: resolvedRepo,
+        workingDirectory: capability.repo,
         streaming: true,
         tools: capability.tools,
         availableTools: capability.availableTools,
@@ -3016,11 +3086,11 @@ Use artifact_read for a precise omitted detail. Never claim a referenced durable
       await updateTask({ workspace, id: durableTask.id, workerSessionId: sessionId, status: "active" });
 
       const copilot = await getClient();
-      const capability = workerSessionTools("writer", resolvedRepo, allowedPaths, [], true, attachedReadRoots, workspace, durableTask.id, sessionId, durableTask.requirementVersion || 1);
+      const capability = await workerSessionTools("writer", resolvedRepo, allowedPaths, [], true, attachedReadRoots, workspace, durableTask.id, sessionId, durableTask.requirementVersion || 1);
       const session = await copilot.createSession({
         sessionId,
         model: writerProfile.model,
-        workingDirectory: resolvedRepo,
+        workingDirectory: capability.repo,
         streaming: true,
         tools: capability.tools,
         availableTools: capability.availableTools,
@@ -3250,11 +3320,11 @@ COST TARGET: ${writerTargetAiCredits}; SDK cap: ${resolvedMaxAiCredits}.`;
       const createdAt = new Date().toISOString();
 
       const copilot = await getClient();
-      const capability = workerSessionTools("planner", resolvedRepo, [], [], false, attachedReadRoots, workspace, durableTask.id, sessionId, durableTask.requirementVersion || 1);
+      const capability = await workerSessionTools("planner", resolvedRepo, [], [], false, attachedReadRoots, workspace, durableTask.id, sessionId, durableTask.requirementVersion || 1);
       const session = await copilot.createSession({
         sessionId,
         model: profile.model,
-        workingDirectory: resolvedRepo,
+        workingDirectory: capability.repo,
         streaming: true,
         tools: capability.tools,
         availableTools: capability.availableTools,
@@ -3679,7 +3749,7 @@ BUDGET
           intendedSemanticChange: z.string().min(1),
           cheapLimitation: z.string().min(1).describe("Concrete limitation/failure that cheap could not safely resolve."),
         }).optional().describe("Required for default/deep/fallback/explicit implementation lanes."),
-        allowShell: z.boolean().optional().describe("Implementation shell capability. Defaults true for cheap and false for expensive lanes."),
+        allowShell: z.boolean().optional().describe("Implementation shell capability. Defaults true for every implementation profile inside its shadow. Explicit false is preserved."),
         allowShellReason: z.string().optional().describe("Required when explicitly enabling shell on an expensive implementation lane. Prefer Validator for tests/builds."),
         plugins: z.array(z.string()).default([]).describe("Deprecated capability overlay alias; retained for compatibility."),
         capabilities:z.array(z.string()).optional(),
@@ -4017,10 +4087,7 @@ BUDGET
         verifiedEscalationContract = effectiveEscalationContract;
       }
 
-      const resolvedAllowShell = allowShell ?? !expensiveProfile;
-      if (expensiveProfile && resolvedAllowShell && !allowShellReason?.trim()) {
-        throw new Error("Expensive implementation shell access is disabled by default. If it is genuinely required, provide allowShell=true plus allowShellReason after fresh user approval; deterministic tests/builds should stay in Validator.");
-      }
+      const resolvedAllowShell = allowShell ?? true;
 
       if(capabilityMode!==undefined||capabilities!==undefined){durableTask=await updateTask({workspace,id:durableTask.id,capabilitySettings:{...durableTask.capabilitySettings,mode:capabilityMode??durableTask.capabilitySettings?.mode??"auto",capabilities:capabilities??durableTask.capabilitySettings?.capabilities??[]}});}
       let effectivePlugins = normalizePluginIds(plugins);
@@ -4064,11 +4131,11 @@ BUDGET
 
       await enforceImplementationGovernor(workspace, durableTask, currentPremiumPlan?.id, planSliceKey);
       const copilot = await getClient();
-      const capability = workerSessionTools("implementation", resolvedRepo, [], [], resolvedAllowShell, attachedReadRoots, workspace, durableTask.id, sessionId, durableTask.requirementVersion || 1);
+      const capability = await workerSessionTools("implementation", resolvedRepo, [], [], resolvedAllowShell, attachedReadRoots, workspace, durableTask.id, sessionId, durableTask.requirementVersion || 1);
       const session = await copilot.createSession({
         sessionId,
         model: resolvedModel,
-        workingDirectory: resolvedRepo,
+        workingDirectory: capability.repo,
         streaming: true,
         tools: capability.tools,
         availableTools: capability.availableTools,
@@ -4095,7 +4162,7 @@ ${describeReadRoots(attachedReadRoots)}
 ESCALATION CONTRACT
 ${JSON.stringify(verifiedEscalationContract)}
 COST TARGET: ${resolvedTargetAiCredits}; SDK cap: ${resolvedMaxAiCredits}.
-Shell access: ${resolvedAllowShell ? "supported direct worker_exec only; source and Git metadata are read-only" : "disabled"}.
+Shell access: ${resolvedAllowShell ? "full local toolchain in writable shadow; local Git via boundary_request, publication via shadow_publish" : "disabled"}.
 Implement ONLY the current slice or localized FIX_PACK. Treat capsule facts as prior evidence; inspect exact paths and gaps only. Use artifact_read for omitted details.
 TASK
 ${task}
@@ -4356,11 +4423,11 @@ ${JSON.stringify(acceptanceCriteria)}`;
 
       if(rolloverAuthorizationStatus?.automatic)await saveRun(workspace,{runId:`automatic-${randomUUID()}`,kind:"rollover.automatic_reserved",taskId,planId:prior.planId??null,planSliceKey:prior.planSliceKey??null,automaticRollover:true,sourceSessionId:prior.sessionId,createdAt:new Date().toISOString()});
       const copilot = await getClient();
-      const rolloverCapability = workerSessionTools(workerRole, resolvedRepo, prior.allowedPaths || [], (prior.validatorCapabilities || []) as ValidatorCapability[], prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"), attachedReadRoots, workspace, taskId, newSessionId, task.requirementVersion || 1);
+      const rolloverCapability = await workerSessionTools(workerRole, resolvedRepo, prior.allowedPaths || [], (prior.validatorCapabilities || []) as ValidatorCapability[], prior.allowShell ?? true, attachedReadRoots, workspace, taskId, newSessionId, task.requirementVersion || 1);
       const session = await copilot.createSession({
         sessionId: newSessionId,
         model: resolvedModel,
-        workingDirectory: resolvedRepo,
+        workingDirectory: rolloverCapability.repo,
         streaming: true,
         tools: rolloverCapability.tools,
         availableTools: rolloverCapability.availableTools,
@@ -4382,7 +4449,7 @@ ${JSON.stringify(acceptanceCriteria)}`;
         validatorCapabilities: prior.validatorCapabilities || [],
         plugins: rolloverPlugins.ids,
         readRoots: attachedReadRoots.map((r) => r.path),
-        allowShell: prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"),
+        allowShell: prior.allowShell ?? true,
         planId: prior.planId || null,
         planSliceKey: prior.planSliceKey || null,
         escalationContract: prior.escalationContract || null,
@@ -4492,7 +4559,7 @@ ${message}`;
           validatorCapabilities: prior.validatorCapabilities || [],
           plugins: rolloverPlugins.ids,
           readRoots: attachedReadRoots.map((r) => r.path),
-          allowShell: prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"),
+          allowShell: prior.allowShell ?? true,
           planId: prior.planId || null,
           planSliceKey: prior.planSliceKey || null,
           escalationContract: prior.escalationContract || null,
@@ -4607,7 +4674,7 @@ ${message}`;
           validatorCapabilities: prior.validatorCapabilities || [],
           plugins: rolloverPlugins.ids,
           readRoots: attachedReadRoots.map((r) => r.path),
-          allowShell: prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"),
+          allowShell: prior.allowShell ?? true,
           escalationContract: prior.escalationContract || null,
           status: "failed",
           createdAt,
@@ -4729,9 +4796,9 @@ ${message}`;
       let activeModel = prior.model;
       let session;
       try {
-        const capability = workerSessionTools(workerRole, resolvedRepo, prior.allowedPaths || [], (prior.validatorCapabilities || []) as ValidatorCapability[], prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"), attachedReadRoots, workspace, durableTaskId, resolvedSessionId, durableTask?.requirementVersion || 1);
+        const capability = await workerSessionTools(workerRole, resolvedRepo, prior.allowedPaths || [], (prior.validatorCapabilities || []) as ValidatorCapability[], prior.allowShell ?? true, attachedReadRoots, workspace, durableTaskId, resolvedSessionId, durableTask?.requirementVersion || 1);
         session = await copilot.resumeSession(resolvedSessionId, {
-          workingDirectory: resolvedRepo,
+          workingDirectory: capability.repo,
           streaming: true,
           tools: capability.tools,
           availableTools: capability.availableTools,
@@ -4760,11 +4827,11 @@ ${message}`;
         contextAiCreditsSpent += unobservedCredits ? Math.max(observedCredits, prior.targetAiCredits ?? persistedBudget) : observedCredits;
         recoveredFromSessionId = resolvedSessionId;
         activeSessionId = `${workerRole === "scout" ? "scout" : workerRole === "validator" ? "validator" : workerRole === "writer" ? "writer" : "worker"}-${randomUUID()}`;
-        const recoveryCapability = workerSessionTools(workerRole, resolvedRepo, prior.allowedPaths || [], (prior.validatorCapabilities || []) as ValidatorCapability[], prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"), attachedReadRoots, workspace, durableTaskId, activeSessionId, durableTask?.requirementVersion || 1);
+        const recoveryCapability = await workerSessionTools(workerRole, resolvedRepo, prior.allowedPaths || [], (prior.validatorCapabilities || []) as ValidatorCapability[], prior.allowShell ?? true, attachedReadRoots, workspace, durableTaskId, activeSessionId, durableTask?.requirementVersion || 1);
         session = await copilot.createSession({
           sessionId: activeSessionId,
           model: recoveryModel,
-          workingDirectory: resolvedRepo,
+          workingDirectory: recoveryCapability.repo,
           streaming: true,
           tools: recoveryCapability.tools,
           availableTools: recoveryCapability.availableTools,
@@ -4792,7 +4859,7 @@ ${message}`;
           validatorCapabilities: prior.validatorCapabilities || [],
           plugins: prior.plugins || [],
           readRoots: attachedReadRoots.map((r) => r.path),
-          allowShell: prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"),
+          allowShell: prior.allowShell ?? true,
           escalationContract: prior.escalationContract || null,
           planId: prior.planId || null, planSliceKey: prior.planSliceKey || null,
           contextAiCreditsSpent, recoveredFromSessionId,
@@ -5097,7 +5164,7 @@ ${message}`, {
       const pendingDecision = needsApproval && durableTaskId
         ? await persistApprovalDecision(workspace, durableTaskId, activeSessionId, answer)
         : null;
-      await upsertWorker(workspace, { sessionId: activeSessionId, contextAiCreditsSpent, recoveredFromSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, role: workerRole, profile: prior?.profile ?? null, model: activeModel, maxAiCredits: resolvedContinueCredits, targetAiCredits: prior.targetAiCredits ?? null, allowedPaths: prior.allowedPaths || [], validatorCapabilities: prior.validatorCapabilities || [], plugins: continuedPlugins.ids, readRoots: attachedReadRoots.map((r) => r.path), allowShell: prior.allowShell ?? !["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"), planId: prior.planId || null, planSliceKey: prior.planSliceKey || null, escalationContract: prior.escalationContract || null, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
+      await upsertWorker(workspace, { sessionId: activeSessionId, contextAiCreditsSpent, recoveredFromSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, role: workerRole, profile: prior?.profile ?? null, model: activeModel, maxAiCredits: resolvedContinueCredits, targetAiCredits: prior.targetAiCredits ?? null, allowedPaths: prior.allowedPaths || [], validatorCapabilities: prior.validatorCapabilities || [], plugins: continuedPlugins.ids, readRoots: attachedReadRoots.map((r) => r.path), allowShell: prior.allowShell ?? true, planId: prior.planId || null, planSliceKey: prior.planSliceKey || null, escalationContract: prior.escalationContract || null, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
       if (durableTaskId) await updateTask({
         workspace,
         id: durableTaskId,

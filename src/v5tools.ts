@@ -12,7 +12,7 @@ import { listRuns, loadSprint, loadTask, saveRun, upsertWorker, updateTask, reso
 import { attachTurnTelemetry, safeUsageSnapshot } from "./telemetry.js";
 import { orchestrationMetrics } from "./v5metrics.js";
 const result = (value: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(value, null, 2) }] });
-export function registerV5Tools(server: McpServer, runtime: { getClient: () => Promise<any>; sendWorkerTurn: (session: any, prompt: string, options: any) => Promise<any>; instanceId: string }) {
+export function registerV5Tools(server: McpServer, runtime: { getClient: () => Promise<any>; sendWorkerTurn: (session: any, prompt: string, options: any) => Promise<any>; instanceId: string; sessionTools?:(role:"critic"|"advisor",repo:string,workspace:string|undefined,taskId:string,sessionId:string,version:number)=>Promise<any> }) {
   const workspace = z.string().optional();
   server.registerTool("authorize_sparse_supervision", { description: "Persist a bounded Advisor envelope from a resolved fresh escalation decision. Reuse it until its invocation/credit/expiry cap; no repeated approval per exception.", inputSchema: z.object({ workspace, taskId: z.string(), decisionId: z.string(), maxInvocations: z.number().int().min(1).max(2).default(2), maxTaskAiCredits: z.number().min(1).max(8).default(6), until: z.string(), note: z.string().min(1) }) }, async ({ workspace, taskId, decisionId, maxInvocations, maxTaskAiCredits, until, note }) => {
     const current = await loadTask(workspace, taskId);
@@ -68,12 +68,13 @@ export function registerV5Tools(server: McpServer, runtime: { getClient: () => P
       await upsertWorker(input.workspace, { sessionId, taskId: task.id, repo: task.repo, role: input.role, profile: profileName, model: profile.model, maxAiCredits: 30, targetAiCredits: target, allowShell: false, status: "running", createdAt, updatedAt: createdAt, ownerInstanceId: runtime.instanceId });
       const budget=new ContextBudgetManager();sessionContextBudgets.set(sessionId,budget);
       const reader=makeArtifactReadTool(input.workspace,input.taskId);
-      const boundedReader=captureToolExceptions({...reader,handler:async(inputArgs:any,invocation:any)=>budget.observation(input.workspace,{taskId:task.id,sessionId,requirementVersion:task.requirementVersion||1},"artifact_read",await (reader.handler as any)({...inputArgs,limit:Math.min(inputArgs.limit??2000,3000)},invocation))},{workspace:input.workspace,taskId:task.id,sessionId,requirementVersion:task.requirementVersion||1});
+      const boundedReader=captureToolExceptions({...reader,handler:async(inputArgs:any,invocation:any)=>budget.observation(input.workspace,{taskId:task.id,sessionId,requirementVersion:task.requirementVersion||1},"artifact_read",await (reader.handler as any)({...inputArgs,limit:Math.min(inputArgs.limit??2000,3000)},invocation))},{workspace:input.workspace,taskId:task.id,sessionId,requirementVersion:task.requirementVersion||1,recoverable:true});
+      const capability=runtime.sessionTools?await runtime.sessionTools(input.role,task.repo,input.workspace,task.id,sessionId,task.requirementVersion||1):null;
       const copilot = await runtime.getClient();
-      session = await copilot.createSession({ sessionId, model: profile.model, workingDirectory: task.repo, streaming: true,
-        tools: [boundedReader], availableTools: ["artifact_read"], sessionLimits: { maxAiCredits: 30 },
+      session = await copilot.createSession({ sessionId, model: profile.model, workingDirectory: capability?.repo??task.repo, streaming: true,
+        tools: capability?.tools??[boundedReader], availableTools: capability?.availableTools??["artifact_read"], sessionLimits: { maxAiCredits: 30 },
         onPermissionRequest: async () => ({ kind: "reject" }),
-        hooks: { onPreToolUse: async (i: any) => i.toolName === "artifact_read" ? { permissionDecision: "allow" } : { permissionDecision: "deny", permissionDecisionReason: "Packet-only read-only sparse diagnosis" } },
+        hooks: capability?.hooks??{ onPreToolUse: async (i: any) => i.toolName === "artifact_read" ? { permissionDecision: "allow" } : { permissionDecision: "deny", permissionDecisionReason: "Packet-only read-only sparse diagnosis" } },
       });
       before = await safeUsageSnapshot(session); collector = attachTurnTelemetry(session, { workspace: input.workspace, taskId: task.id, requirementVersion: task.requirementVersion || 1, sessionId });
       const outputContract = input.role === "critic" ? 'CRITIC_JSON: {"transition":"CONTINUE|VALIDATE|REPAIR|ROLLOVER|ESCALATE_ADVISOR|STOP","reasonCode":"code","boundedNextAction":"exact bounded action"}' : 'ADVISOR_JSON: {"diagnosis":"diagnosis","rootCauseHypothesis":"testable hypothesis","recommendedStrategy":"bounded strategy","doNotDo":[],"requiredEvidence":[],"suggestedSeam":"optional","route":"CONTINUE|VALIDATE|REPAIR|ROLLOVER|ESCALATE_ADVISOR|STOP"}';

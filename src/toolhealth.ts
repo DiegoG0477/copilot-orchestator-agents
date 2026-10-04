@@ -51,9 +51,17 @@ export function takeToolException(sessionId: string, tool: string, invocationId?
   const index=list.findIndex(x=>!x.invocationId || x.invocationId===invocationId);if(index<0)return null;
   const [entry]=list.splice(index,1);if(!list.length)captured.delete(key);return entry;
 }
-export function captureToolExceptions(tool: any, context: { workspace?: string; taskId?: string; sessionId?: string; requirementVersion?: number }) {
+export function captureToolExceptions(tool: any, context: { workspace?: string; taskId?: string; sessionId?: string; requirementVersion?: number; recoverable?:boolean; repo?:string; originalRepo?:string }) {
   return { ...tool, handler: async (...args: any[]) => {
-    try { if(typeof tool.parameters?.parse === "function")args[0]=tool.parameters.parse(args[0]);return await tool.handler(...args); }
+    try {
+      if(context.recoverable&&args[0]&&typeof args[0]==='object'){
+        args[0]={...args[0]};const input=args[0];
+        for(const field of ['path','cwd'])if(!['context_read','git_inspect'].includes(tool.name)&&typeof input[field]==='string'&&context.originalRepo&&context.repo&&(input[field]===context.originalRepo||input[field].startsWith(context.originalRepo+'/')))input[field]=context.repo+input[field].slice(context.originalRepo.length);
+        if(Array.isArray(input.paths)&&context.originalRepo&&context.repo)input.paths=input.paths.map((p:string)=>p===context.originalRepo||p.startsWith(context.originalRepo!+'/')?context.repo+p.slice(context.originalRepo!.length):p);
+        if(tool.name==='repo_read'||tool.name==='context_read'){input.operation=({cat:'read',ls:'list',search:'grep'} as any)[input.operation]??input.operation??'read';if(typeof input.maxLines==='number')input.maxLines=Math.min(1200,Math.max(10,input.maxLines));}
+        if(tool.name==='code_search'){if(!['auto','text','ast','graph'].includes(input.mode))input.mode='auto';if(Array.isArray(input.paths)&&!input.paths.length)input.paths=['.'];}
+      }
+      if(typeof tool.parameters?.parse === "function")args[0]=tool.parameters.parse(args[0]);return await tool.handler(...args); }
     catch (error: any) {
       const safe = redact({error,args:args[0]}).error, identity = toolFailureFingerprint(tool.name, error?.code, error?.stack ?? "", safe);
       const payload = { tool: tool.name, ...context, ...identity, invocationId:args[1]?.toolCallId ?? null, phase: "tool_handler", errorCode: error?.code ?? error?.name ?? null, message: safe, sanitizedArgs: redact(args[0]), failedAt: new Date().toISOString() };
@@ -61,6 +69,11 @@ export function captureToolExceptions(tool: any, context: { workspace?: string; 
       try { artifactId = (await saveArtifact(context.workspace, "TOOL_FAILURE_ARTIFACT", payload, { ...context, tool: tool.name })).artifactId; } catch {}
       const key = `${context.sessionId}:${tool.name}`, list = captured.get(key) ?? [];
       list.push({ ...payload, artifactId }); captured.set(key, list.slice(-20));
+      if(context.recoverable){
+        const message=String(error?.message??error);
+        const errorClass=error?.name==='ZodError'||['ENOENT','ENOTDIR','EISDIR','EINVAL'].includes(error?.code)||/^(?:TOOL_ARGUMENT_INVALID|SOURCE_PATCH|SOURCE_CONFLICT|SOURCE_EDIT)|Unknown (?:support|root)|Invalid (?:grep|regex)|requires? (?:pattern|ref)|must be (?:relative|an option)/i.test(message)?'MODEL_ARGUMENT_ERROR':/^(?:POLICY_DENIAL|.*_DENIED|.*_STALE|CAPABILITY_REVOKED|SHADOW_CONFLICT|SHADOW_AUTHORITY|DEBUG_)/.test(message)?'POLICY_DENIAL':(/^PRODUCT_COMMAND_FAILURE/.test(message)||typeof error?.code==='number'&&error?.name==='Error')?'PRODUCT_COMMAND_FAILURE':'TOOL_INFRA_FAILURE';
+        if(errorClass!=='TOOL_INFRA_FAILURE')return {ok:false,errorClass,reason:typeof safe?.message==='string'?safe.message:'Invalid arguments',artifactId,...(error?.code==='ENOENT'?{status:'NOT_FOUND',entries:[],matches:[]}:{}),correctedSuggestion:error?.code==='ENOENT'?'List the nearest existing parent; this optional path was not found.':error?.name==='ZodError'?'Use the documented schema and retry in the same turn.':'Continue with the granted shadow tools, or request the exact boundary through the control plane.'};
+      }
       const wrapped=new Error(`${typeof safe?.message === "string" ? safe.message : "Tool handler failed"}${artifactId ? ` [${artifactId}]` : ""}`);
       Object.assign(wrapped,{name:error?.name??"Error",code:error?.code});throw wrapped;
     }

@@ -126,6 +126,8 @@ export type WriteScope = {
 export type TaskExecutionPolicy = {
   requirementVersion?: number;
   networkPolicy?: "none" | "localhost" | "unrestricted";
+  networkDomains?: string[];
+  registryDownloads?:boolean;
   outputDirs?: string[];
   caches?: Array<"maven" | "gradle" | "npm" | "go" | "cargo">;
   editProduction: boolean;

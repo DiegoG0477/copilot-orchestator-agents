@@ -65,7 +65,7 @@ export async function assertDebugEdit(workspace:string|undefined,task:any){if(!b
   const active=p.hypotheses.filter(h=>h.status==='active'||h.status==='confirmed');
   if(!['reproduced','blocked'].includes(p.reproduction.status)||!p.recentChangesChecked||active.length!==1||!active[0].boundedTest||!['HYPOTHESIS','FIX','VERIFY'].includes(p.phase))throw new Error('DEBUG_REPRODUCTION_GATE: reproduce, inspect recent changes and isolate one bounded hypothesis before editing');
 }
-export async function sourceFingerprint(repo:string){return createHash('sha256').update(JSON.stringify(await captureWorktree(repo,{reuseHashes:true}))).digest('hex');}
+export async function sourceFingerprint(repo:string){return createHash('sha256').update(JSON.stringify(Object.entries(await captureWorktree(repo,{reuseHashes:true})).sort(([a],[b])=>a<b?-1:a>b?1:0))).digest('hex');}
 export async function assertCompletionClaims(workspace:string|undefined,task:any,content:string){
   const claims:Array<{kind:string,pattern:RegExp}>=[{kind:'test',pattern:/\b(?:tests? (?:pass|passed|are passing)|pruebas (?:pasan|pasaron))\b/i},{kind:'build',pattern:/\b(?:build (?:passes|passed|succeeds|successful)|compilaci[oó]n (?:exitosa|correcta))\b/i}];
   const needs=claims.filter(c=>c.pattern.test(content));const fixed=/\b(?:bug fixed|bug is fixed|regression fixed|fallo corregido)\b/i.test(content)&&!/static-only|unverified|not verified|sin verificar/i.test(content);

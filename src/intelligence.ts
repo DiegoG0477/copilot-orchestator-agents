@@ -122,3 +122,15 @@ Before declaring a technical blocker inspect the configuration and attempt bound
 Separate OBSERVED, CORRELATED, HYPOTHESIS and CONFIRMED_ROOT_CAUSE. Emit exactly one line CLAIMS_JSON: [{"id":"c1","statement":"Observed fact","confidence":"OBSERVED","evidence":["path:line or ART-id"],"alternatives":[]}]. Use CLAIMS_JSON: [] when no structured claims are needed. Every claim requires a nonempty string id and statement, uppercase confidence, explicit evidence and alternatives arrays; reproduction is optional except for CONFIRMED_ROOT_CAUSE. Confirmed root cause requires before/change/after evidence and controlledAlternatives. Do not say exact/confirmed cause for a hypothesis.
 Current explicit user constraints outrank routing history. Never reintroduce a negated repo/build/tests/commit/network prerequisite. Internal routing, required validation and unchanged cheap context refresh are control-plane decisions.
 `.trim();
+
+export function untrustedScoutOutput(content:string,artifactId:string){
+  // Quarantine malformed epistemic JSON while preserving findings and other packs.
+  const out:string[]=[];let dropping=false,depth=0;
+  for(const line of content.split('\n')){
+    if(/^\s*CLAIMS_JSON\s*:/.test(line)){dropping=true;depth=0;}
+    else if(dropping&&(/^\s*[A-Z][A-Z_]+(?:_JSON)?\s*:/.test(line)||!/^\s*[\[\]{}",]/.test(line)&&depth<=0))dropping=false;
+    if(dropping){for(const c of line){if(c==='[')depth++;if(c===']')depth--;}if(depth<=0)dropping=false;continue;}
+    out.push(line);
+  }
+  return out.join('\n').replace(/root cause confirmed|confirmed root cause|exact cause|definitively caused by|causa (?:exacta|ra[ií]z confirmada)/gi,'unverified hypothesis')+'\nCLAIM_METADATA_STATUS: unavailable; untrusted raw output archived in '+artifactId;
+}

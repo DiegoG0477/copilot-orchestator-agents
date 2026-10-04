@@ -21,6 +21,15 @@ export function commandFamily(program: string, args: string[]) {
 export function enforceCommandPolicy(program: string, args: string[], caps: WorkerCapabilities) {
   if (args.some(a => a.includes("\0"))) throw new Error("EXECUTION_POLICY_DENIED: invalid argument");
   const family = commandFamily(program, args), policy = caps.executionPolicy, name = path.basename(program).toLowerCase();
+  if(caps.sandboxMode){
+    if(/^(sudo|su|nsenter|docker|podman)$/.test(name))throw new Error('POLICY_DENIAL: host privilege/container access requires a bounded control-plane broker');
+    if(family==='git'&&caps.internalReadonlyGit)return family;
+    if(family==='test'&&policy?.runTests===false||family==='build'&&policy?.runBuild===false)throw new Error('EXECUTION_POLICY_DENIED: current explicit task prohibition');
+    if((policy?.runTests===false||policy?.runBuild===false)&&family!=='inspection'&&family!=='git')throw new Error('EXECUTION_POLICY_DENIED: opaque scripts under explicit test/build prohibition');
+    // OS namespaces enforce filesystem and network boundaries across all descendants.
+    // Local Git metadata remains RO; broker local mutations rather than parsing shell.
+    return family;
+  }
   if (caps.utilityExecution && /^python3(?:\.\d+)?$/.test(name) && args.length === 4 && args[0] === "-I" && args[1] === "-S" && args[2] === "-c" && caps.networkPolicy === "none") return "utility";
   if (caps.internalReadonlyInspection && name === "codegraph" && args.length === 2 && args[0] === "explore") return "inspection";
   if (family === "git" && caps.internalReadonlyGit) return family;
@@ -44,7 +53,8 @@ export function enforceCommandPolicy(program: string, args: string[], caps: Work
   if ((policy?.runTests === false || policy?.runBuild === false) && family !== "inspection") throw new Error("EXECUTION_POLICY_DENIED: opaque execution cannot enforce the current tests/build restrictions; use repo_read/source_edit");
   return family;
 }
-export function trustedProgram(program: string, _repo: string) {
+export function trustedProgram(program: string, _repo: string, sandboxMode?:string) {
+  if(sandboxMode&&program.includes("/")){const candidate=path.resolve(_repo,program);if(candidate.startsWith(path.resolve(_repo)+path.sep)&&existsSync(candidate))return candidate;}
   // Resolve from the same fixed toolchain PATH exposed to the namespace. Repo
   // binaries (including renamed interpreters) never become trusted by basename.
   const locations = ["/usr/bin", "/bin", "/usr/local/bin"];

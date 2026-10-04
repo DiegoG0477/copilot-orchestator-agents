@@ -11,7 +11,7 @@ export class ContextBudgetManager {
     if(text.length<=this.maxInlineToolChars&&this.used[field]+estimate<=limit){this.used[field]+=estimate;return result;}
     const artifact=await saveArtifact(workspace,'TOOL_OBSERVATION',{tool,result},metadata);this.maskedObservations++;this.maskedCharacters+=text.length;
     const ratio=this.used[field]/limit,summaryLimit=ratio>=1.5?0:ratio>=1.25?200:600;
-    const essential:any={};for(const key of ['sha256','sourceHash','expectedHash','evidenceArtifactId','status','exitCode','timedOut','executionDiagnostic'])if(result?.[key]!==undefined)essential[key]=result[key];
+    const essential:any={};for(const key of ['sha256','sourceHash','expectedHash','evidenceArtifactId','status','exitCode','timedOut','outputIncomplete','ok','errorClass','reason','correctedSuggestion','executionDiagnostic'])if(result?.[key]!==undefined)essential[key]=result[key];
     const response={artifactId:artifact.artifactId,tool,...(summaryLimit?{summary:text.slice(0,summaryLimit)}:{}),totalCharacters:text.length,masked:true,maskLevel:summaryLimit===0?'handle-only':summaryLimit===200?'compact':'summary',...essential};
     this.used[field]+=Math.ceil(canonicalJson(response).length/4);return response;
   }

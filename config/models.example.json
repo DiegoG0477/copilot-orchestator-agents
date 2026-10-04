@@ -52,6 +52,11 @@
       "model": "claude-sonnet-5",
       "maxAiCredits": 30,
       "targetAiCredits": 3
+    },
+    "auto_reviewer": {
+      "model": "gpt-6-luna",
+      "maxAiCredits": 30,
+      "targetAiCredits": 1
     }
   }
 }
