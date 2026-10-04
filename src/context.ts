@@ -1,7 +1,7 @@
 import { latestCurrentPackForTask, decisionIsCurrent } from "./state.js";
 import { loadCodeProfile, loadSprint, loadTask } from "./state.js";
 import { failureHistory, repairGovernor, stopBlocks } from "./failures.js";
-import { latestArtifact, saveArtifact } from "./artifacts.js";
+import { latestArtifact, saveArtifact, listArtifactMetadata } from "./artifacts.js";
 import { validInsights } from "./insights.js";
 export type HandoffRole = "implementation" | "validator" | "scout" | "advisor" | "critic" | "writer" | "planner" | "reviewer";
 export async function compileTaskCapsule(workspace: string | undefined, taskId: string, role: HandoffRole, sliceKey?: string | null, instruction?: string) {
@@ -18,11 +18,13 @@ export async function compileTaskCapsule(workspace: string | undefined, taskId: 
   const latestResult = [implementationResult, writerResult].filter(Boolean).sort((a,b) => a.createdAt.localeCompare(b.createdAt)).at(-1);
   if (latestResult) pointers.push({ id: latestResult.artifactId, kind: "WORKER_RESULT_PACK" });
   if (manifest) pointers.push({ id: manifest.artifactId, kind: "CHANGE_MANIFEST" });
+  for(const failure of (await listArtifactMetadata(workspace,"TOOL_FAILURE_ARTIFACT",taskId)).slice(-10))pointers.push({id:failure.artifactId,kind:"TOOL_FAILURE_ARTIFACT"});
   if (codeProfile) pointers.push({ id: "CODE_PROFILE", kind: "CODE_PROFILE" });
   const decisions = (sprint?.pendingDecisions ?? []).filter(d => d.status === "resolved" && (!d.taskId || decisionIsCurrent(d, task))).map(d => ({ id: d.id, category: d.category, answer: d.answer, resolutionCode: d.resolutionCode }));
   const capsule: Record<string, any> = {
     kind: "TASK_CAPSULE", role, taskId, status: task.status, requirementVersion: task.requirementVersion || 1, objective: task.goal,
     currentSlice: slice ? { planId: plan!.id, ...slice } : null,
+    requirementItems: task.requirementItems ?? [], workflowConstraints: task.workflowConstraints ?? {},
     acceptanceCriteria: slice?.acceptanceCriteria ?? task.acceptanceCriteria,
     hardInvariants: [...(sprint?.constraints ?? []), ...(task.constraints ?? []), ...(slice?.doNotChange ?? [])],
     planningRequired: Boolean(task.planningRequired), planRevisionRequired: Boolean(task.planRevisionRequired), executionPolicy: task.executionPolicy ?? null, approvedScopeChanges: task.approvedScopeChanges ?? [],
@@ -42,6 +44,8 @@ export async function compileTaskCapsule(workspace: string | undefined, taskId: 
   if (["validator", "reviewer"].includes(role)) {
     capsule.validation = { acceptanceState: validation?.finalCoverage ?? null, testHarness: validation?.failure?.testHarness ?? null, knownRisks: manifest?.payload.riskFlags ?? [], prohibitedMutations: ["source_edits", "git_mutations", "deploy", "service_mutation"] };
     capsule.changeManifest = manifest?.payload ?? null;
+    const {listGitOperations}=await import("./state.js");
+    capsule.gitPrepareReceipts=(await listGitOperations(workspace,taskId)).filter(op=>op.kind==="prepare_commit").slice(-5);
   }
   if (["advisor", "critic", "planner"].includes(role)) {
     capsule.failureHistory = currentHistory.slice(-8);

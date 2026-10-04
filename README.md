@@ -1466,7 +1466,7 @@ It explicitly tells the new worker not to redo broad discovery and to use CodeGr
 
 ### Cost safety
 
-A rollover requires explicit user approval because a fresh Copilot session gets a fresh normal profile cap. This prevents rollover from silently bypassing the budget controls.
+An unchanged cheap rollover can run automatically within the V5.0.2 limits (one per slice, two per task). A change of authority, model/profile or budget requires the corresponding explicit authorization; a fresh session cannot silently expand those bounds.
 
 The target profile defaults to the previous profile. A rollover may move to the same or a cheaper logical profile (for example `deep → default`), but it may not silently escalate to a more expensive one.
 
@@ -2689,3 +2689,13 @@ finalize_task
 ```
 
 V4.4.4 keeps **40 MCP control-plane tools**. `context_read` is a worker-local restricted tool and therefore does not increase the `/mcp` control-plane count.
+
+## V5.0.2 — ejecución y evidencia
+
+El routing comienza con elegibilidad: `execution_mode` separa ingeniería, utilidades, transformación de artifacts y análisis. `utility_run` procesa archivos sin Git/sprint/PLAN: `csvSplit` agrupa CSV por columna con preservación de filas y validación; el camino general usa un worker cheap, Python en namespace aislado y publicación CAS limitada a los outputs declarados. `utility_validate` verifica archivos, nombres, registros y JSON.
+
+Los contratos nuevos conservan negaciones del usuario, requieren evidencia para blockers/causas, cubren requirements de las especificaciones y autorizan deferrals sólo con una DEC, blocker externo o tarea sucesora. Rollover cheap idéntico tiene límites automáticos; Validator requerido por el control plane precede Scout histórico. `tool_failure_artifacts` expone las excepciones originales redactedas y el breaker agrupa fingerprints.
+
+`authorization_bundle` conserva bounds exactos y acepta confirmación humana normal. `git_operation_read` y los recibos inmutables hacen determinista la revisión staged. Planner reserva completion y reporta `plannerAbortWatchCredits` como umbral observable, con fallback durable; no promete un ceiling inferior al mínimo del SDK.
+
+La matriz de validación y límites operativos están en [docs/v5.0.2.md](docs/v5.0.2.md). Ejecuta `npm run smoke:v502` después de `npm run build`, o `npm test` para toda la suite.

@@ -48,7 +48,7 @@ function sensitiveRoots(home: string) {
 }
 
 /** Shared policy for direct context reads and read-only worker support mounts. */
-export async function validateSupportRoot(raw: string): Promise<ReadRootSpec["kind"]> {
+export async function validateSupportRoot(raw: string, explicitWorkspace = false): Promise<ReadRootSpec["kind"]> {
   const resolved = await canonical(raw);
   if (resolved.split(path.sep).some((part) => part === ".orchestrator" || part === ".git")) throw new Error("READ_SCOPE_DENIED: internal metadata is not supporting context");
   const info = await stat(resolved);
@@ -72,7 +72,7 @@ export async function validateSupportRoot(raw: string): Promise<ReadRootSpec["ki
       siblingRepo = true;
     } catch { /* not a Git repository */ }
   }
-  if (!info.isFile() && !belowContext && !siblingRepo) {
+  if (!explicitWorkspace && !info.isFile() && !belowContext && !siblingRepo) {
     throw new Error("READ_SCOPE_DENIED: support roots must be an explicit file, a directory below the configured context root, or a sibling Git repository");
   }
   return info.isDirectory() ? "directory" : "file";

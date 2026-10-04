@@ -9,7 +9,7 @@ import { assertWriteAllowed, resolveCapabilities, type CapabilitySource } from "
 import { serialized } from "./failures.js";
 import { makeContextReadTool } from "./readroots.js";
 const hash = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
-export async function guardedSourceEdit(repo: string, source: CapabilitySource, input: { path: string; content?: string; edits?: Array<{ oldText: string; newText: string }>; operation?: "replace" | "create" | "delete"; expectedHash?: string }) {
+export async function guardedSourceEdit(repo: string, source: CapabilitySource, input: { path: string; content?: string | Buffer; edits?: Array<{ oldText: string; newText: string }>; operation?: "replace" | "create" | "delete"; expectedHash?: string }) {
   return serialized(`source:${path.resolve(repo)}`, async () => {
     const caps = await resolveCapabilities(source), operation = input.operation ?? "replace";
     const target = assertWriteAllowed(repo, input.path, caps, operation);

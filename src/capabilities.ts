@@ -4,6 +4,7 @@ import { loadTask, listWorkers, latestCurrentPackForTask, resolveWorkspace, type
 import { resolveReadRoots } from "./readroots.js";
 
 export type WorkerCapabilities = {
+  utilityExecution?: boolean;
   internalReadonlyInspection?: boolean; internalReadonlyGit?: boolean; authorityKey?: string; taskId?: string; requirementVersion?: number; executionPolicy?: TaskExecutionPolicy | null;
   cacheMounts?: Array<{ source: string; destination: string }>;
   writeScope?: WriteScope | null; supportRoots?: string[]; networkPolicy?: "none" | "localhost" | "unrestricted";
@@ -42,6 +43,7 @@ export function taskCapabilitySource(workspace: string | undefined, taskId: stri
   return async () => {
     if (!taskId) return { writeScope: { exactPaths: [], allowedDirectories: [], allowCreate: false, allowDelete: false } };
     const task = await loadTask(workspace, taskId); if (!task?.repo) throw new Error("CAPABILITY_DENIED: current task missing");
+    if(task.workflowConstraints?.repoRequired === false)throw new Error("USER_NEGATED_REQUIREMENT: repo-backed lane is no longer eligible; use utility_run");
     const worker = sessionId ? (await listWorkers(workspace)).find(w => w.sessionId === sessionId) : null;
     const plan = await latestCurrentPackForTask(workspace, "PLAN", task);
     let scope = task.writeScope ?? null;
@@ -63,7 +65,13 @@ export function taskCapabilitySource(workspace: string | undefined, taskId: stri
         ? task.executionPolicy
         : { ...task.executionPolicy, networkPolicy: "none" as const }
       : null;
-    return { authorityKey: `${resolveWorkspace(workspace)}:${taskId}`, taskId, requirementVersion: task.requirementVersion || 1, executionPolicy, writeScope: scope, supportRoots: supportRoots.map((root) => root.path), networkPolicy: executionPolicy?.networkPolicy ?? "none" };
+    const negated=task.workflowConstraints ?? {};
+    const effectivePolicy = executionPolicy ? {...executionPolicy} : {editProduction:true,editTests:true,runTests:true,runBuild:true,commit:true,updatedAt:new Date().toISOString()};
+    if(negated.testsRequired === false) effectivePolicy.runTests=false;
+    if(negated.buildRequired === false) effectivePolicy.runBuild=false;
+    if(negated.commitRequired === false) effectivePolicy.commit=false;
+    if(negated.networkRequired === false) effectivePolicy.networkPolicy="none";
+    return { authorityKey: `${resolveWorkspace(workspace)}:${taskId}`, taskId, requirementVersion: task.requirementVersion || 1, executionPolicy:effectivePolicy, writeScope: scope, supportRoots: supportRoots.map((root) => root.path), networkPolicy: effectivePolicy.networkPolicy ?? "none" };
   };
 }
 

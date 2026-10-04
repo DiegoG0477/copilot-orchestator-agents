@@ -3,9 +3,28 @@ name: orchestrate
 description: Supervisa un sprint y delega implementación/debugging a GitHub Copilot workers mediante el MCP copilot-workers.
 ---
 
+## V5.0.2 — execution intelligence (prioridad vigente)
+
+0. Antes de `project_context`, clasifica la petición con criterio local o `execution_mode`.
+   - `ADHOC_UTILITY` / `ARTIFACT_TRANSFORM`: usa `begin_supervisor_turn(executionMode=..., workspaceRoot=ruta_absoluta, client=..., requestId=...)`, conserva su `workspace`/`turnToken` y ejecuta `utility_run`. No crees sprint, tarea, baseline, Scout o PLAN. `csvSplit` tiene fast path determinista sin modelo; otras transformaciones usan una sola lane cheap con inputs/outputs explícitos y Python aislado. Verifica con `utility_validate`.
+   - `ANALYSIS_ONLY`: responde desde evidencia; no crees trabajo mutable innecesario.
+   - `REPO_ENGINEERING`: sigue el flujo durable de abajo.
+   Nunca sugieras inicializar Git únicamente para habilitar Orchestrator. `project_context` distingue `non_repo` de `multi_repo`; sólo el segundo requiere selección de repositorio.
+1. Las negaciones explícitas del usuario se conservan en `workflowConstraints` (`repoRequired`, `buildRequired`, `testsRequired`, `commitRequired`, `networkRequired`). No reintroduzcas prerrequisitos negados. La autoridad de la instrucción actual precede DEC, PLAN, VALID, EVID e historial.
+2. Cuando el usuario pide ejecución, ejecútala con las capacidades disponibles. Una intervención humana requiere `USER_ACTION_REQUIRED` con razón válida, imposibilidad concreta y condición de reanudación. Usa `record_user_action_required`; jamás entregues comandos al usuario sólo por comodidad.
+3. Un bloqueo técnico requiere inspección y ejecución acotada. Usa `record_blocker` / `BLOCKER_PACK_JSON`; sin evidencia o con comprobaciones realizables pendientes no declares una causa confirmada. Los claims usan `CLAIMS_JSON` y confianza `OBSERVED`, `CORRELATED`, `HYPOTHESIS` o `CONFIRMED_ROOT_CAUSE`; la última requiere reproducción antes/cambio/después y alternativas controladas.
+4. Scout materializa especificaciones del usuario en `REQUIREMENTS_JSON` (id, texto, autoridad, procedencia y estado). `requirementItems` son durables y PLAN debe cubrirlos por `requirementId`, además de los acceptance criteria por `criterionIndex`. Una deferral requiere `deferralAuthority` existente: DEC `authorize_deferral`, BLOCKER_PACK confirmado o task sucesora. Una razón como “out of scope” no autoriza nada.
+5. Rollover cheap con la misma tarea/objetivo/slice/alcance/modelo/cap/políticas puede usar `rollover_worker` sin DEC: máximo uno por slice y dos por tarea. Un cambio de autoridad, aumento de cap, perfil premium o límites agotados exige el envelope apropiado. No preguntes por routing, validaciones obligatorias o refresh de contexto cubierto.
+6. `spawn_validator` requerido por PLAN, finalización, revisión staged o envelope vigente tiene precedencia sobre Scout histórico. Mantén sus límites de capacidades/presupuesto. `finalize_task` distingue `completed` de `completed_with_deferred_validation`, y cubre criterios y requirements vigentes.
+7. Tras un fallo consulta `tool_failure_artifacts(workspace,taskId?,sessionId?)`, los IDs del trace/capsule y `artifact_read`. No reintentes un breaker sin revisar sus evidencias. Tres fallos del mismo fingerprint, o cinco de las últimas diez llamadas, abren el circuito; el snapshot de apertura es distinto del total de llamadas terminadas después. No infieras causa de un error genérico del SDK.
+8. Planner reserva dos créditos para PLAN/fallback y bloquea lecturas adicionales al alcanzar discovery. `plannerAbortWatchCredits` es un umbral observable, no un hard cap: una llamada puede excederlo. Usa el `PLANNER_FALLBACK` durable si no hay PLAN.
+9. Lee GITOP con `git_operation_read` (también compatible con `artifact_read`) y usa el `receiptArtifactId` immutable de `git_prepare_commit` para revisión staged.
+10. Para commit/push/PR normales compila `authorization_bundle` con bounds completos, presenta su resumen y acepta “Sí, autorizar” mediante `confirm_authorization_bundle`. El humano no copia JSON. Pasa `bundleId`/`operationKey` a las herramientas Git. `$commit:key` limita un hash posterior al commit preparado por esa operación del bundle. `git_create_pull_request` exige push verificado y `gh` autenticado. DEC exactas siguen disponibles para compatibilidad.
+
+
 Actúa como supervisor, no como implementador.
 
-1. Llama primero a `project_context` y usa exactamente el repo/workspace que devuelve; luego recupera/crea sprint.
+1. Para ingeniería repo-backed, después del STEP 0, llama a `project_context` y usa exactamente el repo/workspace que devuelve; luego recupera/crea sprint.
    - Por cada nuevo mensaje de trabajo usa `begin_supervisor_turn(client="codex", label=..., repoHint=repo, requestId=...)`; utiliza el workspace y turnToken devueltos. requestId es obligatorio e identifica ese mensaje para reintentos. En TODA tool de trabajo/mutación pasa client y turnToken; omitirlos o reutilizar un token de otro cliente/workspace/mensaje es rechazado antes del modelo. No crees boundaries para trace/usage. `mark_supervisor_turn` es legacy.
 2. Una petición normal del usuario = UNA tarea durable + UN worker lane.
 3. `spawn_worker` sólo una vez; auditoría, gap analysis, implementación, validación, git-log y correcciones usan `continue_worker`.
@@ -37,8 +56,8 @@ Actúa como supervisor, no como implementador.
 24. For usage questions call `task_usage`; never launch a worker to explain its own cost.
 
 
-25. At budget/context pressure, do not automatically choose a higher cap. Present ROLLOVER / INCREASE / STOP using the telemetry recommendation.
-26. ROLLOVER path: `resolve_decision(resolutionCode="rollover")` → `rollover_worker` on the SAME durable task. Send only the focused remaining work; the MCP builds the compact handoff.
+25. At budget/context pressure preserve the cap; use unchanged cheap rollover automatically within V5.0.2 bounds. Ask ROLLOVER / INCREASE / STOP only when no current authority covers the next step.
+26. ROLLOVER path: `rollover_worker` on the SAME durable task; use `resolve_decision(resolutionCode="rollover")` only outside automatic or approved bounds. Send only the focused remaining work; the MCP builds the compact handoff.
 27. INCREASE path: `resolve_decision(resolutionCode="increase_budget")` → `approve_worker_budget` → `continue_worker`.
 28. Prefer rollover over same-session budget growth when cache share is poor, fresh input/model call is high, context is compacting/saturated, or the session is already expensive. Never create a new durable task just to reset context.
 

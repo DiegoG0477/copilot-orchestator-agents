@@ -3,7 +3,7 @@ import { latestValidationPackForTask } from "./state.js";
 import { stopBlocks, failureHistory, repairGovernor } from "./failures.js";
 
 export async function enforceImplementationGovernor(workspace: string | undefined, task: any, planId?: string | null, sliceKey?: string | null) {
-  if (["completed", "cancelled"].includes(task.status)) throw new Error(`Task ${task.id} is ${task.status}.`);
+  if (["completed", "completed_with_deferred_validation", "cancelled"].includes(task.status)) throw new Error(`Task ${task.id} is ${task.status}.`);
   if (task.planRevisionRequired) throw new Error("PLAN revision required before implementation.");
   if (task.planningRequired && !await latestCurrentPackForTask(workspace, "PLAN", task)) throw new Error("PLAN required for this task before implementation; refresh evidence and delta planning.");
   const validation = await latestCurrentPackForTask(workspace, "VALID", task.id);

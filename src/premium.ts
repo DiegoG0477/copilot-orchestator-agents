@@ -1,3 +1,4 @@
+import type { RequirementItem, DeferralAuthority } from "./intelligence.js";
 export const PREMIUM_PROBE_POLICY = `
 You are a short, read-only premium planning worker. You are NOT an implementation worker.
 
@@ -11,7 +12,7 @@ Mission:
 - The plan must expose ALL material ambiguities as 0..N open decisions. Never collapse several independent ambiguities into one generic question.
 
 Cost discipline:
-- Target about 4-6 AI credits total. The orchestrator begins steering around 5 and abort-watches around 6; one model call may overshoot before telemetry becomes visible.
+- Reserve about 2 credits to emit PLAN or PLANNER_FALLBACK_JSON: {"kind":"PLANNER_FALLBACK","known":[],"missing":[],"recommendedNextAction":"exact evidence action"}. Stop repo reads when discovery budget is reached. Target about 4-6 AI credits total. The orchestrator begins steering around 5 and abort-watches around 6; one model call may overshoot before telemetry becomes visible.
 - Prefer a small number of precise reads over broad browsing.
 - Stop as soon as an executable plan or a precise decision set is justified.
 - "Large/broad" is not by itself a reason for default implementation.
@@ -40,7 +41,7 @@ Rules:
 - In delta mode revisionOfPlanId must name the prior PLAN-*; invalidatedSlices/unchangedSlices must describe the impact of the correction.
 - Every slice should be independently understandable by a cheap worker and should normally fit one cheap turn/rollover.
 - dependencies must express ordering instead of relying on prose.
-- Include requirementCoverage with exactly one entry for every durable acceptance criterion (1-based criterionIndex). Map each to planned work (target a slice key or "defaultWork"), an explicit blocking decision, explicit external evidence, or a deferred item with a concrete reason. Never omit a criterion because its source pack has only prose.
+- Include requirementCoverage entries by requirementId for ALL active authoritative RequirementItems, in addition to exactly one entry for every durable acceptance criterion (1-based criterionIndex). Map each to planned work (target a slice key or "defaultWork"), an explicit blocking decision, explicit external evidence, or a deferred item with a concrete reason AND existing deferralAuthority (USER_DECISION/decisionId, EXTERNAL_BLOCKER/evidenceId or TASK_SPLIT/successorTaskId). Never invent authority or defer because you decided it is out of scope. Never omit a criterion because its source pack has only prose.
 - commitBucket should preserve an explicitly requested semantic commit partition when one exists.
 - Never recommend deep here. A later Validator/user decision may justify deep separately.
 `.trim();
@@ -96,10 +97,10 @@ export type PremiumProbePlan = {
     intendedSemanticChange: string;
     cheapLimitation: string;
   } | null;
-  requirementCoverage: Array<{ criterionIndex: number; disposition: "planned" | "decision" | "external_evidence" | "deferred"; target: string; reason: string }>;
+  requirementCoverage: Array<{ criterionIndex?: number; requirementId?: string; deferralAuthority?: DeferralAuthority; disposition: "planned" | "decision" | "external_evidence" | "deferred"; target: string; reason: string }>;
 };
 
-export function validatePlanRequirementCoverage(plan: PremiumProbePlan | Record<string, any>, criteria: string[]) {
+export function validatePlanRequirementCoverage(plan: PremiumProbePlan | Record<string, any>, criteria: string[], requirements: RequirementItem[] = []) {
   const issues: string[] = [];
   const rows = Array.isArray((plan as any).requirementCoverage) ? (plan as any).requirementCoverage : [];
   const validTargets = new Set<string>([
@@ -109,7 +110,7 @@ export function validatePlanRequirementCoverage(plan: PremiumProbePlan | Record<
     ...((plan as any).externalEvidence || []).map((item: any) => String(item.key)),
   ]);
   const seen = new Set<number>();
-  for (const row of rows) {
+  for (const row of rows.filter((r:any) => r.criterionIndex != null)) {
     const index = Number(row?.criterionIndex);
     if (!Number.isInteger(index) || index < 1 || index > criteria.length) { issues.push(`invalid criterionIndex ${String(row?.criterionIndex)}`); continue; }
     if (seen.has(index)) issues.push(`criterion ${index} is mapped more than once`);
@@ -121,9 +122,23 @@ export function validatePlanRequirementCoverage(plan: PremiumProbePlan | Record<
     else if (disposition === "planned" && target !== "defaultWork" && !((plan as any).slices || []).some((slice: any) => String(slice.key) === target)) issues.push(`criterion ${index} planned target must be a slice or defaultWork`);
     else if (disposition === "decision" && !((plan as any).openDecisions || []).some((item: any) => String(item.key) === target)) issues.push(`criterion ${index} decision target is not an open decision`);
     else if (disposition === "external_evidence" && !((plan as any).externalEvidence || []).some((item: any) => String(item.key) === target)) issues.push(`criterion ${index} evidence target is not an external-evidence item`);
-    if (disposition === "deferred" && !String(row?.reason || "").trim()) issues.push(`criterion ${index} deferred without a reason`);
+    if (disposition === "deferred" && (!String(row?.reason || "").trim() || !row.deferralAuthority)) issues.push(`PLAN_INVALID_UNAUTHORIZED_DEFERRAL: criterion ${index} requires reason and deferral authority`);
   }
   for (let index = 1; index <= criteria.length; index++) if (!seen.has(index)) issues.push(`criterion ${index} has no PLAN coverage`);
+  const authoritative=requirements.filter(r=>r.status === "active" && r.authority !== "DERIVED");
+  const mapped=new Set<string>();
+  for(const row of rows.filter((r:any)=>r.requirementId != null)) {
+    const id=String(row.requirementId);
+    if(!authoritative.some(r=>r.id===id) || mapped.has(id)) issues.push(`PLAN_INVALID_INCOMPLETE_REQUIREMENT_COVERAGE: unknown/duplicate requirement ${id}`);
+    mapped.add(id);
+    if(row.disposition === "deferred") { if(!row.reason?.trim() || !row.deferralAuthority) issues.push(`PLAN_INVALID_UNAUTHORIZED_DEFERRAL: ${id}`); }
+    else if(!["planned","decision","external_evidence"].includes(row.disposition) || !validTargets.has(row.target)) issues.push(`PLAN_INVALID_INCOMPLETE_REQUIREMENT_COVERAGE: invalid target for ${id}`);
+    else {
+      const matching= row.disposition === "planned" ? row.target === "defaultWork" ? !!plan.defaultWork : (plan.slices ?? []).some((x:any)=>x.key===row.target) : row.disposition === "decision" ? (plan.openDecisions ?? []).some((x:any)=>x.key===row.target) : (plan.externalEvidence ?? []).some((x:any)=>x.key===row.target);
+      if(!matching)issues.push(`PLAN_INVALID_INCOMPLETE_REQUIREMENT_COVERAGE: wrong target disposition for ${id}`);
+    }
+  }
+  for(const r of authoritative)if(!mapped.has(r.id))issues.push(`PLAN_INVALID_INCOMPLETE_REQUIREMENT_COVERAGE: ${r.id} has no PLAN coverage`);
   return issues;
 }
 
@@ -212,7 +227,9 @@ export function parsePremiumProbePlan(content: string): PremiumProbePlan | null 
     const unchangedSlices = strings(raw?.unchangedSlices, 30);
     const requirementCoverage = Array.isArray(raw?.requirementCoverage)
       ? raw.requirementCoverage.slice(0, 80).map((item: any) => ({
-          criterionIndex: Number(item?.criterionIndex),
+          ...(item?.criterionIndex != null ? {criterionIndex:Number(item.criterionIndex)} : {}),
+          ...(item?.requirementId != null ? {requirementId:String(item.requirementId)} : {}),
+          deferralAuthority:item?.deferralAuthority,
           disposition: String(item?.disposition || "") as "planned" | "decision" | "external_evidence" | "deferred",
           target: String(item?.target || "").trim().slice(0, 160),
           reason: String(item?.reason || "").trim().slice(0, 1200),

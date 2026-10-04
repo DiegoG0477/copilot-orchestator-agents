@@ -1,0 +1,85 @@
+import { createHash } from "node:crypto";
+export type ExecutionMode = "REPO_ENGINEERING" | "ADHOC_UTILITY" | "ARTIFACT_TRANSFORM" | "ANALYSIS_ONLY";
+export type WorkflowConstraints = { repoRequired?: boolean; buildRequired?: boolean; testsRequired?: boolean; commitRequired?: boolean; networkRequired?: boolean };
+export type RequirementItem = {
+  id: string; authority: "USER_MESSAGE" | "USER_PROVIDED_SPEC" | "RESOLVED_DECISION" | "DERIVED";
+  text: string; sourceArtifactId?: string; sourceLocation?: string; status: "active" | "superseded" | "deferred";
+  deferralAuthority?: DeferralAuthority;
+};
+export type DeferralAuthority = { type: "USER_DECISION"; decisionId: string } | { type: "EXTERNAL_BLOCKER"; evidenceId: string } | { type: "TASK_SPLIT"; successorTaskId: string };
+export type Claim = {
+  id: string; statement: string; confidence: "OBSERVED" | "CORRELATED" | "HYPOTHESIS" | "CONFIRMED_ROOT_CAUSE";
+  evidence: string[]; alternatives: string[];
+  reproduction?: { before: string; change: string; after: string; controlledAlternatives: string[] };
+};
+export type BlockerPack = {
+  kind: "BLOCKER_PACK"; claim: string; checks: Array<{ id: string; status: "observed" | "missing" | "unavailable"; evidence: string }>;
+  attemptedExecution: boolean; observedFailure: string; confidence: "confirmed" | "hypothesis"; remainingChecks: string[];
+};
+export type UserActionRequired = {
+  kind: "USER_ACTION_REQUIRED";
+  reason: "PHYSICAL_INTERACTION" | "SECRET_UNAVAILABLE" | "EXTERNAL_INTERACTIVE_AUTH" | "SAFETY_APPROVAL" | "PRIVILEGE_BOUNDARY" | "UNAVAILABLE_CAPABILITY" | "EXTERNAL_DEVICE_ACCESS";
+  action: string; whySystemCannotPerform: string; resumeCondition: string;
+};
+
+export function classifyExecution(request: string, constraints: WorkflowConstraints = {}, requestedMode?: ExecutionMode) {
+  const text = request.toLowerCase();
+  const negatedRepo = constraints.repoRequired === false || /(?:no (?:necesito|necesita|requiere|es necesario)(?: un)? (?:repo|repositorio|proyecto)|without (?:a )?(?:repo|project)|no (?:repo|project) needed)/i.test(text);
+  let executionMode: ExecutionMode = requestedMode ?? "REPO_ENGINEERING";
+  if (negatedRepo) executionMode = "ADHOC_UTILITY";
+  else if (!requestedMode) {
+    if (/\b(csv|json|pdf|txt|archive|zip)\b/.test(text) && /(?:separa|convert|transform|split|merge|extract|agrupa|group)/.test(text)) executionMode = "ARTIFACT_TRANSFORM";
+    else if (/^(?:analiza|explica|resume|summari[sz]e|explain|analyze)\b/.test(text) && !/(?:implement|modifica|fix|corrige|ejecuta|run|build|test)/.test(text)) executionMode = "ANALYSIS_ONLY";
+    else if (/(?:renombra|rename|organiza archivos|bulk files|split files)/.test(text)) executionMode = "ADHOC_UTILITY";
+  }
+  return { executionMode, orchestrationEligible: executionMode === "REPO_ENGINEERING", workflowConstraints: { ...constraints, ...(negatedRepo ? { repoRequired: false } : {}) }, guidance: executionMode === "REPO_ENGINEERING" ? "Use repo-backed engineering." : "Use direct scoped utility/analysis. No Git initialization, sprint, Scout or Planner prerequisite." };
+}
+
+export function requiresUserDecision(decision: { impact?: string; category?: string }) {
+  return ["product", "scope", "security", "external_infrastructure", "extraordinary_cost", "privilege", "publication", "irreversible"].includes(decision.impact ?? "") || ["scope", "architecture", "git", "deployment", "budget", "escalation"].includes(decision.category ?? "");
+}
+export function assertOwnership(capabilityAvailable: boolean, action: UserActionRequired) {
+  if(action.kind!=="USER_ACTION_REQUIRED" || !["PHYSICAL_INTERACTION","SECRET_UNAVAILABLE","EXTERNAL_INTERACTIVE_AUTH","SAFETY_APPROVAL","PRIVILEGE_BOUNDARY","UNAVAILABLE_CAPABILITY","EXTERNAL_DEVICE_ACCESS"].includes(action.reason))throw new Error("EXECUTION_OWNERSHIP_GUARD: valid structured reason required");
+  if (capabilityAvailable && !["SAFETY_APPROVAL", "PRIVILEGE_BOUNDARY"].includes(action.reason)) throw new Error("EXECUTION_OWNERSHIP_GUARD: system owns available execution; user handoff is avoidable");
+  if (!action.action.trim() || !action.whySystemCannotPerform.trim() || !action.resumeCondition.trim()) throw new Error("EXECUTION_OWNERSHIP_GUARD: action, inability evidence and resume condition required");
+}
+export function assertBlocker(pack: BlockerPack) {
+  if(pack.kind!=="BLOCKER_PACK" || !["confirmed","hypothesis"].includes(pack.confidence) || typeof pack.attemptedExecution!=="boolean" || !Array.isArray(pack.remainingChecks) || !Array.isArray(pack.checks) || pack.checks.some(c=>!["observed","missing","unavailable"].includes(c.status)))throw new Error("BLOCKER_EVIDENCE_GUARD: malformed blocker contract");
+  if (!pack.claim.trim() || !pack.checks.length || pack.checks.some(c => !c.evidence.trim())) throw new Error("BLOCKER_EVIDENCE_GUARD: concrete inspection evidence required");
+  if (pack.confidence === "confirmed" && (pack.remainingChecks.length || !pack.observedFailure.trim() || !pack.attemptedExecution)) throw new Error("BLOCKER_EVIDENCE_GUARD: confirmed blocker requires bounded execution failure and no remaining checks");
+}
+export function assertClaims(claims: Claim[], content = "") {
+  for (const c of claims) {
+    if (!c.id || !c.statement || !["OBSERVED", "CORRELATED", "HYPOTHESIS", "CONFIRMED_ROOT_CAUSE"].includes(c.confidence)) throw new Error("CLAIM_CONFIDENCE_GUARD: malformed claim");
+    if(!Array.isArray(c.evidence) || !Array.isArray(c.alternatives) || c.evidence.some(e=>typeof e!=="string"||!e.trim()) || c.alternatives.some(e=>typeof e!=="string"||!e.trim()))throw new Error("CLAIM_CONFIDENCE_GUARD: explicit evidence and alternatives arrays required");
+    if (c.confidence !== "HYPOTHESIS" && !c.evidence?.length) throw new Error("CLAIM_CONFIDENCE_GUARD: observation requires evidence");
+    if (c.confidence === "CORRELATED" && c.evidence.length < 2) throw new Error("CLAIM_CONFIDENCE_GUARD: correlation requires two observations");
+    const r = c.reproduction;
+    if (c.confidence === "CONFIRMED_ROOT_CAUSE" && (!r?.before || !r.change || !r.after || !r.controlledAlternatives?.length)) throw new Error("CLAIM_CONFIDENCE_GUARD: root cause requires discriminating reproduction");
+  }
+  if (/(?:root cause confirmed|confirmed root cause|exact cause|definitively caused by|causa (?:exacta|ra[ií]z confirmada))/i.test(content) && !claims.some(c => c.confidence === "CONFIRMED_ROOT_CAUSE")) throw new Error("CLAIM_CONFIDENCE_GUARD: language promotes an unconfirmed cause");
+}
+export function parseEvidenceClaims(content: string): Claim[] {
+  const line = content.match(/^CLAIMS_JSON:\s*(\[.*\])\s*$/m);
+  const claims: Claim[] = line ? JSON.parse(line[1]) : [];
+  assertClaims(claims, content); return claims;
+}
+export function validatorRequiredByControlPlane(input: { pendingPlanSliceValidation?: boolean; finalValidation?: boolean; pendingGitPrepareReview?: boolean; activeValidationEnvelope?: boolean }) {
+  return Boolean(input.pendingPlanSliceValidation || input.finalValidation || input.pendingGitPrepareReview || input.activeValidationEnvelope);
+}
+export function rolloverAuthority(task:any,worker:any,plan:any) {
+  const slice=plan?.plan?.slices?.find((s:any)=>s.key===worker.planSliceKey);
+  return createHash("sha256").update(JSON.stringify({taskId:task.id,objective:task.objectiveKey,requirementVersion:task.requirementVersion||1,repo:task.repo,profile:worker.profile,model:worker.model,maxAiCredits:worker.maxAiCredits,planId:worker.planId??null,sliceKey:worker.planSliceKey??null,planPaths:slice?.allowedPaths??plan?.plan?.defaultWork?.ownedPaths??null,allowedPaths:worker.allowedPaths??[],writeScope:task.writeScope??null,executionPolicy:task.executionPolicy??null,workflowConstraints:task.workflowConstraints??{},constraints:task.constraints??[],supportRoots:task.supportingReadRoots??[],readRoots:worker.readRoots??[],allowShell:worker.allowShell??true})).digest("hex");
+}
+export function automaticCheapRollover(task: any, prior: any, runs: any[], currentAuthority: string, requestedProfile?: string) {
+  const automatic = runs.filter(r => r.taskId === task.id && r.automaticRollover && r.kind === "rollover.automatic_reserved");
+  const sameSlice = automatic.filter(r => (r.planId ?? null) === (prior.planId ?? null) && (r.planSliceKey ?? null) === (prior.planSliceKey ?? null));
+  return prior.profile === "cheap" && (!requestedProfile || requestedProfile === "cheap") && prior.taskId === task.id && prior.rolloverAuthority === currentAuthority && automatic.length < 2 && sameSlice.length < 1;
+}
+
+export const EVIDENCE_DISCIPLINE = `
+Execution ownership: execute requested actions with the granted tools. A user handoff must include USER_ACTION_REQUIRED_JSON with kind, allowed reason, action, whySystemCannotPerform and resumeCondition. Never ask a user to run an available local command.
+Before declaring a technical blocker inspect the configuration and attempt bounded execution. Emit BLOCKER_PACK_JSON with checks/evidence, attemptedExecution, observedFailure, confidence and remainingChecks. Unfinished feasible checks mean hypothesis.
+Separate OBSERVED, CORRELATED, HYPOTHESIS and CONFIRMED_ROOT_CAUSE. Emit CLAIMS_JSON: [{id,statement,confidence,evidence,alternatives,reproduction?}]. Confirmed root cause requires before/change/after evidence and controlledAlternatives. Do not say exact/confirmed cause for a hypothesis.
+Current explicit user constraints outrank routing history. Never reintroduce a negated repo/build/tests/commit/network prerequisite. Internal routing, required validation and unchanged cheap context refresh are control-plane decisions.
+`.trim();

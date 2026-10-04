@@ -3,7 +3,10 @@ import { mkdir, readFile, readdir, writeFile, appendFile, stat, rename } from "n
 import path from "node:path";
 import { recordFailure, parseStopScope, serialized } from "./failures.js";
 
-export type TaskStatus = "planned" | "active" | "blocked" | "completed" | "cancelled";
+import { type RequirementItem, type WorkflowConstraints, type BlockerPack, parseEvidenceClaims, rolloverAuthority } from "./intelligence.js";
+import { validateRequirements, assertDeferralAuthority } from "./requirements.js";
+
+export type TaskStatus = "planned" | "active" | "blocked" | "completed" | "completed_with_deferred_validation" | "cancelled";
 export type TaskWorkKind = "investigation" | "validation" | "documentation" | "implementation" | "mixed";
 
 export type SupervisorBinding = {
@@ -69,6 +72,7 @@ export type RequirementRevision = {
   summary: string;
   previousGoal: string;
   previousAcceptanceCriteria: string[];
+  previousRequirementItems?: RequirementItem[];
 };
 
 export type ValidationAuthorization = {
@@ -135,6 +139,11 @@ export type TaskExecutionPolicy = {
 
 
 export type TaskState = {
+  requirementItems?: RequirementItem[];
+  workflowConstraints?: WorkflowConstraints;
+  blockerPack?: BlockerPack | null;
+  userActionRequired?: Record<string, unknown> | null;
+  executionMode?: "REPO_ENGINEERING";
   advisorAuthorization?: {
     requirementVersion?: number;
     enabled: boolean; maxInvocations: number; maxTaskAiCredits: number; until: string;
@@ -206,6 +215,7 @@ export type WorkerState = {
   } | null;
   rolloverFromSessionId?: string | null;
   rolloverReason?: string | null;
+  rolloverAuthority?: string;
 };
 
 export type WorkersFile = { workers: WorkerState[] };
@@ -328,7 +338,7 @@ async function refreshIndexes(workspace?: string) {
   const tasks = await listTasks(workspace);
   sprint.active = tasks.filter((t) => t.status === "active" || t.status === "planned").map((t) => t.id);
   sprint.blocked = tasks.filter((t) => t.status === "blocked").map((t) => t.id);
-  sprint.completed = tasks.filter((t) => t.status === "completed").map((t) => t.id);
+  sprint.completed = tasks.filter((t) => ["completed", "completed_with_deferred_validation"].includes(t.status)).map((t) => t.id);
   await saveSprint(workspace, sprint);
   return sprint;
 }
@@ -460,6 +470,8 @@ async function appendTaskEvent(workspace: string | undefined, event: Record<stri
 }
 
 async function createTaskInternal(input: {
+  requirementItems?: RequirementItem[];
+  workflowConstraints?: WorkflowConstraints;
   workspace?: string;
   id?: string;
   title: string;
@@ -496,7 +508,12 @@ async function createTaskInternal(input: {
   }
 
   const id = input.id || await nextTaskId(input.workspace, sprint.projectKey);
+  validateRequirements(input.requirementItems ?? []);
+  if(input.workflowConstraints?.repoRequired === false) throw new Error("USER_NEGATED_REQUIREMENT: repo-backed task prohibited; use utility_run");
   const task: TaskState = {
+    executionMode: "REPO_ENGINEERING",
+    requirementItems: input.requirementItems ?? [],
+    workflowConstraints: input.workflowConstraints ?? {},
     id,
     title: input.title,
     goal: input.goal,
@@ -522,6 +539,7 @@ async function createTaskInternal(input: {
     latestCredits: null,
     blockedReason: null,
   };
+  for(const item of task.requirementItems ?? [])if(item.status === "deferred")await assertDeferralAuthority(input.workspace,task,item.deferralAuthority);
   const p = await ensureStateDirs(input.workspace);
   await writeJson(path.join(p.tasks, `${id}.json`), task);
   await appendTaskEvent(input.workspace, { type: "task.created", taskId: id, status: task.status, title: task.title });
@@ -530,6 +548,8 @@ async function createTaskInternal(input: {
 }
 
 export async function startObjective(input: {
+  requirementItems?: RequirementItem[];
+  workflowConstraints?: WorkflowConstraints;
   workspace?: string;
   objectiveKey: string;
   title: string;
@@ -567,6 +587,7 @@ export async function startObjective(input: {
     repo: input.repo,
     status: "active",
     acceptanceCriteria: input.acceptanceCriteria || [],
+    requirementItems:input.requirementItems,workflowConstraints:input.workflowConstraints,
     constraints: input.constraints || [],
     executionPolicy: input.executionPolicy ?? null,
     writeScope: input.writeScope ?? null,
@@ -604,6 +625,10 @@ export async function loadTask(workspace: string | undefined, id: string) {
 }
 
 async function updateTaskInternal(input: {
+  requirementItems?: RequirementItem[];
+  workflowConstraints?: WorkflowConstraints;
+  blockerPack?: BlockerPack | null;
+  userActionRequired?: Record<string, unknown> | null;
   advisorAuthorization?: TaskState["advisorAuthorization"];
   workspace?: string;
   id: string;
@@ -638,9 +663,11 @@ async function updateTaskInternal(input: {
 }) {
   const task = await loadTask(input.workspace, input.id);
   if (!task) throw new Error(`Unknown task ${input.id}`);
+  const priorAuthorityTask={...task};
+  const workflowChanged=Object.entries(input.workflowConstraints ?? {}).some(([key,value])=>value !== (task.workflowConstraints as any)?.[key]);
   if (input.status !== undefined) task.status = input.status;
   if (input.advisorAuthorization !== undefined) task.advisorAuthorization = input.advisorAuthorization;
-  if (input.goal !== undefined || input.acceptanceCriteriaReplace !== undefined) {
+  if (input.goal !== undefined || input.acceptanceCriteriaReplace !== undefined || input.requirementItems !== undefined || workflowChanged) {
     const summary = input.requirementRevisionSummary?.trim();
     if (!summary) throw new Error("Requirement changes require requirementRevisionSummary so superseded criteria remain auditable.");
     task.requirementHistory ||= [];
@@ -649,12 +676,21 @@ async function updateTaskInternal(input: {
       summary,
       previousGoal: task.goal,
       previousAcceptanceCriteria: [...task.acceptanceCriteria],
+      previousRequirementItems: [...(task.requirementItems ?? [])],
     });
     task.requirementVersion = (task.requirementVersion || 1) + 1;
     if (task.planningRequired) task.planRevisionRequired = true;
     if (input.goal !== undefined) task.goal = input.goal;
     if (input.acceptanceCriteriaReplace !== undefined) task.acceptanceCriteria = [...input.acceptanceCriteriaReplace];
   }
+  if(input.requirementItems !== undefined) { validateRequirements(input.requirementItems); for(const item of input.requirementItems)if(item.status==="deferred")await assertDeferralAuthority(input.workspace,priorAuthorityTask,item.deferralAuthority); task.requirementItems = input.requirementItems; }
+  if(input.workflowConstraints !== undefined) {
+    const previous=task.workflowConstraints ?? {};
+    for(const [key,value] of Object.entries(previous)) if(value === false && (input.workflowConstraints as any)[key] === true && !input.requirementRevisionSummary?.trim()) throw new Error("USER_NEGATED_REQUIREMENT: revise explicit user constraint before reintroducing prerequisite");
+    task.workflowConstraints={...previous,...input.workflowConstraints};
+  }
+  if(input.blockerPack !== undefined) task.blockerPack=input.blockerPack;
+  if(input.userActionRequired !== undefined) task.userActionRequired=input.userActionRequired;
   if (input.latestResult !== undefined) task.latestResult = input.latestResult;
   if (input.latestCredits !== undefined) task.latestCredits = input.latestCredits;
   if (input.blockedReason !== undefined) task.blockedReason = input.blockedReason;
@@ -684,7 +720,7 @@ async function updateTaskInternal(input: {
   if (input.completedPlanSlices !== undefined) task.completedPlanSlices = input.completedPlanSlices;
   // Classification is monotonic; detailed packs may expire without downgrading it.
   if (input.planningRequired) task.planningRequired = true;
-  if (input.planRevisionRequired !== undefined) task.planRevisionRequired = input.planRevisionRequired || Boolean(task.planningRequired && (input.goal !== undefined || input.acceptanceCriteriaReplace !== undefined));
+  if (input.planRevisionRequired !== undefined) task.planRevisionRequired = input.planRevisionRequired || Boolean(task.planningRequired && (input.goal !== undefined || input.acceptanceCriteriaReplace !== undefined || input.requirementItems !== undefined || workflowChanged));
   if (input.executionPolicy !== undefined) task.executionPolicy = input.executionPolicy;
   if (input.writeScope !== undefined) task.writeScope = input.writeScope;
   task.supportingReadRoots ||= [];
@@ -707,6 +743,10 @@ async function upsertWorkerInternal(workspace: string | undefined, worker: Worke
   const p = await ensureStateDirs(workspace);
   const file = await readJson<WorkersFile>(p.workers);
   const index = file.workers.findIndex((w) => w.sessionId === worker.sessionId);
+  if(worker.taskId && worker.profile === "cheap") {
+    const task=await loadTask(workspace,worker.taskId);
+    if(task)worker.rolloverAuthority=worker.rolloverAuthority ?? file.workers[index]?.rolloverAuthority ?? rolloverAuthority(task,worker,await latestCurrentPackForTask(workspace,"PLAN",task));
+  }
   if (index >= 0) file.workers[index] = worker;
   else file.workers.push(worker);
   await writeJson(p.workers, file);
@@ -730,6 +770,19 @@ export async function saveEvidencePack(workspace: string | undefined, input: {
   coordinationRisk?: Record<string, unknown> | null;
   decisionFallback?: Record<string, unknown> | null;
 }) {
+  const requirementLine=input.content.match(/^REQUIREMENTS_JSON:\s*(\[.*\])\s*$/m);
+  if(requirementLine) {
+    const items=JSON.parse(requirementLine[1]) as RequirementItem[]; validateRequirements(items);
+    const task=await loadTask(workspace,input.taskId);
+    if(task && (input.requirementVersion ?? task.requirementVersion ?? 1)===(task.requirementVersion||1)) {
+      const prior=task.requirementItems ?? [];
+      const merged=[...prior,...items.filter(item=>!prior.some(old=>old.id===item.id))];
+      if(merged.length!==prior.length) {
+        const updated=await updateTask({workspace,id:input.taskId,requirementItems:merged,requirementRevisionSummary:"Scout materialized source specification requirements"});
+        input.requirementVersion=updated.requirementVersion;
+      }
+    }
+  }
   const p = await ensureStateDirs(workspace);
   const evidenceId = `EVID-${randomUUID().slice(0, 8)}`;
   const createdAt = now();
@@ -747,6 +800,7 @@ export async function saveEvidencePack(workspace: string | undefined, input: {
     recommendedAction: input.recommendedAction || "unknown",
     coordinationRisk: input.coordinationRisk ?? null,
     decisionFallback: input.decisionFallback ?? null,
+    claims: parseEvidenceClaims(input.content),
   };
   await writeJson(path.join(p.evidence, `${evidenceId}.json`), value);
   if ((await loadTask(workspace, input.taskId))?.requirementVersion === value.requirementVersion) await updateTask({ workspace, id: input.taskId, latestEvidencePackId: evidenceId, ...(value.coordinationRisk?.requiresPlanning ? { planningRequired: true } : {}) });
@@ -769,7 +823,7 @@ export async function latestEvidencePackForTask(workspace: string | undefined, t
 export type GitOperationReceipt = {
   id: string;
   taskId?: string | null;
-  kind: "prepare_commit" | "commit" | "tag" | "push" | "history";
+  kind: "prepare_commit" | "commit" | "tag" | "push" | "history" | "pull_request";
   repo: string;
   createdAt: string;
   data: Record<string, unknown>;
@@ -827,7 +881,9 @@ export async function saveValidationPack(workspace: string | undefined, input: {
       status: "pass" | "deferred" | "fail";
       evidence: string;
       reason?: string | null;
+      deferralAuthority?: import("./intelligence.js").DeferralAuthority;
     }>;
+    requirements?: Array<{requirementId:string;status:"pass"|"deferred"|"fail";evidence:string;reason?:string;deferralAuthority?:import("./intelligence.js").DeferralAuthority}>;
   } | null;
 }) {
   const p = await ensureStateDirs(workspace);
@@ -924,7 +980,8 @@ export async function latestPremiumProbePackForTask(workspace: string | undefine
 }
 
 export async function saveRun(workspace: string | undefined, value: Record<string, unknown>) {
-  const p = await ensureStateDirs(workspace);
+  const p = statePaths(workspace);
+  await mkdir(p.runs,{recursive:true});
   const runId = String(value.runId || `run-${randomUUID()}`);
   const progress = await (await import("./progress.js")).completeRunProgress(workspace, value);
   const turn = (await import("./turns.js")).currentWorkTurn();
@@ -934,7 +991,8 @@ export async function saveRun(workspace: string | undefined, value: Record<strin
 
 
 export async function listRuns(workspace?: string) {
-  const p = await ensureStateDirs(workspace);
+  const p = statePaths(workspace);
+  await mkdir(p.runs,{recursive:true});
   const files = (await readdir(p.runs)).filter((f) => f.endsWith(".json")).sort();
   const runs: Record<string, any>[] = [];
   for (const file of files) {
@@ -953,7 +1011,7 @@ export async function sprintContext(workspace?: string) {
   const tasks = await listTasks(workspace);
   const active = tasks.filter((t) => t.status === "active" || t.status === "planned");
   const blocked = tasks.filter((t) => t.status === "blocked");
-  const completed = tasks.filter((t) => t.status === "completed").slice(-12);
+  const completed = tasks.filter((t) => ["completed", "completed_with_deferred_validation"].includes(t.status)).slice(-12);
   return {
     sprint: {
       id: sprint.id,
@@ -977,6 +1035,7 @@ export async function sprintContext(workspace?: string) {
       repo: t.repo,
       status: t.status,
       acceptanceCriteria: t.acceptanceCriteria,
+      requirementItems:t.requirementItems ?? [], workflowConstraints:t.workflowConstraints ?? {},
       requirementVersion: t.requirementVersion || 1,
       advisorAuthorization: t.advisorAuthorization || null,
       validationAuthorization: t.validationAuthorization || null,
