@@ -27,7 +27,7 @@ Planning modes:
 - delta: revise an existing PLAN after a user requirement/architecture correction. Preserve unaffected slices and explicitly name invalidated ones; do not reread/replan everything.
 
 End with EXACTLY ONE minified machine-readable line:
-PREMIUM_PROBE_JSON: {"decision":"cheap_slices|default_required|external_evidence_required|user_decision|stop","reason":"brief evidence-grounded reason","sourcePackId":"EVID-* or VALID-*","revisionOfPlanId":null,"implementationReady":false,"coordinationRisk":{"score":0,"reason":"why planning is or is not needed"},"openDecisions":[{"key":"stable-decision-key","category":"scope|workflow|architecture|validation|git|deployment|other","question":"one material ambiguity","options":["option A","option B"],"recommendation":"optional preferred option","reason":"why this must be decided","blockingSlices":["slice-key"]}],"externalEvidence":[{"key":"stable-evidence-key","question":"external behavior/fact that must be established","acceptableSources":["official docs","source code","bounded runtime experiment"],"reason":"why repo-local reasoning is insufficient","blockingSlices":["slice-key"]}],"slices":[{"key":"stable-short-key","goal":"bounded implementation goal","dependencies":["slice-key"],"allowedPaths":["repo-relative path"],"targetSymbols":["file:symbol"],"acceptanceCriteria":["deterministic criterion"],"doNotChange":["invariant"],"commitBucket":"optional semantic commit bucket","recommendedProfile":"cheap"}],"invalidatedSlices":["old-slice-key"],"unchangedSlices":["old-slice-key"],"defaultWork":{"targetSymbols":["file:symbol"],"ownedPaths":["repo-relative path"],"intendedSemanticChange":"precise semantic change","cheapLimitation":"why bounded cheap slices cannot safely implement it"}}
+PREMIUM_PROBE_JSON: {"decision":"cheap_slices|default_required|external_evidence_required|user_decision|stop","reason":"brief evidence-grounded reason","sourcePackId":"EVID-* or VALID-*","revisionOfPlanId":null,"implementationReady":false,"coordinationRisk":{"score":0,"reason":"why planning is or is not needed"},"openDecisions":[{"key":"stable-decision-key","category":"scope|workflow|architecture|validation|git|deployment|other","question":"one material ambiguity","options":["option A","option B"],"recommendation":"optional preferred option","reason":"why this must be decided","blockingSlices":["slice-key"]}],"externalEvidence":[{"key":"stable-evidence-key","question":"external behavior/fact that must be established","acceptableSources":["official docs","source code","bounded runtime experiment"],"reason":"why repo-local reasoning is insufficient","blockingSlices":["slice-key"]}],"slices":[{"key":"stable-short-key","goal":"bounded implementation goal","dependencies":["slice-key"],"allowedPaths":["repo-relative path"],"targetSymbols":["file:symbol"],"acceptanceCriteria":["deterministic criterion"],"doNotChange":["invariant"],"commitBucket":"optional semantic commit bucket","recommendedProfile":"cheap"}],"requirementCoverage":[{"criterionIndex":1,"disposition":"planned|decision|external_evidence|deferred","target":"slice-key|defaultWork|decision-key|evidence-key","reason":"required only when deferred"}],"invalidatedSlices":["old-slice-key"],"unchangedSlices":["old-slice-key"],"defaultWork":{"targetSymbols":["file:symbol"],"ownedPaths":["repo-relative path"],"intendedSemanticChange":"precise semantic change","cheapLimitation":"why bounded cheap slices cannot safely implement it"}}
 
 Rules:
 - openDecisions is an ARRAY and may contain zero, one, or many independent decisions.
@@ -40,6 +40,7 @@ Rules:
 - In delta mode revisionOfPlanId must name the prior PLAN-*; invalidatedSlices/unchangedSlices must describe the impact of the correction.
 - Every slice should be independently understandable by a cheap worker and should normally fit one cheap turn/rollover.
 - dependencies must express ordering instead of relying on prose.
+- Include requirementCoverage with exactly one entry for every durable acceptance criterion (1-based criterionIndex). Map each to planned work (target a slice key or "defaultWork"), an explicit blocking decision, explicit external evidence, or a deferred item with a concrete reason. Never omit a criterion because its source pack has only prose.
 - commitBucket should preserve an explicitly requested semantic commit partition when one exists.
 - Never recommend deep here. A later Validator/user decision may justify deep separately.
 `.trim();
@@ -95,7 +96,36 @@ export type PremiumProbePlan = {
     intendedSemanticChange: string;
     cheapLimitation: string;
   } | null;
+  requirementCoverage: Array<{ criterionIndex: number; disposition: "planned" | "decision" | "external_evidence" | "deferred"; target: string; reason: string }>;
 };
+
+export function validatePlanRequirementCoverage(plan: PremiumProbePlan | Record<string, any>, criteria: string[]) {
+  const issues: string[] = [];
+  const rows = Array.isArray((plan as any).requirementCoverage) ? (plan as any).requirementCoverage : [];
+  const validTargets = new Set<string>([
+    ...((plan as any).slices || []).map((slice: any) => String(slice.key)),
+    ...((plan as any).defaultWork ? ["defaultWork"] : []),
+    ...((plan as any).openDecisions || []).map((item: any) => String(item.key)),
+    ...((plan as any).externalEvidence || []).map((item: any) => String(item.key)),
+  ]);
+  const seen = new Set<number>();
+  for (const row of rows) {
+    const index = Number(row?.criterionIndex);
+    if (!Number.isInteger(index) || index < 1 || index > criteria.length) { issues.push(`invalid criterionIndex ${String(row?.criterionIndex)}`); continue; }
+    if (seen.has(index)) issues.push(`criterion ${index} is mapped more than once`);
+    seen.add(index);
+    const disposition = String(row?.disposition || "");
+    const target = String(row?.target || "");
+    if (!["planned", "decision", "external_evidence", "deferred"].includes(disposition)) issues.push(`criterion ${index} has invalid disposition`);
+    else if (disposition !== "deferred" && !validTargets.has(target)) issues.push(`criterion ${index} targets unknown PLAN item '${target || "(empty)"}'`);
+    else if (disposition === "planned" && target !== "defaultWork" && !((plan as any).slices || []).some((slice: any) => String(slice.key) === target)) issues.push(`criterion ${index} planned target must be a slice or defaultWork`);
+    else if (disposition === "decision" && !((plan as any).openDecisions || []).some((item: any) => String(item.key) === target)) issues.push(`criterion ${index} decision target is not an open decision`);
+    else if (disposition === "external_evidence" && !((plan as any).externalEvidence || []).some((item: any) => String(item.key) === target)) issues.push(`criterion ${index} evidence target is not an external-evidence item`);
+    if (disposition === "deferred" && !String(row?.reason || "").trim()) issues.push(`criterion ${index} deferred without a reason`);
+  }
+  for (let index = 1; index <= criteria.length; index++) if (!seen.has(index)) issues.push(`criterion ${index} has no PLAN coverage`);
+  return issues;
+}
 
 function strings(value: unknown, max = 24) {
   return Array.isArray(value)
@@ -180,6 +210,14 @@ export function parsePremiumProbePlan(content: string): PremiumProbePlan | null 
 
     const invalidatedSlices = strings(raw?.invalidatedSlices, 30);
     const unchangedSlices = strings(raw?.unchangedSlices, 30);
+    const requirementCoverage = Array.isArray(raw?.requirementCoverage)
+      ? raw.requirementCoverage.slice(0, 80).map((item: any) => ({
+          criterionIndex: Number(item?.criterionIndex),
+          disposition: String(item?.disposition || "") as "planned" | "decision" | "external_evidence" | "deferred",
+          target: String(item?.target || "").trim().slice(0, 160),
+          reason: String(item?.reason || "").trim().slice(0, 1200),
+        }))
+      : [];
 
     if (openDecisions.length && decision !== "user_decision") return null;
     if (decision === "user_decision" && !openDecisions.length) return null;
@@ -207,6 +245,7 @@ export function parsePremiumProbePlan(content: string): PremiumProbePlan | null 
       invalidatedSlices,
       unchangedSlices,
       defaultWork,
+      requirementCoverage,
     };
   } catch {
     return null;

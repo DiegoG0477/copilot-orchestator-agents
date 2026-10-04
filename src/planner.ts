@@ -11,3 +11,16 @@ export function plannerFallback(sourcePackId: string, requirementVersion: number
     preservedPlanId: priorPlan?.id ?? null, permittedTransitions: ["inspect_existing_evidence", "resolve_known_decisions", "gather_exact_missing_evidence"],
     forbiddenTransitions: ["automatic_default_implementation", "repeat_same_planner_envelope"] };
 }
+
+export function pendingPlanSliceValidation(task: any, planPack: any, workers: any[]) {
+  if (!task || !planPack || task.planRevisionRequired || Number(planPack.requirementVersion || 0) !== Number(task.requirementVersion || 1)) return null;
+  const slices = Array.isArray(planPack.plan?.slices) ? planPack.plan.slices : [];
+  const completed = Array.isArray(task.completedPlanSlices) ? task.completedPlanSlices : [];
+  const latest = [...workers]
+    .filter((worker) => worker.role === "implementation" && worker.taskId === task.id && worker.planId === planPack.id &&
+      worker.planSliceKey && slices.some((slice: any) => slice.key === worker.planSliceKey))
+    .sort((a, b) => Date.parse(b.updatedAt || "") - Date.parse(a.updatedAt || ""))[0];
+  if (!latest || latest.status === "running" || latest.status === "failed" ||
+      completed.some((item: any) => item.planId === planPack.id && item.sliceKey === latest.planSliceKey)) return null;
+  return latest;
+}

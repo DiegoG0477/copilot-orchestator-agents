@@ -1,4 +1,57 @@
+import { createHash } from "node:crypto";
+import { saveArtifact } from "./artifacts.js";
+import { recordDiagnosticEvent } from "./diagnostics.js";
+
 type AnyRecord = Record<string, any>;
+
+type TelemetryContext = { workspace?: string; taskId?: string; sessionId?: string; requirementVersion?: number };
+
+function redact(value: unknown): unknown {
+  if (Array.isArray(value)) return value.slice(0, 40).map(redact);
+  if (value && typeof value === "object") {
+    const output: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value as Record<string, unknown>).slice(0, 80)) {
+      if (/(?:token|secret|password|passwd|authorization|api.?key|credential)/i.test(key)) output[key] = "[REDACTED]";
+      else if (/(?:content|oldText|newText|patch|diff)/i.test(key) && typeof item === "string") output[key] = `[OMITTED length=${item.length} sha256=${createHash("sha256").update(item).digest("hex")}]`;
+      else output[key] = redact(item);
+    }
+    return output;
+  }
+  if (typeof value !== "string") return value;
+  return value.slice(0, 2400)
+    .replace(/(https?:\/\/)([^\s/@]+(?::[^\s/@]*)?)@/gi, "$1[REDACTED]@")
+    .replace(/\bBearer\s+[^\s,;]+/gi, "Bearer [REDACTED]")
+    .replace(/\b(?:gh[pousr]_[A-Za-z0-9_]{12,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{16,})\b/g, "[REDACTED]")
+    .replace(/((?:token|secret|password|api[_-]?key|authorization)\s*[=:]\s*)[^\s,;]+/gi, "$1[REDACTED]")
+    .replace(/((?:--)?(?:token|secret|password|api[_-]?key)\s+)[^\s,;]+/gi, "$1[REDACTED]");
+}
+
+function resultExitCode(value: any): number | null {
+  if (typeof value?.exitCode === "number" && Number.isFinite(value.exitCode)) return value.exitCode;
+  if (value?.structuredContent) return resultExitCode(value.structuredContent);
+  if (Array.isArray(value?.content)) {
+    for (const item of value.content) {
+      const found = resultExitCode(item?.text ?? item);
+      if (found != null) return found;
+    }
+  }
+  if (typeof value === "string") {
+    try { return resultExitCode(JSON.parse(value)); } catch { return null; }
+  }
+  return null;
+}
+
+export function classifyToolFailure(toolName: string, eventData: any) {
+  const text = JSON.stringify({ error: eventData?.error ?? null, message: eventData?.message ?? null, result: eventData?.result ?? null });
+  const timedOut = /timed?\s*out|timeout|ETIMEDOUT/i.test(text) || eventData?.result?.timedOut === true;
+  if (toolName === "validator_exec") {
+    const exitCode = resultExitCode(eventData?.result);
+    return { timedOut, exitCode, classification: exitCode == null ? "infrastructure" : "validation" } as const;
+  }
+  if (timedOut) return { timedOut: true, exitCode: null, classification: "infrastructure" } as const;
+  if (["source_edit", "edit", "apply_patch", "docs_write_file"].includes(toolName)) return { timedOut: false, exitCode: null, classification: "edit" } as const;
+  return { timedOut: false, exitCode: null, classification: "infrastructure" } as const;
+}
 
 type UsageSnapshot = {
   observed?: boolean;
@@ -69,11 +122,12 @@ function diffUsage(before: UsageSnapshot, after: UsageSnapshot) {
   };
 }
 
-export function attachTurnTelemetry(session: any) {
+export function attachTurnTelemetry(session: any, context: TelemetryContext = {}) {
   const startedAtMs = Date.now();
   let timeToFirstSuccessfulEditMs: number | null = null;
   let outputCharacters = 0;
-  const toolStarts = new Map<string, { name: string; at: number }>();
+  const toolStarts = new Map<string, { name: string; at: number; args: unknown }>();
+  const pendingFailureArtifacts: Promise<unknown>[] = [];
   const modelCallsByModel: Record<string, number> = {};
   const toolCallsByName: Record<string, number> = {};
   const toolFailuresByName: Record<string, number> = {};
@@ -98,6 +152,7 @@ export function attachTurnTelemetry(session: any) {
     toolInfrastructureFailures: 0,
     editFailures: 0,
     toolTimeouts: 0,
+    circuitBreakerTriggered: false,
     maxContextTokens: 0,
     contextTokenLimit: 0,
     maxContextUtilizationPct: 0,
@@ -134,7 +189,7 @@ export function attachTurnTelemetry(session: any) {
     const toolName = String(d.toolName || d.mcpToolName || "unknown");
     live.toolCalls += 1;
     addRecord(toolCallsByName, toolName);
-    if (toolCallId) toolStarts.set(toolCallId, { name: toolName, at: Date.now() });
+    if (toolCallId) toolStarts.set(toolCallId, { name: toolName, at: Date.now(), args: d.arguments ?? d.toolArgs ?? d.input ?? null });
   });
 
   session.on("tool.execution_complete", (event: any) => {
@@ -144,20 +199,52 @@ export function attachTurnTelemetry(session: any) {
     const toolName = started?.name || "unknown";
     if (d.result != null) outputCharacters += JSON.stringify(d.result).length;
     if (d.success && ["source_edit", "edit", "apply_patch", "docs_write_file"].includes(toolName) && timeToFirstSuccessfulEditMs == null) timeToFirstSuccessfulEditMs = Date.now() - startedAtMs;
-    if (d.success) live.toolSuccesses += 1;
+    const completedExitCode = toolName === "validator_exec" ? resultExitCode(d.result) : null;
+    if (d.success) {
+      live.toolSuccesses += 1;
+      if (toolName === "validator_exec" && completedExitCode != null && completedExitCode !== 0) live.validationCheckFailures += 1;
+    }
     else {
       live.toolFailures += 1;
       addRecord(toolFailuresByName, toolName);
-      const failureText = JSON.stringify({
-        error: d.error ?? null,
-        message: d.message ?? null,
-        result: d.result ?? null,
-      });
-      const timedOut = /timed?\s*out|timeout|ETIMEDOUT/i.test(failureText) || d?.result?.timedOut === true;
-      if (timedOut) live.toolTimeouts += 1;
-      else if (toolName === "validator_exec") live.validationCheckFailures += 1;
-      else if (["source_edit", "edit", "apply_patch", "docs_write_file"].includes(toolName)) live.editFailures += 1;
-      else live.toolInfrastructureFailures += 1;
+      const failure = classifyToolFailure(toolName, d);
+      if (failure.timedOut) live.toolTimeouts += 1;
+      if (failure.classification === "validation") live.validationCheckFailures += 1;
+      else if (failure.classification === "edit") live.editFailures += 1;
+      else {
+        live.toolInfrastructureFailures += 1;
+        if (live.toolInfrastructureFailures >= 3 && !live.circuitBreakerTriggered) {
+          live.circuitBreakerTriggered = true;
+          recordDiagnosticEvent("worker.tool_health.circuit_breaker.open", {
+            taskId: context.taskId ?? null,
+            sessionId: context.sessionId || session.sessionId || null,
+            infrastructureFailures: live.toolInfrastructureFailures,
+            triggeringTool: toolName,
+          });
+          try { Promise.resolve(session.abort()).catch(() => {}); } catch {}
+        }
+      }
+      const errorValue = d.error ?? d.message ?? d.result?.error ?? d.result?.stderr ?? d.result ?? "Tool execution failed";
+      const errorText = String(typeof errorValue === "string" ? errorValue : JSON.stringify(errorValue));
+      const stack = String(d.error?.stack ?? d.result?.stack ?? "");
+      pendingFailureArtifacts.push(saveArtifact(context.workspace, "TOOL_FAILURE_ARTIFACT", {
+        tool: toolName,
+        invocationId: toolCallId || null,
+        taskId: context.taskId ?? null,
+        sessionId: context.sessionId || session.sessionId || null,
+        requirementVersion: context.requirementVersion ?? null,
+        capabilityVersion: 1,
+        phase: "tool_execution",
+        classification: failure.classification,
+        errorCode: d.error?.code ?? d.result?.code ?? null,
+        message: redact(errorText),
+        stackHash: stack ? createHash("sha256").update(stack).digest("hex") : null,
+        sanitizedArgs: redact(started?.args ?? null),
+        exitCode: failure.exitCode,
+        startedAt: started ? new Date(started.at).toISOString() : null,
+        failedAt: new Date().toISOString(),
+      }, { taskId: context.taskId ?? null, sessionId: context.sessionId || session.sessionId || null, requirementVersion: context.requirementVersion ?? null, tool: toolName })
+        .catch(() => null));
     }
     if (started) {
       addRecord(toolDurationMsByName, toolName, Math.max(0, Date.now() - started.at));
@@ -199,6 +286,8 @@ export function attachTurnTelemetry(session: any) {
         toolInfrastructureFailures: live.toolInfrastructureFailures,
         editFailures: live.editFailures,
         toolTimeouts: live.toolTimeouts,
+        infrastructureFailuresInTurn: live.toolInfrastructureFailures,
+        circuitBreakerTriggered: live.circuitBreakerTriggered,
         inputTokens: live.inputTokens,
         outputTokens: live.outputTokens,
         reasoningTokens: live.reasoningTokens,
@@ -258,6 +347,7 @@ export function attachTurnTelemetry(session: any) {
         },
       };
     },
+    async flushFailures() { await Promise.allSettled(pendingFailureArtifacts); },
   };
 }
 
