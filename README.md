@@ -3,6 +3,12 @@
 
 A technology-agnostic MCP control plane for delegating coding work from a lightweight supervisor (Antigravity or Codex) to autonomous GitHub Copilot workers.
 
+## V6 / 1.6.0 — Adaptive Capability Layer
+
+El runtime selecciona capacidades por intención, rol, framework y archivos antes de cargar sus bodies. Incluye `code_search` con rg/AST/CodeGraph, debugging con reproducción y gate de tres fixes, claims ligados a procesos frescos, prompts/cápsulas canónicos y masking con métricas. La capa UI conserva un único driver, referencias DESIGN.md/imagen, reglas React por categoría y auditoría de Validator. El Skill Workbench compara runs WITH/WITHOUT y exige evaluación y aprobación humana para promoción.
+
+La guía de API, mantenimiento, licencias, límites visuales y matriz de los 16 DoD está en [docs/v6.md](docs/v6.md). `npm test` incluye V6, `npm run benchmark:v6` produce el benchmark local y `npm run vendor:update -- <id> <commit>` sólo prepara un diff revisable de upstream. Las cifras de tokens locales son estimaciones; no se presentan como créditos o calidad de modelos observados.
+
 ## V5-alpha.2 / 1.5.2 — segunda revisión de seguridad y ejecución
 
 Cierra wrappers genéricos de comandos y DEC stale. Source es readonly en exec; `source_edit` publica bytes completos con SHA previo. Los builds pueden usar outputDirs privados descartables y cachés por tarea, manteniendo planningRequired tras revisiones locales y artefactos aislados por task. Reutilización de hashes con metadata completa y mediciones del sandbox/capture. [Cobertura y límites de la segunda revisión](docs/V5_ALPHA2_REVIEW.md).

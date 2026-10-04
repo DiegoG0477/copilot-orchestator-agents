@@ -3,7 +3,18 @@ name: orchestrate
 description: Delega una tarea de ingeniería a Copilot workers y mantiene memoria durable del sprint.
 ---
 
-## V5.0.2 — execution intelligence (prioridad vigente)
+## V6 — Adaptive Capability Layer (extiende V5.0.2)
+
+- Default `capabilityMode="auto"`; el runtime resuelve intent/role/framework/files antes de leer bodies. Usa `capability_route`/`capability_explain` si necesitas conocer la selección; no hagas discovery cargando todas las skills. `set_capabilities` persiste manual/off y preferencias; `spawn_worker` acepta `capabilities`, `capabilityMode` y el alias anterior `plugins`.
+- `code_search(auto)` ofrece texto/AST/graph acotado, sin shell ni crear índices. Si hay índice CodeGraph y la pregunta es sobre dependencias/callers, conserva esa evidencia; para búsquedas lexicales/estructurales usa el engine indicado. Resultados grandes vuelven como artifact y se leen por páginas.
+- Bugs requieren `DEBUG_PACK` y reproducción con PROCESS_RESULT, inspección Git reciente y una hipótesis con test acotado antes de edición no determinística. Usa `debug_record` con artifacts de la versión actual. Tras tres fixes fallidos, `run_sparse_supervision(role="critic")` puede diagnosticar arquitectura; registra su `adviceArtifactId` antes de otra edición. No reinicies attempts ni atribuyas causa confirmada sin evidencia.
+- Claims de tests/builds/fix necesitan procesos exitosos sobre el source actual; el runtime rechaza evidencia vieja o un comando distinto. Si sólo inspeccionaste código, califica static-only/unverified.
+- UI recibe `ui-core`; React sólo categorías relevantes; Web Design Guidelines es para Validator/reviewer. No actives taste en cambios triviales. Dirección explícita vigente > referencia visual aceptada > DESIGN.md del repo > driver genérico. `gpt-taste` requiere scope creativo explícito. Brainstorming sólo para greenfield/comportamiento no definido o exploración explícita, nunca como trámite de un ticket claro. TDD requiere tests permitidos y harness existente.
+- `design_profile`, `design_catalog`/`design_select`, `theme_catalog` y `visual_spec` ofrecen referencias opt-in. `visual_compare` exige PNGs reales y conserva hashes/métricas; no implica ejecución de browser. Sin vision/render/comparación, registra DEFERRED_VISUAL y no claims de fidelidad.
+- Prefix/capsule/dynamic hashes, budgets, masking y context health están en telemetría. Tras compaction/recovery usa autoridad durable vigente, no el resumen anterior. Un mismo estado reconocido usa CAPSULE_DELTA; no expandas permisos al refrescar contexto.
+- `skill_candidate` crea drafts deshabilitados; `skill_configure_eval` habilita ensayos WITH aislados, `skill_benchmark` compara telemetría nativa/holdout y `skill_promote` exige benchmark y DEC humana exacta. No auto-promuevas ni cambies el catálogo global. Workers no descargan instrucciones upstream; sólo el updater explícito del maintainer genera propuestas revisables.
+
+## V5.0.2 — execution intelligence
 
 0. Antes de `project_context`, clasifica la petición con criterio local o `execution_mode`.
    - `ADHOC_UTILITY` / `ARTIFACT_TRANSFORM`: usa `begin_supervisor_turn(executionMode=..., workspaceRoot=ruta_absoluta, client=..., requestId=...)`, conserva su `workspace`/`turnToken` y ejecuta `utility_run`. No crees sprint, tarea, baseline, Scout o PLAN. `csvSplit` tiene fast path determinista sin modelo; otras transformaciones usan una sola lane cheap con inputs/outputs explícitos y Python aislado. Verifica con `utility_validate`.
