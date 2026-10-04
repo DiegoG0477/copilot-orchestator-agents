@@ -16,7 +16,8 @@
   "conflicts": [],
   "requires": [],
   "triggers": {
-    "intents": [
+    "intents": [],
+    "signals": [
       "repo-design-md"
     ]
   },

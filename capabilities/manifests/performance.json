@@ -21,7 +21,11 @@
   "requires": [],
   "triggers": {
     "intents": [
-      "explicit-performance"
+      "performance",
+      "slow",
+      "latency",
+      "bundle",
+      "lento"
     ]
   },
   "phases": [

@@ -24,8 +24,9 @@
     "ui-core"
   ],
   "triggers": {
-    "intents": [
-      "ui-validation"
+    "intents": [],
+    "signals": [
+      "ui-audit"
     ]
   },
   "phases": [

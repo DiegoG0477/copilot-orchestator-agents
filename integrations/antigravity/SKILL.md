@@ -3,7 +3,7 @@ name: orchestrate
 description: Delega una tarea de ingeniería a Copilot workers y mantiene memoria durable del sprint.
 ---
 
-## V6 — Adaptive Capability Layer (extiende V5.0.2)
+## V6.0.1 — Adaptive Capability Layer (extiende V5.0.2)
 
 - Default `capabilityMode="auto"`; el runtime resuelve intent/role/framework/files antes de leer bodies. Usa `capability_route`/`capability_explain` si necesitas conocer la selección; no hagas discovery cargando todas las skills. `set_capabilities` persiste manual/off y preferencias; `spawn_worker` acepta `capabilities`, `capabilityMode` y el alias anterior `plugins`.
 - `code_search(auto)` ofrece texto/AST/graph acotado, sin shell ni crear índices. Si hay índice CodeGraph y la pregunta es sobre dependencias/callers, conserva esa evidencia; para búsquedas lexicales/estructurales usa el engine indicado. Resultados grandes vuelven como artifact y se leen por páginas.
@@ -13,6 +13,10 @@ description: Delega una tarea de ingeniería a Copilot workers y mantiene memori
 - `design_profile`, `design_catalog`/`design_select`, `theme_catalog` y `visual_spec` ofrecen referencias opt-in. `visual_compare` exige PNGs reales y conserva hashes/métricas; no implica ejecución de browser. Sin vision/render/comparación, registra DEFERRED_VISUAL y no claims de fidelidad.
 - Prefix/capsule/dynamic hashes, budgets, masking y context health están en telemetría. Tras compaction/recovery usa autoridad durable vigente, no el resumen anterior. Un mismo estado reconocido usa CAPSULE_DELTA; no expandas permisos al refrescar contexto.
 - `skill_candidate` crea drafts deshabilitados; `skill_configure_eval` habilita ensayos WITH aislados, `skill_benchmark` compara telemetría nativa/holdout y `skill_promote` exige benchmark y DEC humana exacta. No auto-promuevas ni cambies el catálogo global. Workers no descargan instrucciones upstream; sólo el updater explícito del maintainer genera propuestas revisables.
+
+- V6.0.1: `frontend-quality` es el driver `openai-frontend` por defecto para UI creativa nueva; es exclusivo de Taste/GPT-Taste. Taste se elige explícitamente o para creación premium/editorial. `capability_explain` expone scores/triggers/skips y `enforcedBuiltins`, incluso en off. Un score heurístico no demuestra calidad ni concede autoridad.
+- Sin tests/builds permitidos, `EXECUTION_POLICY_LIMIT` sustituye la reproducción ejecutable, no el contrato de BLOCKER_PACK. Antes del fix conserva SOURCE_INSPECTION actual de `repo_read.evidenceArtifactId`, inspección Git, una hipótesis/test estático acotado y observaciones de componentes relevantes; reporta static-only/unverified.
+- Las promociones de skills se acumulan por repo con decisiones individuales. IDs/aliases del catálogo son reservados; bodies custom grandes se artifactizan y se leen por páginas igual que upstream. `systematic-debugging` resuelve a `debug-pack`.
 
 ## V5.0.2 — execution intelligence
 

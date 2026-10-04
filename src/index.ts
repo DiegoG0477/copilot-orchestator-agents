@@ -1,3 +1,4 @@
+import {PACKAGE_VERSION} from './version.js';
 import {benchmarkCaseSignature} from './capability-evals.js';
 import { adaptiveContext, registerAdaptiveTools, makeCapabilityResourceTool } from './adaptive.js';
 import { makeCodeSearchTool } from './code-search.js';
@@ -410,7 +411,9 @@ function workerSessionTools(
     await source();
     if(tool.name === "artifact_read")args[0]={...args[0],limit:Math.min(args[0]?.limit??2000,3000)};
     const beforeProcessHash=taskId&&["worker_exec","validator_exec"].includes(tool.name)?await sourceFingerprint(repo):null;
+    const beforeReadHash=taskId&&tool.name==="repo_read"&&args[0].operation==="read"?await sourceFingerprint(repo):null;
     const result = await tool.handler(...args);
+    if(beforeReadHash&&taskId){const afterReadHash=await sourceFingerprint(repo);const receipt=await saveArtifact(workspace,"SOURCE_INSPECTION",{path:args[0].path,result,sourceHash:beforeReadHash===afterReadHash?afterReadHash:null},{taskId,sessionId,requirementVersion});if(result&&typeof result==='object')result.evidenceArtifactId=receipt.artifactId;}
     if (taskId && ["worker_exec", "validator_exec"].includes(tool.name)) {
       const task = await loadTask(workspace, taskId);
       const afterProcessHash=await sourceFingerprint(repo);
@@ -669,15 +672,17 @@ async function sendWorkerTurn(
   if(activeTask?.repo) {
     const role = activeWorker?.role || "implementation";
     const capsule = await compileTaskCapsule(options.workspace,activeTask.id,role as any,activeWorker?.planSliceKey);
-    const adaptive = await adaptiveContext(options.workspace,activeTask,role,[...(capsule.changedFiles??[]),...(capsule.currentSlice?.allowedPaths??[])],activeWorker?.plugins??[]);
     const split=prompt.indexOf("\nTASK_CAPSULE\n");
     const contracts=split>=0?prompt.slice(0,split):`Follow the bounded ${role} tool authority and structured output contract.`;
+    const budget=sessionContextBudgets.get(sessionId)??new ContextBudgetManager();sessionContextBudgets.set(sessionId,budget);
+    const remainingPolicyChars=Math.max(0,Math.floor(budget.tokenLimit*budget.budget.systemAndPolicyPct/100)*4-contracts.length-1500);
+    const adaptive=await adaptiveContext(options.workspace,activeTask,role,[...(capsule.changedFiles??[]),...(capsule.currentSlice?.allowedPaths??[])],activeWorker?.plugins??[],remainingPolicyChars);
     let dynamic=split>=0?prompt.slice(split+14).replace(/^[^\n]*\n/,""):prompt;
     dynamic=dynamic.replace(/ENGINEERING PLUGINS[\s\S]*?(?=SUPPORT ROOTS)/,"");
     const frame=promptFrame(role,contracts,adaptive.sections,capsule,dynamic,sessionPromptFrames.get(sessionId)?.acknowledged?sessionPromptFrames.get(sessionId)?.capsuleHash:undefined);
     prompt=frame.prompt;
     sessionPromptFrames.set(sessionId,{stablePrefixHash:frame.stablePrefixHash,capsuleHash:frame.capsuleHash,dynamicSectionHash:frame.dynamicSectionHash,continuationDelta:frame.continuationDelta,acknowledged:false});
-    const budget=sessionContextBudgets.get(sessionId)??new ContextBudgetManager();sessionContextBudgets.set(sessionId,budget);Object.assign(budget.used,{stablePromptTokens:frame.stablePromptTokens,capsuleTokens:frame.capsuleTokens,historyTokens:frame.historyTokens});
+    budget.accountPrompt(frame);
     await saveRun(options.workspace,{kind:"adaptive.context",sessionId,taskId:activeTask.id,role,requirementVersion:activeTask.requirementVersion||1,caseSignature:benchmarkCaseSignature(activeTask),sourceBeforeHash:await sourceFingerprint(activeTask.repo),route:adaptive.route,promptFrame:sessionPromptFrames.get(sessionId),health:contextHealth({tokens:frame.stablePromptTokens+frame.capsuleTokens+frame.historyTokens,progress:1})});
   }
 
@@ -1125,7 +1130,7 @@ const userActionSchema=z.object({kind:z.literal("USER_ACTION_REQUIRED"),reason:z
 export function buildServer(runtime: { getClient?: () => Promise<CopilotClient> } = {}) {
   const getClient = runtime.getClient ?? productionGetClient;
   const server = new McpServer(
-    { name: "copilot-workers", version: "1.6.0" },
+    { name: "copilot-workers", version: PACKAGE_VERSION },
     {
       instructions: `
 Technology-agnostic control plane. The supervisor manages sprint memory and delegates implementation to Copilot worker sessions.
@@ -5613,7 +5618,7 @@ export function startStdioServer() {
   void stdioHandle;
   const startupRepo = process.env.ORCHESTRATOR_REPO || null;
   const startupContextRoot = process.env.ORCHESTRATOR_CONTEXT_ROOT || process.env.ORCHESTRATOR_LAUNCH_CWD || process.cwd();
-  console.error(`copilot-workers MCP v1.6.0 ready; instance=${MCP_INSTANCE_ID}; repo=${startupRepo || "(unselected)"}; contextRoot=${startupContextRoot}; workspace=${resolveWorkspace()}; models=${modelProfilesPath()}`);
+  console.error(`copilot-workers MCP v${PACKAGE_VERSION} ready; instance=${MCP_INSTANCE_ID}; repo=${startupRepo || "(unselected)"}; contextRoot=${startupContextRoot}; workspace=${resolveWorkspace()}; models=${modelProfilesPath()}`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

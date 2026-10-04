@@ -6,9 +6,12 @@
     "validator",
     "scout",
     "planner",
-    "reviewer"
+    "reviewer",
+    "writer",
+    "critic",
+    "advisor"
   ],
-  "autoApply": "high-confidence",
+  "autoApply": "always",
   "priority": 5,
   "contextCost": "tiny",
   "version": "1.0.0",
@@ -16,15 +19,16 @@
   "conflicts": [],
   "requires": [],
   "triggers": {
-    "intents": [
-      "context-heavy"
-    ]
+    "intents": []
   },
   "phases": [
     "implementation",
     "validator",
     "scout",
     "planner",
-    "reviewer"
+    "reviewer",
+    "writer",
+    "critic",
+    "advisor"
   ]
 }

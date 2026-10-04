@@ -24,11 +24,15 @@ export type UserActionRequired = {
 
 export function classifyExecution(request: string, constraints: WorkflowConstraints = {}, requestedMode?: ExecutionMode) {
   const text = request.toLowerCase();
-  const negatedRepo = constraints.repoRequired === false || /(?:no (?:necesito|necesita|requiere|es necesario)(?: un)? (?:repo|repositorio|proyecto)|without (?:a )?(?:repo|project)|no (?:repo|project) needed)/i.test(text);
+  const engineering = /\b(?:functions?|funci[oó]n(?:es)?|classes|class|clase|endpoints?|services?|servicios?|repositor(?:y|ies|io)|refactor\w*|implement\w*|source(?: code)?|c[oó]digo|tests?|pruebas?|migration|migraci[oó]n|packages?|modules?|m[oó]dulos?|bugs?|compiler|compilador|stacktrace|parser|corrige|fix)\b/i.test(text);
+  // A negated *new* project does not negate engineering in an existing repo.
+  const textualNoRepo = /(?:no (?:necesito|necesita|requiere|es necesario)(?: un)? (?:repo\b|repositorio\b|proyecto\b)(?!\s+(?:nuevo|nueva))|without (?:a )?(?:repo|project)(?!\s+new)|no (?:repo|project) needed)/i.test(text);
+  const negatedRepo = constraints.repoRequired === false || (textualNoRepo && !engineering);
   let executionMode: ExecutionMode = requestedMode ?? "REPO_ENGINEERING";
   if (negatedRepo) executionMode = "ADHOC_UTILITY";
   else if (!requestedMode) {
-    if (/\b(csv|json|pdf|txt|archive|zip)\b/.test(text) && /(?:separa|convert|transform|split|merge|extract|agrupa|group)/.test(text)) executionMode = "ARTIFACT_TRANSFORM";
+    if (engineering) executionMode = "REPO_ENGINEERING";
+    else if (/\b(csv|json|pdf|txt|archive|zip)\b/.test(text) && /(?:separa|convert|transform|split|merge|extract|agrupa|group)/.test(text)) executionMode = "ARTIFACT_TRANSFORM";
     else if (/^(?:analiza|explica|resume|summari[sz]e|explain|analyze)\b/.test(text) && !/(?:implement|modifica|fix|corrige|ejecuta|run|build|test)/.test(text)) executionMode = "ANALYSIS_ONLY";
     else if (/(?:renombra|rename|organiza archivos|bulk files|split files)/.test(text)) executionMode = "ADHOC_UTILITY";
   }

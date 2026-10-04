@@ -16,7 +16,10 @@
     "sha256": "9273de02827b29534be28fb2b37154c1571ac38b4e20d3ef5482b7e22af67394",
     "importedAt": "2026-10-04T06:57:36.707352+00:00"
   },
-  "conflicts": [],
+  "conflicts": [
+    "taste",
+    "gpt-taste"
+  ],
   "version": "1.0.0",
   "description": "frontend quality",
   "requires": [
@@ -24,11 +27,15 @@
   ],
   "triggers": {
     "intents": [
-      "new-frontend",
-      "redesign-ui"
+      "new frontend",
+      "redesign ui"
+    ],
+    "signals": [
+      "creative-ui"
     ]
   },
   "phases": [
     "implementation"
-  ]
+  ],
+  "designDriver": "openai-frontend"
 }

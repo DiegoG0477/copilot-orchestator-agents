@@ -19,8 +19,11 @@
   "conflicts": [],
   "triggers": {
     "intents": [
-      "greenfield-unspecified-behavior",
-      "architecture-exploration"
+      "greenfield",
+      "unspecified behavior",
+      "explore architecture",
+      "architecture design request",
+      "comportamiento no definido"
     ]
   }
 }

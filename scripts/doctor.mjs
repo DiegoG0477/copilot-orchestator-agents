@@ -20,6 +20,8 @@ const checks = [
   ["Codex profile", path.join(home, ".codex", "orchestrator.config.toml")],
   ["Codex skill", path.join(home, ".codex", "skills", "orchestrate", "SKILL.md")],
 ];
+const {version} = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+console.log(`Copilot Orchestrator: ${version}`);
 console.log(`Node: ${process.version}`);
 try{const {vendorStatus}=await import('../dist/capability-registry.js');const {rgPath}=await import('@vscode/ripgrep');console.log(`[OK] V6 pinned search binary: ${rgPath}`);for(const entry of vendorStatus())console.log(`[${entry.status==='verified'?'OK':'INVALID'}] Capability ${entry.id}: ${entry.source.commit}`);}catch(error){console.log(`[MISSING] V6 adaptive build/dependency: ${String(error)}`);}
 try {

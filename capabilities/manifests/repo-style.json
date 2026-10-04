@@ -20,8 +20,9 @@
   "conflicts": [],
   "requires": [],
   "triggers": {
-    "intents": [
-      "explicit-repo-style"
+    "intents": [],
+    "signals": [
+      "has-code-profile"
     ]
   },
   "phases": [

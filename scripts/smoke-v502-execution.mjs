@@ -58,6 +58,16 @@ if (process.argv.includes('--serve')) {
         return {data:{content:'Failed reads preserved.'}};
       }
       if(prompt.includes('V6_CLAIM_WITHOUT_EVIDENCE'))return {data:{content:'Tests passed.'}};
+      if(prompt.includes('V601_POLICY_FIXTURE')) {
+        const capsule=JSON.parse(prompt.split('CURRENT DURABLE TASK\n')[1].split('\n')[0]);
+        const {artifactId,taskId,requirementVersion,...pack}=capsule.debugPack;assert.equal(pack.reproduction.status,'blocked');
+        const read=await use('repo_read',{operation:'read',path:'debug-value.js',maxLines:30});assert.ok(read.evidenceArtifactId);
+        await assert.rejects(use('source_edit',{path:'debug-value.js',content:'module.exports = 1;',expectedHash:read.sha256}),/DEBUG_SOURCE_EVIDENCE_REQUIRED/);
+        const history=await use('git_inspect',{operation:'log',maxLines:20});
+        await use('debug_record',{...pack,phase:'HYPOTHESIS',observations:[{artifactId:read.evidenceArtifactId,boundary:'config'}],recentChangesChecked:true,recentChangesEvidenceId:history.artifactId,hypotheses:[{id:'static-h1',statement:'export disagrees with assertion',status:'active',evidence:[read.evidenceArtifactId],boundedTest:'static inspection of export/assertion only; execution prohibited'}]});
+        await use('source_edit',{path:'debug-value.js',content:'module.exports = 1;',expectedHash:read.sha256});
+        return {data:{content:'Bug fixed: static-only, unverified; user policy prohibits runtime verification.'}};
+      }
       if(prompt.includes('V6_DEBUG_FIXTURE')) {
         const capsule=JSON.parse(prompt.split('CURRENT DURABLE TASK\n')[1].split('\n')[0]);
         const {artifactId,taskId,requirementVersion,...pack}=capsule.debugPack;assert.equal(pack.phase,'OBSERVE');
@@ -191,8 +201,12 @@ try {
       const packs=await listArtifacts(workspace,'DEBUG_PACK',debug.id);assert.ok(packs.some(p=>p.payload.reproduction.status==='reproduced'));if(three)assert.ok(packs.some(p=>p.payload.fixAttempts===3&&p.payload.phase==='ARCHITECTURE_REVIEW'));
       const run=(await listRuns(workspace)).find(r=>r.runId===result.runId);assert.ok(run.telemetry.context.promptFrame.stablePrefixHash);assert.ok(run.telemetry.context.categories.retrievalTokens>0);
     }
+    const limited=await createTask({workspace,repo,title:'policy-limited debug',goal:'debug regression with static-only policy',objectiveKey:'v601-policy',status:'active',executionPolicy:{runTests:false,runBuild:false,editProduction:true,editTests:false,commit:false,updatedAt:new Date().toISOString()}});
+    await saveEvidencePack(workspace,{taskId:limited.id,sessionId:'scout',model:'fixture',profile:'scout',content:'bounded static export/assertion',recommendedAction:'default'});
+    const staticFix=await call('spawn_worker',{workspace,taskId:limited.id,task:'V601_POLICY_FIXTURE',profile:'cheap'});assert.match(staticFix.result,/static-only, unverified/);
+    assert.equal((await listArtifacts(workspace,'BLOCKER_PACK',limited.id)).length,0);assert.equal((await listArtifacts(workspace,'PROCESS_RESULT',limited.id)).length,0);assert.ok((await listArtifacts(workspace,'SOURCE_INSPECTION',limited.id)).length>0);
     const claim=await createTask({workspace,repo,title:'unverified claim',goal:'add an export',objectiveKey:'v6-claim',status:'active'});await saveEvidencePack(workspace,{taskId:claim.id,sessionId:'scout',model:'fixture',profile:'scout',content:'bounded',recommendedAction:'default'});assert.match(await call('spawn_worker',{workspace,taskId:claim.id,task:'V6_CLAIM_WITHOUT_EVIDENCE',profile:'cheap'},true),/COMPLETION_CLAIM_GUARD/);
-    const routed=await call('capability_route',{intent:'create new landing page',role:'implementation',frameworks:['next']});assert.equal(routed.modelCalls,0);assert.equal(routed.designDriver,'taste');const search=await call('code_search',{workspace,taskId:claim.id,query:'module.exports'});assert.equal(search.engine,'text');
+    const routed=await call('capability_route',{intent:'create new landing page',role:'implementation',frameworks:['next']});assert.equal(routed.modelCalls,0);assert.equal(routed.designDriver,'openai-frontend');const search=await call('code_search',{workspace,taskId:claim.id,query:'module.exports'});assert.equal(search.engine,'text');
     console.log('V6 MCP runtime: real failed reproduction -> hypothesis -> source CAS -> successful verification; three failed fix cycles reject fourth edit; missing evidence claim rejected; native context telemetry recorded.');
   }
   const infra=await createTask({workspace,repo,title:'infra failures',goal:'recover reads',objectiveKey:'infra',status:'active'});await saveEvidencePack(workspace,{taskId:infra.id,sessionId:'scout',model:'fixture',profile:'scout',content:'localized',recommendedAction:'default'});

@@ -23,7 +23,8 @@
     "ui-core"
   ],
   "triggers": {
-    "intents": [
+    "intents": [],
+    "signals": [
       "accepted-visual-reference"
     ]
   },

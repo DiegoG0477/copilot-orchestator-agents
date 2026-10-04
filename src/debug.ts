@@ -1,3 +1,4 @@
+import {assertBlocker} from './intelligence.js';
 import path from 'node:path';
 import {commandFamily} from './commandpolicy.js';
 import * as z from 'zod/v4';
@@ -15,8 +16,9 @@ export async function currentDebug(workspace:string|undefined,task:any){const a=
 function executionForbidden(task:any){return (task.executionPolicy?.runTests===false||task.workflowConstraints?.testsRequired===false)&&(task.executionPolicy?.runBuild===false||task.workflowConstraints?.buildRequired===false);}
 export async function ensureDebugPack(workspace:string|undefined,task:any){if(!bugIntent(task.goal??'')||task.workKind==='documentation')return null;return serialized(`debug:${workspace}:${task.id}`,async()=>{
   const previous=await currentDebug(workspace,task);
-  if(executionForbidden(task)&&(!previous||previous.payload.reproduction.status==='not-attempted')){
-    const limit=await saveArtifact(workspace,'BLOCKER_PACK',{confidence:'confirmed',policyLimited:true,claim:'Current user policy prohibits executable reproduction; source inspection/fix remains static-only',attemptedExecution:false,checks:[{status:'observed',evidence:{executionPolicy:task.executionPolicy,workflowConstraints:task.workflowConstraints}}],remainingChecks:[]},{taskId:task.id,requirementVersion:task.requirementVersion||1});
+  const legacyPolicyLimit=previous?.payload.reproduction.status==='blocked'&&(await Promise.all(previous.payload.reproduction.evidence.map((id:string)=>loadArtifact(workspace,id)))).some(a=>a.kind==='BLOCKER_PACK'&&a.payload.policyLimited===true);
+  if(executionForbidden(task)&&(!previous||previous.payload.reproduction.status==='not-attempted'||legacyPolicyLimit)){
+    const limit=await saveArtifact(workspace,'EXECUTION_POLICY_LIMIT',{reason:'USER_POLICY',testsAllowed:false,buildAllowed:false,runtimeVerification:'unavailable',executionPolicy:task.executionPolicy,workflowConstraints:task.workflowConstraints},{taskId:task.id,requirementVersion:task.requirementVersion||1});
     const blocked=await saveArtifact(workspace,'DEBUG_PACK',{...(previous?.payload??{taskId:task.id,requirementVersion:task.requirementVersion||1,symptom:task.goal,observations:[],recentChangesChecked:false,componentBoundariesChecked:[],hypotheses:[],fixAttempts:0}),revision:(previous?.payload.revision??0)+1,phase:'OBSERVE',reproduction:{status:'blocked',evidence:[limit.artifactId]}},{taskId:task.id,requirementVersion:task.requirementVersion||1});return loadArtifact(workspace,blocked.artifactId);
   }
   if(previous)return previous;
@@ -35,8 +37,9 @@ export async function recordDebugPack(workspace:string|undefined,input:DebugPack
   }
   if(pack.reproduction.status==='blocked'){
     const evidence=await Promise.all(pack.reproduction.evidence.map(id=>currentEvidence(workspace,task,id)));
-    if(evidence.some(a=>a.payload.policyLimited)&&!executionForbidden(task))throw new Error('DEBUG_POLICY_LIMIT_STALE');
-    if(!evidence.some(a=>a.kind==='BLOCKER_PACK'&&a.payload.confidence==='confirmed'))throw new Error('DEBUG_BLOCKER_EVIDENCE_REQUIRED');
+    for(const a of evidence.filter(a=>a.kind==='BLOCKER_PACK'))assertBlocker(a.payload);
+    if(evidence.some(a=>a.kind==='EXECUTION_POLICY_LIMIT')&&!executionForbidden(task))throw new Error('DEBUG_POLICY_LIMIT_STALE');
+    if(!evidence.some(a=>a.kind==='EXECUTION_POLICY_LIMIT'&&a.payload.reason==='USER_POLICY'&&a.payload.testsAllowed===false&&a.payload.buildAllowed===false||a.kind==='BLOCKER_PACK'&&a.payload.confidence==='confirmed'))throw new Error('DEBUG_BLOCKER_EVIDENCE_REQUIRED');
   }
   if(pack.recentChangesChecked){if(!pack.recentChangesEvidenceId)throw new Error('DEBUG_RECENT_CHANGES_EVIDENCE_REQUIRED');const changes=await currentEvidence(workspace,task,pack.recentChangesEvidenceId);if(changes.kind!=='GIT_INSPECTION'||!['log','diff','show','status'].includes(changes.payload.operation))throw new Error('DEBUG_RECENT_CHANGES_EVIDENCE_REQUIRED');}
   if(pack.deterministicEvidenceId){const a=await currentEvidence(workspace,task,pack.deterministicEvidenceId);if(a.kind!=='PROCESS_RESULT'||!localizedCompilerFailure(a.payload.result)||a.payload.result?.exitCode===0||a.payload.result?.timedOut)throw new Error('DEBUG_DETERMINISTIC_LOCATION_REQUIRED');}
@@ -49,10 +52,18 @@ export async function assertDebugEdit(workspace:string|undefined,task:any){if(!b
   const a=await ensureDebugPack(workspace,task),p=a!.payload as DebugPack;
   if(p.fixAttempts>=3&&!p.architectureReviewEvidenceId)throw new Error('DEBUG_ARCHITECTURE_REVIEW_REQUIRED: three unsuccessful fixes; no fourth blind patch');
   if(p.deterministicEvidenceId)return;
-  if(p.reproduction.status==='blocked'){const blockers=await Promise.all(p.reproduction.evidence.map(id=>currentEvidence(workspace,task,id)));if(blockers.some(a=>a.payload.policyLimited)&&!executionForbidden(task))throw new Error('DEBUG_POLICY_LIMIT_STALE');return;}
+  if(p.reproduction.status==='blocked'){
+    const evidence=await Promise.all(p.reproduction.evidence.map(id=>currentEvidence(workspace,task,id)));
+    if(evidence.some(a=>a.kind==='EXECUTION_POLICY_LIMIT')&&!executionForbidden(task))throw new Error('DEBUG_POLICY_LIMIT_STALE');
+    if(!evidence.length)throw new Error('DEBUG_BLOCKER_EVIDENCE_REQUIRED');
+    for(const a of evidence.filter(a=>a.kind==='BLOCKER_PACK'))assertBlocker(a.payload);
+    const sourceHash=await sourceFingerprint(task.repo);
+    const observations=await Promise.all(p.observations.map(o=>currentEvidence(workspace,task,o.artifactId)));
+    if(!observations.some(a=>a.kind==='SOURCE_INSPECTION'&&a.payload.sourceHash===sourceHash&&a.payload.result?.sha256))throw new Error('DEBUG_SOURCE_EVIDENCE_REQUIRED: static-only edits require current source inspection');
+  }
   if(/integration|multi-component|pipeline|frontend.*backend/i.test(task.goal??'')){const boundaries=new Set(p.observations.map(o=>o.boundary).filter(Boolean));if(p.componentBoundariesChecked.length<2||!boundaries.has('input')||!boundaries.has('output'))throw new Error('DEBUG_COMPONENT_EVIDENCE_REQUIRED: observe both sides of the failing integration boundary');}
   const active=p.hypotheses.filter(h=>h.status==='active'||h.status==='confirmed');
-  if(p.reproduction.status!=='reproduced'||!p.recentChangesChecked||active.length!==1||!active[0].boundedTest||!['HYPOTHESIS','FIX','VERIFY'].includes(p.phase))throw new Error('DEBUG_REPRODUCTION_GATE: reproduce, inspect recent changes and isolate one bounded hypothesis before editing');
+  if(!['reproduced','blocked'].includes(p.reproduction.status)||!p.recentChangesChecked||active.length!==1||!active[0].boundedTest||!['HYPOTHESIS','FIX','VERIFY'].includes(p.phase))throw new Error('DEBUG_REPRODUCTION_GATE: reproduce, inspect recent changes and isolate one bounded hypothesis before editing');
 }
 export async function sourceFingerprint(repo:string){return createHash('sha256').update(JSON.stringify(await captureWorktree(repo,{reuseHashes:true}))).digest('hex');}
 export async function assertCompletionClaims(workspace:string|undefined,task:any,content:string){

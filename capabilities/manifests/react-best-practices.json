@@ -25,12 +25,16 @@
   ],
   "triggers": {
     "intents": [
-      "react-ui",
-      "next-ui"
+      "react ui",
+      "next ui"
+    ],
+    "signals": [
+      "react-ui"
     ],
     "frameworks": [
       "react",
-      "next"
+      "next",
+      "nextjs"
     ],
     "fileGlobs": [
       "*.tsx",

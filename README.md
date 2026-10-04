@@ -1,9 +1,11 @@
-# Copilot Orchestrator V5-alpha.2
+# Copilot Orchestrator V6.0.1
 
 
 A technology-agnostic MCP control plane for delegating coding work from a lightweight supervisor (Antigravity or Codex) to autonomous GitHub Copilot workers.
 
-## V6 / 1.6.0 — Adaptive Capability Layer
+## V6.0.1 / 1.6.1 — Adaptive Capability Layer
+
+Patch de coherencia de versión, routing declarativo, driver único, debugging estático conservador y perfiles custom acumulativos: [contratos y regresiones](docs/v6.0.1.md).
 
 El runtime selecciona capacidades por intención, rol, framework y archivos antes de cargar sus bodies. Incluye `code_search` con rg/AST/CodeGraph, debugging con reproducción y gate de tres fixes, claims ligados a procesos frescos, prompts/cápsulas canónicos y masking con métricas. La capa UI conserva un único driver, referencias DESIGN.md/imagen, reglas React por categoría y auditoría de Validator. El Skill Workbench compara runs WITH/WITHOUT y exige evaluación y aprobación humana para promoción.
 

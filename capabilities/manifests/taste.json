@@ -17,6 +17,7 @@
     "importedAt": "2026-10-04T06:57:36.707352+00:00"
   },
   "conflicts": [
+    "frontend-quality",
     "gpt-taste"
   ],
   "version": "1.0.0",
@@ -26,11 +27,15 @@
   ],
   "triggers": {
     "intents": [
-      "new-landing",
-      "redesign-ui"
+      "premium landing",
+      "editorial frontend"
+    ],
+    "signals": [
+      "high-style-ui"
     ]
   },
   "phases": [
     "implementation"
-  ]
+  ],
+  "designDriver": "taste"
 }

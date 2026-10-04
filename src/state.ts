@@ -139,7 +139,7 @@ export type TaskExecutionPolicy = {
 
 
 export type TaskState = {
-  capabilitySettings?: {mode:'auto'|'manual'|'off';capabilities:string[];disabled?:string[];evaluationCandidates?:string[];designDriver?:'taste'|'gpt-taste';explicitDesign?:boolean;visualDials?:{DESIGN_VARIANCE:number;MOTION_INTENSITY:number;VISUAL_DENSITY:number}};
+  capabilitySettings?: {mode:'auto'|'manual'|'off';capabilities:string[];disabled?:string[];evaluationCandidates?:string[];designDriver?:'openai-frontend'|'taste'|'gpt-taste';explicitDesign?:boolean;visualDials?:{DESIGN_VARIANCE:number;MOTION_INTENSITY:number;VISUAL_DENSITY:number}};
   requirementItems?: RequirementItem[];
   workflowConstraints?: WorkflowConstraints;
   blockerPack?: BlockerPack | null;

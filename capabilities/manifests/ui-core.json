@@ -19,7 +19,26 @@
       "ui",
       "frontend",
       "responsive",
-      "aria"
+      "aria",
+      "dashboard",
+      "form",
+      "button",
+      "landing",
+      "portfolio",
+      "interfaz",
+      "pantalla"
+    ],
+    "signals": [
+      "ui-change"
+    ],
+    "fileGlobs": [
+      "*.tsx",
+      "*.jsx",
+      "*.vue",
+      "*.svelte",
+      "*.html",
+      "*.css",
+      "*.scss"
     ]
   },
   "phases": [

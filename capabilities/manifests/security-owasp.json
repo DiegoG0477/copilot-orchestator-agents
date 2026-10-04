@@ -21,7 +21,12 @@
   "requires": [],
   "triggers": {
     "intents": [
-      "explicit-security-owasp"
+      "security",
+      "auth",
+      "owasp",
+      "injection",
+      "credential",
+      "seguridad"
     ]
   },
   "phases": [

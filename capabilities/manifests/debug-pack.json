@@ -20,6 +20,9 @@
       "bug",
       "failure",
       "regression"
+    ],
+    "signals": [
+      "bug"
     ]
   },
   "phases": [
