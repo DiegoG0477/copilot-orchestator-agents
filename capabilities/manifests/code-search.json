@@ -1,0 +1,30 @@
+{
+  "id": "code-search",
+  "kind": "builtin",
+  "roles": [
+    "implementation",
+    "validator",
+    "scout",
+    "planner",
+    "reviewer"
+  ],
+  "autoApply": "high-confidence",
+  "priority": 5,
+  "contextCost": "tiny",
+  "version": "1.0.0",
+  "description": "code search",
+  "conflicts": [],
+  "requires": [],
+  "triggers": {
+    "intents": [
+      "repo-discovery"
+    ]
+  },
+  "phases": [
+    "implementation",
+    "validator",
+    "scout",
+    "planner",
+    "reviewer"
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "id": "solid",
+  "kind": "overlay",
+  "roles": [
+    "implementation",
+    "validator",
+    "scout",
+    "writer",
+    "reviewer",
+    "critic",
+    "advisor",
+    "planner"
+  ],
+  "body": "plugins/solid/PLUGIN.md",
+  "autoApply": "explicit",
+  "priority": 30,
+  "contextCost": "small",
+  "version": "1.0.0",
+  "description": "solid",
+  "conflicts": [],
+  "requires": [],
+  "triggers": {
+    "intents": [
+      "explicit-solid"
+    ]
+  },
+  "phases": [
+    "implementation",
+    "validator",
+    "scout",
+    "writer",
+    "reviewer",
+    "critic",
+    "advisor",
+    "planner"
+  ]
+}

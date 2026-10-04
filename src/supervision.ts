@@ -23,6 +23,7 @@ export function deterministicRoute(packet: any) {
   if (["completed", "completed_with_deferred_validation", "cancelled"].includes(packet.taskStatus)) return { transition: "STOP", reasonCode: "task_closed", modelCallRequired: false };
   if (packet.pendingDecisions?.length) return { transition: "STOP", reasonCode: "pending_user_decision", modelCallRequired: false };
   if (packet.destructiveActionProposed || packet.contradictions?.length || packet.blastRadiusUnexpected) return { transition: "ESCALATE_ADVISOR", reasonCode: "material_exception", modelCallRequired: true };
+  if(packet.taskCapsule?.debugPack?.phase === "ARCHITECTURE_REVIEW")return {transition:"VALIDATE",reasonCode:"debug_architecture_review",diagnosisRole:"critic",modelCallRequired:true};
   if (packet.repairGovernor?.blocked) return { transition: packet.repairGovernor.route === "advisor" ? "ESCALATE_ADVISOR" : "VALIDATE", reasonCode: "repeated_failure", diagnosisRole: packet.repairGovernor.route, modelCallRequired: true };
   if (packet.stopBlocked) return { transition: "STOP", reasonCode: "validation_stop", modelCallRequired: false };
   if (packet.contextPressure >= 75 || packet.contextRoi?.action === "rollover") return { transition: "ROLLOVER", reasonCode: "context_pressure", modelCallRequired: false };
@@ -77,7 +78,7 @@ export async function supervisorPacket(workspace: string | undefined, taskId: st
 }
 export async function supervisionEligibility(workspace: string | undefined, taskId: string, role: "critic" | "advisor", packet: any) {
   const checkpoints = await listCheckpoints(workspace, taskId);
-  const checkpoint = JSON.stringify([role, packet.requirementVersion, packet.lastFailure?.validationId ?? null, packet.planId, packet.planSliceKey, packet.destructiveActionProposed, packet.contradictions, packet.taskCapsule.changeManifest?.patchFingerprint ?? packet.changedFiles]);
+  const checkpoint = JSON.stringify([role, packet.requirementVersion, packet.lastFailure?.validationId ?? null, packet.planId, packet.planSliceKey, packet.destructiveActionProposed, packet.contradictions, packet.taskCapsule.debugPack?.artifactId??null, packet.taskCapsule.changeManifest?.patchFingerprint ?? packet.changedFiles]);
   const existing = checkpoints.find(a => a.payload.checkpoint === checkpoint);
   if (existing) return { allowed: false, reason: "checkpoint_already_reserved", existing, checkpoint };
   const invocations = checkpoints.filter(a => a.payload.role === role);

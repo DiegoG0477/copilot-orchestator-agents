@@ -1,3 +1,10 @@
+import { adaptiveContext, registerAdaptiveTools, makeCapabilityResourceTool } from './adaptive.js';
+import { makeCodeSearchTool } from './code-search.js';
+import { makeDebugTool, assertCompletionClaims, sourceFingerprint, currentDebug, recordDebugPack, localizedCompilerFailure } from './debug.js';
+import { assertVisualClaim } from './visual-spec.js';
+import { ContextBudgetManager, sessionContextBudgets, sessionPromptFrames, contextHealth } from './context-budget.js';
+import { promptFrame } from './prompt-frame.js';
+import { commandFamily } from './commandpolicy.js';
 import { classifyExecution, EVIDENCE_DISCIPLINE, assertBlocker, assertOwnership, requiresUserDecision, validatorRequiredByControlPlane, automaticCheapRollover, rolloverAuthority, parseEvidenceClaims } from "./intelligence.js";
 import { assertCoverageDeferrals, assertDeferralAuthority } from "./requirements.js";
 import { captureToolExceptions, redact } from "./toolhealth.js";
@@ -65,7 +72,7 @@ import { registerV5Tools } from "./v5tools.js";
 import { buildPatchGraph } from "./patchgraph.js";
 import { supervisorPacket, supervisionEligibility, parseSupervision, contextRoi } from "./supervision.js";
 import { serialized } from "./failures.js";
-import { compileHandoff, type HandoffRole } from "./context.js";
+import { compileHandoff, compileTaskCapsule, type HandoffRole } from "./context.js";
 import { saveArtifact, makeArtifactReadTool, artifactRead, listArtifacts } from "./artifacts.js";
 import { saveInsight, validInsights } from "./insights.js";
 import { plannerEnvelope, plannerFallback, parsePlannerFallback, pendingPlanSliceValidation } from "./planner.js";
@@ -342,8 +349,8 @@ async function pluginContext(workspace: string | undefined, pluginIds: string[] 
   const effectiveWorkspace = workspace || currentProjectContext().workspace;
   const ids = normalizePluginIds(pluginIds);
   const profile = ids.includes("repo-style") ? await loadCodeProfile(effectiveWorkspace) : null;
-  const overlay = await loadPluginOverlay(ids, profile?.content || null);
-  return { ids: overlay.ids, text: overlay.text, codeProfileId: profile ? profile.generatedAt : null };
+  if(ids.includes("repo-style")&&!profile)throw new Error("Plugin repo-style requires a persisted CODE_PROFILE");
+  return { ids, text: "Resolved lazily after role-specific capability routing.", codeProfileId: profile ? profile.generatedAt : null };
 }
 
 function implementationRank(profile: string | null | undefined) {
@@ -396,10 +403,34 @@ function workerSessionTools(
   const authority = currentWorkTurn();
   const load = taskCapabilitySource(workspace, taskId, role, allowedPaths, sessionId);
   const source = async () => { if (authority) await assertWorkTurn(authority); const caps = await load(); if (requirementVersion && caps.requirementVersion !== requirementVersion) throw new Error("CAPABILITY_DENIED: session tools refer to superseded requirements; continue with a fresh capsule"); return caps; };
-  const guarded = (tool: any) => captureToolExceptions({ ...tool, handler: async (...args: any[]) => { await source(); return tool.handler(...args); } }, {workspace, taskId, sessionId, requirementVersion});
-  const readTools = [makeRepoReadTool(repo), makeArtifactReadTool(workspace, taskId), ...(readRoots.length ? [makeContextReadTool(readRoots)] : [])];
+  const manager = new ContextBudgetManager();
+  if (sessionId) sessionContextBudgets.set(sessionId, manager);
+  const guarded = (tool: any) => captureToolExceptions({ ...tool, handler: async (...args: any[]) => {
+    await source();
+    if(tool.name === "artifact_read")args[0]={...args[0],limit:Math.min(args[0]?.limit??2000,3000)};
+    const beforeProcessHash=taskId&&["worker_exec","validator_exec"].includes(tool.name)?await sourceFingerprint(repo):null;
+    const result = await tool.handler(...args);
+    if (taskId && ["worker_exec", "validator_exec"].includes(tool.name)) {
+      const task = await loadTask(workspace, taskId);
+      const afterProcessHash=await sourceFingerprint(repo);
+      const process = await saveArtifact(workspace, "PROCESS_RESULT", {program:args[0].program,args:args[0].args??[],family:commandFamily(args[0].program,args[0].args??[]),result,sourceHash:beforeProcessHash===afterProcessHash?afterProcessHash:null,sourceChangedDuringExecution:beforeProcessHash!==afterProcessHash}, {taskId,sessionId,requirementVersion:task?.requirementVersion||1});
+      const debug = task && await currentDebug(workspace, task);
+      if (debug && beforeProcessHash===afterProcessHash && Number.isFinite(result?.exitCode) && result.exitCode !== 0 && !result.timedOut) {
+        const pack = {...debug.payload, observations:[...debug.payload.observations,{artifactId:process.artifactId,boundary:"failure" as const}]};
+        if (["FIX","VERIFY"].includes(pack.phase)) {if(pack.fixSourceHash!==pack.lastFailedSourceHash){pack.fixAttempts++;pack.lastFailedSourceHash=pack.fixSourceHash;delete pack.architectureReviewEvidenceId;}pack.phase=pack.fixAttempts>=3?"ARCHITECTURE_REVIEW":"HYPOTHESIS";}
+        else {pack.reproduction={status:"reproduced",commandOrSteps:[args[0].program,...(args[0].args??[])],evidence:[process.artifactId]};pack.phase="ISOLATE";}
+        if (localizedCompilerFailure(result))pack.deterministicEvidenceId=process.artifactId;
+        await recordDebugPack(workspace, pack);
+      }
+      if(result && typeof result === 'object')result.evidenceArtifactId=process.artifactId;
+    }
+    if(tool.name === "source_edit")manager.progress++;
+    if (taskId && tool.name === "source_edit") {const task=await loadTask(workspace,taskId);const debug=task&&await currentDebug(workspace,task);if(debug)await recordDebugPack(workspace,{...debug.payload,phase:"FIX",fixSourceHash:await sourceFingerprint(repo)});}
+    return ["debug_record","source_edit"].includes(tool.name) ? result : manager.observation(workspace,{taskId,sessionId,requirementVersion},tool.name,result);
+  } }, {workspace, taskId, sessionId, requirementVersion});
+  const readTools = [makeRepoReadTool(repo), makeArtifactReadTool(workspace, taskId), makeCodeSearchTool(repo,workspace,source,readRoots), ...(taskId ? [makeDebugTool(workspace,taskId),makeCapabilityResourceTool(workspace,taskId,role)] : []), ...(readRoots.length ? [makeContextReadTool(readRoots)] : [])];
   const boundedReadTools = readTools.map(guarded);
-  const readNames = ["repo_read", "artifact_read", ...(readRoots.length ? ["context_read"] : [])];
+  const readNames = ["repo_read", "artifact_read", "code_search", ...(taskId ? ["debug_record","capability_resource"] : []), ...(readRoots.length ? ["context_read"] : [])];
   const hooks = workerSafetyHooks(repo, source);
   if (role === "critic" || role === "advisor") return { tools: [guarded(makeArtifactReadTool(workspace, taskId))], availableTools: ["artifact_read"], hooks };
   if (role === "scout" || role === "planner") return { tools: [guarded(makeCodegraphTool(repo, workspace, source)), guarded(makeReadonlyGitTool(repo, workspace, source)), ...boundedReadTools], availableTools: ["codegraph_explore", "git_inspect", ...readNames], hooks };
@@ -411,7 +442,7 @@ function workerSessionTools(
     if (!allowedPaths.length) throw new Error("Writer session requires allowedPaths");
     return { tools: [guarded(makeWriterFileTool(repo, allowedPaths, source)), ...boundedReadTools], availableTools: ["docs_write_file", ...readNames], hooks };
   }
-  return { tools: [guarded(makeSourceEditTool(repo, source)), guarded(makeCodegraphTool(repo, workspace, source)), ...(implementationAllowShell ? [guarded(makeWorkerExecTool(repo, workspace, source))] : []), ...boundedReadTools], availableTools: ["source_edit", "codegraph_explore", ...(implementationAllowShell ? ["worker_exec"] : []), ...readNames], hooks };
+  return { tools: [guarded(makeSourceEditTool(repo, source)), guarded(makeCodegraphTool(repo, workspace, source)), guarded(makeReadonlyGitTool(repo,workspace,source)), ...(implementationAllowShell ? [guarded(makeWorkerExecTool(repo, workspace, source))] : []), ...boundedReadTools], availableTools: ["source_edit", "codegraph_explore", "git_inspect", ...(implementationAllowShell ? ["worker_exec"] : []), ...readNames], hooks };
 
 }
 
@@ -632,6 +663,24 @@ async function sendWorkerTurn(
   if (currentWorkTurn()) await assertWorkTurn(currentWorkTurn()!);
   await beginRunProgress(options.workspace, (await listWorkers(options.workspace)).find(w => w.sessionId === sessionId));
   if (sessionId) liveWorkerSessions.set(sessionId, session);
+  const activeWorker = (await listWorkers(options.workspace)).find(w=>w.sessionId===sessionId);
+  const activeTask = activeWorker?.taskId ? await loadTask(options.workspace,activeWorker.taskId) : null;
+  if(activeTask?.repo) {
+    const role = activeWorker?.role || "implementation";
+    const capsule = await compileTaskCapsule(options.workspace,activeTask.id,role as any,activeWorker?.planSliceKey);
+    const adaptive = await adaptiveContext(options.workspace,activeTask,role,[...(capsule.changedFiles??[]),...(capsule.currentSlice?.allowedPaths??[])],activeWorker?.plugins??[]);
+    const split=prompt.indexOf("\nTASK_CAPSULE\n");
+    const contracts=split>=0?prompt.slice(0,split):`Follow the bounded ${role} tool authority and structured output contract.`;
+    let dynamic=split>=0?prompt.slice(split+14).replace(/^[^\n]*\n/,""):prompt;
+    dynamic=dynamic.replace(/ENGINEERING PLUGINS[\s\S]*?(?=SUPPORT ROOTS)/,"");
+    const frame=promptFrame(role,contracts,adaptive.sections,capsule,dynamic,sessionPromptFrames.get(sessionId)?.acknowledged?sessionPromptFrames.get(sessionId)?.capsuleHash:undefined);
+    prompt=frame.prompt;
+    sessionPromptFrames.set(sessionId,{stablePrefixHash:frame.stablePrefixHash,capsuleHash:frame.capsuleHash,dynamicSectionHash:frame.dynamicSectionHash,continuationDelta:frame.continuationDelta,acknowledged:false});
+    const budget=sessionContextBudgets.get(sessionId)??new ContextBudgetManager();sessionContextBudgets.set(sessionId,budget);Object.assign(budget.used,{stablePromptTokens:frame.stablePromptTokens,capsuleTokens:frame.capsuleTokens,historyTokens:frame.historyTokens});
+    await saveRun(options.workspace,{kind:"adaptive.context",sessionId,taskId:activeTask.id,route:adaptive.route,promptFrame:sessionPromptFrames.get(sessionId),health:contextHealth({tokens:frame.stablePromptTokens+frame.capsuleTokens+frame.historyTokens,progress:1})});
+  }
+
+  if(!activeTask?.repo){const budget=sessionContextBudgets.get(sessionId);if(budget)budget.used.stablePromptTokens=Math.ceil(prompt.length/4);}
   recordDiagnosticEvent("worker.turn.start", {
     instanceId: MCP_INSTANCE_ID,
     sessionId: sessionId || null,
@@ -773,6 +822,7 @@ async function sendWorkerTurn(
 
   try {
     const result = await session.sendAndWait({ prompt }, WORKER_TURN_TIMEOUT_MS);
+    const sentFrame=sessionPromptFrames.get(sessionId);if(sentFrame)sentFrame.acknowledged=true;
     await options.telemetry?.flushFailures?.();
     const toolHealth = options.telemetry?.liveSnapshot?.();
     if (toolHealth?.circuitBreakerTriggered) throw new Error(`TOOL_HEALTH_CIRCUIT_BREAKER: ${JSON.stringify(toolHealth.circuit)}; failureArtifactIds=${JSON.stringify(toolHealth.failureArtifactIds)}. Preserve the current slice and inspect tool_failure_artifacts before retrying.`);
@@ -805,6 +855,7 @@ Do not restart broad discovery. Run Validator/read-only diff inspection on the c
     if (result?.data?.content) {
       const worker = (await listWorkers(options.workspace)).find(w => w.sessionId === sessionId);
       const content=String(result.data.content);
+      if(worker?.taskId){const task=await loadTask(options.workspace,worker.taskId);if(task){await assertCompletionClaims(options.workspace,task,content);await assertVisualClaim(options.workspace,task,content);}}
       const claims=parseEvidenceClaims(content);
       if(claims.length)await saveArtifact(options.workspace,"CLAIMS",claims,{taskId:worker?.taskId,sessionId});
       const blockerLine=content.match(/^BLOCKER_PACK_JSON:\s*(\{.*\})\s*$/m);
@@ -826,6 +877,7 @@ Do not restart broad discovery. Run Validator/read-only diff inspection on the c
     });
     return result;
   } catch (error) {
+    sessionPromptFrames.delete(sessionId);
     await options.telemetry?.flushFailures?.();
     const message = error instanceof Error ? error.message : String(error);
     const toolHealth = options.telemetry?.liveSnapshot?.();
@@ -1072,7 +1124,7 @@ const userActionSchema=z.object({kind:z.literal("USER_ACTION_REQUIRED"),reason:z
 export function buildServer(runtime: { getClient?: () => Promise<CopilotClient> } = {}) {
   const getClient = runtime.getClient ?? productionGetClient;
   const server = new McpServer(
-    { name: "copilot-workers", version: "1.5.2" },
+    { name: "copilot-workers", version: "1.6.0" },
     {
       instructions: `
 Technology-agnostic control plane. The supervisor manages sprint memory and delegates implementation to Copilot worker sessions.
@@ -1106,6 +1158,7 @@ In multi-repo objectives, keep one primary edit repo and attach specs/sibling re
 When the user authorizes a repeated bounded validation phase, prefer set_validation_authorization with exact capabilities and a task-level credit ceiling rather than repeated micro-decisions.
 When the user explicitly requests Git commit/tag/push operations, use the deterministic Git tools instead of free-form supervisor shell or an AI worker: git_prepare_commit -> Validator/staged checks -> git_commit_scoped -> git_tag_annotated -> git_push_scoped -> git_release_receipt. Never use git add . or force push. The Git tools require durable task authorization and record an audit ledger without AI calls.
 Before finalize_task on non-documentation work, run spawn_validator(finalValidation=true). A narrow STOP pack is insufficient: every current durable acceptance criterion must be PASS or explicitly DEFERRED with evidence/reason, and the final pack must be newer than implementation/Git mutations.
+V6 capabilities route deterministically before any body loads. Default capabilityMode=auto; use capability_route/capability_explain for metadata-only diagnostics, set_capabilities for task preferences, plugins as the legacy overlay alias. ui-core handles UI invariants, exactly one design driver may be active, and web guidelines belong to Validator. code_search routes scoped text/AST/graph without shell or creating an index. Bugs require DEBUG_PACK and reproduction/recent Git evidence before non-deterministic edits; three failed fixes require a fresh architecture diagnosis, available through run_sparse_supervision(role=critic). Test/build/fix claims require current PROCESS_RESULT evidence. Image workflows use visual_spec/visual_compare; unavailable evidence remains DEFERRED_VISUAL. Skill Workbench candidates are disabled except explicit isolated trials; promotion requires native comparison and a fresh exact human DEC. No worker fetches upstream instruction updates.
 Use engineering plugins only when relevant. repo-style should normally be enabled for implementation after scan_code_profile has created a durable CODE_PROFILE; do not rescan style every task.
 When the user changes to a materially different technical objective (for example AirPlay → YouTube), create/reuse a separate objective task via start_objective instead of approve_scope_change on the old task. Keep task_usage semantically isolated by objective.
 `.trim(),
@@ -1114,7 +1167,7 @@ When the user changes to a materially different technical objective (for example
 
   const workspaceField = z.string().optional().describe("Sprint/control workspace. State is stored in <workspace>/.orchestrator. In normal use omit it and use the workspace returned by project_context.");
 
-  const diagnostics = new Set(["begin_supervisor_turn", "mark_supervisor_turn", "list_plugins", "project_context", "sprint_context", "code_profile", "worker_status", "wait_worker", "worker_registry", "session_trace", "task_trace", "global_usage", "task_usage", "evidence_pack", "validation_pack", "premium_probe_pack", "mcp_diagnostics", "model_profiles", "validate_model_profiles", "copilot_quota", "copilot_models", "task_capsule", "artifact_read", "insight_cache", "supervisor_packet", "orchestration_metrics", "git_release_receipt", "utility_validate", "execution_mode", "tool_failure_artifacts", "git_operation_read", "authorization_bundle_read"]);
+  const diagnostics = new Set(["design_catalog","theme_catalog","list_capabilities","capability_route","capability_explain","code_search","context_health","vendor_status","skill_candidates","debug_pack","begin_supervisor_turn", "mark_supervisor_turn", "list_plugins", "project_context", "sprint_context", "code_profile", "worker_status", "wait_worker", "worker_registry", "session_trace", "task_trace", "global_usage", "task_usage", "evidence_pack", "validation_pack", "premium_probe_pack", "mcp_diagnostics", "model_profiles", "validate_model_profiles", "copilot_quota", "copilot_models", "task_capsule", "artifact_read", "insight_cache", "supervisor_packet", "orchestration_metrics", "git_release_receipt", "utility_validate", "execution_mode", "tool_failure_artifacts", "git_operation_read", "authorization_bundle_read"]);
   const register = server.registerTool.bind(server) as any;
   (server as any).registerTool = (name: string, config: any, handler: any) => {
     if (diagnostics.has(name)) return register(name, config, handler);
@@ -1139,6 +1192,7 @@ When the user changes to a materially different technical objective (for example
     const writeScope = normalizedScope(task.repo, scope);
     return textResult(await revokeWorkerExecution(`${resolveWorkspace(workspace)}:${taskId}`, () => serialized(`source:${path.resolve(task.repo!)}`, () => updateTask({ workspace, id: taskId, writeScope }))));
   });
+  registerAdaptiveTools(server,{getClient,resolveRepo:resolveRepoPath});
   registerUtilityTools(server,{getClient});
   registerV5Tools(server, { getClient, sendWorkerTurn, instanceId: MCP_INSTANCE_ID });
 
@@ -3606,12 +3660,14 @@ BUDGET
         }).optional().describe("Required for default/deep/fallback/explicit implementation lanes."),
         allowShell: z.boolean().optional().describe("Implementation shell capability. Defaults true for cheap and false for expensive lanes."),
         allowShellReason: z.string().optional().describe("Required when explicitly enabling shell on an expensive implementation lane. Prefer Validator for tests/builds."),
-        plugins: z.array(z.string()).default([]).describe("Optional V4.4 engineering plugins: ui, security-owasp, performance, dry, functional, solid, repo-style."),
+        plugins: z.array(z.string()).default([]).describe("Deprecated capability overlay alias; retained for compatibility."),
+        capabilities:z.array(z.string()).optional(),
+        capabilityMode:z.enum(["auto","manual","off"]).optional(),
         readRoots: z.array(z.string()).default([]).describe("Explicit extra READ-ONLY supporting files/directories/sibling repos. These can be consulted through context_read but never edited by this worker."),
         planSliceKey: z.string().optional().describe("Exact PLAN slice key for a planned cheap implementation. Required when a current PLAN has executable cheap slices, except for a localized Validator FIX_PACK."),
       }),
     },
-    lockedWorkerHandler(async ({ workspace, repo, taskId, taskTitle, objectiveKey, task, acceptanceCriteria, profile, model, maxAiCredits, newLaneReason, routingDecisionId, escalationContract, allowShell, allowShellReason, plugins, readRoots, planSliceKey }) => {
+    lockedWorkerHandler(async ({ workspace, repo, taskId, taskTitle, objectiveKey, task, acceptanceCriteria, profile, model, maxAiCredits, newLaneReason, routingDecisionId, escalationContract, allowShell, allowShellReason, plugins, capabilities, capabilityMode, readRoots, planSliceKey }) => {
       let durableTask = taskId ? await loadTask(workspace, taskId) : null;
       if (taskId && !durableTask) throw new Error(`Unknown task ${taskId}`);
       const hydratedRepo = repo?.trim() || durableTask?.repo || undefined;
@@ -3945,6 +4001,7 @@ BUDGET
         throw new Error("Expensive implementation shell access is disabled by default. If it is genuinely required, provide allowShell=true plus allowShellReason after fresh user approval; deterministic tests/builds should stay in Validator.");
       }
 
+      if(capabilityMode!==undefined||capabilities!==undefined){durableTask=await updateTask({workspace,id:durableTask.id,capabilitySettings:{...durableTask.capabilitySettings,mode:capabilityMode??durableTask.capabilitySettings?.mode??"auto",capabilities:capabilities??durableTask.capabilitySettings?.capabilities??[]}});}
       let effectivePlugins = normalizePluginIds(plugins);
       const existingCodeProfile = await loadCodeProfile(workspace);
       if (existingCodeProfile && !effectivePlugins.includes("repo-style")) {
@@ -5555,7 +5612,7 @@ export function startStdioServer() {
   void stdioHandle;
   const startupRepo = process.env.ORCHESTRATOR_REPO || null;
   const startupContextRoot = process.env.ORCHESTRATOR_CONTEXT_ROOT || process.env.ORCHESTRATOR_LAUNCH_CWD || process.cwd();
-  console.error(`copilot-workers MCP v1.5.2 ready; instance=${MCP_INSTANCE_ID}; repo=${startupRepo || "(unselected)"}; contextRoot=${startupContextRoot}; workspace=${resolveWorkspace()}; models=${modelProfilesPath()}`);
+  console.error(`copilot-workers MCP v1.6.0 ready; instance=${MCP_INSTANCE_ID}; repo=${startupRepo || "(unselected)"}; contextRoot=${startupContextRoot}; workspace=${resolveWorkspace()}; models=${modelProfilesPath()}`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

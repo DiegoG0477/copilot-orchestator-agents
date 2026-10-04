@@ -1,0 +1,30 @@
+{
+  "id": "context-budget",
+  "kind": "builtin",
+  "roles": [
+    "implementation",
+    "validator",
+    "scout",
+    "planner",
+    "reviewer"
+  ],
+  "autoApply": "high-confidence",
+  "priority": 5,
+  "contextCost": "tiny",
+  "version": "1.0.0",
+  "description": "context budget",
+  "conflicts": [],
+  "requires": [],
+  "triggers": {
+    "intents": [
+      "context-heavy"
+    ]
+  },
+  "phases": [
+    "implementation",
+    "validator",
+    "scout",
+    "planner",
+    "reviewer"
+  ]
+}

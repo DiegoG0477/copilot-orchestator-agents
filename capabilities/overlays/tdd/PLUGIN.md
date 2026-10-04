@@ -1,0 +1,1 @@
+Use one failing behavioral regression, apply the smallest fix, then rerun it. Activate only for an explicit TDD request when tests are permitted and a harness exists. Do not invent a test prerequisite for documentation, migrations or prototypes.

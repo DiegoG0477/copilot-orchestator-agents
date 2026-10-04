@@ -1,0 +1,23 @@
+{
+  "id": "tdd",
+  "kind": "overlay",
+  "roles": [
+    "implementation"
+  ],
+  "body": "capabilities/overlays/tdd/PLUGIN.md",
+  "autoApply": "explicit",
+  "priority": 35,
+  "contextCost": "small",
+  "version": "1.0.0",
+  "description": "tdd",
+  "conflicts": [],
+  "requires": [],
+  "triggers": {
+    "intents": [
+      "explicit-tdd"
+    ]
+  },
+  "phases": [
+    "implementation"
+  ]
+}

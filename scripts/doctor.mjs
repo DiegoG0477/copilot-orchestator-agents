@@ -21,6 +21,7 @@ const checks = [
   ["Codex skill", path.join(home, ".codex", "skills", "orchestrate", "SKILL.md")],
 ];
 console.log(`Node: ${process.version}`);
+try{const {vendorStatus}=await import('../dist/capability-registry.js');const {rgPath}=await import('@vscode/ripgrep');console.log(`[OK] V6 pinned search binary: ${rgPath}`);for(const entry of vendorStatus())console.log(`[${entry.status==='verified'?'OK':'INVALID'}] Capability ${entry.id}: ${entry.source.commit}`);}catch(error){console.log(`[MISSING] V6 adaptive build/dependency: ${String(error)}`);}
 try {
   const { stdout, stderr } = await execFileAsync("codegraph", ["--version"], { encoding: "utf8", timeout: 10000 });
   console.log(`[OK] CodeGraph: ${String(stdout || stderr).trim() || "installed"}`);

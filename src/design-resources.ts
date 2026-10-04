@@ -1,0 +1,9 @@
+import {readFileSync,readdirSync} from 'node:fs';
+import path from 'node:path';
+import {CAPABILITY_ROOT} from './capability-registry.js';
+import {contentHash} from './prompt-frame.js';
+import {parseDesignProfile,discoverDesignProfile} from './design-profile.js';
+import {saveArtifact,loadArtifact} from './artifacts.js';
+export function designCatalog(query:string){const dir=path.join(CAPABILITY_ROOT,'resources/design-catalog');const index=JSON.parse(readFileSync(path.join(dir,'index.json'),'utf8'));return index.filter((e:any)=>(e.id+' '+e.title).toLowerCase().includes(query.toLowerCase())).map(({file,...entry}:any)=>entry);}
+export async function selectDesignReference(workspace:string|undefined,task:any,id:string){const own=await discoverDesignProfile(workspace,task);if(own?.payload.source==='repo-design-md')return own;const dir=path.join(CAPABILITY_ROOT,'resources/design-catalog');const entry=JSON.parse(readFileSync(path.join(dir,'index.json'),'utf8')).find((e:any)=>e.id===id);if(!entry)throw new Error('DESIGN_RESOURCE_UNKNOWN');const body=readFileSync(path.join(dir,entry.file),'utf8');if(contentHash(body)!==entry.source.sha256)throw new Error('CAPABILITY_CHECKSUM_MISMATCH');const profile={...parseDesignProfile(body),source:'selected-reference',referenceId:id,sourcePin:entry.source};const saved=await saveArtifact(workspace,'DESIGN_PROFILE',profile,{taskId:task.id,repo:task.repo,requirementVersion:task.requirementVersion||1});return loadArtifact(workspace,saved.artifactId);}
+export function themeCatalog(id?:string){const dir=path.join(CAPABILITY_ROOT,'resources/themes'),files=readdirSync(dir).filter(f=>f.endsWith('.json'));if(id){if(!files.includes(id+'.json'))throw new Error('THEME_RESOURCE_UNKNOWN');return JSON.parse(readFileSync(path.join(dir,id+'.json'),'utf8'));}return files.map(f=>({id:f.slice(0,-5),source:'orchestrator-original',license:'MIT'}));}

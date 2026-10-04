@@ -1,0 +1,37 @@
+{
+  "id": "performance",
+  "kind": "overlay",
+  "roles": [
+    "implementation",
+    "validator",
+    "scout",
+    "writer",
+    "reviewer",
+    "critic",
+    "advisor",
+    "planner"
+  ],
+  "body": "plugins/performance/PLUGIN.md",
+  "autoApply": "high-confidence",
+  "priority": 30,
+  "contextCost": "small",
+  "version": "1.0.0",
+  "description": "performance",
+  "conflicts": [],
+  "requires": [],
+  "triggers": {
+    "intents": [
+      "explicit-performance"
+    ]
+  },
+  "phases": [
+    "implementation",
+    "validator",
+    "scout",
+    "writer",
+    "reviewer",
+    "critic",
+    "advisor",
+    "planner"
+  ]
+}

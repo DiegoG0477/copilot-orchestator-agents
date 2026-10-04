@@ -1,0 +1,30 @@
+{
+  "id": "ui-core",
+  "kind": "overlay",
+  "roles": [
+    "implementation",
+    "validator",
+    "reviewer"
+  ],
+  "body": "plugins/ui/PLUGIN.md",
+  "autoApply": "high-confidence",
+  "priority": 20,
+  "contextCost": "tiny",
+  "version": "1.0.0",
+  "description": "ui core",
+  "conflicts": [],
+  "requires": [],
+  "triggers": {
+    "intents": [
+      "ui",
+      "frontend",
+      "responsive",
+      "aria"
+    ]
+  },
+  "phases": [
+    "implementation",
+    "validator",
+    "reviewer"
+  ]
+}

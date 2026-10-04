@@ -139,6 +139,7 @@ export type TaskExecutionPolicy = {
 
 
 export type TaskState = {
+  capabilitySettings?: {mode:'auto'|'manual'|'off';capabilities:string[];disabled?:string[];evaluationCandidates?:string[];designDriver?:'taste'|'gpt-taste';explicitDesign?:boolean;visualDials?:{DESIGN_VARIANCE:number;MOTION_INTENSITY:number;VISUAL_DENSITY:number}};
   requirementItems?: RequirementItem[];
   workflowConstraints?: WorkflowConstraints;
   blockerPack?: BlockerPack | null;
@@ -544,6 +545,7 @@ async function createTaskInternal(input: {
   await writeJson(path.join(p.tasks, `${id}.json`), task);
   await appendTaskEvent(input.workspace, { type: "task.created", taskId: id, status: task.status, title: task.title });
   await refreshIndexes(input.workspace);
+  const {ensureDebugPack}=await import('./debug.js');await ensureDebugPack(input.workspace,task);
   return task;
 }
 
@@ -625,6 +627,7 @@ export async function loadTask(workspace: string | undefined, id: string) {
 }
 
 async function updateTaskInternal(input: {
+  capabilitySettings?: TaskState['capabilitySettings'];
   requirementItems?: RequirementItem[];
   workflowConstraints?: WorkflowConstraints;
   blockerPack?: BlockerPack | null;
@@ -664,6 +667,7 @@ async function updateTaskInternal(input: {
   const task = await loadTask(input.workspace, input.id);
   if (!task) throw new Error(`Unknown task ${input.id}`);
   const priorAuthorityTask={...task};
+  if(input.capabilitySettings !== undefined)task.capabilitySettings=input.capabilitySettings;
   const workflowChanged=Object.entries(input.workflowConstraints ?? {}).some(([key,value])=>value !== (task.workflowConstraints as any)?.[key]);
   if (input.status !== undefined) task.status = input.status;
   if (input.advisorAuthorization !== undefined) task.advisorAuthorization = input.advisorAuthorization;

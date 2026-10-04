@@ -1,6 +1,6 @@
 {
   "name": "copilot-orchestrator-v4",
-  "version": "1.5.2",
+  "version": "1.6.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -21,13 +21,20 @@
     "smoke:v5:alpha2": "node scripts/smoke-v5-alpha2.mjs",
     "smoke:v5:alpha1": "node scripts/smoke-v5-alpha1.mjs",
     "smoke:v5:mcp": "node scripts/smoke-v5-mcp.mjs",
-    "test": "npm run check && npm run build && npm run smoke:v451 && npm run smoke:v452 && npm run smoke:v453 && npm run smoke:v4531 && npm run smoke:v454 && npm run smoke:v5 && npm run smoke:v5:mcp && npm run smoke:v5:alpha1 && npm run smoke:v5:alpha2 && npm run smoke:multirepo && npm run smoke:v502",
+    "test": "npm run check && npm run build && npm run smoke:v451 && npm run smoke:v452 && npm run smoke:v453 && npm run smoke:v4531 && npm run smoke:v454 && npm run smoke:v5 && npm run smoke:v5:mcp && npm run smoke:v5:alpha1 && npm run smoke:v5:alpha2 && npm run smoke:multirepo && npm run smoke:v502 && npm run smoke:v6 && npm run smoke:v6:mcp && npm run benchmark:v6",
     "smoke:authz": "npm run build && node scripts/smoke-authz-policy.mjs",
-    "smoke:v502": "node scripts/smoke-v502-execution.mjs"
+    "smoke:v502": "node scripts/smoke-v502-execution.mjs",
+    "smoke:v6": "node scripts/smoke-v6-adaptive.mjs",
+    "smoke:v6:mcp": "node scripts/smoke-v502-execution.mjs --v6",
+    "benchmark:v6": "node scripts/benchmark-v6.mjs",
+    "vendor:update": "node scripts/vendor-update.mjs"
   },
   "dependencies": {
+    "@ast-grep/lang-java": "0.0.7",
+    "@ast-grep/napi": "0.45.3",
     "@github/copilot-sdk": "latest",
     "@modelcontextprotocol/server": "latest",
+    "@vscode/ripgrep": "1.18.0",
     "zod": "latest"
   },
   "devDependencies": {

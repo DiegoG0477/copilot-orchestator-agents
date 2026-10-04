@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { saveArtifact } from "./artifacts.js";
 import { redact, toolFailureFingerprint, failureCircuit, takeToolException } from "./toolhealth.js";
 import { recordDiagnosticEvent } from "./diagnostics.js";
+import {sessionContextBudgets,sessionPromptFrames} from './context-budget.js';
 
 type AnyRecord = Record<string, any>;
 
@@ -257,7 +258,7 @@ export function attachTurnTelemetry(session: any, context: TelemetryContext = {}
 
   session.on("session.compaction_complete", (event: any) => {
     const d = event.data || {};
-    if (d.success) live.compactions += 1;
+    if (d.success) {live.compactions += 1;sessionPromptFrames.delete(context.sessionId??session.sessionId);sessionContextBudgets.get(context.sessionId??session.sessionId)?.resetAfterCompaction();}
     live.compactionTokensRemoved += n(d.tokensRemoved);
   });
 
@@ -327,6 +328,9 @@ export function attachTurnTelemetry(session: any, context: TelemetryContext = {}
           durationMsByName: toolDurationMsByName,
         },
         context: {
+          health:sessionContextBudgets.get(context.sessionId??session.sessionId)?.health()??null,
+          categories:sessionContextBudgets.get(context.sessionId??session.sessionId)?.snapshot()??null,
+          promptFrame:sessionPromptFrames.get(context.sessionId??session.sessionId)??null,
           maxTokens: live.maxContextTokens,
           tokenLimit: live.contextTokenLimit,
           maxUtilizationPct: live.maxContextUtilizationPct,

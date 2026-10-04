@@ -1,9 +1,11 @@
+import {ContextBudgetManager,sessionContextBudgets} from './context-budget.js';
+import {captureToolExceptions} from './toolhealth.js';
 import { randomUUID } from "node:crypto";
 import * as z from "zod/v4";
 import { McpServer } from "@modelcontextprotocol/server";
 import { buildPatchGraph } from "./patchgraph.js";
 import { serialized } from "./failures.js";
-import { makeArtifactReadTool, saveCheckpoint, updateCheckpoint, listCheckpoints } from "./artifacts.js";
+import { makeArtifactReadTool, saveArtifact, saveCheckpoint, updateCheckpoint, listCheckpoints } from "./artifacts.js";
 import { supervisorPacket, supervisionEligibility, parseSupervision, advisorPack } from "./supervision.js";
 import { loadModelProfiles, resolveModelProfile } from "./models.js";
 import { listRuns, loadSprint, loadTask, saveRun, upsertWorker, updateTask, resolveWorkspace } from "./state.js";
@@ -64,9 +66,12 @@ export function registerV5Tools(server: McpServer, runtime: { getClient: () => P
     let session: any, collector: any, before: any;
     try {
       await upsertWorker(input.workspace, { sessionId, taskId: task.id, repo: task.repo, role: input.role, profile: profileName, model: profile.model, maxAiCredits: 30, targetAiCredits: target, allowShell: false, status: "running", createdAt, updatedAt: createdAt, ownerInstanceId: runtime.instanceId });
+      const budget=new ContextBudgetManager();sessionContextBudgets.set(sessionId,budget);
+      const reader=makeArtifactReadTool(input.workspace,input.taskId);
+      const boundedReader=captureToolExceptions({...reader,handler:async(inputArgs:any,invocation:any)=>budget.observation(input.workspace,{taskId:task.id,sessionId,requirementVersion:task.requirementVersion||1},"artifact_read",await (reader.handler as any)({...inputArgs,limit:Math.min(inputArgs.limit??2000,3000)},invocation))},{workspace:input.workspace,taskId:task.id,sessionId,requirementVersion:task.requirementVersion||1});
       const copilot = await runtime.getClient();
       session = await copilot.createSession({ sessionId, model: profile.model, workingDirectory: task.repo, streaming: true,
-        tools: [makeArtifactReadTool(input.workspace, input.taskId)], availableTools: ["artifact_read"], sessionLimits: { maxAiCredits: 30 },
+        tools: [boundedReader], availableTools: ["artifact_read"], sessionLimits: { maxAiCredits: 30 },
         onPermissionRequest: async () => ({ kind: "reject" }),
         hooks: { onPreToolUse: async (i: any) => i.toolName === "artifact_read" ? { permissionDecision: "allow" } : { permissionDecision: "deny", permissionDecisionReason: "Packet-only read-only sparse diagnosis" } },
       });
@@ -78,9 +83,10 @@ export function registerV5Tools(server: McpServer, runtime: { getClient: () => P
       const transition = "transition" in advice ? advice.transition : advice.route;
       if (!packet.permittedTransitions.includes(transition)) throw new Error("Sparse advice proposes a forbidden state transition");
       await updateCheckpoint(input.workspace, handle.artifactId, { ...checkpointData, status: "completed", aiCredits: telemetry.usage.creditsObserved ? telemetry.usage.aiCredits : null, advice });
+      const adviceArtifact=await saveArtifact(input.workspace,input.role==="advisor"?"ADVISOR_PACK":"CRITIC_PACK",{advice,checkpointId:handle.artifactId,debugPackId:packet.taskCapsule.debugPack?.artifactId??null,fixAttempts:packet.taskCapsule.debugPack?.fixAttempts??null},{taskId:task.id,requirementVersion:task.requirementVersion||1,sessionId});
       await upsertWorker(input.workspace, { sessionId, taskId: task.id, repo: task.repo, role: input.role, profile: profileName, model: profile.model, maxAiCredits: 30, targetAiCredits: target, allowShell: false, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastRunId: runId, lastCredits: telemetry.usage.aiCredits, ownerInstanceId: runtime.instanceId });
       await saveRun(input.workspace, { runId, kind: `worker.${input.role}`, taskId: task.id, sessionId, role: input.role, profile: profileName, model: profile.model, aiCredits: telemetry.usage.aiCredits, telemetry, advice, checkpointId: handle.artifactId, createdAt, finishedAt: new Date().toISOString() });
-      return result({ invoked: true, role: input.role, artifactId: handle.artifactId, advice, aiCredits: telemetry.usage.aiCredits, authorizationChanged: false });
+      return result({ invoked: true, role: input.role, artifactId: handle.artifactId, adviceArtifactId:adviceArtifact.artifactId, advice, aiCredits: telemetry.usage.aiCredits, authorizationChanged: false });
     } catch (error) {
       const telemetry = collector && before ? collector.finish(before, await safeUsageSnapshot(session)) : null;
       const message = error instanceof Error ? error.message : String(error);

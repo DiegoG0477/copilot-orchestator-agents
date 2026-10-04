@@ -1,0 +1,34 @@
+{
+  "id": "frontend-quality",
+  "kind": "workflow",
+  "roles": [
+    "implementation"
+  ],
+  "body": "third_party/frontend-quality/UPSTREAM.md",
+  "autoApply": "high-confidence",
+  "priority": 60,
+  "contextCost": "medium",
+  "source": {
+    "repository": "https://github.com/openai/plugins",
+    "commit": "5fd93af4cd0c623e020d0cc7e9ce178b4ac1f70f",
+    "path": "plugins/build-web-apps/skills/frontend-app-builder/SKILL.md",
+    "license": "MIT",
+    "sha256": "9273de02827b29534be28fb2b37154c1571ac38b4e20d3ef5482b7e22af67394",
+    "importedAt": "2026-10-04T06:57:36.707352+00:00"
+  },
+  "conflicts": [],
+  "version": "1.0.0",
+  "description": "frontend quality",
+  "requires": [
+    "ui-core"
+  ],
+  "triggers": {
+    "intents": [
+      "new-frontend",
+      "redesign-ui"
+    ]
+  },
+  "phases": [
+    "implementation"
+  ]
+}

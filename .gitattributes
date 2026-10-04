@@ -1,0 +1,4 @@
+
+# Pinned upstream snapshots retain exact bytes and intentional Markdown whitespace.
+third_party/** -text -whitespace
+resources/design-catalog/*.md -text -whitespace

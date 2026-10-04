@@ -1,0 +1,30 @@
+{
+  "id": "design-profile",
+  "kind": "resource",
+  "roles": [
+    "implementation",
+    "validator",
+    "scout",
+    "planner",
+    "reviewer"
+  ],
+  "autoApply": "high-confidence",
+  "priority": 5,
+  "contextCost": "tiny",
+  "version": "1.0.0",
+  "description": "design profile",
+  "conflicts": [],
+  "requires": [],
+  "triggers": {
+    "intents": [
+      "repo-design-md"
+    ]
+  },
+  "phases": [
+    "implementation",
+    "validator",
+    "scout",
+    "planner",
+    "reviewer"
+  ]
+}

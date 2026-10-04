@@ -1,0 +1,26 @@
+{
+  "id": "paper",
+  "source": "orchestrator-original",
+  "license": "MIT",
+  "palette": {
+    "background": "#faf9f6",
+    "foreground": "#202020",
+    "accent": "#2258a3"
+  },
+  "typography": {
+    "body": "system-ui, sans-serif",
+    "heading": "system-ui, sans-serif"
+  },
+  "spacing": [
+    "4px",
+    "8px",
+    "16px",
+    "24px",
+    "40px"
+  ],
+  "radii": [
+    "4px",
+    "8px"
+  ],
+  "motion": "respect prefers-reduced-motion"
+}
