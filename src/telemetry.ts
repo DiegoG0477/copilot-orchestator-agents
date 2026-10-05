@@ -31,17 +31,21 @@ function resultTimedOut(value:any): boolean {
   return false;
 }
 export function classifyToolFailure(toolName: string, eventData: any) {
+  let recovered=eventData?.result;
+  if(typeof recovered==='string'){try{recovered=JSON.parse(recovered);}catch{}}
+  if(recovered?.errorClass==='MODEL_ARGUMENT_ERROR'||recovered?.errorClass==='POLICY_DENIAL')return {timedOut:false,exitCode:null,classification:'contract',errorClass:recovered.errorClass} as const;
+  if(recovered?.errorClass==='PRODUCT_COMMAND_FAILURE')return {timedOut:false,exitCode:resultExitCode(recovered),classification:'validation',errorClass:'PRODUCT_COMMAND_FAILURE'} as const;
   const message = eventData?.error?.message ?? eventData?.message ?? (typeof eventData?.error==="string"?eventData.error:"");
   const timedOut = resultTimedOut(eventData?.result) || eventData?.error?.code === "ETIMEDOUT" || /\b(?:timed?\s+out|ETIMEDOUT)\b/i.test(String(message));
-  if (timedOut) return { timedOut: true, exitCode: resultExitCode(eventData?.result), classification: "infrastructure" } as const;
+  if (timedOut) return { timedOut: true, exitCode: resultExitCode(eventData?.result), classification: "infrastructure",errorClass:"TOOL_INFRA_FAILURE" } as const;
   const error=eventData?.error;
-  if(error?.name==='ZodError'||Array.isArray(error?.issues)||/^(?:TOOL_ARGUMENT_INVALID|EXECUTION_POLICY_DENIED|READ_SCOPE_DENIED|WRITE_SCOPE_DENIED|SEARCH_SCOPE_DENIED|OUTPUT_SCOPE_DENIED|OUTPUT_LAYOUT_DENIED|CAPABILITY_SCOPE_DENIED|CAPABILITY_DENIED|GIT_MUTATION_DENIED):/.test(String(message)))return {timedOut:false,exitCode:null,classification:'contract'} as const;
+  if(error?.name==='ZodError'||Array.isArray(error?.issues)||/^(?:TOOL_ARGUMENT_INVALID|POLICY_DENIAL|EXECUTION_POLICY_DENIED|READ_SCOPE_DENIED|WRITE_SCOPE_DENIED|SEARCH_SCOPE_DENIED|OUTPUT_SCOPE_DENIED|OUTPUT_LAYOUT_DENIED|CAPABILITY_SCOPE_DENIED|CAPABILITY_DENIED|GIT_MUTATION_DENIED):/.test(String(message)))return {timedOut:false,exitCode:null,classification:'contract',errorClass:error?.name==='ZodError'?'MODEL_ARGUMENT_ERROR':'POLICY_DENIAL'} as const;
   if (toolName === "validator_exec") {
     const exitCode = resultExitCode(eventData?.result);
-    return { timedOut, exitCode, classification: exitCode == null ? "infrastructure" : "validation" } as const;
+    return { timedOut, exitCode, classification: exitCode == null ? "infrastructure" : "validation",errorClass:exitCode==null?"TOOL_INFRA_FAILURE":"PRODUCT_COMMAND_FAILURE" } as const;
   }
-  if (["source_edit", "edit", "apply_patch", "docs_write_file"].includes(toolName)) return { timedOut: false, exitCode: null, classification: "edit" } as const;
-  return { timedOut: false, exitCode: null, classification: "infrastructure" } as const;
+  if (["source_edit", "edit", "apply_patch", "docs_write_file"].includes(toolName)) return { timedOut: false, exitCode: null, classification: "edit",errorClass:"MODEL_ARGUMENT_ERROR" } as const;
+  return { timedOut: false, exitCode: null, classification: "infrastructure",errorClass:"TOOL_INFRA_FAILURE" } as const;
 }
 
 type UsageSnapshot = {
@@ -203,7 +207,7 @@ export function attachTurnTelemetry(session: any, context: TelemetryContext = {}
     if(d.success && !completedTimeout && timeToFirstUsefulExecutionMs == null &&
       (["source_edit","edit","apply_patch","docs_write_file","utility_write"].includes(toolName) ||
        (["worker_exec","validator_exec","utility_exec"].includes(toolName) && resultExitCode(d.result) != null)))timeToFirstUsefulExecutionMs=Date.now()-startedAtMs;
-    if (d.success && !completedTimeout) {
+    if (d.success && !completedTimeout && !["contract"].includes(classifyToolFailure(toolName,d).classification) && !["PRODUCT_COMMAND_FAILURE"].includes(d.result?.errorClass)) {
       healthWindow.push({ infrastructure: false });
       live.toolSuccesses += 1;
       if (toolName === "validator_exec" && completedExitCode != null && completedExitCode !== 0) live.validationCheckFailures += 1;
@@ -226,7 +230,7 @@ export function attachTurnTelemetry(session: any, context: TelemetryContext = {}
       else pendingFailureArtifacts.push(saveArtifact(context.workspace, "TOOL_FAILURE_ARTIFACT", {
         tool: toolName, invocationId: toolCallId || null, taskId: context.taskId ?? null,
         sessionId: context.sessionId || session.sessionId || null, requirementVersion: context.requirementVersion ?? null,
-        capabilityVersion: 1, phase: "tool_execution", classification: failure.classification,
+        capabilityVersion: 1, phase: "tool_execution", classification: failure.classification,errorClass:failure.errorClass,
         errorCode: d.error?.code ?? d.result?.code ?? null, message: safeError,
         stackHash: identity.stackHash, fingerprint: identity.fingerprint, sanitizedArgs: redact(started?.args ?? null),
         exitCode: failure.exitCode, timedOut: failure.timedOut,

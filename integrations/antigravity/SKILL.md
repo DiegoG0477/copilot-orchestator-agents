@@ -3,6 +3,12 @@ name: orchestrate
 description: Delega una tarea de ingeniería a Copilot workers y mantiene memoria durable del sprint.
 ---
 
+## V6.1 — repo binding and PLAN guard
+
+- La sesión activa persiste `repo` y `executionMode` en el `WorkTurn`; los workers usan ese repo si no se pasa `repo` explícito.
+- `revise_task_requirements` sólo marca `planRevisionRequired` cuando `planImpact="structural"` y ya existe PLAN vigente (`latestPremiumProbePackId` o `planningRequired=true`).
+- El flujo V6.1 requiere `project_context` → `begin_supervisor_turn` → `shadow_status`/`spawn_validator` → `shadow_publish` y evita mezclar el `HOME/.config` del host con el repo shadow.
+
 ## V6.0.1 — Adaptive Capability Layer (extiende V5.0.2)
 
 - Default `capabilityMode="auto"`; el runtime resuelve intent/role/framework/files antes de leer bodies. Usa `capability_route`/`capability_explain` si necesitas conocer la selección; no hagas discovery cargando todas las skills. `set_capabilities` persiste manual/off y preferencias; `spawn_worker` acepta `capabilities`, `capabilityMode` y el alias anterior `plugins`.

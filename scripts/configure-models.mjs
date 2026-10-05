@@ -137,6 +137,7 @@ try {
 
   const out = {
     profiles: {
+      auto_reviewer: {model:oldProfiles.auto_reviewer?.model || "gpt-6-luna",maxAiCredits:30,targetAiCredits:1},
       critic: { model: oldProfiles.critic?.model || validator.model, maxAiCredits: 30, targetAiCredits: softTarget("critic", 1.5) },
       advisor: { model: oldProfiles.advisor?.model || premiumProbe.model, maxAiCredits: 30, targetAiCredits: softTarget("advisor", 3) },
       validator: { model: validator.model, maxAiCredits: budget("validator"), targetAiCredits: softTarget("validator", 8) },

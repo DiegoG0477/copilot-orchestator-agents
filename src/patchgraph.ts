@@ -5,7 +5,7 @@ import { readFile, stat, lstat, readlink } from "node:fs/promises";
 import { createReadStream } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
-import { saveArtifact } from "./artifacts.js";
+import { saveArtifact, loadArtifact } from "./artifacts.js";
 import { codegraphPatchEvidence } from "./codegraph.js";
 import { listGitOperations, loadCodeProfile, loadTask, statePaths } from "./state.js";
 const exec = promisify(execFile);
@@ -49,14 +49,14 @@ export function symbolsFromDiff(diff: string) {
   }
   return { changedSymbols: [...changed], deletedSymbols: [...deleted], confidence: "heuristic" as const };
 }
-export async function buildPatchGraph(workspace: string | undefined, taskId: string, options: { baselineCommit?: string; graphEvidence?: GraphEvidence; queryGraph?: boolean } = {}) {
+export async function buildPatchGraph(workspace: string | undefined, taskId: string, options: { baselineCommit?: string; graphEvidence?: GraphEvidence; queryGraph?: boolean; repo?:string; shadowPatchId?:string } = {}) {
   const task = await loadTask(workspace, taskId);
   if (!task?.repo) throw new Error("PatchGraph requires a task repository");
-  const repo = task.repo;
+  const repo = options.repo ?? task.repo;
   const currentBlobs = await captureWorktree(repo,{reuseHashes:true});
   let baselineCommit = options.baselineCommit;
-  let baselineBlobs: BlobSnapshot | null = null;
-  if (task.baselineSnapshotId) {
+  let baselineBlobs: BlobSnapshot | null = options.shadowPatchId ? (await loadArtifact(workspace,options.shadowPatchId)).payload.baseline : null;
+  if (task.baselineSnapshotId && !options.repo) {
     const metadata = JSON.parse(await readFile(path.join(statePaths(workspace).baselines, task.baselineSnapshotId, "metadata.json"), "utf8"));
     baselineCommit ??= metadata.head;
     baselineBlobs = metadata.worktreeBlobs ?? null;
@@ -99,10 +99,10 @@ export async function buildPatchGraph(workspace: string | undefined, taskId: str
   if (/persist|migration|schema|database|writeFile|json/i.test(fullDiff)) contractsTouched.add("persistence");
   if (/export|public|route|endpoint|interface/i.test(fullDiff)) contractsTouched.add("api");
   const riskFlags = [...contractsTouched].map(contract => ({ contract, level: ["process_lifecycle", "secret_ownership", "persistence"].includes(contract) ? "high" : "medium", confidence: "heuristic" }));
-  const patch = await saveArtifact(workspace, "PATCH_GRAPH", { changedSymbols, deletedSymbols: parsed.deletedSymbols, directDependents, dependentEdges, affectedTests, contractsTouched: [...contractsTouched], riskFlags, graphStatus, graphArtifactId, unresolvedSymbols, confidence: { files: "git-exact", symbols: "heuristic", dependents: evidence ? graphStatus : "unresolved", tests: "candidate" } }, { taskId, requirementVersion: task.requirementVersion || 1 });
+  const patch = await saveArtifact(workspace, "PATCH_GRAPH", { changedSymbols, deletedSymbols: parsed.deletedSymbols, directDependents, dependentEdges, affectedTests, contractsTouched: [...contractsTouched], riskFlags, graphStatus, graphArtifactId, unresolvedSymbols, confidence: { files: "git-exact", symbols: "heuristic", dependents: evidence ? graphStatus : "unresolved", tests: "candidate" } }, { taskId, requirementVersion: task.requirementVersion || 1, shadowPatchId:options.shadowPatchId });
   const workerChangedFiles = baselineBlobs ? blobDelta(baselineBlobs, currentBlobs) : null;
-  const manifest = { workerChangedFiles, workerDeltaCoverage: baselineBlobs ? "observed-worktree-baseline" : "unknown-legacy-or-missing-worktree-baseline", attribution: "Changes since captured worktree; includes concurrent host writers when present", kind: "CHANGE_MANIFEST", taskId, requirementVersion: task.requirementVersion || 1, baselineCommit: baseline, currentCommit: currentCommit.trim(), changedFiles, changedSymbols, deletedSymbols: parsed.deletedSymbols, contractsTouched: [...contractsTouched], generatedArtifacts, gitOperations: gitOperations.map(o => ({ id: o.id, kind: o.kind })), riskFlags, patchGraphId: patch.artifactId, diffStats: (await git(repo, ["diff", "--stat", baseline, "--"])).trim(), codeProfilePresent: !!codeProfile, preexistingDirtyBaseline: task.baselineSnapshotId ?? null, patchFingerprint: createHash("sha256").update(JSON.stringify([diff, newFiles.map(({ file, hash }) => ({ file, hash }))])).digest("hex"), graphStatus, graphArtifactId, affectedTests, directDependents, unresolvedSymbols, largeUntrackedFiles: newFiles.filter(f => f.truncated).map(f => f.file) };
-  const handle = await saveArtifact(workspace, "CHANGE_MANIFEST", manifest, { taskId, requirementVersion: task.requirementVersion || 1 });
+  const manifest = { workerChangedFiles, workerDeltaCoverage: baselineBlobs ? options.repo?"isolated-shadow-baseline":"observed-worktree-baseline" : "unknown-legacy-or-missing-worktree-baseline", attribution: options.repo?"Isolated shadow delta; real repository is unchanged until publication":"Changes since captured worktree; includes concurrent host writers when present",shadowPatchId:options.shadowPatchId??null,shadowRoot:options.repo??null,realRepo:task.repo, kind: "CHANGE_MANIFEST", taskId, requirementVersion: task.requirementVersion || 1, baselineCommit: baseline, currentCommit: currentCommit.trim(), changedFiles, changedSymbols, deletedSymbols: parsed.deletedSymbols, contractsTouched: [...contractsTouched], generatedArtifacts, gitOperations: gitOperations.map(o => ({ id: o.id, kind: o.kind })), riskFlags, patchGraphId: patch.artifactId, diffStats: (await git(repo, ["diff", "--stat", baseline, "--"])).trim(), codeProfilePresent: !!codeProfile, preexistingDirtyBaseline: task.baselineSnapshotId ?? null, patchFingerprint: createHash("sha256").update(JSON.stringify([diff, newFiles.map(({ file, hash }) => ({ file, hash }))])).digest("hex"), graphStatus, graphArtifactId, affectedTests, directDependents, unresolvedSymbols, largeUntrackedFiles: newFiles.filter(f => f.truncated).map(f => f.file) };
+  const handle = await saveArtifact(workspace, "CHANGE_MANIFEST", manifest, { taskId, requirementVersion: task.requirementVersion || 1, shadowPatchId:options.shadowPatchId });
   const diffHandle = await saveArtifact(workspace, "PATCH_DIFF", fullDiff, { taskId, baselineCommit: baseline });
   return { ...handle, manifest, patchGraphId: patch.artifactId, diffArtifactId: diffHandle.artifactId };
 }

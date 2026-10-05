@@ -1,3 +1,4 @@
+import { secretPath } from "./shadow.js";
 import { EVIDENCE_DISCIPLINE } from "./intelligence.js";
 import { protectedExec } from "./workerexec.js";
 import { resolveCapabilities, type CapabilitySource } from "./capabilities.js";
@@ -22,6 +23,7 @@ export function makeReadonlyGitTool(repo: string, workspace?: string, source?: C
     skipPermission: true,
     defer: "never",
     handler: async ({ operation, ref, path, maxLines }) => {
+      if(secretPath(path??".")||ref?.includes(":")&&secretPath(ref.slice(ref.indexOf(":")+1)))throw new Error("READ_SCOPE_DENIED: credential paths cannot be inspected through Git");
       if (ref?.startsWith("-")) throw new Error("Git ref cannot be an option");
       const args: string[] = ["-C", repo];
       if (operation === "status") {
@@ -40,8 +42,12 @@ export function makeReadonlyGitTool(repo: string, workspace?: string, source?: C
         if (path) args.push("--", path);
       }
 
+      if(operation!=="status"){
+        if(!args.includes("--"))args.push("--",".");
+        for(const pattern of ['**/.env*','**/.npmrc','**/.netrc','**/.git-credentials','**/.ssh/**','**/.aws/**','**/id_rsa','**/id_ed25519'])args.push(':(glob,exclude)'+pattern);
+      }
       const current = await resolveCapabilities(source);
-      const { stdout, stderr } = await protectedExec(repo, "git", args, ".", 60000, { ...current, internalReadonlyGit: true, writeScope: { exactPaths: [], allowedDirectories: [], allowCreate: false, allowDelete: false } });
+      const { stdout, stderr } = await protectedExec(repo, "git", args, ".", 60000, { ...current, sandboxMode:"readonly", internalReadonlyGit: true, writeScope: { exactPaths: [], allowedDirectories: [], allowCreate: false, allowDelete: false } });
       const text = String(stdout || stderr || "");
       const lines = text.split(/\r?\n/);
       const artifact = await saveArtifact(workspace, "GIT_INSPECTION", { output: text, operation, ref: ref ?? null }, { repo, taskId:current.taskId, requirementVersion:current.requirementVersion });

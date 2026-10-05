@@ -86,7 +86,7 @@ const copilot = {
     const readTool=options.tools.find(t=>t.name==='repo_read'), editTool=options.tools.find(t=>t.name==='source_edit');
     assert.equal((await options.hooks.onPreToolUse({toolName:'edit',toolArgs:{path:'file.txt'}})).permissionDecision,'deny');
     const observed=await readTool.handler({operation:'read',path:'file.txt',maxLines:30},{});
-    await assert.rejects(editTool.handler({path:'outside.txt',operation:'create',content:'outside'},{}),/WRITE_SCOPE_DENIED/);
+    const escape=await editTool.handler({path:'../outside.txt',operation:'create',content:'outside'},{});assert.equal(escape.errorClass,'POLICY_DENIAL');
     await editTool.handler({path:'file.txt',operation:'replace',content:'fixture edit '+credits,expectedHash:observed.sha256},{});
     credits+=1e9;
     for(const cb of events.get('assistant.usage')||[])cb({data:{model:options.model,inputTokens:128,outputTokens:32}});

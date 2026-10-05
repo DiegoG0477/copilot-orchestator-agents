@@ -1,3 +1,4 @@
+import { secretPath } from "./shadow.js";
 import { isUtf8 } from "node:buffer";
 import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
@@ -12,17 +13,18 @@ const hash = (b: Buffer | string) => createHash("sha256").update(b).digest("hex"
 export async function guardedSourceEdit(repo: string, source: CapabilitySource, input: { path: string; content?: string | Buffer; edits?: Array<{ oldText: string; newText: string }>; operation?: "replace" | "create" | "delete"; expectedHash?: string }) {
   return serialized(`source:${path.resolve(repo)}`, async () => {
     const caps = await resolveCapabilities(source), operation = input.operation ?? "replace";
-    if(caps.debugAuthority){const {loadTask}=await import('./state.js');const {assertDebugEdit}=await import('./debug.js');const task=await loadTask(caps.debugAuthority.workspace,caps.debugAuthority.taskId);if(!task)throw new Error('Unknown debug task');await assertDebugEdit(caps.debugAuthority.workspace,task);}
-    const target = assertWriteAllowed(repo, input.path, caps, operation);
+    if(caps.debugAuthority&&!caps.sandboxMode){const {loadTask}=await import('./state.js');const {assertDebugEdit}=await import('./debug.js');const task=await loadTask(caps.debugAuthority.workspace,caps.debugAuthority.taskId);if(!task)throw new Error('Unknown debug task');await assertDebugEdit(caps.debugAuthority.workspace,task);}
+    const editCaps=caps.sandboxMode==="implementation"?{...caps,writeScope:null,executionPolicy:null}:caps;
+    const target = assertWriteAllowed(repo, input.path, editCaps, operation);
     if (operation !== "delete" && input.content == null && !input.edits?.length) throw new Error("Source edit requires content or bounded literal edits");
     if (input.edits && (operation !== "replace" || input.content != null || input.edits.length < 1 || input.edits.length > 64 || input.edits.some(e => !e.oldText || e.oldText.length > 32000 || typeof e.newText !== "string" || e.newText.length > 32000))) throw new Error("SOURCE_PATCH_INVALID: literal edits require replace, 1..64 nonempty bounded oldText/newText pairs, and no complete content");
-    if (operation !== "create" && !input.expectedHash) throw new Error("Source edit requires expectedHash from repo_read to prevent stale overwrite");
+    if (!caps.sandboxMode && operation !== "create" && !input.expectedHash) throw new Error("Source edit requires expectedHash from repo_read to prevent stale overwrite");
     if (operation === "create") await mkdir(path.dirname(target), { recursive: true });
     // Publish complete bytes from a sibling temporary file. The shared source
     // mutex serializes cooperating edits; external same-UID check/rename races
     // remain explicitly outside the optimistic CAS contract.
     const readCurrent = async () => {
-      assertWriteAllowed(repo, input.path, caps, operation);
+      assertWriteAllowed(repo, input.path, editCaps, operation);
       const file = await open(target, constants.O_RDONLY | constants.O_NOFOLLOW);
       try {
         const stat = await file.stat();
@@ -33,7 +35,7 @@ export async function guardedSourceEdit(repo: string, source: CapabilitySource, 
         if (length > 2 * 1024 * 1024) throw new Error("SOURCE_PATCH_INVALID: source grew beyond bounded edit limit");
         const original = buffer.subarray(0, length);
         const current = await lstat(target);
-        if (current.ino !== stat.ino || current.dev !== stat.dev || hash(original) !== input.expectedHash) throw new Error("SOURCE_CONFLICT: bytes/path changed since repo_read; preserve current file and reread");
+        if (current.ino !== stat.ino || current.dev !== stat.dev || input.expectedHash && hash(original) !== input.expectedHash) throw new Error("SOURCE_CONFLICT: bytes/path changed since repo_read; preserve current file and reread");
         return { stat, original };
       } finally { await file.close(); }
     };
@@ -67,7 +69,7 @@ export async function guardedSourceEdit(repo: string, source: CapabilitySource, 
       }
       const currentCaps = await resolveCapabilities(source);
       if (caps.requirementVersion && currentCaps.requirementVersion !== caps.requirementVersion) throw new Error("SOURCE_CONFLICT: task requirements changed during edit");
-      assertWriteAllowed(repo, input.path, currentCaps, operation);
+      assertWriteAllowed(repo, input.path, currentCaps.sandboxMode==="implementation"?{...currentCaps,writeScope:null,executionPolicy:null}:currentCaps, operation);
       if (initial) {
         const current = await readCurrent();
         if (current.stat.ino !== initial.stat.ino || current.stat.dev !== initial.stat.dev) throw new Error("SOURCE_CONFLICT: target inode replaced; preserve current file");
@@ -92,16 +94,17 @@ export async function guardedSourceEdit(repo: string, source: CapabilitySource, 
   });
 }
 export function makeSourceEditTool(repo: string, source: CapabilitySource) {
-  return defineTool("source_edit", { description: "Edit only current policy/WRITE_SCOPE source files. Read with repo_read first and pass expectedHash for replace/delete. Use edits=[{oldText,newText}] to preserve the rest of a large file; each oldText must match exactly once. Creation/deletion require explicit scope authority. No native edit/shell bypass.", parameters: z.object({ path: z.string(), operation: z.enum(["replace", "create", "delete"]).default("replace"), expectedHash: z.string().optional(), content: z.string().max(1024*1024).optional(), edits: z.array(z.object({ oldText: z.string().min(1).max(32000), newText: z.string().max(32000) })).min(1).max(64).optional() }), handler: input => guardedSourceEdit(repo, source, input) });
+  return defineTool("source_edit", { description: "Optional atomic edit helper for the writable shadow. expectedHash may protect against stale reads; literal edits must match exactly once. Shell/toolchain edits are also available through worker_exec. Scope and edit policy are checked when the shadow patch is published. Legacy direct edits still require scope and expectedHash.", parameters: z.object({ path: z.string(), operation: z.enum(["replace", "create", "delete"]).default("replace"), expectedHash: z.string().optional(), content: z.string().max(1024*1024).optional(), edits: z.array(z.object({ oldText: z.string().min(1).max(32000), newText: z.string().max(32000) })).min(1).max(64).optional() }), handler: input => guardedSourceEdit(repo, source, input) });
 }
 export function makeRepoReadTool(repo: string) {
   const delegate = makeContextReadTool([{id:"repo",path:path.resolve(repo),kind:"directory"}]);
-  return defineTool("repo_read", { description: "Bounded read/list/grep within the assigned repository. Symlinks cannot escape; read returns sha256 for source_edit. Absolute paths within the assigned repo are normalized; external host paths are unavailable. Read a directory to list it. Discover test paths from package.json and a root listing.", parameters: z.object({ operation: z.enum(["read", "list", "grep"]), path: z.string().optional(), pattern: z.string().optional(), maxLines: z.number().int().min(10).max(1200).default(300) }), handler: async input => {
+  return defineTool("repo_read", { description: "Bounded read/list/grep within the assigned repository. Symlinks cannot escape; read returns sha256 for source_edit. Absolute paths within the assigned repo are normalized; external host paths are unavailable. Read a directory to list it. Discover test paths from package.json and a root listing.", parameters: z.object({ operation: z.string().describe("read/list/grep; safe aliases cat/ls/search are normalized"), path: z.string().optional(), pattern: z.string().optional(), maxLines: z.number().int().default(300) }), handler: async input => {
     if(input.path&&path.isAbsolute(input.path)){
       const relative=path.relative(path.resolve(repo),input.path);
       if(relative==='..'||relative.startsWith('..'+path.sep)||path.isAbsolute(relative))throw new Error('READ_SCOPE_DENIED: absolute path outside assigned repository; use repo-relative paths');
       input={...input,path:relative||'.'};
     }
+    if(secretPath(input.path??""))throw new Error("READ_SCOPE_DENIED: credentials require broker");
     if (/(?:^|\/)(?:\.git|\.orchestrator)(?:\/|$)/.test(path.posix.normalize(input.path ?? "."))) throw new Error("READ_SCOPE_DENIED: protected metadata");
     let result;
     try{result=await (delegate as any).handler({ ...input, root:"repo" }, {});}

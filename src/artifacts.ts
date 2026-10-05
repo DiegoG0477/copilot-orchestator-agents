@@ -136,7 +136,10 @@ export async function listCheckpoints(workspace?: string, taskId?: string) {
 }
 export async function artifactRead(workspace: string | undefined, id: string, options: { section?: string; offset?: number; limit?: number; taskId?: string; allowGlobalKinds?: string[] } = {}) {
   const a = await loadArtifact(workspace, id);
-  if (options.taskId && a.metadata.taskId !== options.taskId && !(a.metadata.taskId == null && (options.allowGlobalKinds ?? []).includes(a.kind))) throw new Error("Artifact belongs to a different task");
+  const allowedGlobalKinds = new Set(["CODE_PROFILE", "TOOL_FAILURE_ARTIFACT", "SHADOW_PATCH", "PATCH_GRAPH", ...(options.allowGlobalKinds ?? [])]);
+  const taskMismatch = Boolean(options.taskId && a.metadata.taskId !== options.taskId);
+  const isUnassignedArtifact = a.metadata.taskId == null;
+  if (taskMismatch && !(isUnassignedArtifact || allowedGlobalKinds.has(a.kind))) throw new Error("Artifact belongs to a different task");
   let payload = a.payload;
   if (options.section) {
     if (!payload || typeof payload !== "object" || !Object.hasOwn(payload, options.section)) throw new Error("Unknown artifact section");

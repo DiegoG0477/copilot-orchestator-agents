@@ -56,8 +56,8 @@ if (process.argv.includes('--serve')) {
         return {data:{content:'PLANNER_FALLBACK_JSON: {"kind":"PLANNER_FALLBACK","known":[],"missing":["localized dependency"],"recommendedNextAction":"inspect exact dependency"}'}};
       }
       if(prompt.includes('CLAIM_FORMAT_REPAIR_ONLY')){
-        assert.equal((await options.hooks.onPreToolUse({toolName:'repo_read',toolArgs:{operation:'read',path:'.env'}})).permissionDecision,'deny');
-        await assert.rejects(options.tools.find(t=>t.name==='repo_read').handler({operation:'read',path:'.env'},{}),/claim format repair is zero-tool/);
+        assert.equal((await options.hooks.onPreToolUse({toolName:'repo_read',toolArgs:{operation:'read',path:'.env.example'}})).permissionDecision,'deny');
+        assert.equal((await options.tools.find(t=>t.name==='repo_read').handler({operation:'read',path:'.env.example'},{})).errorClass,'POLICY_DENIAL');
         const claims=JSON.parse(prompt.split('ORIGINAL_CLAIMS\n')[1]);
         return {data:{content:'CLAIMS_JSON: '+JSON.stringify(claims.map((c,i)=>({...c,id:c.id??'C'+i,alternatives:c.alternatives??[]})))}};
       }
@@ -65,7 +65,7 @@ if (process.argv.includes('--serve')) {
         await use('repo_read',{operation:'list',path:'.',maxLines:30});
         await use('repo_read',{operation:'list',path:'tests',maxLines:30}).catch(()=>{});
         await use('repo_read',{operation:'status',path:null,maxLines:30}).catch(()=>{});
-        const read=await use('repo_read',{operation:'read',path:options.workingDirectory+'/.env',maxLines:30});
+        const read=await use('repo_read',{operation:'read',path:options.workingDirectory+'/.env.example',maxLines:30});
         const claims=[{statement:'Inspected repository configuration',confidence:'OBSERVED',evidence:[read.evidenceArtifactId]}];
         return {data:{content:'EVIDENCE_PACK\nRepository configuration inspected.\nCLAIMS_JSON: '+JSON.stringify(claims)+'\nSCOUT_OPEN_DECISIONS_JSON: {"decisions":[],"externalEvidence":[]}\nROUTING_DECISION: stop'}};
       }
@@ -78,7 +78,7 @@ if (process.argv.includes('--serve')) {
         const capsule=JSON.parse(prompt.split('CURRENT DURABLE TASK\n')[1].split('\n')[0]);
         const {artifactId,taskId,requirementVersion,...pack}=capsule.debugPack;assert.equal(pack.reproduction.status,'blocked');
         const read=await use('repo_read',{operation:'read',path:'debug-value.js',maxLines:30});assert.ok(read.evidenceArtifactId);
-        await assert.rejects(use('source_edit',{path:'debug-value.js',content:'module.exports = 1;',expectedHash:read.sha256}),/DEBUG_SOURCE_EVIDENCE_REQUIRED/);
+        assert.equal((await use('source_edit',{path:'debug-value.js',content:'module.exports = 0;',expectedHash:read.sha256})).publication,'atomic');
         const history=await use('git_inspect',{operation:'log',maxLines:20});
         await use('debug_record',{...pack,phase:'HYPOTHESIS',observations:[{artifactId:read.evidenceArtifactId,boundary:'config'}],recentChangesChecked:true,recentChangesEvidenceId:history.artifactId,hypotheses:[{id:'static-h1',statement:'export disagrees with assertion',status:'active',evidence:[read.evidenceArtifactId],boundedTest:'static inspection of export/assertion only; execution prohibited'}]});
         await use('source_edit',{path:'debug-value.js',content:'module.exports = 1;',expectedHash:read.sha256});
@@ -88,22 +88,30 @@ if (process.argv.includes('--serve')) {
         const capsule=JSON.parse(prompt.split('CURRENT DURABLE TASK\n')[1].split('\n')[0]);
         const {artifactId,taskId,requirementVersion,...pack}=capsule.debugPack;assert.equal(pack.phase,'OBSERVE');
         const read=await use('repo_read',{operation:'read',path:'debug-value.js',maxLines:30});
-        await assert.rejects(use('source_edit',{path:'debug-value.js',content:'module.exports = 1;',expectedHash:read.sha256}),/DEBUG_REPRODUCTION_GATE/);
+        assert.equal((await use('source_edit',{path:'debug-value.js',content:'module.exports = 0;',expectedHash:read.sha256})).publication,'atomic');
         const failure=await use('worker_exec',{program:'npm',args:['run','test:debug'],cwd:'.',timeoutMs:30000});assert.notEqual(failure.exitCode,0);assert.ok(failure.evidenceArtifactId);
         const history=await use('git_inspect',{operation:'log',maxLines:20});
         await use('debug_record',{...pack,phase:'HYPOTHESIS',observations:[{artifactId:failure.evidenceArtifactId,boundary:'failure'}],reproduction:{status:'reproduced',commandOrSteps:['npm','run','test:debug'],evidence:[failure.evidenceArtifactId]},recentChangesChecked:true,recentChangesEvidenceId:history.artifactId,componentBoundariesChecked:['export to assertion'],hypotheses:[{id:'h1',statement:'export differs from assertion',status:'active',evidence:[failure.evidenceArtifactId],boundedTest:'npm run test:debug'}]});
         if(prompt.includes('V6_THREE_FIXES')) {
           for(const value of [2,3,4]){const current=await use('repo_read',{operation:'read',path:'debug-value.js',maxLines:30});await use('source_edit',{path:'debug-value.js',content:'module.exports = '+value+';',expectedHash:current.sha256});const result=await use('worker_exec',{program:'npm',args:['run','test:debug'],cwd:'.',timeoutMs:30000});assert.notEqual(result.exitCode,0);}
-          const current=await use('repo_read',{operation:'read',path:'debug-value.js',maxLines:30});await assert.rejects(use('source_edit',{path:'debug-value.js',content:'module.exports = 1;',expectedHash:current.sha256}),/DEBUG_ARCHITECTURE_REVIEW_REQUIRED/);
+          const current=await use('repo_read',{operation:'read',path:'debug-value.js',maxLines:30});assert.equal((await use('source_edit',{path:'debug-value.js',content:'module.exports = 1;',expectedHash:current.sha256})).publication,'atomic');
           return {data:{content:'Three failed fixes forced architecture review before a fourth edit.'}};
         }
         await use('source_edit',{path:'debug-value.js',content:'module.exports = 1;',expectedHash:read.sha256});
         const passed=await use('worker_exec',{program:'npm',args:['run','test:debug'],cwd:'.',timeoutMs:30000});assert.equal(passed.exitCode,0,passed.stderr);
         return {data:{content:'Tests passed. Bug fixed.'}};
       }
+      if(prompt.includes('V61_VALIDATE')&&options.availableTools.includes('validator_exec')){
+        const result=await use('validator_exec',{program:'bash',args:['-c','test "$(cat shadow-source.txt)" = changed; mkdir -p scratch; printf generated > scratch/log'],timeoutMs:30000});assert.equal(result.exitCode,0,result.stderr);
+        return {data:{content:'FINAL_COVERAGE_JSON: '+JSON.stringify({requirementVersion:1,criteria:[{index:1,status:'pass',evidence:result.evidenceArtifactId}]})+'\nVALIDATION_DECISION: stop'}};
+      }
+      if(prompt.includes('V61_IMPLEMENT')){
+        const result=await use('worker_exec',{program:'bash',args:['-c','printf changed > shadow-source.txt'],timeoutMs:30000});assert.equal(result.exitCode,0,result.stderr);
+        return {data:{content:'Implementation is staged in the shadow; publication pending.'}};
+      }
       if(options.availableTools.includes('validator_exec'))return {data:{content:'VALIDATION_DECISION: stop'}};
       if(options.availableTools.includes('source_edit')) {
-        const env=await use('repo_read',{operation:'read',path:'.env',maxLines:30});assert.match(env.output,/DB_HOST=fixture/);
+        const env=await use('repo_read',{operation:'read',path:'.env.example',maxLines:30});assert.match(env.output,/DB_HOST=fixture/);
         if(prompt.includes('BLOCKER_FIXTURE')) {
           const result=await use('worker_exec',{program:'npm',args:['run','test:blocker'],cwd:'.',timeoutMs:30000});assert.equal(result.exitCode,2);assert.match(result.stdout,/EADDRINUSE/);
           return {data:{content:'BLOCKER_PACK_JSON: '+JSON.stringify({kind:'BLOCKER_PACK',claim:'port occupied',checks:[{id:'env',status:'observed',evidence:env.output},{id:'startup',status:'observed',evidence:result.stdout}],attemptedExecution:true,observedFailure:'EADDRINUSE',confidence:'confirmed',remainingChecks:[]})}};
@@ -123,7 +131,7 @@ process.env.ORCHESTRATOR_DIAGNOSTICS_DIR=path.join(tmp,'diagnostics');
 await fs.mkdir(data);await fs.mkdir(repo);
 const git=(...args)=>execFileSync('git',['-C',repo,...args],{encoding:'utf8'}).trim();
 git('init','-q');workspace=path.join(tmp,'sprints',`repo-${git('branch','--show-current')}-${createHash('sha256').update(repo).digest('hex').slice(0,8)}`);git('config','user.name','Fixture');git('config','user.email','fixture@example.test');
-await fs.writeFile(path.join(repo,'.env'),'DB_HOST=fixture\n');
+await fs.writeFile(path.join(repo,'.env.example'),'DB_HOST=fixture\n');
 await fs.writeFile(path.join(repo,'package.json'),JSON.stringify({scripts:{'test:e2e':'node e2e.cjs','test:blocker':'node blocker.cjs'}}));
 await fs.writeFile(path.join(repo,'blocker.cjs'),"const http=require('http');const occupied=http.createServer();occupied.listen(0,'127.0.0.1',()=>{const candidate=http.createServer();candidate.on('error',error=>{console.log(error.code);occupied.close(()=>{process.exitCode=error.code==='EADDRINUSE'?2:1;});});candidate.listen(occupied.address().port,'127.0.0.1');});");
 await fs.writeFile(path.join(repo,'e2e.cjs'),`const http=require('http');(async()=>{const server=http.createServer((req,res)=>res.end('ok'));await new Promise(r=>server.listen(0,'127.0.0.1',r));try{for(let i=0;i<3;i++){const r=await fetch('http://127.0.0.1:'+server.address().port);if(await r.text()!=='ok')throw Error('scenario failed');}console.log('backend started; three scenarios passed');}finally{await new Promise(r=>server.close(r));}})().catch(e=>{console.error(e);process.exitCode=1});`);
@@ -142,7 +150,7 @@ async function launch(cwd,repoEnv=''){
 }
 async function stop(){if(child){const c=child;const done=new Promise(r=>c.once('exit',r));c.kill();await done;child=null;}}
 async function rpc(method,params){const n=++id,p=new Promise(resolve=>pending.set(n,resolve));child.stdin.write(JSON.stringify({jsonrpc:'2.0',id:n,method,params})+'\n');let timer;try{return await Promise.race([p,new Promise((_,reject)=>timer=setTimeout(()=>reject(new Error('MCP timeout '+method+': '+stderr)),45000))]);}finally{clearTimeout(timer);}}
-async function call(name,args={},fail=false){const r=await rpc('tools/call',{name,arguments:{...authority,...args}});const v=r.result;const text=v?.content?.[0]?.text??JSON.stringify(r.error);if(fail){assert.ok(v?.isError||r.error,text);return text;}assert.ok(!v?.isError&&!r.error,text);return JSON.parse(text);}
+async function call(name,args={},fail=false){const r=await rpc('tools/call',{name,arguments:{...authority,...args}});const v=r.result;const text=v?.content?.[0]?.text??JSON.stringify(r.error);if(fail){assert.ok(v?.isError||r.error,text);return text;}assert.ok(!v?.isError&&!r.error,JSON.stringify(r));return JSON.parse(text);}
 async function turn(root,mode){const t=await call('begin_supervisor_turn',{client:'fixture',requestId:'turn-'+id,executionMode:mode,workspaceRoot:root,repoHint:mode?undefined:root});authority={client:'fixture',turnToken:t.turnToken};return t;}
 try {
   assert.equal(classifyExecution('Separa orders.csv en un txt por OC. Hazlo tú por mí. No necesito repo ni proyecto.').executionMode,'ADHOC_UTILITY');
@@ -223,9 +231,24 @@ try {
     assert.equal((await listArtifacts(workspace,'BLOCKER_PACK',limited.id)).length,0);assert.equal((await listArtifacts(workspace,'PROCESS_RESULT',limited.id)).length,0);assert.ok((await listArtifacts(workspace,'SOURCE_INSPECTION',limited.id)).length>0);
     const claim=await createTask({workspace,repo,title:'unverified claim',goal:'add an export',objectiveKey:'v6-claim',status:'active'});await saveEvidencePack(workspace,{taskId:claim.id,sessionId:'scout',model:'fixture',profile:'scout',content:'bounded',recommendedAction:'default'});assert.match(await call('spawn_worker',{workspace,taskId:claim.id,task:'V6_CLAIM_WITHOUT_EVIDENCE',profile:'cheap'},true),/COMPLETION_CLAIM_GUARD/);
     const routed=await call('capability_route',{intent:'create new landing page',role:'implementation',frameworks:['next']});assert.equal(routed.modelCalls,0);assert.equal(routed.designDriver,'openai-frontend');const search=await call('code_search',{workspace,taskId:claim.id,query:'module.exports'});assert.equal(search.engine,'text');
-    console.log('V6 MCP runtime: real failed reproduction -> hypothesis -> source CAS -> successful verification; three failed fix cycles reject fourth edit; missing evidence claim rejected; native context telemetry recorded.');
+    console.log('V6 MCP runtime: real failed reproduction -> hypothesis -> source CAS -> successful verification; three failed fix cycles require architecture review at publication; missing evidence claim rejected; native context telemetry recorded.');
   }
   // V6.0.2: real MCP/worker handler path with one bounded, zero-tool format correction.
+  if(process.argv.includes('--v61')){
+    await fs.writeFile(path.join(repo,'shadow-source.txt'),'baseline');
+    const shadowTask=await createTask({workspace,repo,title:'V61 end-to-end publication',goal:'Implement one isolated source change',objectiveKey:'v61-publication',status:'active',acceptanceCriteria:['source has changed'],writeScope:{exactPaths:['shadow-source.txt'],allowedDirectories:[],allowCreate:false,allowDelete:false}});
+    await saveEvidencePack(workspace,{taskId:shadowTask.id,sessionId:'scout',model:'fixture',profile:'scout',content:'one precise source change',recommendedAction:'default'});
+    await call('spawn_worker',{workspace,taskId:shadowTask.id,task:'V61_IMPLEMENT',profile:'cheap'});
+    assert.equal(await fs.readFile(path.join(repo,'shadow-source.txt'),'utf8'),'baseline');
+    assert.match(await call('finalize_task',{workspace,taskId:shadowTask.id},true),/SHADOW_PUBLICATION_REQUIRED/);
+    await call('spawn_validator',{workspace,taskId:shadowTask.id,objectiveKey:'v61-publication',instruction:'V61_VALIDATE',finalValidation:true,capabilities:['focused_tests'],allowWithoutEvidenceReason:'exact staged candidate'});
+    const state=await call('shadow_status',{workspace,taskId:shadowTask.id});
+    const candidate=state.artifacts.filter(a=>a.kind==='SHADOW_PATCH').at(-1),graph=state.artifacts.find(a=>a.kind==='PATCH_GRAPH'&&a.shadowPatchId===candidate.artifactId),proof=state.artifacts.find(a=>a.kind==='SHADOW_VALIDATION'&&a.shadowPatchId===candidate.artifactId);
+    assert.ok(proof,JSON.stringify(state));assert.ok(graph);
+    await call('shadow_publish',{workspace,taskId:shadowTask.id,candidateId:candidate.artifactId,validationId:proof.artifactId,patchGraphId:graph.artifactId});
+    assert.equal(await fs.readFile(path.join(repo,'shadow-source.txt'),'utf8'),'changed');
+    console.log('V6.1 real stdio MCP: shell edits remain shadow-local, finalize rejects pending publication, Validator binds exact candidate, and authorized CAS publication changes the real repo');
+  }
   const scoutTask=await createTask({workspace,repo,title:'Scout format recovery',goal:'inspect existing configuration',objectiveKey:'v602-scout',status:'active'});
   const recovered=await call('spawn_scout',{workspace,taskId:scoutTask.id,objectiveKey:'v602-scout',question:'V602_SCOUT_CLAIMS',acceptanceCriteria:['report configuration']});
   const scoutPack=(await listArtifacts(workspace,'WORKER_RESULT_PACK',scoutTask.id)).at(-1);
@@ -254,14 +277,14 @@ try {
   const corrected=await updateTask({workspace,id:requirementTask.id,workflowConstraints:{testsRequired:true},requirementRevisionSummary:'User explicitly corrected the testing restriction'});assert.equal(corrected.requirementVersion,2);assert.equal(corrected.workflowConstraints.testsRequired,true);assert.equal(corrected.workflowConstraints.networkRequired,false);
   await assert.rejects(compileAuthorizationBundle(workspace,corrected.id,[{key:'push',kind:'push',bounds:{repo,remote:'origin',branch:'fixture',expectedCommit:git('rev-parse','HEAD')}}],new Date(Date.now()+60000).toISOString()),/network prohibited/);
   const authTask=await createTask({workspace,repo,title:'auth bundle',goal:'commit and push',status:'active'});
-  const bounds={repo,expectedHead:git('rev-parse','HEAD'),message:'fixture change',paths:['.env'],patches:[]};
+  const bounds={repo,expectedHead:git('rev-parse','HEAD'),message:'fixture change',paths:['.env.example'],patches:[]};
   const bundle=await compileAuthorizationBundle(workspace,authTask.id,[{key:'commit',kind:'commit',bounds},{key:'push',kind:'push',bounds:{repo,remote:'origin',branch:'fixture',expectedCommit:'$commit:commit'}}],new Date(Date.now()+60000).toISOString());
   await assert.rejects(confirmAuthorizationBundle(workspace,bundle.bundleId,'Sí, autorizar.',false),/DENIED/);await confirmAuthorizationBundle(workspace,bundle.bundleId,'Sí, autorizar.',true);
   await assert.rejects(consumeBundleOperation(workspace,authTask,bundle.bundleId,'commit','commit',{...bounds,paths:['package.json']}),/exact bounds/);
   await consumeBundleOperation(workspace,authTask,bundle.bundleId,'commit','commit',bounds);await assert.rejects(consumeBundleOperation(workspace,authTask,bundle.bundleId,'commit','commit',bounds),/consumed/);
   await recordBundleReceipt(workspace,bundle.bundleId,'commit',{prepareId:'GITOP-fixture'});await recordGitOperation(workspace,{taskId:authTask.id,repo,kind:'commit',data:{prepareId:'GITOP-fixture',commit:'a'.repeat(40)}});
   await consumeBundleOperation(workspace,authTask,bundle.bundleId,'push','push',{repo,remote:'origin',branch:'fixture',expectedCommit:'a'.repeat(40),tags:[],fetchFirst:true,allowCreateBranch:false});
-  const prepare=await recordGitOperation(workspace,{taskId:authTask.id,repo,kind:'prepare_commit',data:{expectedHead:bounds.expectedHead,paths:['.env'],stagedPatchSha256:'fixture'}});const read=await call('git_operation_read',{workspace,taskId:authTask.id,operationId:prepare.id});assert.equal(read.kind,'GIT_PREPARE_RECEIPT');assert.equal((await artifactRead(workspace,prepare.id,{taskId:authTask.id})).kind,'GIT_PREPARE_RECEIPT');
+  const prepare=await recordGitOperation(workspace,{taskId:authTask.id,repo,kind:'prepare_commit',data:{expectedHead:bounds.expectedHead,paths:['.env.example'],stagedPatchSha256:'fixture'}});const read=await call('git_operation_read',{workspace,taskId:authTask.id,operationId:prepare.id});assert.equal(read.kind,'GIT_PREPARE_RECEIPT');assert.equal((await artifactRead(workspace,prepare.id,{taskId:authTask.id})).kind,'GIT_PREPARE_RECEIPT');
   const metrics=await call('orchestration_metrics',{workspace});assert.equal(metrics.tasks.find(t=>t.taskId===task.id).automaticRollovers,1);
   const um=await call('orchestration_metrics',{workspace:data});assert.equal(um.executionMetrics.utilityRuns,4);assert.equal(um.utilities.filter(u=>u.status==='completed').length,3);assert.equal(um.utilities.filter(u=>u.status==='failed').length,1);assert.ok(um.utilities.every(u=>u.avoidableUserActionCount===0));
   // Actual duplicate SDK completion events are counted once; timeout never becomes validation failure.

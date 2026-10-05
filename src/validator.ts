@@ -204,7 +204,7 @@ function validateProgram(program: string, args: string[], caps: Set<ValidatorCap
 export function makeValidatorExecTool(repo: string, capabilities: ValidatorCapability[], workspace?: string, source?: CapabilitySource) {
   const capSet = new Set(capabilities);
   return defineTool("validator_exec", {
-    description: "Execute one bounded validation command without generic shell access. Supports read-only inspection, explicitly granted focused test runners, and safe read-only Docker inspection. No source edits, builds, deploys, service mutation, mounts, or privileged containers.",
+    description: "Run local shell/toolchain/tests/build/localhost in a disposable copy of the exact shadow candidate. The real repo is absent. Candidate source mutations invalidate publication evidence. No host Docker socket, credentials or direct remote network.",
     parameters: z.object({
       program: z.string().min(1),
       args: z.array(z.string()).default([]),
@@ -217,12 +217,13 @@ export function makeValidatorExecTool(repo: string, capabilities: ValidatorCapab
       const current = await resolveCapabilities(source);
       if (path.basename(program) !== "git" && path.basename(program) !== "docker") enforceCommandPolicy(program, args, current);
       if (path.basename(program) === "docker" && (current.executionPolicy?.runTests === false || current.executionPolicy?.runBuild === false)) throw new Error("EXECUTION_POLICY_DENIED: opaque container execution under restricted policy");
-      validateProgram(program, args, capSet);
+      if(!current.sandboxMode)validateProgram(program, args, capSet);
+      if(current.sandboxMode&&path.basename(program)==="docker")throw new Error("POLICY_DENIAL: host Docker socket is outside shadow; use boundary_request");
       const runCwd = safeRepoCwd(repo, cwd);
       try {
         const protectedResult = path.basename(program) !== "docker" ? await protectedExec(repo, program, args, cwd || ".", timeoutMs, async () => {
           const fresh = await resolveCapabilities(source);
-          return { ...fresh, cacheMounts:taskCaches(workspace,repo,fresh.taskId,fresh.executionPolicy?.caches), writeScope: { exactPaths: [], allowedDirectories: [], allowCreate: false, allowDelete: false }, internalReadonlyGit: path.basename(program) === "git" };
+          return { ...fresh, cacheMounts:taskCaches(workspace,fresh.cacheRepo??repo,fresh.taskId,fresh.executionPolicy?.caches), writeScope: { exactPaths: [], allowedDirectories: [], allowCreate: false, allowDelete: false }, internalReadonlyGit: path.basename(program) === "git" };
         }) : null;
         const dockerProgram = path.basename(program) === "docker" ? trustedProgram(program,repo) : program;
         if (path.basename(program) === "docker" && path.basename(dockerProgram) !== "docker") throw new Error("EXECUTION_POLICY_DENIED: Docker entry point identity mismatch");
@@ -242,6 +243,8 @@ export function makeValidatorExecTool(repo: string, capabilities: ValidatorCapab
         return {
           ok: !protectedResult || protectedResult.exitCode === 0,
           exitCode: protectedResult?.exitCode ?? 0,
+          ...((protectedResult?.exitCode??0)!==0?{errorClass:"PRODUCT_COMMAND_FAILURE"}:{}),
+          outputIncomplete:protectedResult?.outputIncomplete??false,
           artifactId: artifact.artifactId,
           timedOut: protectedResult?.timedOut ?? false,
           program,
@@ -281,9 +284,9 @@ Mission:
 
 Hard safety:
 - Never edit/create/delete/rename source or config files.
-- Never commit/push/deploy/publish/install/update/rebuild images or packages.
+- Never push/deploy/publish or access host sockets/credentials. Tests/builds/local servers run in the disposable candidate copy; generated outputs are private.
 - Never start/stop/restart existing services or touch persistent volumes.
-- No generic shell tool is available.
+- validator_exec accepts shell and local toolchain commands inside the disposable candidate namespace. Start temporary localhost services there and stop them before the command exits.
 - Use validator_exec only with the granted capabilities.
 - Docker inspect requires a narrow --format selector so secrets/env are not dumped.
 - Docker run, when available, is restricted to disposable --rm --network none --read-only containers with no mounts/devices/privileges and an explicit non-service entrypoint.

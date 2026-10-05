@@ -43,7 +43,7 @@ export async function compileTaskCapsule(workspace: string | undefined, taskId: 
     capsule.previousResult = latestResult ? { artifactId: latestResult.artifactId, summary: String(latestResult.payload.content ?? "").slice(0, 1200) } : null;
   }
   if (["validator", "reviewer"].includes(role)) {
-    capsule.validation = { acceptanceState: validation?.finalCoverage ?? null, testHarness: validation?.failure?.testHarness ?? null, knownRisks: manifest?.payload.riskFlags ?? [], prohibitedMutations: ["source_edits", "git_mutations", "deploy", "service_mutation"] };
+    capsule.validation = { acceptanceState: validation?.finalCoverage ?? null, testHarness: validation?.failure?.testHarness ?? null, knownRisks: manifest?.payload.riskFlags ?? [], prohibitedMutations: ["source_edits", "git_mutations", "deploy", "host_service_mutation"] };
     capsule.changeManifest = manifest?.payload ?? null;
     const {listGitOperations}=await import("./state.js");
     capsule.gitPrepareReceipts=(await listGitOperations(workspace,taskId)).filter(op=>op.kind==="prepare_commit").slice(-5);
@@ -61,6 +61,8 @@ export async function compileTaskCapsule(workspace: string | undefined, taskId: 
   capsule.capabilityRoute=adaptive.route;capsule.designProfile=adaptive.designProfile;capsule.visualSpec=adaptive.visualSpec;
   capsule.debugPack=adaptive.debug?{artifactId:adaptive.debug.artifactId,...adaptive.debug.payload}:null;
   if(capsule.debugPack?.phase==='ARCHITECTURE_REVIEW')capsule.nextPermittedAction='diagnose_architecture';
+  const {loadShadow}=await import('./shadow.js');const shadow=task.workerSessions.at(-1)?await loadShadow(workspace,task.workerSessions.at(-1)!):null;
+  if(shadow)capsule.shadow={id:shadow.id,root:shadow.root,realRepo:shadow.repo,candidateId:shadow.candidateId??null,publication:'shadow_publish requires scope, policy, PatchGraph, Validator and CAS'};
   return capsule;
 }
 export async function compileHandoff(workspace: string | undefined, taskId: string, role: HandoffRole, sliceKey?: string | null, instruction?: string) {

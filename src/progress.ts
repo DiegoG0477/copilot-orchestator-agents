@@ -17,9 +17,9 @@ export async function captureWorktree(repo: string, options: { reuseHashes?: boo
   const started = performance.now(), metrics: CaptureMetrics = { wallMs:0, files:0, hashedFiles:0, reusedHashes:0, hashedBytes:0 };
   const root = await realpath(repo);
   const { stdout } = await exec("git", ["-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"], { maxBuffer: 32 * 1024 * 1024 });
-  const result: BlobSnapshot = {};
+  const result: BlobSnapshot = Object.create(null);
   for (const name of [...new Set(stdout.split("\0").filter(Boolean))]) {
-    if (/(?:^|\/)(?:\.git|\.orchestrator)(?:\/|$)/.test(name)) continue;
+    if (/(?:^|\/)(?:\.git|\.orchestrator|\.sandbox-downloads)(?:\/|$)/.test(name)) continue;
     const file = path.resolve(root, name); if (!file.startsWith(root + path.sep)) throw new Error("Unsafe worktree path");
     try {
       const stat = await lstat(file, { bigint:true });
@@ -59,10 +59,13 @@ const pending = new Map<string, { task: any; before: BlobSnapshot; after?: BlobS
 const key = (workspace: string | undefined, sessionId: string) => `${workspace ?? ""}:${sessionId}`;
 export async function beginRunProgress(workspace: string | undefined, worker: any) {
   if (!worker?.taskId) return;
-  const task = await loadTask(workspace, worker.taskId); if (!task?.repo) return;
+  const loaded = await loadTask(workspace, worker.taskId); if (!loaded?.repo) return;
+  const {loadShadow}=await import('./shadow.js');const shadow=await loadShadow(workspace,worker.sessionId);
+  const task=shadow?{...loaded,repo:shadow.root}:loaded;
   const caps = await taskCapabilitySource(workspace, task.id, worker.role ?? "implementation", worker.allowedPaths ?? [], worker.sessionId)();
+  if(shadow)caps.sandboxMode=shadow.role==='implementation'||shadow.role==='writer'?'implementation':shadow.role==='validator'?'validator':'readonly';
   const metrics = {} as CaptureMetrics;
-  pending.set(key(workspace, worker.sessionId), { task, caps, before: await captureWorktree(task.repo,{reuseHashes:true,metrics}), state: await durableProgress(workspace, task), captureMetrics:[metrics] });
+  pending.set(key(workspace, worker.sessionId), { task, caps, before: await captureWorktree(task.repo!,{reuseHashes:true,metrics}), state: await durableProgress(workspace, task), captureMetrics:[metrics] });
 }
 export async function finishRunProgress(workspace: string | undefined, sessionId: string) {
   const item = pending.get(key(workspace, sessionId)); if (!item || item.after) return;
@@ -70,6 +73,7 @@ export async function finishRunProgress(workspace: string | undefined, sessionId
   item.after = await captureWorktree(item.task.repo,{reuseHashes:true,metrics}); item.captureMetrics.push(metrics);
   const changes = blobDelta(item.before, item.after);
   for (const f of changes) {
+    if(item.caps.sandboxMode==='implementation'||item.caps.sandboxMode==='validator')continue;
     const op = !item.before[f] ? "create" : !item.after[f] ? "delete" : "replace";
     try { assertWriteAllowed(item.task.repo, f, item.caps, op); }
     catch(e) { throw new Error(`WORKER_POSTCONDITION_FAILED: unexpected change to ${f}; preserve files, investigate concurrent edits. ${e instanceof Error ? e.message : e}`); }

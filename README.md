@@ -1,7 +1,11 @@
-# Copilot Orchestrator V6.0.2
+# Copilot Orchestrator V6.1
 
 
 A technology-agnostic MCP control plane for delegating coding work from a lightweight supervisor (Antigravity or Codex) to autonomous GitHub Copilot workers.
+
+## V6.1 / 1.7.0 — Agent-native sandbox
+
+Workers edit a fully writable private shadow with local shells, scripts, toolchains, arbitrary build outputs and localhost services. The real repository receives a patch only through `shadow_publish` after scope/policy, exact PatchGraph and Validator checks, plus baseline CAS. Host credentials and external publication stay in the control plane; `boundary_request` handles bounded AMBER actions and sparse Luna review. Recoverable tool errors return feedback, and malformed Scout metadata preserves its evidence. See [docs/v6.1.md](docs/v6.1.md) for the contract and workflow.
 
 ## V6.0.2 / 1.6.2 — Runtime usability and scoped capabilities
 
@@ -2443,7 +2447,7 @@ Validator
 → deterministic commands/tests/build-like checks
 ```
 
-An expensive worker can receive shell only with `allowShell=true` plus an explicit reason. This prevents paying Sonnet mainly to drive `go test`, `mvn test`, Docker inspection, etc.
+V6.1 gives every implementation profile shadow-local shell access by default. `allowShell=false` remains an explicit constraint. Budget and escalation controls still govern model spending; deterministic final verification belongs to Validator.
 
 ## No-edit watchdog
 

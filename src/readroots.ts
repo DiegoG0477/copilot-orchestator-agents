@@ -1,3 +1,4 @@
+import { secretPath } from "./shadow.js";
 import { constants } from "node:fs";
 import { createHash } from "node:crypto";
 import { readdir, realpath, stat, open } from "node:fs/promises";
@@ -50,6 +51,7 @@ function sensitiveRoots(home: string) {
 /** Shared policy for direct context reads and read-only worker support mounts. */
 export async function validateSupportRoot(raw: string, explicitWorkspace = false): Promise<ReadRootSpec["kind"]> {
   const resolved = await canonical(raw);
+  if(secretPath(resolved))throw new Error("READ_SCOPE_DENIED: credentials require broker");
   if (resolved.split(path.sep).some((part) => part === ".orchestrator" || part === ".git")) throw new Error("READ_SCOPE_DENIED: internal metadata is not supporting context");
   const info = await stat(resolved);
   if (!info.isDirectory() && !info.isFile()) throw new Error(`Read root is not a regular file/directory: ${raw}`);
@@ -101,18 +103,20 @@ export async function resolveReadRoots(values: string[]): Promise<ReadRootSpec[]
 }
 
 async function resolveTarget(root: ReadRootSpec, rel?: string | null) {
+  if (secretPath(root.path))throw new Error("READ_SCOPE_DENIED: credentials require a control-plane broker");
   if (root.kind === "file") {
-    if (rel && rel !== "." && rel !== path.basename(root.path)) {
+    if (rel && rel !== "." && rel !== path.basename(root.path) && rel !== root.path) {
       throw new Error(`Support root ${root.id} is a single file; omit path or use '${path.basename(root.path)}'.`);
     }
     return root.path;
   }
   const requested = rel?.trim() || ".";
-  if (path.isAbsolute(requested)) throw new Error("READ_SCOPE_DENIED: context_read path must be relative to its selected root");
+
   const joined = path.resolve(root.path, requested);
+  if(!inside(root.path,joined)||secretPath(joined))throw new Error("READ_SCOPE_DENIED: outside root or credential path");
   const real = await canonical(joined);
   if (!inside(root.path, real)) throw new Error("READ_SCOPE_DENIED: context_read path escapes the selected read-only root");
-  if (real.split(path.sep).some((part) => part === ".orchestrator" || part === ".git")) throw new Error("READ_SCOPE_DENIED: internal metadata is not supporting context");
+  if (path.relative(root.path,real).split(path.sep).some((part) => part === ".orchestrator" || part === ".git")) throw new Error("READ_SCOPE_DENIED: internal metadata is not supporting context");
   return real;
 }
 
@@ -144,6 +148,7 @@ export function describeReadRoots(roots: ReadRootSpec[]) {
 }
 
 async function readBounded(root: string, target: string) {
+  if(secretPath(target))throw new Error("READ_SCOPE_DENIED: credentials require broker");
   const file = await canonical(target);
   if (!inside(root, file)) throw new Error("READ_SCOPE_DENIED: context_read path escapes selected root");
   const fd = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW);
@@ -162,14 +167,17 @@ export function makeContextReadTool(roots: ReadRootSpec[]) {
     description: "Read/search explicitly attached READ-ONLY supporting files or sibling repositories outside the primary worker repo. Cannot edit, execute commands, inspect secrets beyond explicitly attached paths, or traverse outside the allowlist.",
     parameters: z.object({
       root: z.string().min(1).describe("Attached root id such as ctx1."),
-      operation: z.enum(["read", "list", "grep"]),
+      operation: z.string(),
       path: z.string().optional().describe("Path relative to the selected root. Omit for the root itself."),
       pattern: z.string().optional().describe("Regex pattern for grep only."),
-      maxLines: z.number().int().min(10).max(1200).default(300),
+      maxLines: z.number().int().default(300),
     }),
     skipPermission: true,
     defer: "never",
     handler: async ({ root: rootId, operation, path: rel, pattern, maxLines }) => {
+      maxLines=Math.min(1200,Math.max(10,maxLines));
+      operation=({cat:"read",ls:"list",search:"grep"} as any)[operation]??operation;
+      if(!["read","list","grep"].includes(operation))throw new Error("TOOL_ARGUMENT_INVALID: operation read/list/grep required");
       const root = byId.get(rootId);
       if (!root) throw new Error(`Unknown support root '${rootId}'. Available: ${[...byId.keys()].join(", ")}`);
       const target = await resolveTarget(root, rel);

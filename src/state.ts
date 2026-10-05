@@ -126,6 +126,8 @@ export type WriteScope = {
 export type TaskExecutionPolicy = {
   requirementVersion?: number;
   networkPolicy?: "none" | "localhost" | "unrestricted";
+  networkDomains?: string[];
+  registryDownloads?:boolean;
   outputDirs?: string[];
   caches?: Array<"maven" | "gradle" | "npm" | "go" | "cargo">;
   editProduction: boolean;
@@ -724,7 +726,10 @@ async function updateTaskInternal(input: {
   if (input.completedPlanSlices !== undefined) task.completedPlanSlices = input.completedPlanSlices;
   // Classification is monotonic; detailed packs may expire without downgrading it.
   if (input.planningRequired) task.planningRequired = true;
-  if (input.planRevisionRequired !== undefined) task.planRevisionRequired = input.planRevisionRequired || Boolean(task.planningRequired && (input.goal !== undefined || input.acceptanceCriteriaReplace !== undefined || input.requirementItems !== undefined || workflowChanged));
+  if (input.planRevisionRequired !== undefined) {
+    const hasPriorPlan = Boolean(task.latestPremiumProbePackId != null || task.planningRequired === true);
+    task.planRevisionRequired = input.planRevisionRequired && hasPriorPlan;
+  }
   if (input.executionPolicy !== undefined) task.executionPolicy = input.executionPolicy;
   if (input.writeScope !== undefined) task.writeScope = input.writeScope;
   task.supportingReadRoots ||= [];
