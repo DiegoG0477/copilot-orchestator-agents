@@ -2192,7 +2192,7 @@ When the user changes to a materially different technical objective (for example
         bundleId:z.string().optional(), operationKey:z.string().optional(),
         repo: z.string().min(1),
         expectedHead: z.string().min(4),
-        message: z.string().min(1),
+        message: z.string().optional(),
         paths: z.array(z.string().min(1)).default([]).describe("Exact repo-relative paths only; directories/globs/dot are rejected."),
         patches: z.array(z.object({
           path: z.string().min(1),
@@ -2241,7 +2241,7 @@ When the user changes to a materially different technical objective (for example
         repo: z.string().min(1),
         tag: z.string().min(1),
         expectedCommit: z.string().min(4),
-        message: z.string().min(1),
+        message: z.string().optional(),
       }),
     },
     async (input) => {
@@ -2353,7 +2353,8 @@ When the user changes to a materially different technical objective (for example
         taskId: z.string().optional().describe("Existing durable task id. If omitted, a task is created."),
         taskTitle: z.string().optional(),
         objectiveKey: z.string().optional().describe("Semantic objective key when creating a task directly. Prefer start_objective when focus changes."),
-        question: z.string().min(1).describe("Focused read-only investigation question. Do not ask for implementation."),
+        question: z.string().optional().describe("Focused read-only investigation question. Do not ask for implementation."),
+        instruction: z.string().optional().describe("Compatibility alias for question."),
         acceptanceCriteria: z.array(z.string()).default([]),
         maxAiCredits: z.number().min(30).max(500).optional().describe("Optional SDK session cap. Copilot SDK currently requires >=30. Scout cost control uses a separate soft target."),
         newLaneReason: z.string().optional().describe("Required only when this task already has a non-scout worker and a new read-only review lane is intentionally requested."),
@@ -2363,7 +2364,9 @@ When the user changes to a materially different technical objective (for example
         forceFullRescan: z.boolean().default(false).describe("Deprecated compatibility alias for mode=full."),
       }),
     },
-    lockedWorkerHandler(async ({ workspace, repo, taskId, taskTitle, objectiveKey, question, acceptanceCriteria, maxAiCredits, newLaneReason, plugins, readRoots, mode, forceFullRescan }) => {
+    lockedWorkerHandler(async ({ workspace, repo, taskId, taskTitle, objectiveKey, question, instruction, acceptanceCriteria, maxAiCredits, newLaneReason, plugins, readRoots, mode, forceFullRescan }) => {
+      const resolvedQuestion = question ?? instruction;
+      if (!resolvedQuestion) throw new Error("spawn_scout requires question or instruction.");
       let durableTask = taskId ? await loadTask(workspace, taskId) : null;
       if (taskId && !durableTask) throw new Error(`Unknown task ${taskId}`);
       const hydratedRepo = repo?.trim() || durableTask?.repo || undefined;
@@ -2389,8 +2392,8 @@ When the user changes to a materially different technical objective (for example
         requireObjectiveForNewTask(hydratedObjectiveKey, "spawn_scout");
         durableTask = await createTask({
           workspace,
-          title: taskTitle || question.split("\n")[0].slice(0, 90),
-          goal: question,
+          title: taskTitle || resolvedQuestion.split("\n")[0].slice(0, 90),
+          goal: resolvedQuestion,
           objectiveKey: hydratedObjectiveKey,
           repo: resolvedRepo,
           status: "active",
@@ -2660,12 +2663,12 @@ ${JSON.stringify(acceptanceCriteria)}`;
         capabilities: z.array(z.enum(["readonly", "focused_tests", "docker_readonly"])).min(1).default(["readonly"]),
         acceptanceCriteria: z.array(z.string()).default([]),
         allowWithoutEvidenceReason: z.string().optional().describe("Required only when deliberately validating a precisely known target without a prior scout pack."),
-        routingDecisionId: z.string().optional().describe("Resolved user decision with resolutionCode='route_validator' when overriding a scout route that did not recommend validator."),
+        resolvedRoutingDecisionId: z.string().optional().describe("Resolved user decision with resolutionCode='route_validator' when overriding a scout route that did not recommend validator."),
         finalValidation: z.boolean().default(false).describe("When true, Validator must cover every current durable task acceptance criterion in FINAL_COVERAGE_JSON. Required before finalize_task for non-documentation work."),
         readRoots: z.array(z.string()).default([]).describe("Optional explicit READ-ONLY supporting files/directories/sibling repos available through context_read."),
       }),
     },
-    lockedWorkerHandler(async ({ workspace, repo, taskId, taskTitle, objectiveKey, instruction, capabilities, acceptanceCriteria, allowWithoutEvidenceReason, routingDecisionId, finalValidation, readRoots }) => {
+    lockedWorkerHandler(async ({ workspace, repo, taskId, taskTitle, objectiveKey, instruction, capabilities, acceptanceCriteria, allowWithoutEvidenceReason, resolvedRoutingDecisionId, finalValidation, readRoots }) => {
       const resolvedRepo = resolveRepoPath(repo);
       const validatorProfile = await resolveModelProfile("validator");
       const resolvedMaxAiCredits = Math.max(30, validatorProfile.maxAiCredits ?? 30);
@@ -2716,7 +2719,7 @@ ${JSON.stringify(acceptanceCriteria)}`;
       }
       if (scoutEvidence && scoutEvidence.recommendedAction !== "validator" && !controlRequiresValidation) {
         const sprintForRoute = await loadSprint(workspace);
-        const decision = routingDecisionId ? sprintForRoute?.pendingDecisions?.find((d) => d.id === routingDecisionId) : null;
+        const decision = resolvedRoutingDecisionId ? sprintForRoute?.pendingDecisions?.find((d) => d.id === resolvedRoutingDecisionId) : null;
         const explicitValidatorRoute =
           decision?.status === "resolved" &&
           decisionIsCurrent(decision, durableTask) &&
@@ -3240,12 +3243,12 @@ COST TARGET: ${writerTargetAiCredits}; SDK cap: ${resolvedMaxAiCredits}.`;
         objectiveKey: z.string().min(1),
         instruction: z.string().min(1).describe("Focused planning question/correction only; no implementation request."),
         mode: z.enum(["preimplementation", "escalation", "delta"]).default("escalation"),
-        routingDecisionId: z.string().min(1).optional().describe("Required only for mode=escalation: fresh resolved escalation decision with resolutionCode='route_premium_probe'."),
+        resolvedRoutingDecisionId: z.string().min(1).optional().describe("Required only for mode=escalation: fresh resolved escalation decision with resolutionCode='route_premium_probe'."),
         priorPlanId: z.string().min(1).optional().describe("Required for mode=delta. Existing PLAN-* to revise; unaffected slices should be preserved."),
         readRoots: z.array(z.string()).default([]),
       }),
     },
-    lockedWorkerHandler(async ({ workspace, repo, taskId, objectiveKey, instruction, mode, routingDecisionId, priorPlanId, readRoots }) => {
+    lockedWorkerHandler(async ({ workspace, repo, taskId, objectiveKey, instruction, mode, resolvedRoutingDecisionId, priorPlanId, readRoots }) => {
       const resolvedRepo = resolveRepoPath(repo);
       const durableTask = await loadTask(workspace, taskId);
       if (!durableTask) throw new Error(`Unknown task ${taskId}`);
@@ -3269,7 +3272,7 @@ COST TARGET: ${writerTargetAiCredits}; SDK cap: ${resolvedMaxAiCredits}.`;
           throw new Error("preimplementation planning must occur before implementation/validation churn. A Validator pack already exists; use escalation or delta mode as appropriate.");
         }
       } else if (mode === "escalation") {
-        const decision = routingDecisionId ? sprint?.pendingDecisions?.find((d) => d.id === routingDecisionId) : null;
+        const decision = resolvedRoutingDecisionId ? sprint?.pendingDecisions?.find((d) => d.id === resolvedRoutingDecisionId) : null;
         if (
           !decision ||
           decision.status !== "resolved" ||
@@ -3742,13 +3745,14 @@ BUDGET
         taskId: z.string().optional().describe("Existing sprint task id. If omitted, a task record is created from taskTitle/task."),
         taskTitle: z.string().optional(),
         objectiveKey: z.string().optional().describe("Semantic objective key when creating a task directly. Prefer start_objective for focus changes."),
-        task: z.string().min(1).describe("Goal, constraints, symptoms and acceptance criteria. Do not pre-solve it for the worker."),
+        task: z.string().optional().describe("Goal, constraints, symptoms and acceptance criteria. Do not pre-solve it for the worker."),
         acceptanceCriteria: z.array(z.string()).default([]),
         profile: z.string().default("cheap").describe("Implementation profile from ~/.config/copilot-orchestrator/models.json. V4.4 defaults to cheap; default/Sonnet is an escalation, deep is a further escalation. Use spawn_scout/validator/writer for those roles."),
         model: z.string().optional().describe("Explicit Copilot model id. Overrides profile mapping; useful for diagnostics/backward compatibility."),
         maxAiCredits: z.number().min(30).max(500).optional().describe("Optional lower/equal cap override. Cannot raise the configured profile cap; budget increases require explicit user approval."),
         newLaneReason: z.string().optional().describe("Required to create an additional worker lane when this task already has a worker session, e.g. explicit model escalation or independent review."),
-        routingDecisionId: z.string().optional().describe("Resolved routing/user decision id. Cheap overrides use route_cheap. If Scout/Validator says user_decision, pass the ORIGINAL resolved fresh scope/architecture/workflow decision instead of creating a fake route_default token. Expensive tiers still require their own fresh escalation decision."),
+        resolvedRoutingDecisionId: z.string().optional().describe("Resolved routing/user decision id. Cheap overrides use route_cheap. If Scout/Validator says user_decision, pass the ORIGINAL resolved fresh scope/architecture/workflow decision instead of creating a fake route_default token. Expensive tiers still require their own fresh escalation decision."),
+        routingDecision: z.string().optional().describe("Compatibility alias for resolvedRoutingDecisionId."),
         escalationContract: z.object({
           sourcePackId: z.string().min(1).describe("Exact EVID-*, VALID-*, or PLAN-* pack that justifies the expensive lane."),
           targetSymbols: z.array(z.string().min(1)).min(1),
@@ -3765,7 +3769,9 @@ BUDGET
         planSliceKey: z.string().optional().describe("Exact PLAN slice key for a planned cheap implementation. Required when a current PLAN has executable cheap slices, except for a localized Validator FIX_PACK."),
       }),
     },
-    lockedWorkerHandler(async ({ workspace, repo, taskId, taskTitle, objectiveKey, task, acceptanceCriteria, profile, model, maxAiCredits, newLaneReason, routingDecisionId, escalationContract, allowShell, allowShellReason, plugins, capabilities, capabilityMode, readRoots, planSliceKey }) => {
+    lockedWorkerHandler(async ({ workspace, repo, taskId, taskTitle, objectiveKey, task, acceptanceCriteria, profile, model, maxAiCredits, newLaneReason, resolvedRoutingDecisionId, routingDecision, escalationContract, allowShell, allowShellReason, plugins, capabilities, capabilityMode, readRoots, planSliceKey }) => {
+      const resolvedRoutingDecisionId = resolvedRoutingDecisionId ?? routingDecision;
+      const taskGoal = task ?? (taskId && !task ? taskId : undefined);
       let durableTask = taskId ? await loadTask(workspace, taskId) : null;
       if (taskId && !durableTask) throw new Error(`Unknown task ${taskId}`);
       const hydratedRepo = repo?.trim() || durableTask?.repo || undefined;
@@ -3900,10 +3906,10 @@ BUDGET
       }
 
       let routingDecision: any = null;
-      if (routingDecisionId) {
-        routingDecision = sprint?.pendingDecisions?.find((d) => d.id === routingDecisionId);
+      if (resolvedRoutingDecisionId) {
+        routingDecision = sprint?.pendingDecisions?.find((d) => d.id === resolvedRoutingDecisionId);
         if (!routingDecision || routingDecision.status !== "resolved" || routingDecision.taskId !== durableTask.id || !decisionIsCurrent(routingDecision, durableTask)) {
-          throw new Error("routingDecisionId must reference a resolved user decision for this task and current requirement version.");
+          throw new Error("resolvedRoutingDecisionId must reference a resolved user decision for this task and current requirement version.");
         }
       }
       const routeCode = routingDecision?.resolutionCode || "";
@@ -4272,7 +4278,8 @@ ${JSON.stringify(acceptanceCriteria)}`;
         taskId: z.string().min(1),
         sourceSessionId: z.string().min(1).describe("Exact worker lane/session to roll over. Required so a task containing multiple roles cannot accidentally roll over the wrong lane."),
         decisionId: z.string().min(1).optional().describe("Resolved rollover decision. May be omitted only when an active cheap rolloverAuthorization OR PLAN-scoped premiumExecutionAuthorization covers this exact task/lane."),
-        message: z.string().min(1).describe("The focused work to continue after rollover. Do not repeat the entire old prompt."),
+        message: z.string().optional().describe("The focused work to continue after rollover. Do not repeat the entire old prompt."),
+        instruction: z.string().optional().describe("Compatibility alias for message."),
         profile: z.string().optional().describe("Optional same-or-cheaper profile for the fresh session. Defaults to the prior worker profile/model."),
         reason: z.string().optional().describe("Short human-readable reason for the rollover."),
       }),
@@ -4740,7 +4747,7 @@ ${message}`;
         sessionId: z.string().optional().describe("Worker session id. Omit when taskId is supplied; the latest worker for that task is resolved automatically."),
         repo: z.string().optional().describe("Omit to reuse the persisted worker repo/current launch repo. '~/' is expanded safely."),
         taskId: z.string().optional().describe("Task id. Can be used instead of sessionId only when the task has exactly one worker lane; otherwise provide sessionId explicitly."),
-        message: z.string().min(1),
+        message: z.string().optional(),
         maxAiCredits: z.number().min(30).max(500).optional().describe("Optional lower/equal SDK cap only. Copilot sessions require >=30; scout soft targets are stored separately."),
       }),
     },
