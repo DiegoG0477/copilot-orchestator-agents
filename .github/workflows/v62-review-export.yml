@@ -1,0 +1,32 @@
+name: V62 isolated review workspace
+on:
+  push:
+    branches: [fix/v6.2-integration-hardening]
+    paths: [.github/workflows/v62-review-export.yml]
+permissions:
+  contents: read
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - name: Package tracked source and installed dependencies only
+        run: |
+          mkdir -p /tmp/v62-review-export
+          git archive HEAD | gzip > /tmp/v62-review-export/source.tar.gz
+          tar -czf /tmp/v62-review-export/dependencies.tar.gz node_modules
+          node --version > /tmp/v62-review-export/runtime.txt
+          git rev-parse HEAD >> /tmp/v62-review-export/runtime.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v62-review-workspace
+          path: /tmp/v62-review-export/
+          retention-days: 1
+          if-no-files-found: error
