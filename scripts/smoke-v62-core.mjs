@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import path from 'node:path';
+import os from 'node:os';
+import { mkdtemp, mkdir, writeFile, readFile, rm, link, symlink, lstat, readlink } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { copySnapshot } from '../dist/snapshot-copy.js';
+import { requiredChecks, assertRequiredReceipts } from '../dist/validation-profile.js';
+import { ensureSprint, createTask } from '../dist/state.js';
+import { ensureShadow, stageShadow, certifyShadow, publishShadow, shadowFingerprint, secretPath } from '../dist/shadow.js';
+import { saveArtifact } from '../dist/artifacts.js';
+import { buildPatchGraph } from '../dist/patchgraph.js';
+import { assertWriteAllowed } from '../dist/capabilities.js';
+const git=(root,...args)=>execFileSync('git',['-C',root,...args],{encoding:'utf8',stdio:'pipe'});
+async function fixture(run){const dir=await mkdtemp(path.join(os.tmpdir(),'orch-v62-core-'));try{return await run(dir);}finally{await rm(dir,{recursive:true,force:true});}}
+async function put(root,file,text='fixture'){const full=path.join(root,file);await mkdir(path.dirname(full),{recursive:true});await writeFile(full,text);return full;}
+async function init(root){await mkdir(root,{recursive:true});git(root,'init','-q');git(root,'config','user.name','Fixture');git(root,'config','user.email','fixture@localhost');}
+async function commit(root){git(root,'add','--all');git(root,'commit','--allow-empty','-qm','fixture');}
+test('Git snapshot: detached hardlinks, dirty/untracked, tracked ignored, deletion, repository .config',()=>fixture(async dir=>{
+ const root=path.join(dir,'repo'),dest=path.join(dir,'copy');await init(root);
+ await put(root,'.gitignore','ignored/\n');await put(root,'main.txt','baseline');await put(root,'delete.txt');await put(root,'ignored/keep.txt');git(root,'add','-f','ignored/keep.txt');await put(root,'.config/app.json','{}');await commit(root);
+ await rm(path.join(root,'delete.txt'));await put(root,'main.txt','dirty');await link(path.join(root,'main.txt'),path.join(dir,'host-alias'));
+ await put(root,'new.txt');await put(root,'ignored/omit.txt');await copySnapshot(root,dest,f=>f==='.git'||f.startsWith('.git/')||secretPath(f));
+ assert.equal(await readFile(path.join(dest,'main.txt'),'utf8'),'dirty');assert.notEqual((await lstat(path.join(root,'main.txt'))).ino,(await lstat(path.join(dest,'main.txt'))).ino);assert.equal((await lstat(path.join(dest,'main.txt'))).nlink,1);
+ await writeFile(path.join(dest,'main.txt'),'changed shadow');assert.equal(await readFile(path.join(dir,'host-alias'),'utf8'),'dirty');
+ await assert.rejects(lstat(path.join(dest,'delete.txt')),{code:'ENOENT'});await assert.rejects(lstat(path.join(dest,'ignored/omit.txt')),{code:'ENOENT'});
+ assert.equal(await readFile(path.join(dest,'ignored/keep.txt'),'utf8'),'fixture');assert.equal(await readFile(path.join(dest,'.config/app.json'),'utf8'),'{}');assert.equal(await readFile(path.join(dest,'new.txt'),'utf8'),'fixture');
+}));
+test('Selected Git subtree never expands to its parent repository',()=>fixture(async dir=>{
+ const root=path.join(dir,'repo'),child=path.join(root,'child');await init(root);await put(root,'private.txt');await put(root,'child/source.txt');await commit(root);
+ const dest=path.join(dir,'copy');await copySnapshot(child,dest,()=>false);assert.equal(await readFile(path.join(dest,'source.txt'),'utf8'),'fixture');await assert.rejects(lstat(path.join(dest,'private.txt')),{code:'ENOENT'});await assert.rejects(lstat(path.join(dest,'child')),{code:'ENOENT'});
+}));
+test('Symlinks cannot retain access to host source or external secrets',()=>fixture(async dir=>{
+ const root=path.join(dir,'repo'),dest=path.join(dir,'copy');await init(root);await put(root,'source.txt');const outside=await put(dir,'secret.txt','host secret');await symlink(path.join(root,'source.txt'),path.join(root,'internal'));await symlink(outside,path.join(root,'outside'));await commit(root);
+ await copySnapshot(root,dest,secretPath);assert.equal(path.isAbsolute(await readlink(path.join(dest,'internal'))),false);assert.equal(await readFile(path.join(dest,'internal'),'utf8'),'fixture');await assert.rejects(lstat(path.join(dest,'outside')),{code:'ENOENT'});
+}));
+test('Repository .config is source; actual HOME/.config remains secret',()=>{
+ assert.equal(secretPath('.config/project.json'),false);assert.equal(secretPath(path.join(process.env.HOME,'.config/account.json')),true);assert.equal(secretPath('.env'),true);assert.equal(secretPath('.env.example'),false);
+});
+test('Language profiles cover only changed projects and include Python, Rust, Kotlin',()=>fixture(async root=>{
+ for(const f of ['go/go.mod','java/pom.xml','kt/build.gradle.kts','rust/Cargo.toml','py/pyproject.toml'])await put(root,f);
+ await put(root,'ts/package.json',JSON.stringify({scripts:{typecheck:'tsc --noEmit'}}));
+ const files=['go/x.go','java/A.java','kt/A.kt','rust/lib.rs','py/app.py','ts/app.ts'];for(const f of files)await put(root,f);
+ const checks=requiredChecks(root,files,files);assert.equal(checks.length,6);assert.deepEqual(checks.map(c=>c.command).sort(),['cargo','go','gradle','mvn','npm','python3']);
+ assert.equal(requiredChecks(root,['README.md'],files).length,0);assert.deepEqual(requiredChecks(root,['go/go.mod'],files).map(c=>c.command),['go']);
+}));
+test('Standalone Python/JavaScript receive real syntax checks; unknown TS fails closed',()=>fixture(async root=>{
+ await put(root,'a.py','x=1');await put(root,'a.js','let x=1');const checks=requiredChecks(root,['a.py','a.js']);assert.equal(checks.length,2);assert.deepEqual(checks.find(c=>c.command==='python3').args,['-m','py_compile','a.py']);assert.throws(()=>requiredChecks(root,['missing.ts']),/PROFILE_REQUIRED/);
+}));
+test('Mandatory evidence binds command, cwd, candidate, source hash, task, session and requirement version',()=>{
+ const check={id:'check',command:'go',args:['test','-mod=readonly','.'],cwd:'pkg',kind:'test',files:['pkg/a.go'],reason:'fixture'};
+ const receipt={kind:'PROCESS_RESULT',metadata:{taskId:'T',sessionId:'S',requirementVersion:2},payload:{program:'go',args:check.args,cwd:'pkg',candidateId:'C',sourceRoot:'/repo',sourceHash:'HASH',result:{ok:true,exitCode:0}}};
+ const verify=r=>assertRequiredReceipts([check],[r],'/repo','HASH','T','S',2,'C');verify(receipt);
+ for(const [key,value] of [['program','true'],['program','./go'],['program','/tmp/fake/go'],['args',[]],['cwd','.'],['candidateId','other'],['sourceHash','old'],['sourceRoot','/host'],['sourceChangedDuringExecution',true],['result',{exitCode:0,timedOut:true}],['result',{exitCode:1}]])assert.throws(()=>verify({...receipt,payload:{...receipt.payload,[key]:value}}),/MANDATORY_CHECK/);
+ for(const [key,value] of [['taskId','OTHER'],['sessionId','OTHER'],['requirementVersion',1]])assert.throws(()=>verify({...receipt,metadata:{...receipt.metadata,[key]:value}}),/MANDATORY_CHECK/);
+});
+test('Real candidate: generic success cannot certify; exact syntax check can publish without modifying host hardlink alias',()=>fixture(async dir=>{
+ const repo=path.join(dir,'repo'),workspace=path.join(dir,'control');await init(repo);await mkdir(workspace);await put(repo,'main.js','const value = 1;\n');await commit(repo);await link(path.join(repo,'main.js'),path.join(dir,'host-alias'));
+ await ensureSprint({workspace,title:'hardening',projectKey:'HARD'});const task=await createTask({workspace,title:'Change value',goal:'Change local value',repo,objectiveKey:'value',acceptanceCriteria:['syntax'],constraints:[]});
+ const s=await ensureShadow(workspace,repo,task.id,'implementation','implementation',1);assert.notEqual((await lstat(path.join(s.root,'main.js'))).ino,(await lstat(path.join(repo,'main.js'))).ino);await writeFile(path.join(s.root,'main.js'),'const value = 2;\n');
+ const candidate=await stageShadow(workspace,s);const graph=await buildPatchGraph(workspace,task.id,{repo:s.root,baselineCommit:s.baselineCommit,shadowPatchId:candidate.artifactId,queryGraph:false});const v=await ensureShadow(workspace,repo,task.id,'validator','validator',1,{root:s.root,artifactId:candidate.artifactId});
+ const sourceHash=await shadowFingerprint(v.root,['main.js']);assert.equal(sourceHash,candidate.fingerprint);
+ const metadata={taskId:task.id,sessionId:'validator',requirementVersion:1};const common={sourceHash,candidateId:candidate.artifactId,sourceRoot:v.root,cwd:'.',result:{ok:true,exitCode:0}};
+ const generic=await saveArtifact(workspace,'PROCESS_RESULT',{...common,program:'true',args:[]},metadata);await assert.rejects(certifyShadow(workspace,v,candidate.artifactId,true,[generic.artifactId]),/MANDATORY_CHECK/);
+ execFileSync('node',['--check','main.js'],{cwd:v.root,stdio:'pipe'});
+ const exact=await saveArtifact(workspace,'PROCESS_RESULT',{...common,program:'node',args:['--check','main.js']},metadata);const proof=await certifyShadow(workspace,v,candidate.artifactId,true,[exact.artifactId]);
+ const caps={taskId:task.id,requirementVersion:1,writeScope:{exactPaths:['main.js'],allowedDirectories:[],allowCreate:false,allowDelete:false}};
+ assert.throws(()=>assertWriteAllowed(repo,'main.js',caps),/hardlink/);await publishShadow(workspace,candidate.artifactId,proof.artifactId,graph.patchGraphId,caps);assert.equal(await readFile(path.join(repo,'main.js'),'utf8'),'const value = 2;\n');assert.equal(await readFile(path.join(dir,'host-alias'),'utf8'),'const value = 1;\n');
+}));
+test('Automatic toolchain caches: private writable caches plus narrowly scoped read-only seeds',()=>fixture(async dir=>{
+ const {validatorToolchainCaches}=await import('../dist/execstorage.js');const repo=path.join(dir,'repo'),workspace=path.join(dir,'control'),home=path.join(dir,'home');await init(repo);await mkdir(workspace);await mkdir(home);await ensureSprint({workspace,title:'Caches',projectKey:'CACHE'});
+ for(const file of ['nested/go.mod','pom.xml','build.gradle.kts'])await put(repo,file);
+ for(const file of ['go/pkg/mod/example/version','.m2/repository/example/lib.jar','.gradle/caches/modules-2/files-2.1/lib.jar'])await put(home,file);
+ const oldHome=process.env.HOME,oldMod=process.env.GOMODCACHE;process.env.HOME=home;delete process.env.GOMODCACHE;
+ try{const mounts=validatorToolchainCaches(workspace,repo,'task-1',[],'nested');for(const target of ['/home/worker/.cache/go-build','/home/worker/.m2','/home/worker/.gradle'])assert(mounts.some(m=>m.destination===target&&!m.readonly));
+ assert(mounts.some(m=>m.destination==='/home/worker/go/pkg/mod'&&m.readonly));assert(mounts.some(m=>m.destination==='/home/worker/.m2/repository'&&m.readonly));assert(mounts.some(m=>m.destination==='/home/worker/.gradle-readonly/modules-2'&&m.readonly));assert(!mounts.some(m=>m.source===home));
+ const other=validatorToolchainCaches(workspace,repo,'task-2',[],'nested');assert.notEqual(mounts.find(m=>!m.readonly).source,other.find(m=>!m.readonly).source);
+ process.env.GOMODCACHE=home;assert.throws(()=>validatorToolchainCaches(workspace,repo,'task-1',[],'nested'),/CACHE_SCOPE_DENIED/);
+ }finally{if(oldHome===undefined)delete process.env.HOME;else process.env.HOME=oldHome;if(oldMod===undefined)delete process.env.GOMODCACHE;else process.env.GOMODCACHE=oldMod;}
+}));

@@ -2,7 +2,7 @@ name: V62 hardening verification
 on:
   push:
     branches: [fix/v6.2-integration-hardening]
-    paths: [scripts/apply-v62-integration.py, scripts/model-policy.mjs, scripts/antigravity-check.mjs, scripts/smoke-v62-integration.mjs]
+    paths: [scripts/apply-v62-core.py, src/snapshot-copy.ts, src/validation-profile.ts, scripts/smoke-v62-core.mjs, .github/workflows/v62-hardening.yml]
 permissions:
   contents: write
 concurrency:
@@ -20,13 +20,13 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-      - name: Apply guarded integration migration
-        run: python3 scripts/apply-v62-integration.py
+      - name: Apply hash-guarded core migration
+        run: python3 scripts/apply-v62-core.py
       - run: npm ci
       - name: Prepare protected toolchains
         run: |
-          sudo apt-get update
-          sudo apt-get install -y bubblewrap npm
+          sudo apt-get update > /tmp/apt.log 2>&1 || { tail -80 /tmp/apt.log; exit 1; }
+          sudo apt-get install -y bubblewrap npm >> /tmp/apt.log 2>&1 || { tail -80 /tmp/apt.log; exit 1; }
           sudo chown root:root /usr/share
           sudo chmod 0755 /usr/share
           protected_jdk="$(dirname "$(dirname "$(readlink -f /usr/bin/javac)")")"
@@ -34,20 +34,18 @@ jobs:
           sudo chmod -R go-w "$protected_jdk"
           sudo chown root:root /usr/lib/jvm
           sudo chmod 0755 /usr/lib/jvm
-      - name: Static integration and shell checks
+      - name: Static and full model-free regressions
         run: |
           node scripts/antigravity-check.mjs --source-only
-          node --check scripts/configure-models.mjs
-          node --check scripts/doctor.mjs
           bash -n install.sh
-      - name: All model-free regressions
-        run: npm test
-      - name: Publish only verified integration changes
+          npm test > /tmp/v62-tests.log 2>&1 || { tail -180 /tmp/v62-tests.log; exit 1; }
+          tail -100 /tmp/v62-tests.log
+      - name: Publish verified native core changes
         run: |
           test "$GITHUB_REF" = refs/heads/fix/v6.2-integration-hardening
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add integrations/antigravity/agent.md install.sh scripts/doctor.mjs package.json ref/notes.md
-          git commit -m 'fix(v6.2): apply verified Antigravity and model-discovery integration'
+          git add install.sh package.json src/capabilities.ts src/execstorage.ts src/index.ts src/progress.ts src/shadow.ts src/validator.ts src/workerexec.ts ref/notes.md
+          git commit -m 'fix(v6.2): enforce candidate validation and isolated snapshot/toolchain recovery'
           git push origin HEAD:refs/heads/fix/v6.2-integration-hardening
           git rev-parse HEAD
