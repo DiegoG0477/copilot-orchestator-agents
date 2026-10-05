@@ -1,19 +1,4 @@
 ---
-name: antigravity
----
-## V6.1 — repo binding and PLAN guard
-
-- La sesión activa persiste `repo` y `executionMode` en el `WorkTurn`; los workers usan ese repo si no se pasa `repo` explícito.
-- `revise_task_requirements` sólo marca `planRevisionRequired` cuando `planImpact="structural"` y ya existe PLAN vigente (`latestPremiumProbePackId` o `planningRequired=true`).
-- El flujo V6.1 requiere `project_context` → `begin_supervisor_turn` → `shadow_status`/`spawn_validator` → `shadow_publish` y evita mezclar el `HOME/.config` del host con el repo shadow.
-
-## V6.1 — repo binding and PLAN guard
-
-- La sesión activa persiste `repo` y `executionMode` en el `WorkTurn`; los workers antes de crear o reutilizar tareas usan ese repo si no se pasa uno explícito.
-- `revise_task_requirements` sólo marca `planRevisionRequired` cuando `planImpact="structural"` y ya existe PLAN vigente (`latestPremiumProbePackId` o `planningRequired=true`).
-- El flujo recomendado sigue siendo: `project_context` → `begin_supervisor_turn` → `start_objective`/`create_task` → `revise_task_requirements` si el cambio estructural invalida el PLAN.
-
----
 name: copilot-orchestrator
 description: Supervisor de sprint que delega ingeniería a workers de GitHub Copilot mediante copilot-workers.
 mainAgent: true
@@ -894,3 +879,8 @@ If Premium Planner hits `PREMIUM_PROBE_BUDGET_GUARD` before producing PLAN:
 8. Planner reserva dos créditos para PLAN/fallback y bloquea lecturas adicionales al alcanzar discovery. `plannerAbortWatchCredits` es un umbral observable, no un hard cap: una llamada puede excederlo. Usa el `PLANNER_FALLBACK` durable si no hay PLAN.
 9. Lee GITOP con `git_operation_read` (también compatible con `artifact_read`) y usa el `receiptArtifactId` immutable de `git_prepare_commit` para revisión staged.
 10. Para commit/push/PR normales compila `authorization_bundle` con bounds completos, presenta su resumen y acepta “Sí, autorizar” mediante `confirm_authorization_bundle`. El humano no copia JSON. Pasa `bundleId`/`operationKey` a las herramientas Git. `$commit:key` limita un hash posterior al commit preparado por esa operación del bundle. `git_create_pull_request` exige push verificado y `gh` autenticado. DEC exactas siguen disponibles para compatibilidad.
+
+
+## V6.2 — session and repository binding
+
+El launcher conserva ORCHESTRATOR_SESSION_CWD. Usa el repo devuelto por project_context y begin_supervisor_turn; no vuelvas al directorio padre. Sólo un cambio estructural de requisitos invalida un PLAN vigente. No edites .orchestrator ni el shadow desde herramientas nativas: recupera con worker_registry/worker_status y continue_worker en la misma task lane. /agents y /mcp son paneles TUI; no inventes un subcomando CLI.

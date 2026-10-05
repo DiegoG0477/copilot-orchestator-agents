@@ -317,3 +317,8 @@ Documentation time: 2026-10-05T21:12:00.000Z (UTC). Incident time: unknown for e
    - Preserved `copyTree` fast path in `src/shadow.ts` using `git ls-files -z`.
 
 Verification: Full `npm test` suite (20+ smoke test files and benchmarks) ran and exited with code 0 cleanly.
+
+
+## V6.2 integration hardening — 2026-10-05T22:40:58.012337+00:00
+
+Documentation timestamp above; exact original incident time unknown. Base: 6e4cc5a, package 1.7.0. Fixed duplicate Antigravity frontmatter, added strict source/installed validation and offline doctor, preserved AGY launch cwd, replaced unvalidated model defaults with live-catalog policy and explicit/unknown subscription metadata. No model sessions are created by discovery or regression tests. The earlier export workflow was packaging only, not implementation validation. CLI discovery is reported unverified when the binary does not advertise a non-interactive listing; never use `agy agents` as an invented prompt. Mandatory checks/remaining MCP gaps are tracked separately, not claimed closed by this integration migration.

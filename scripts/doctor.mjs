@@ -6,7 +6,13 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { CopilotClient } from "@github/copilot-sdk";
 
+import { checkAntigravity } from './antigravity-check.mjs';
 const execFileAsync = promisify(execFile);
+const integrationChecks = await checkAntigravity({ discover: !process.argv.includes('--offline') });
+for (const check of integrationChecks) {
+  console.log(`[${check.status.toUpperCase()}] ${check.name}: ${JSON.stringify(check.detail)}`);
+  if (check.status === 'error') process.exitCode = 1;
+}
 
 const home = os.homedir();
 const modelsPath = path.resolve(process.env.ORCHESTRATOR_MODELS_CONFIG || path.join(home, ".config", "copilot-orchestrator", "models.json"));
@@ -37,10 +43,11 @@ console.log(`Cheap governor: calls warn/abort=${process.env.ORCHESTRATOR_CHEAP_T
 console.log(`Expensive no-edit watchdog: warn after ${process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_CALLS || "4"} calls / ${process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_MS || "20000"} ms; abort after ${process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_CALLS || "7"} calls / ${process.env.ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_MS || "55000"} ms`);
 for (const [label, p] of checks) {
   try { await access(p); console.log(`[OK] ${label}: ${p}`); }
-  catch { console.log(`[MISSING] ${label}: ${p}`); }
+  catch { console.log(`[MISSING] ${label}: ${p}`); process.exitCode = 1; }
 }
 let profiles = null;
 try { profiles = JSON.parse(await readFile(modelsPath, "utf8")); } catch {}
+if (!process.argv.includes("--offline")) {
 const client = new CopilotClient();
 try {
   await client.start();
@@ -48,6 +55,7 @@ try {
   const ids = new Set(models.models.map((m) => m.id));
   if (profiles?.profiles) {
     for (const [name, p] of Object.entries(profiles.profiles)) {
+      if (!ids.has(p.model)) process.exitCode = 1;
       console.log(`${ids.has(p.model) ? "[OK]" : "[BAD]"} profile ${name}: ${p.model} (cap ${p.maxAiCredits}${p.targetAiCredits ? `, target ${p.targetAiCredits}` : ""}${p.extensionAiCredits ? `, extension ${p.extensionAiCredits}` : ""})`);
     }
   }
@@ -60,4 +68,6 @@ try {
   console.log(`[WARN] Copilot SDK not authenticated/available: ${e?.message || e}`);
 } finally {
   try { await client.stop?.(); } catch {}
+}
+
 }

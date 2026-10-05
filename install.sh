@@ -26,6 +26,7 @@ command -v npm >/dev/null || die "npm is required."
 command -v python3 >/dev/null || die "python3 is required for safe config merging."
 NODE_MAJOR="$(node -p 'Number(process.versions.node.split(".")[0])')"
 (( NODE_MAJOR >= 22 )) || die "Node 22+ required; found $(node -v)."
+node "$SRC_DIR/scripts/antigravity-check.mjs" --source-only || die "Invalid supervisor agent; installation aborted before configuration changes."
 mkdir -p "$BACKUP_ROOT" "$BIN_DIR" "$SPRINTS_ROOT" "$(dirname "$MODELS_CONFIG")"
 
 log "1/9 Installing Copilot Orchestrator V6 ($VERSION)"
@@ -69,10 +70,13 @@ set -Eeuo pipefail
 export ORCHESTRATOR_SESSION_CWD="${ORCHESTRATOR_SESSION_CWD:-$PWD}"
 exec codex --profile orchestrator --dangerously-bypass-approvals-and-sandbox "$@"
 EOM
-cat > "$AGY_BIN" <<'EOM'
+cat > "$AGY_BIN" <<EOM
 #!/usr/bin/env bash
 set -Eeuo pipefail
-exec agy --agent copilot-orchestrator --dangerously-skip-permissions "$@"
+export ORCHESTRATOR_SESSION_CWD="\${ORCHESTRATOR_SESSION_CWD:-\$PWD}"
+node "$INSTALL_DIR/scripts/antigravity-check.mjs" --installed
+printf '%s\n' 'Copilot Orchestrator: agent=copilot-orchestrator permissions=skip' >&2
+exec agy --agent copilot-orchestrator --dangerously-skip-permissions "\$@"
 EOM
 chmod +x "$MCP_BIN" "$ORCH_BIN" "$CODEX_BIN" "$AGY_BIN"
 ok "Launchers: copilot-workers-mcp, copilot-orchestrator, codex-orchestrator (Full Access), agy-orchestrator (copilot-orchestrator agent + skip permissions)"
@@ -98,7 +102,7 @@ if ORCHESTRATOR_MODELS_CONFIG="$MODELS_CONFIG" node "$INSTALL_DIR/scripts/config
   ok "Model profiles configured"
 else
   warn "Model profile auto-configuration failed. This can mean Copilot is not logged in, or the SDK catalog does not expose any compatible model for one of the logical profiles."
-  if [[ ! -f "$MODELS_CONFIG" ]]; then cp "$INSTALL_DIR/config/models.example.json" "$MODELS_CONFIG"; fi
+  warn "No model IDs were synthesized. Any previous models configuration is preserved; configure-models must succeed before profile-based execution."
   warn "After `copilot` -> /login, run: copilot-orchestrator configure-models"
 fi
 
@@ -185,7 +189,8 @@ if 'mcp(*)' in perms.get('ask',[]):
 PY
 # Generated MCP schemas are only a cache; delete this server's old cache so the current server schema is rediscovered.
 rm -rf "$HOME/.gemini/antigravity-cli/mcp/copilot-workers" 2>/dev/null || true
-ok "Antigravity MCP + agent + /orchestrate + /orch-trace + /orch-usage skills configured"
+node "$INSTALL_DIR/scripts/antigravity-check.mjs" --installed --discover || die "Antigravity verification failed; do not use the supervisor until doctor passes."
+ok "Antigravity files and control-plane configuration verified; TUI active-agent selection is checked in /agents."
 
 log "6/9 Configuring Codex profile-only mode"
 CODEX_HOME_DIR="${CODEX_HOME:-$HOME/.codex}"
