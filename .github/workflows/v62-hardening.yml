@@ -1,0 +1,53 @@
+name: V62 hardening verification
+on:
+  push:
+    branches: [fix/v6.2-integration-hardening]
+    paths: [scripts/apply-v62-integration.py, scripts/model-policy.mjs, scripts/antigravity-check.mjs, scripts/smoke-v62-integration.mjs]
+permissions:
+  contents: write
+concurrency:
+  group: v62-integration-hardening
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Apply guarded integration migration
+        run: python3 scripts/apply-v62-integration.py
+      - run: npm ci
+      - name: Prepare protected toolchains
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap npm
+          sudo chown root:root /usr/share
+          sudo chmod 0755 /usr/share
+          protected_jdk="$(dirname "$(dirname "$(readlink -f /usr/bin/javac)")")"
+          sudo chown -R root:root "$protected_jdk"
+          sudo chmod -R go-w "$protected_jdk"
+          sudo chown root:root /usr/lib/jvm
+          sudo chmod 0755 /usr/lib/jvm
+      - name: Static integration and shell checks
+        run: |
+          node scripts/antigravity-check.mjs --source-only
+          node --check scripts/configure-models.mjs
+          node --check scripts/doctor.mjs
+          bash -n install.sh
+      - name: All model-free regressions
+        run: npm test
+      - name: Publish only verified integration changes
+        run: |
+          test "$GITHUB_REF" = refs/heads/fix/v6.2-integration-hardening
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add integrations/antigravity/agent.md install.sh scripts/doctor.mjs package.json ref/notes.md
+          git commit -m 'fix(v6.2): apply verified Antigravity and model-discovery integration'
+          git push origin HEAD:refs/heads/fix/v6.2-integration-hardening
+          git rev-parse HEAD
