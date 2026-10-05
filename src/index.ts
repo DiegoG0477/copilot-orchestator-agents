@@ -1,4 +1,4 @@
-import { ensureShadow, loadShadow, stageShadow, certifyShadow, publishShadow, shadowFingerprint } from './shadow.js';
+import { ensureShadow, loadShadow, stageShadow, certifyShadow, publishShadow, shadowFingerprint, detectMandatoryChecks } from './shadow.js';
 import { makeBoundaryTool, type AmberReviewer } from './boundary.js';
 import {PACKAGE_VERSION} from './version.js';
 import {benchmarkCaseSignature} from './capability-evals.js';
@@ -435,7 +435,7 @@ async function workerSessionTools(
       const task = await loadTask(workspace, taskId);
       const afterProcessHash=await observedFingerprint();
       if(beforeProcessHash!==afterProcessHash)manager.progress++;
-      const process = await saveArtifact(workspace, "PROCESS_RESULT", {program:args[0].program,args:args[0].args??[],family:commandFamily(args[0].program,args[0].args??[]),result,sourceHash:beforeProcessHash===afterProcessHash?afterProcessHash:null,sourceChangedDuringExecution:beforeProcessHash!==afterProcessHash}, {taskId,sessionId,requirementVersion:invocationCaps.requirementVersion??requirementVersion??1});
+      const process = await saveArtifact(workspace, "PROCESS_RESULT", {program:args[0].program,args:args[0].args??[],cwd:args[0].cwd??'.',sourceRoot:repo,candidateId:shadow?.candidateId??null,family:commandFamily(args[0].program,args[0].args??[]),result,sourceHash:beforeProcessHash===afterProcessHash?afterProcessHash:null,sourceChangedDuringExecution:beforeProcessHash!==afterProcessHash}, {taskId,sessionId,requirementVersion:invocationCaps.requirementVersion??requirementVersion??1});
       const debug = task && await currentDebug(workspace, task);
       if (debug && beforeProcessHash===afterProcessHash && Number.isFinite(result?.exitCode) && result.exitCode !== 0 && !result.timedOut) {
         const pack = {...debug.payload, observations:[...debug.payload.observations,{artifactId:process.artifactId,boundary:"failure" as const}]};
@@ -1235,7 +1235,7 @@ When the user changes to a materially different technical objective (for example
       const previous=(await listRuns(workspace)).filter(r=>r.kind==='boundary.review'&&r.taskId===taskId&&r.requirementVersion===requirementVersion);
       const cached=previous.find(r=>r.requestKey===key&&r.decision);if(cached)return cached.decision;
       if(previous.length>=2||previous.reduce((sum,r)=>sum+Number(r.aiCredits??0),0)>=3)return {allow:false,reason:'Automatic AMBER review budget exhausted; deterministic local operations remain available'};
-      const copilot=await getClient();const profile=await resolveModelProfile('auto_reviewer').catch(()=>({model:'gpt-6-luna'}));
+      const copilot=await getClient();const profile=await resolveModelProfile('auto_reviewer');
       const sessionId='amber-'+randomUUID();const session=await copilot.createSession({sessionId,model:profile.model,sessionLimits:{maxAiCredits:30},tools:[],availableTools:[],onPermissionRequest:async()=>({kind:'reject'}),systemMessage:{mode:'replace',content:'Sparse AMBER reviewer. Decide ONLY the bounded local request. Never grant RED, credentials, host access, publication or network expansion. Return JSON {allow:boolean,reason:string}. No tools.'}});
       const before=await safeUsageSnapshot(session),telemetry=attachTurnTelemetry(session,{sessionId,taskId,workspace,requirementVersion});
       const guard=setInterval(async()=>{const live=telemetry.liveSnapshot(),usage=await safeUsageSnapshot(session);if(live.modelCalls>=2||(usage.totalNanoAiu-before.totalNanoAiu)/1e9>=1)session.abort().catch(()=>{});},1000);
@@ -2803,6 +2803,8 @@ ${JSON.stringify(acceptanceCriteria)}`;
 
       const copilot = await getClient();
       const capability = await workerSessionTools("validator", resolvedRepo, [], validatorCaps, true, attachedReadRoots, workspace, durableTask.id, sessionId, durableTask.requirementVersion || 1);
+      const validationShadow=await loadShadow(workspace,sessionId);
+      const mandatoryChecks=validationShadow?.candidateId ? await detectMandatoryChecks(workspace,validationShadow,validationShadow.candidateId) : [];
       const session = await copilot.createSession({
         sessionId,
         model: validatorProfile.model,
@@ -2824,6 +2826,8 @@ ${attachedPackContext}
 TASK ID: ${durableTask.id}; REQUIREMENT VERSION: ${durableTask.requirementVersion || 1}.
 FINAL VALIDATION: ${finalValidation ? "YES — cover every durable criterion exactly once" : "no; validate the exact changed/failing checks first"}.
 GRANTED CAPABILITIES: ${JSON.stringify(validatorCaps)}
+MANDATORY SOURCE CHECKS (exact program, args and cwd; a generic passing command is not a substitute):
+${JSON.stringify(mandatoryChecks)}
 SUPPORT ROOTS
 ${describeReadRoots(attachedReadRoots)}
 VALIDATION INSTRUCTION
@@ -3963,7 +3967,7 @@ BUDGET
           ? "route_deep"
           : "route_default";
       if (needsExplicitRoute) {
-        if (!routingDecision) {
+        if (!resolvedRoutingDecision) {
           const preferred = routeAction === "writer" ? "spawn_writer" : "ask/resolve the user decision";
           throw new Error(`${routeSource} recommends '${routeAction}'. Do not invoke an implementation model automatically; ${preferred}. For a cheap implementation override use resolutionCode='route_cheap'. If routeAction=user_decision, pass the original resolved fresh scope/architecture/workflow decision instead of creating a fake model-tier token.`);
         }
@@ -5342,6 +5346,17 @@ ${message}`, {
     },
   );
 
+  server.registerTool("state_reconcile", {
+    description:"Deterministically reconcile a task registry after MCP restart. No model, no edits to worker JSON by the supervisor; live workers and task/session identities are preserved.",
+    inputSchema:z.object({workspace:workspaceField,taskId:z.string().min(1)}),
+  },async({workspace,taskId})=>{
+    const task=await loadTask(workspace,taskId);if(!task)throw new Error("Unknown task");
+    const workers=(await listWorkers(workspace)).filter(w=>w.taskId===taskId);
+    const stale=workers.filter(w=>w.status==="running"&&w.ownerInstanceId!==MCP_INSTANCE_ID&&!liveWorkerSessions.has(w.sessionId));
+    const receipt=await saveArtifact(workspace,"STATE_RECONCILIATION",{taskId,staleSessionIds:stale.map(w=>w.sessionId),liveSessionIds:workers.filter(w=>liveWorkerSessions.has(w.sessionId)).map(w=>w.sessionId),action:"recovery_required_without_clobbering_other_instances",nextAction:"continue_worker",requirementVersion:task.requirementVersion||1},{taskId,requirementVersion:task.requirementVersion||1});
+    return textResult(receipt);
+  });
+
   server.registerTool(
     "worker_registry",
     {
@@ -5396,46 +5411,10 @@ ${message}`, {
     },
   );
 
-  server.registerTool(
-    "mark_supervisor_turn",
-    {
-      description: "Persist a lightweight boundary for one user/supervisor message so later V4.5 traces can select work since the last, previous, or Nth previous message. Local state only; no AI call and no raw message text is required.",
-      inputSchema: z.object({
-        workspace: workspaceField,
-        client: z.string().min(1).describe("Supervisor client, e.g. codex or antigravity."),
-        label: z.string().max(240).optional().describe("Optional short user-request label/snippet for trace identification. Do not store the full conversation."),
-      }),
-    },
-    async ({ workspace, client, label }) => {
-      const allRuns = await listRuns(workspace);
-      const lastMarker = [...allRuns].reverse().find((run) => run.kind === "supervisor.turn");
-      const normalizedLabel = label?.trim() || null;
-      const now = Date.now();
-      const lastAt = Date.parse(String(lastMarker?.createdAt || ""));
-      if (
-        lastMarker &&
-        lastMarker.client === client &&
-        (lastMarker.label || null) === normalizedLabel &&
-        Number.isFinite(lastAt) &&
-        now - lastAt < 30_000
-      ) {
-        return textResult({ reused: true, marker: lastMarker });
-      }
-      const createdAt = new Date(now).toISOString();
-      const accountQuota = await currentAccountQuotaSnapshot();
-      const marker = {
-        runId: `turn-${randomUUID()}`,
-        kind: "supervisor.turn",
-        client,
-        label: normalizedLabel,
-        accountQuota,
-        createdAt,
-        finishedAt: createdAt,
-      };
-      await saveRun(workspace, marker);
-      return textResult({ reused: false, marker });
-    },
-  );
+  server.registerTool("mark_supervisor_turn", {
+    description: "Deprecated read-only compatibility notice. Creates no boundary, authority, quota call or session. Use begin_supervisor_turn with a requestId.",
+    inputSchema:z.object({workspace:workspaceField,client:z.string().min(1),label:z.string().optional()}),
+  },async()=>textResult({deprecated:true,markerCreated:false,turnToken:null,replacement:"begin_supervisor_turn",guidance:"Use begin_supervisor_turn(client, requestId, repoHint) for each work message; diagnostics need no boundary."}));
 
   server.registerTool(
     "session_trace",

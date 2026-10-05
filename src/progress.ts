@@ -12,7 +12,7 @@ export type BlobSnapshot = Record<string, { hash: string; type: string; mode: nu
 export type CaptureMetrics = { wallMs: number; files: number; hashedFiles: number; reusedHashes: number; hashedBytes: number };
 const hashCache = new Map<string, { stamp: string; hash: string }>();
 const stamp = (s: any) => [s.dev,s.ino,s.size,s.mode,s.nlink,s.mtimeNs,s.ctimeNs].join(":");
-export async function captureWorktree(repo: string, options: { reuseHashes?: boolean; metrics?: CaptureMetrics } = {}): Promise<BlobSnapshot> {
+export async function captureWorktree(repo: string, options: { reuseHashes?: boolean; metrics?: CaptureMetrics; allowHardlinks?: boolean } = {}): Promise<BlobSnapshot> {
   const reuseHashes = options.reuseHashes && process.env.ORCHESTRATOR_REUSE_WORKTREE_HASHES !== "0";
   const started = performance.now(), metrics: CaptureMetrics = { wallMs:0, files:0, hashedFiles:0, reusedHashes:0, hashedBytes:0 };
   const root = await realpath(repo);
@@ -26,7 +26,7 @@ export async function captureWorktree(repo: string, options: { reuseHashes?: boo
       metrics.files++;
       if (stat.isSymbolicLink()) { result[name] = { hash: createHash("sha256").update(await readlink(file)).digest("hex"), type: "symlink", mode: Number(stat.mode) }; continue; }
       if (!stat.isFile()) { result[name] = { hash: "non-regular", type: "other", mode: Number(stat.mode) }; continue; }
-      if ((await realpath(file)) !== file || stat.nlink !== 1n) throw new Error("Unsafe worktree file alias");
+      if ((await realpath(file)) !== file || (!options.allowHardlinks && stat.nlink !== 1n)) throw new Error("Unsafe worktree file alias");
       const cacheKey = root+":"+name, signature = stamp(stat), cached = reuseHashes ? hashCache.get(cacheKey) : null;
       if (cached?.stamp === signature) {
         result[name] = { hash:cached.hash, type:"file", mode:Number(stat.mode) }; metrics.reusedHashes++; continue;

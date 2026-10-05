@@ -18,13 +18,13 @@ export type WorkerCapabilities = {
 export type CapabilitySource = WorkerCapabilities | (() => Promise<WorkerCapabilities>);
 export async function resolveCapabilities(source?: CapabilitySource): Promise<WorkerCapabilities> { return typeof source === "function" ? source() : source ?? {}; }
 export function isTestPath(file: string) { return /(?:^|\/)(?:__tests__|tests?|specs?|testdata|fixtures)(?:\/|$)|(?:^|[._-])(?:test|tests|spec)(?:[._-]|$)|(?:Test|Tests|Spec)\.[^.]+$/.test(file); }
-export function safeRepoPath(repo: string, file: string) {
+export function safeRepoPath(repo: string, file: string, atomicReplacement = false) {
   const root = realpathSync(repo), target = path.resolve(root, file);
   if (!target.startsWith(root + path.sep) || /(?:^|\/)(?:\.git|\.orchestrator|\.codegraph|\.codegraph-cache)(?:\/|$)/.test(path.relative(root, target))) throw new Error("WRITE_SCOPE_DENIED: outside source scope or protected metadata");
   let parent = target;
   while (!existsSync(parent)) parent = path.dirname(parent);
   if (realpathSync(parent) !== parent) throw new Error("WRITE_SCOPE_DENIED: symlink traversal");
-  if (existsSync(target)) { const info = lstatSync(target); if (!info.isFile() || info.nlink !== 1) throw new Error("WRITE_SCOPE_DENIED: only regular files without hardlink aliases may be written"); }
+  if (existsSync(target)) { const info = lstatSync(target); if (!info.isFile() || (!atomicReplacement && info.nlink !== 1)) throw new Error("WRITE_SCOPE_DENIED: only regular files without hardlink aliases may be written"); }
   return target;
 }
 export function normalizedScope(repo: string, scope: WriteScope): WriteScope {
@@ -33,8 +33,8 @@ export function normalizedScope(repo: string, scope: WriteScope): WriteScope {
   for (const dir of out.allowedDirectories) { const target = path.resolve(realpathSync(repo), dir); if (existsSync(target) && (realpathSync(target) !== target || !lstatSync(target).isDirectory())) throw new Error("WRITE_SCOPE_DENIED: unsafe directory"); }
   return out;
 }
-export function assertWriteAllowed(repo: string, file: string, caps: WorkerCapabilities, operation: "replace" | "create" | "delete" = "replace") {
-  const target = safeRepoPath(repo, file), relative = path.relative(realpathSync(repo), target);
+export function assertWriteAllowed(repo: string, file: string, caps: WorkerCapabilities, operation: "replace" | "create" | "delete" = "replace", atomicReplacement = false) {
+  const target = safeRepoPath(repo, file, atomicReplacement), relative = path.relative(realpathSync(repo), target);
   const test = isTestPath(relative), policy = caps.executionPolicy;
   if ((test ? policy?.editTests : policy?.editProduction) === false) throw new Error(`EXECUTION_POLICY_DENIED: ${test ? "test" : "production"} edits prohibited`);
   if (caps.writeScope) {

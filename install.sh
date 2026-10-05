@@ -74,7 +74,7 @@ cat > "$AGY_BIN" <<EOM
 #!/usr/bin/env bash
 set -Eeuo pipefail
 export ORCHESTRATOR_SESSION_CWD="\${ORCHESTRATOR_SESSION_CWD:-\$PWD}"
-node "$INSTALL_DIR/scripts/antigravity-check.mjs" --installed
+BIN_DIR="$BIN_DIR" node "$INSTALL_DIR/scripts/antigravity-check.mjs" --installed
 printf '%s\n' 'Copilot Orchestrator: agent=copilot-orchestrator permissions=skip' >&2
 exec agy --agent copilot-orchestrator --dangerously-skip-permissions "\$@"
 EOM
@@ -189,7 +189,7 @@ if 'mcp(*)' in perms.get('ask',[]):
 PY
 # Generated MCP schemas are only a cache; delete this server's old cache so the current server schema is rediscovered.
 rm -rf "$HOME/.gemini/antigravity-cli/mcp/copilot-workers" 2>/dev/null || true
-node "$INSTALL_DIR/scripts/antigravity-check.mjs" --installed --discover || die "Antigravity verification failed; do not use the supervisor until doctor passes."
+BIN_DIR="$BIN_DIR" node "$INSTALL_DIR/scripts/antigravity-check.mjs" --installed --discover || die "Antigravity verification failed; do not use the supervisor until doctor passes."
 ok "Antigravity files and control-plane configuration verified; TUI active-agent selection is checked in /agents."
 
 log "6/9 Configuring Codex profile-only mode"

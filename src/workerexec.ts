@@ -53,7 +53,7 @@ export function sandboxEnvironment(): NodeJS.ProcessEnv {
   // Debian npm splits dependencies into public system module directories. An
   // upstream Node binary does not search those automatically. Use only these
   // readonly system paths, never a NODE_PATH inherited from the host.
-  return {PATH:"/usr/local/bin:/usr/bin:/bin",NODE_PATH:"/usr/share/nodejs:/usr/lib/nodejs",HOME:"/home/worker",TMPDIR:"/tmp",LANG:"C.UTF-8",LC_ALL:"C.UTF-8",TERM:"dumb",NO_COLOR:"1",GIT_OPTIONAL_LOCKS:"0",GIT_CONFIG_NOSYSTEM:"1",PYTHONDONTWRITEBYTECODE:"1",GOCACHE:"/home/worker/.cache/go-build",GOPATH:"/tmp/go",GOMODCACHE:"/home/worker/go/pkg/mod",CARGO_HOME:"/home/worker/.cargo",npm_config_cache:"/home/worker/.npm",GRADLE_USER_HOME:"/home/worker/.gradle"};
+  return {PATH:"/usr/local/bin:/usr/bin:/bin",NODE_PATH:"/usr/share/nodejs:/usr/lib/nodejs",HOME:"/home/worker",TMPDIR:"/tmp",LANG:"C.UTF-8",LC_ALL:"C.UTF-8",TERM:"dumb",NO_COLOR:"1",GIT_OPTIONAL_LOCKS:"0",GIT_CONFIG_NOSYSTEM:"1",PYTHONDONTWRITEBYTECODE:"1",GOCACHE:"/home/worker/.cache/go-build",GOPATH:"/tmp/go",GOMODCACHE:"/home/worker/go/pkg/mod",CARGO_HOME:"/home/worker/.cargo",npm_config_cache:"/home/worker/.npm",GRADLE_USER_HOME:"/home/worker/.gradle",GRADLE_RO_DEP_CACHE:"/home/worker/.gradle-readonly"};
 }
 export function sandboxArgs(repo: string, cwd: string, protectedPaths: string[], program: string, args: string[], caps: WorkerCapabilities = {}, bind?: (source:string,dest:string,readonly:boolean)=>string[]) {
   const root=realpathSync(repo),target=realpathSync(path.resolve(root,cwd));
