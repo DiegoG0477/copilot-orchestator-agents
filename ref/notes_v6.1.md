@@ -74,3 +74,10 @@ La corrección deja el guard orientado a lo que realmente importa: evitar ejecut
 - Causa raíz: se mezclaron tipos incompatibles (`executionMode`, `message?: string`, decisiones de routing duplicadas y referencias a `task`/`routingDecision` resueltas de forma inconsistente) dentro del mismo handler.
 - Corrección: se normalizaron los aliases de compatibilidad, se aseguró la presencia de mensajes por defecto y se evitó la colisión de variables en `spawn_worker` y validación de blockers.
 - Estado: resuelta en el código fuente y verificada con `node ./node_modules/typescript/bin/tsc --noEmit`.
+
+## 10) Incidencia 10: validación obligatoria de shadow al publicar cambios de código
+
+- Síntoma: el flujo `shadow_publish` aceptaba cambios de código sin verificar un comando de validación que confirmara compilación o pruebas.
+- Impacto: un candidato con archivos `.ts`, `.java` o `.go` podía publicarse sin una evidencia mínima de compilación correcta.
+- Causa raíz: falta de `MandatoryCheck`/`detectMandatoryChecks` para exigir una comprobación de la validación antes de la publicación en el shadow.
+- Corrección esperada: detectar archivos modificados de código, exigir un `PROCESS_RESULT` con `exitCode === 0` y registrar la evidencia en la validación de shadow antes de publicar.
