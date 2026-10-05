@@ -2,7 +2,7 @@ name: V62 hardening verification
 on:
   push:
     branches: [fix/v6.2-integration-hardening]
-    paths: [scripts/apply-v62-core.py, src/snapshot-copy.ts, src/validation-profile.ts, scripts/smoke-v62-core.mjs, .github/workflows/v62-hardening.yml]
+    paths: [scripts/apply-v62-facade.py, scripts/v62-facade-ops.json, src/supervisor-facade.ts, src/physical-validator.ts, src/planner.ts, scripts/smoke-v62-facade.mjs, .github/workflows/v62-hardening.yml]
 permissions:
   contents: write
 concurrency:
@@ -20,8 +20,8 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-      - name: Apply hash-guarded core migration
-        run: python3 scripts/apply-v62-core.py
+      - name: Apply hash-guarded facade migration
+        run: python3 scripts/apply-v62-facade.py
       - run: npm ci
       - name: Prepare protected toolchains
         run: |
@@ -39,13 +39,13 @@ jobs:
           node scripts/antigravity-check.mjs --source-only
           bash -n install.sh
           npm test > /tmp/v62-tests.log 2>&1 || { tail -180 /tmp/v62-tests.log; exit 1; }
-          tail -100 /tmp/v62-tests.log
-      - name: Publish verified native core changes
+          tail -150 /tmp/v62-tests.log
+      - name: Publish verified native facade integration
         run: |
           test "$GITHUB_REF" = refs/heads/fix/v6.2-integration-hardening
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add install.sh package.json src/capabilities.ts src/execstorage.ts src/index.ts src/progress.ts src/shadow.ts src/validator.ts src/workerexec.ts ref/notes.md
-          git commit -m 'fix(v6.2): enforce candidate validation and isolated snapshot/toolchain recovery'
+          git add src/index.ts src/workerexec.ts install.sh package.json package-lock.json ref/notes.md integrations/antigravity/SKILL.md integrations/antigravity/agent.md integrations/antigravity/trace/SKILL.md integrations/antigravity/usage/SKILL.md integrations/codex/SKILL.md integrations/codex/trace/SKILL.md integrations/codex/usage/SKILL.md
+          git commit -m 'feat(v6.2): activate guarded supervisor facade and resumable planner epochs'
           git push origin HEAD:refs/heads/fix/v6.2-integration-hardening
           git rev-parse HEAD
