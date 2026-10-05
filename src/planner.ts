@@ -18,7 +18,7 @@ export function calculatePlannerComplexityScore(input: {
 }
 
 export function plannerEnvelope(input: { target: number; ceiling: number; externalEvidenceCount: number; openDecisionsKnown: boolean; deltaScopeSmall: boolean; compact: boolean }) {
-  const reserve = Math.min(5.0, Math.max(2.5, Number(input.target) * 0.15 || 2.5));
+  const reserve = Math.min(5.0, Math.max(2.0, Number(input.target) * 0.15 || 2.0));
   const relaxed = input.externalEvidenceCount === 0 && input.openDecisionsKnown && input.deltaScopeSmall && input.compact;
   const ceiling = input.ceiling;
   const score = calculatePlannerComplexityScore(input);

@@ -284,3 +284,36 @@ Final review also bound process receipts to the invocation's requirement version
 **Documentation follow-up:** 2026-10-04T20:39:43.462Z (UTC), version 1.7.0. Incident time: unknown. Staging the supplied specification exposed an intentional Markdown two-space line break as trailing whitespace at ref/mejoras_v6.1.md:1216. Replaced it with the equivalent backslash line break, preserving the text and rendering. Evidence: git diff --cached --check warning; final branch diff is checked against feat/v6-implementation after this correction. No runtime code changed.
 
 **PR publication follow-up:** 2026-10-04T20:40:21.964Z (UTC), orchestrator 1.7.0. Incident time: unknown. gh pr create with base feat/v6-implementation returned "Base ref must be a branch" and blank-SHA/no-commits diagnostics. GitHub API subsequently showed that base missing (HTTP 404); PR #20 was merged into master at 2026-10-04T19:51:38Z, merge e88a722709ab7306162b20adad68817654ee32f2. Fetch and ancestry inspection confirmed master contains the original implementation base 37d3bc3. Creating the V6.1 PR against master preserves the intended isolated diff; no deleted branch is restored.
+
+### 2026-10-05T21:12:00.000Z — V6.2 P0.3 toolchains, compact responses, and regression fixes
+
+Documentation time: 2026-10-05T21:12:00.000Z (UTC). Incident time: unknown for earlier regressions; 2026-10-05T19:00:00Z - 2026-10-05T19:02:00Z for test failures observed during test execution. Versions: copilot-orchestrator-v4 1.7.0, Node v22.22.2, TypeScript 5.9.3.
+
+1. **Compact response boundary (smoke:v454 failure):**
+   - Incident time: 2026-10-05T19:00:00Z.
+   - Evidence: `smoke-v454-stabilization.mjs:24` failed with `AssertionError: 1 !== 5`.
+   - Root cause: `beginSupervisorTurn` in compact mode (`detail === 'compact'`) omitted `markerId: marker.runId` while returning `turnToken`.
+   - Resolution: Added `markerId: marker.runId` to the compact response payload in `src/turns.ts`.
+
+2. **update_task blocker assertion guard (smoke:v502 failure):**
+   - Incident time: 2026-10-05T18:40:00Z.
+   - Evidence: `smoke-v502-execution.mjs:216` expected rejection with `BLOCKER_EVIDENCE_GUARD` when setting an unconfirmed blocker.
+   - Root cause: Wrapping `assertBlocker` in try/catch inside `update_task` swallowed caller validation errors.
+   - Resolution: Reverted the try/catch in `update_task` so caller input is strictly validated. The defensive guard remains properly isolated to `worker.turn.finish` when parsing external worker output (`BLOCKER_PACK_JSON:`).
+
+3. **Artifact task boundary enforcement (smoke:v5:alpha2 failure):**
+   - Incident time: 2026-10-05T19:00:45Z.
+   - Evidence: `smoke-v5-alpha2.mjs:81` failed with `AssertionError: Missing expected rejection: /different task/` when reading an unassigned artifact (`COMMAND_OUTPUT`) from a task-bound reader.
+   - Root cause: A recent change in `src/artifacts.ts` exempted all unassigned artifacts (`a.metadata.taskId == null`) regardless of whether the artifact kind was in `allowedGlobalKinds`.
+   - Resolution: Restored strict condition `if (taskMismatch && !(a.metadata.taskId == null && allowedGlobalKinds.has(a.kind))) throw new Error("Artifact belongs to a different task");`.
+
+4. **P0.3 toolchain cache mounts:**
+   - Implemented `validatorToolchainCaches` in `src/execstorage.ts` mounting host `GOMODCACHE`, `~/.m2/repository`, and `~/.gradle/caches` as readonly mounts, paired with private task-scoped caches. Added readonly mount flag handling to `sandboxArgs` in `src/workerexec.ts`.
+
+5. **P1 Compact responses:**
+   - Updated `sprintContext` and `beginSupervisorTurn` to support `detail: 'compact' | 'full'` (defaulting to compact < 3500 characters) to prevent client log buffer truncation.
+
+6. **Shadow fast copy:**
+   - Preserved `copyTree` fast path in `src/shadow.ts` using `git ls-files -z`.
+
+Verification: Full `npm test` suite (20+ smoke test files and benchmarks) ran and exited with code 0 cleanly.

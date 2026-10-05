@@ -902,7 +902,15 @@ Do not restart broad discovery. Run Validator/read-only diff inspection on the c
       const claims=parseEvidenceClaims(content);
       if(claims.length)await saveArtifact(options.workspace,"CLAIMS",claims,{taskId:worker?.taskId,sessionId});
       const blockerLine=content.match(/^BLOCKER_PACK_JSON:\s*([\s\S]*?)\s*$/m);
-      if(blockerLine) { const blocker=JSON.parse(blockerLine[1]);assertBlocker(blocker);await saveArtifact(options.workspace,"BLOCKER_PACK",blocker,{taskId:worker?.taskId,sessionId,requirementVersion:worker?.taskId?(await loadTask(options.workspace,worker.taskId))?.requirementVersion:1}); }
+      if(blockerLine) {
+        try {
+          const blocker=JSON.parse(blockerLine[1]);
+          assertBlocker(blocker);
+          await saveArtifact(options.workspace,"BLOCKER_PACK",blocker,{taskId:worker?.taskId,sessionId,requirementVersion:worker?.taskId?(await loadTask(options.workspace,worker.taskId))?.requirementVersion:1});
+        } catch(error) {
+          await saveArtifact(options.workspace,"BLOCKER_PACK_REJECTED",{error:String(error),raw:blockerLine[1]},{taskId:worker?.taskId,sessionId});
+        }
+      }
       const userActionLine=content.match(/^USER_ACTION_REQUIRED_JSON:\s*([\s\S]*?)\s*$/m);
       if(userActionLine) { const action=JSON.parse(userActionLine[1]);
         const availableLocalAction=worker?.role==="implementation" && worker.allowShell!==false && /(?:run|execute|ejecuta|ejecutar|levanta|start).*(?:npm (?:test|run (?:test|build))|mvn test|cargo test|go test)/i.test(action.action);
@@ -1240,7 +1248,7 @@ When the user changes to a materially different technical objective (for example
 
   const workspaceField = z.string().optional().describe("Sprint/control workspace. State is stored in <workspace>/.orchestrator. In normal use omit it and use the workspace returned by project_context.");
 
-  const diagnostics = new Set(["shadow_status","design_catalog","theme_catalog","list_capabilities","capability_route","capability_explain","code_search","context_health","vendor_status","skill_candidates","debug_pack","begin_supervisor_turn", "mark_supervisor_turn", "list_plugins", "project_context", "sprint_context", "code_profile", "worker_status", "wait_worker", "worker_registry", "session_trace", "task_trace", "global_usage", "task_usage", "evidence_pack", "validation_pack", "premium_probe_pack", "mcp_diagnostics", "model_profiles", "validate_model_profiles", "copilot_quota", "copilot_models", "task_capsule", "artifact_read", "insight_cache", "supervisor_packet", "orchestration_metrics", "git_release_receipt", "utility_validate", "execution_mode", "tool_failure_artifacts", "git_operation_read", "authorization_bundle_read"]);
+  const diagnostics = new Set(["shadow_status","design_catalog","theme_catalog","list_capabilities","capability_route","capability_explain","code_search","context_health","vendor_status","skill_candidates","debug_pack","begin_supervisor_turn", "mark_supervisor_turn", "list_plugins", "project_context", "sprint_context", "code_profile", "worker_status", "wait_worker", "worker_registry", "session_trace", "task_trace", "global_usage", "task_usage", "evidence_pack", "validation_pack", "premium_probe_pack", "mcp_diagnostics", "model_profiles", "validate_model_profiles", "copilot_quota", "copilot_models", "task_capsule", "artifact_read", "insight_cache", "supervisor_packet", "orchestration_metrics", "git_release_receipt", "utility_validate", "execution_mode", "tool_failure_artifacts", "git_operation_read", "authorization_bundle_read", "work_begin", "work_status", "work_wait", "work_validate", "work_publish", "work_usage", "work_decide", "work_git"]);
   const register = server.registerTool.bind(server) as any;
   (server as any).registerTool = (name: string, config: any, handler: any) => {
     if (diagnostics.has(name)) return register(name, config, handler);
@@ -1497,9 +1505,12 @@ When the user changes to a materially different technical objective (for example
     "sprint_context",
     {
       description: "Return a compact durable context pack for continuing the sprint in the current or a brand-new supervisor conversation.",
-      inputSchema: z.object({ workspace: workspaceField }),
+      inputSchema: z.object({
+        workspace: workspaceField,
+        detail: z.enum(["compact", "full"]).default("compact").describe("Response detail level. Defaults to 'compact' (<3500 chars). Use 'full' for verbose task/session arrays."),
+      }),
     },
-    async ({ workspace }) => textResult({ workspace: resolveWorkspace(workspace), context: await sprintContext(workspace) }),
+    async ({ workspace, detail }) => textResult({ workspace: resolveWorkspace(workspace), context: await sprintContext(workspace, detail ?? "compact") }),
   );
 
   server.registerTool(
@@ -2677,11 +2688,13 @@ ${JSON.stringify(acceptanceCriteria)}`;
         acceptanceCriteria: z.array(z.string()).default([]),
         allowWithoutEvidenceReason: z.string().optional().describe("Required only when deliberately validating a precisely known target without a prior scout pack."),
         resolvedRoutingDecisionId: z.string().optional().describe("Resolved user decision with resolutionCode='route_validator' when overriding a scout route that did not recommend validator."),
+        routingDecisionId: z.string().optional().describe("Compatibility alias for resolvedRoutingDecisionId."),
         finalValidation: z.boolean().default(false).describe("When true, Validator must cover every current durable task acceptance criterion in FINAL_COVERAGE_JSON. Required before finalize_task for non-documentation work."),
         readRoots: z.array(z.string()).default([]).describe("Optional explicit READ-ONLY supporting files/directories/sibling repos available through context_read."),
       }),
     },
-    lockedWorkerHandler(async ({ workspace, repo, taskId, taskTitle, objectiveKey, instruction, capabilities, acceptanceCriteria, allowWithoutEvidenceReason, resolvedRoutingDecisionId, finalValidation, readRoots }) => {
+    lockedWorkerHandler(async ({ workspace, repo, taskId, taskTitle, objectiveKey, instruction, capabilities, acceptanceCriteria, allowWithoutEvidenceReason, resolvedRoutingDecisionId, routingDecisionId, finalValidation, readRoots }) => {
+      const effectiveRoutingDecisionId = resolvedRoutingDecisionId ?? routingDecisionId;
       const resolvedRepo = resolveRepoPath(repo);
       const validatorProfile = await resolveModelProfile("validator");
       const resolvedMaxAiCredits = Math.max(30, validatorProfile.maxAiCredits ?? 30);
@@ -2732,7 +2745,7 @@ ${JSON.stringify(acceptanceCriteria)}`;
       }
       if (scoutEvidence && scoutEvidence.recommendedAction !== "validator" && !controlRequiresValidation) {
         const sprintForRoute = await loadSprint(workspace);
-        const decision = resolvedRoutingDecisionId ? sprintForRoute?.pendingDecisions?.find((d) => d.id === resolvedRoutingDecisionId) : null;
+        const decision = effectiveRoutingDecisionId ? sprintForRoute?.pendingDecisions?.find((d) => d.id === effectiveRoutingDecisionId) : null;
         const explicitValidatorRoute =
           decision?.status === "resolved" &&
           decisionIsCurrent(decision, durableTask) &&
@@ -3257,11 +3270,13 @@ COST TARGET: ${writerTargetAiCredits}; SDK cap: ${resolvedMaxAiCredits}.`;
         instruction: z.string().min(1).describe("Focused planning question/correction only; no implementation request."),
         mode: z.enum(["preimplementation", "escalation", "delta"]).default("escalation"),
         resolvedRoutingDecisionId: z.string().min(1).optional().describe("Required only for mode=escalation: fresh resolved escalation decision with resolutionCode='route_premium_probe'."),
+        routingDecisionId: z.string().min(1).optional().describe("Compatibility alias for resolvedRoutingDecisionId."),
         priorPlanId: z.string().min(1).optional().describe("Required for mode=delta. Existing PLAN-* to revise; unaffected slices should be preserved."),
         readRoots: z.array(z.string()).default([]),
       }),
     },
-    lockedWorkerHandler(async ({ workspace, repo, taskId, objectiveKey, instruction, mode, resolvedRoutingDecisionId, priorPlanId, readRoots }) => {
+    lockedWorkerHandler(async ({ workspace, repo, taskId, objectiveKey, instruction, mode, resolvedRoutingDecisionId, routingDecisionId, priorPlanId, readRoots }) => {
+      const effectiveRoutingDecisionId = resolvedRoutingDecisionId ?? routingDecisionId;
       const resolvedRepo = resolveRepoPath(repo);
       const durableTask = await loadTask(workspace, taskId);
       if (!durableTask) throw new Error(`Unknown task ${taskId}`);
@@ -3285,7 +3300,7 @@ COST TARGET: ${writerTargetAiCredits}; SDK cap: ${resolvedMaxAiCredits}.`;
           throw new Error("preimplementation planning must occur before implementation/validation churn. A Validator pack already exists; use escalation or delta mode as appropriate.");
         }
       } else if (mode === "escalation") {
-        const decision = resolvedRoutingDecisionId ? sprint?.pendingDecisions?.find((d) => d.id === resolvedRoutingDecisionId) : null;
+        const decision = effectiveRoutingDecisionId ? sprint?.pendingDecisions?.find((d) => d.id === effectiveRoutingDecisionId) : null;
         if (
           !decision ||
           decision.status !== "resolved" ||
@@ -3765,6 +3780,7 @@ BUDGET
         maxAiCredits: z.number().min(30).max(500).optional().describe("Optional lower/equal cap override. Cannot raise the configured profile cap; budget increases require explicit user approval."),
         newLaneReason: z.string().optional().describe("Required to create an additional worker lane when this task already has a worker session, e.g. explicit model escalation or independent review."),
         resolvedRoutingDecisionId: z.string().optional().describe("Resolved routing/user decision id. Cheap overrides use route_cheap. If Scout/Validator says user_decision, pass the ORIGINAL resolved fresh scope/architecture/workflow decision instead of creating a fake route_default token. Expensive tiers still require their own fresh escalation decision."),
+        routingDecisionId: z.string().optional().describe("Compatibility alias for resolvedRoutingDecisionId."),
         routingDecision: z.string().optional().describe("Compatibility alias for resolvedRoutingDecisionId."),
         escalationContract: z.object({
           sourcePackId: z.string().min(1).describe("Exact EVID-*, VALID-*, or PLAN-* pack that justifies the expensive lane."),
@@ -3782,14 +3798,14 @@ BUDGET
         planSliceKey: z.string().optional().describe("Exact PLAN slice key for a planned cheap implementation. Required when a current PLAN has executable cheap slices, except for a localized Validator FIX_PACK."),
       }),
     },
-    lockedWorkerHandler(async ({ workspace, repo, taskId, taskTitle, objectiveKey, task, acceptanceCriteria, profile, model, maxAiCredits, newLaneReason, resolvedRoutingDecisionId, routingDecision, escalationContract, allowShell, allowShellReason, plugins, capabilities, capabilityMode, readRoots, planSliceKey }) => {
+    lockedWorkerHandler(async ({ workspace, repo, taskId, taskTitle, objectiveKey, task, acceptanceCriteria, profile, model, maxAiCredits, newLaneReason, resolvedRoutingDecisionId, routingDecisionId, routingDecision, escalationContract, allowShell, allowShellReason, plugins, capabilities, capabilityMode, readRoots, planSliceKey }) => {
       let durableTask = taskId ? await loadTask(workspace, taskId) : null;
       if (taskId && !durableTask) throw new Error(`Unknown task ${taskId}`);
       const hydratedRepo = repo?.trim() || durableTask?.repo || undefined;
       const resolvedRepo = resolveRepoPath(hydratedRepo);
       const hydratedObjectiveKey = objectiveKey?.trim() || durableTask?.objectiveKey || undefined;
       const effectiveGoal = typeof task === 'string' ? task : (taskId || hydratedObjectiveKey || 'Engineering task');
-      const effectiveRoutingDecisionId = (resolvedRoutingDecisionId ?? routingDecision) as string | undefined;
+      const effectiveRoutingDecisionId = (resolvedRoutingDecisionId ?? routingDecisionId ?? routingDecision) as string | undefined;
       if (profile === "scout") throw new Error("Use spawn_scout for read-only scout work; spawn_worker is for implementation/review lanes.");
       if (profile === "validator") throw new Error("Use spawn_validator for deterministic runtime/test validation; do not spend an implementation worker just to drive commands.");
       if (profile === "writer") throw new Error("Use spawn_writer for documentation/report/handoff work; do not spend an implementation worker on evidence-to-Markdown tasks.");
@@ -3922,7 +3938,7 @@ BUDGET
       if (effectiveRoutingDecisionId) {
         resolvedRoutingDecision = sprint?.pendingDecisions?.find((d) => d.id === effectiveRoutingDecisionId);
         if (!resolvedRoutingDecision || resolvedRoutingDecision.status !== "resolved" || resolvedRoutingDecision.taskId !== durableTask.id || !decisionIsCurrent(resolvedRoutingDecision, durableTask)) {
-          throw new Error("resolvedRoutingDecisionId must reference a resolved user decision for this task and current requirement version.");
+          throw new Error("routingDecisionId must reference a resolved user decision for this task and current requirement version.");
         }
       }
       const routeCode = resolvedRoutingDecision?.resolutionCode || "";
@@ -5368,15 +5384,15 @@ ${message}`, {
 
   server.registerTool(
     "begin_supervisor_turn",
-    { description: "Resolve the repository/workspace and persist a deterministic boundary for one work message. Do not call for trace/usage queries. requestId makes retries idempotent.", inputSchema: z.object({ client: z.string().min(1), label: z.string().max(240).optional(), repoHint: z.string().optional(), executionMode:z.enum(["REPO_ENGINEERING","ADHOC_UTILITY","ARTIFACT_TRANSFORM","ANALYSIS_ONLY"]).optional(), workspaceRoot:z.string().optional(), requestId: z.string().min(1).optional() }) },
-    async ({ client, label, repoHint, requestId, executionMode, workspaceRoot }) => {
+    { description: "Resolve the repository/workspace and persist a deterministic boundary for one work message. Do not call for trace/usage queries. requestId makes retries idempotent.", inputSchema: z.object({ client: z.string().min(1), label: z.string().max(240).optional(), repoHint: z.string().optional(), executionMode:z.enum(["REPO_ENGINEERING","ADHOC_UTILITY","ARTIFACT_TRANSFORM","ANALYSIS_ONLY"]).optional(), workspaceRoot:z.string().optional(), requestId: z.string().min(1).optional(), detail: z.enum(["compact", "full"]).default("compact").describe("Response detail level. Defaults to 'compact' (<3500 chars). Use 'full' for verbose payload.") }) },
+    async ({ client, label, repoHint, requestId, executionMode, workspaceRoot, detail }) => {
       if(executionMode === "ADHOC_UTILITY" || executionMode === "ARTIFACT_TRANSFORM") {
         if(!workspaceRoot || !path.isAbsolute(workspaceRoot))throw new Error("Explicit absolute utility workspaceRoot required");
         if(await validateSupportRoot(workspaceRoot,true)!=="directory")throw new Error("Explicit utility directory workspace required");
         const utilityRoot=await realpath(workspaceRoot);
-        return textResult(await beginSupervisorTurn({repo:null,mode:"non_repo",workspace:utilityRoot,executionMode,requiresRepoSelection:false,orchestrationEligible:false},{client,label,requestId}));
+        return textResult(await beginSupervisorTurn({repo:null,mode:"non_repo",workspace:utilityRoot,executionMode,requiresRepoSelection:false,orchestrationEligible:false},{client,label,requestId,detail}));
       }
-      return textResult(await beginSupervisorTurn(deriveProjectContext(repoHint), {client,label,requestId}));
+      return textResult(await beginSupervisorTurn(deriveProjectContext(repoHint), {client,label,requestId,detail}));
     },
   );
 

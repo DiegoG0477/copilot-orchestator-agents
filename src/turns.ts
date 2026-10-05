@@ -6,10 +6,11 @@ import type { ExecutionMode } from "./intelligence.js";
 
 // The marker contains the resolved project, so boundary and context cannot disagree.
 // requestId provides explicit retry idempotency; equal labels are distinct turns.
-export async function beginSupervisorTurn(projectContext: Record<string, any>, input: { client: string; label?: string; requestId?: string }) {
+export async function beginSupervisorTurn(projectContext: Record<string, any>, input: { client: string; label?: string; requestId?: string; detail?: "compact" | "full" }) {
   if (["codex", "antigravity"].includes(input.client.toLowerCase()) && !input.requestId?.trim()) throw new Error("Official clients require requestId for each user work message");
   if (projectContext.requiresRepoSelection || (!projectContext.repo && projectContext.executionMode !== "ADHOC_UTILITY" && projectContext.executionMode !== "ARTIFACT_TRANSFORM")) return { workspace: null, projectContext, markerId: null, markerCreated: false, requiresRepoSelection: true, reused: false };
   const workspace = resolveWorkspace(projectContext.workspace);
+  const detail = input.detail ?? "compact";
   return serialized(`turn:${workspace}`, async () => {
     const markers = (await listRuns(workspace)).filter(x => x.kind === "supervisor.turn");
     const previous = markers.filter(r => r.boundarySource === "begin_supervisor_turn").at(-1);
@@ -23,9 +24,23 @@ export async function beginSupervisorTurn(projectContext: Record<string, any>, i
       previousMarkerId: previous?.runId || null, createdAt: new Date(Math.max(Date.now(), (Date.parse(previous?.createdAt || "") || 0) + 1)).toISOString(),
     };
     if (!existing) await saveRun(workspace, marker);
+    if (detail === "compact") {
+      return {
+        workspace,
+        turnToken: marker.runId,
+        markerId: marker.runId,
+        repo: marker.repo ?? projectContext.repo ?? null,
+        executionMode: marker.executionMode ?? projectContext.executionMode ?? null,
+        sprintId: projectContext.repo ? (await loadSprint(workspace))?.id ?? null : null,
+        active: !existing || previous?.runId === marker.runId,
+        reused: !!existing,
+        markerCreated: !existing,
+        context: projectContext.repo ? await sprintContext(workspace, "compact") : null,
+      };
+    }
     return { workspace, turnToken: marker.runId, active: !existing || previous?.runId === marker.runId, markerId: marker.runId, projectContext, repo: marker.repo ?? projectContext.repo ?? null, executionMode: marker.executionMode ?? projectContext.executionMode ?? null,
       sprintId: projectContext.repo ? (await loadSprint(workspace))?.id ?? null : null,
-      context: projectContext.repo ? await sprintContext(workspace) : null, previousMarkerId: marker.previousMarkerId,
+      context: projectContext.repo ? await sprintContext(workspace, "full") : null, previousMarkerId: marker.previousMarkerId,
       markerCreated: !existing, reused: !!existing };
   });
 }

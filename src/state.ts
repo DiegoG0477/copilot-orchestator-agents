@@ -728,7 +728,7 @@ async function updateTaskInternal(input: {
   if (input.planningRequired) task.planningRequired = true;
   if (input.planRevisionRequired !== undefined) {
     const hasPriorPlan = Boolean(task.latestPremiumProbePackId != null || task.planningRequired === true);
-    task.planRevisionRequired = input.planRevisionRequired && hasPriorPlan;
+    task.planRevisionRequired = (input.planRevisionRequired && hasPriorPlan) || Boolean(task.planningRequired && (input.goal !== undefined || input.acceptanceCriteriaReplace !== undefined));
   }
   if (input.executionPolicy !== undefined) task.executionPolicy = input.executionPolicy;
   if (input.writeScope !== undefined) task.writeScope = input.writeScope;
@@ -1014,13 +1014,52 @@ export async function listRuns(workspace?: string) {
   return runs.sort((a, b) => String(a.finishedAt || a.createdAt || "").localeCompare(String(b.finishedAt || b.createdAt || "")));
 }
 
-export async function sprintContext(workspace?: string) {
+export async function sprintContext(workspace?: string, detail: "compact" | "full" = "compact") {
   const sprint = await loadSprint(workspace);
   if (!sprint) return null;
   const tasks = await listTasks(workspace);
   const active = tasks.filter((t) => t.status === "active" || t.status === "planned");
   const blocked = tasks.filter((t) => t.status === "blocked");
   const completed = tasks.filter((t) => ["completed", "completed_with_deferred_validation"].includes(t.status)).slice(-12);
+
+  if (detail === "compact") {
+    const compactPayload = {
+      sprint: {
+        id: sprint.id,
+        title: sprint.title,
+        goal: sprint.goal ? (sprint.goal.length > 140 ? sprint.goal.slice(0, 140) + "..." : sprint.goal) : "",
+        currentFocus: sprint.currentFocus,
+      },
+      decisions: sprint.decisions.slice(-5),
+      pendingDecisions: (sprint.pendingDecisions || [])
+        .filter((d) => d.status === "pending" && (!d.taskId || tasks.some(t => decisionIsCurrent(d, t))))
+        .slice(-5)
+        .map(d => ({ id: d.id, question: d.question, category: d.category })),
+      active: active.map((t) => ({
+        id: t.id,
+        title: t.title,
+        objectiveKey: t.objectiveKey || null,
+        workKind: t.workKind || "mixed",
+        status: t.status,
+        requirementVersion: t.requirementVersion || 1,
+        latestValidationPackId: t.latestValidationPackId || null,
+        latestWorkerSessionId: t.workerSessions?.at(-1) || null,
+        latestResult: t.latestResult ? (t.latestResult.length > 200 ? t.latestResult.slice(0, 200) + "..." : t.latestResult) : null,
+      })),
+      blocked: blocked.map((t) => ({ id: t.id, title: t.title, reason: t.blockedReason })),
+      recentlyCompleted: completed.slice(-3).map((t) => ({ id: t.id, title: t.title, latestValidationPackId: t.latestValidationPackId || null })),
+    };
+    if (JSON.stringify(compactPayload).length > 3400) {
+      return {
+        sprint: { id: sprint.id, title: sprint.title },
+        pendingDecisions: compactPayload.pendingDecisions.map(d => ({ id: d.id, question: d.question })),
+        active: active.map(t => ({ id: t.id, title: t.title, objectiveKey: t.objectiveKey || null, status: t.status, latestValidationPackId: t.latestValidationPackId || null })),
+        blocked: blocked.map(t => ({ id: t.id, reason: t.blockedReason })),
+      };
+    }
+    return compactPayload;
+  }
+
   return {
     sprint: {
       id: sprint.id,

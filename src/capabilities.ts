@@ -12,7 +12,7 @@ export type WorkerCapabilities = {
   debugAuthority?: {workspace?:string;taskId:string};
   utilityExecution?: boolean;
   internalReadonlyInspection?: boolean; internalReadonlyGit?: boolean; authorityKey?: string; taskId?: string; requirementVersion?: number; executionPolicy?: TaskExecutionPolicy | null;
-  cacheMounts?: Array<{ source: string; destination: string }>;
+  cacheMounts?: Array<{ source: string; destination: string; readonly?: boolean }>;
   writeScope?: WriteScope | null; supportRoots?: string[]; networkPolicy?: "none" | "localhost" | "unrestricted";
 };
 export type CapabilitySource = WorkerCapabilities | (() => Promise<WorkerCapabilities>);
