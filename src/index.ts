@@ -4010,7 +4010,7 @@ BUDGET
       }
 
       if (profile === "deep" && (validationPack || scoutEvidence) && routeAction !== "deep") {
-        if (!routingDecision || routingDecision.resolutionCode !== "route_deep") {
+        if (!resolvedRoutingDecision || resolvedRoutingDecision.resolutionCode !== "route_deep") {
           throw new Error(`Deep escalation is not justified by ${routeSource} ('${routeAction}'). Ask the user and resolve a route_deep decision before using the deep profile.`);
         }
       }
@@ -4061,24 +4061,24 @@ BUDGET
       let verifiedEscalationContract: typeof escalationContract | null = null;
       if (expensiveProfile) {
         const expectedCode = resolvedProfileName === "deep" ? "route_deep" : "route_default";
-        if (!routingDecision) {
+        if (!resolvedRoutingDecision) {
           if (resolvedProfileName === "default" && premiumEnvelopeStatus?.allowed) {
             premiumEnvelopeUsed = true;
           } else {
             throw new Error(`Starting a new expensive implementation lane (${resolvedProfileName}) requires a NEW user decision, unless a still-valid default envelope exists for the exact current PLAN. Create request_decision(category='escalation', requiresFreshUserReply=true), or explicitly authorize an envelope with resolutionCode='authorize_default_envelope'.`);
           }
         }
-        if (routingDecision) {
-          if (routingDecision.category !== "escalation" || routingDecision.requiresFreshUserReply !== true || routingDecision.freshUserReplyConfirmed !== true) {
+        if (resolvedRoutingDecision) {
+          if (resolvedRoutingDecision.category !== "escalation" || resolvedRoutingDecision.requiresFreshUserReply !== true || resolvedRoutingDecision.freshUserReplyConfirmed !== true) {
             throw new Error("Expensive implementation lanes require an escalation decision explicitly marked and confirmed from a fresh user reply. Earlier/general authorization is not reusable.");
           }
-          if (routingDecision.resolutionCode !== expectedCode) {
-            throw new Error(`Expensive profile ${resolvedProfileName} requires resolutionCode='${expectedCode}', got '${routingDecision.resolutionCode || "none"}'.`);
+          if (resolvedRoutingDecision.resolutionCode !== expectedCode) {
+            throw new Error(`Expensive profile ${resolvedProfileName} requires resolutionCode='${expectedCode}', got '${resolvedRoutingDecision.resolutionCode || "none"}'.`);
           }
           const latestPriorImplementation = [...implementationWorkers]
             .sort((a, b) => Date.parse(b.updatedAt || "") - Date.parse(a.updatedAt || ""))[0];
-          if (latestPriorImplementation && Date.parse(routingDecision.createdAt || "") <= Date.parse(latestPriorImplementation.updatedAt || "")) {
-            throw new Error(`Escalation decision ${routingDecision.id} predates the latest implementation result. Ask the user again after showing the latest outcome, or use an explicitly authorized PLAN-scoped premium envelope.`);
+          if (latestPriorImplementation && Date.parse(resolvedRoutingDecision.createdAt || "") <= Date.parse(latestPriorImplementation.updatedAt || "")) {
+            throw new Error(`Escalation decision ${resolvedRoutingDecision.id} predates the latest implementation result. Ask the user again after showing the latest outcome, or use an explicitly authorized PLAN-scoped premium envelope.`);
           }
         }
 
@@ -4408,7 +4408,7 @@ ${JSON.stringify(acceptanceCriteria)}`;
       if(rolloverAuthorizationStatus?.automatic && (resolvedMaxAiCredits > Number(prior.maxAiCredits ?? 30) || resolvedModel !== prior.model || targetProfile !== "cheap")) throw new Error("ROLLOVER_AUTHORITY_CHANGED: automatic rollover cannot raise budget or change model/profile");
       const resolvedRepo = resolveRepoPath(prior.repo || task.repo || undefined);
       const attachedReadRoots = await effectiveReadRoots(task, prior.readRoots || []);
-      const effectiveMsg = message ?? (instruction as string) ?? '';
+      const effectiveMsg = (message ?? instruction ?? '') as string;
       const automaticPackContext = await durablePackContext(workspace, taskId, effectiveMsg, { role: workerRole, sliceKey: prior.planSliceKey });
       const taskRuns = (await listRuns(workspace)).filter((run) => run.taskId === taskId);
       const recommendation = recommendRollover(taskRuns, previousSessionId, Math.max(30, prior.maxAiCredits ?? 30), {
@@ -4808,7 +4808,7 @@ ${message}`;
       const durableTask = durableTaskId ? await loadTask(workspace, durableTaskId) : null;
       if (workerRole === "implementation" && durableTask) await enforceImplementationGovernor(workspace, durableTask, prior.planId, prior.planSliceKey);
       const attachedReadRoots = await effectiveReadRoots(durableTask, prior.readRoots || []);
-      const effectiveMsg = message ?? (instruction as string) ?? '';
+      const effectiveMsg = (message ?? instruction ?? '') as string;
       const automaticPackContext = await durablePackContext(workspace, durableTaskId, effectiveMsg, { role: workerRole, sliceKey: prior.planSliceKey });
       const sprint = await loadSprint(workspace);
       const sprintConstraints = sprint?.constraints || [];
