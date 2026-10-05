@@ -2,7 +2,7 @@ name: V62 hardening verification
 on:
   push:
     branches: [fix/v6.2-integration-hardening]
-    paths: [scripts/apply-v62-facade.py, scripts/v62-facade-ops.json, src/supervisor-facade.ts, src/physical-validator.ts, src/planner.ts, scripts/smoke-v62-facade.mjs, .github/workflows/v62-hardening.yml]
+    paths: [scripts/apply-v62-facade.py, scripts/apply-v62-planner-fixture.py, scripts/v62-facade-ops.json, src/supervisor-facade.ts, src/physical-validator.ts, src/planner.ts, scripts/smoke-v62-facade.mjs, .github/workflows/v62-hardening.yml]
 permissions:
   contents: write
 concurrency:
@@ -21,7 +21,9 @@ jobs:
           node-version: '22'
           cache: npm
       - name: Apply hash-guarded facade migration
-        run: python3 scripts/apply-v62-facade.py
+        run: |
+          python3 scripts/apply-v62-facade.py
+          python3 scripts/apply-v62-planner-fixture.py
       - run: npm ci
       - name: Prepare protected toolchains
         run: |
@@ -45,7 +47,7 @@ jobs:
           test "$GITHUB_REF" = refs/heads/fix/v6.2-integration-hardening
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add src/index.ts src/workerexec.ts install.sh package.json package-lock.json ref/notes.md integrations/antigravity/SKILL.md integrations/antigravity/agent.md integrations/antigravity/trace/SKILL.md integrations/antigravity/usage/SKILL.md integrations/codex/SKILL.md integrations/codex/trace/SKILL.md integrations/codex/usage/SKILL.md
+          git add src/index.ts src/workerexec.ts install.sh package.json package-lock.json ref/notes.md scripts/smoke-v502-execution.mjs integrations/antigravity/SKILL.md integrations/antigravity/agent.md integrations/antigravity/trace/SKILL.md integrations/antigravity/usage/SKILL.md integrations/codex/SKILL.md integrations/codex/trace/SKILL.md integrations/codex/usage/SKILL.md
           git commit -m 'feat(v6.2): activate guarded supervisor facade and resumable planner epochs'
           git push origin HEAD:refs/heads/fix/v6.2-integration-hardening
           git rev-parse HEAD
