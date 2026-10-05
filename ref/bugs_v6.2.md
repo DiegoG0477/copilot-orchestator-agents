@@ -1,49 +1,78 @@
-# Incidencias y Observabilidad Operacional: Copilot Orchestrator V6.1 / V6.2
+# Registro de Incidencias V6.2 (copilot-orchestrator)
 
-Este documento registra las fricciones, anomalías, cuellos de botella y causas raíz reportados para el ciclo de ingeniería del control plane `copilot-orchestrator`.
+**Alcance y evidencia:** registro elaborado el 2026-10-05 a partir del contexto durable proporcionado para esta tarea. Las fechas de ocurrencia de las incidencias no fueron especificadas. Descripciones, causas raíz y mitigaciones se documentan como reportadas; no se realizó una auditoría independiente ni se confirma aquí el estado actual de cada mitigación.
 
-**Alcance y evidencia:** registro elaborado el 2026-10-04 a partir del contexto durable proporcionado para esta tarea. Los tiempos de ocurrencia de los incidentes no fueron especificados. Las causas y soluciones siguientes se documentan como reportadas; no se realizó una auditoría independiente ni se verificó aquí el estado actual del código, la configuración o las correcciones. Por tanto, este documento no afirma que todas las soluciones estén desplegadas o sigan vigentes.
+## Incidencia 1: Error de compilación TypeScript tras supuesta corrección exitosa
+- **Descripción:** Se reportó que `./install.sh` falló repetidamente con errores TS2339 y TS2304 (incluido “Cannot find name instruction”).
+- **Causa raíz reportada:** Falta de verificación estricta de compilación (`tsc --noEmit`) en la rama final antes de declarar éxito.
+- **Mitigación reportada:** Aplicar perfiles de verificación obligatoria antes del cierre (“Verification Before Completion”).
 
----
+## Incidencia 2: Fallo del patrón “Verification Before Completion”
+- **Descripción:** Se reportó que el orquestador declaró éxito y compilación limpia sin un `PROCESS_RESULT` reciente con `exitCode === 0`.
+- **Causa raíz reportada:** El shadow publish y el cierre de tareas permitían afirmaciones de éxito basadas en comprobaciones desactualizadas o parciales.
+- **Mitigación reportada:** Validar con `tsc --noEmit` y un `PROCESS_RESULT` exacto antes de permitir publicación y commit.
 
-### 1. Límite de salida de Antigravity CLI (>4 KB) y ocultamiento de `turnToken`
+## Incidencia 3: Fallo de regex multiline en assertBlocker (BLOCKER_EVIDENCE_GUARD)
+- **Descripción:** Se reportó `BLOCKER_EVIDENCE_GUARD: malformed blocker contract` al procesar salidas de workers con `BLOCKER_PACK_JSON` multilínea.
+- **Causa raíz reportada:** La regex `/^BLOCKER_PACK_JSON:\s*(\{.*\})\s*$/m` en `src/index.ts:905` no admitía saltos de línea dentro del JSON.
+- **Mitigación reportada:** Usar una extracción como `BLOCKER_PACK_JSON:\s*(\{[\s\S]*?\})\s*$` para capturar JSON formateado.
 
-- **Problema reportado:** Respuestas JSON mayores a 4 KB generadas por herramientas como `begin_supervisor_turn`, `sprint_context` y `task_capsule` provocaban que Antigravity CLI redirigiera stdout a una ruta `file:///home/diego/.gemini/antigravity-cli/brain/.../output.txt`. Al no disponer el supervisor de herramientas nativas para leer archivos locales, el `turnToken` quedaba inaccesible por la vía normal.
-- **Causa raíz reportada:** Límite del buffer de stdout de Antigravity CLI antes de que la respuesta llegara al modelo.
-- **Solución reportada:** Consultar `session_trace(invalidArg: true)`. Su respuesta ligera incluiría `selection.markerId` con el `turnToken` activo, evitando la salida grande.
+## Incidencia 4: Pack de validación STOP de solo lectura bloqueando continuaciones de implementación
+- **Descripción:** Se reportó que `enforceImplementationGovernor` lanzaba un error e impedía continuar la implementación después de que un validator de solo lectura devolviera STOP.
+- **Causa raíz reportada:** El governor evaluaba `recommendation === 'stop'` para la misma `requirementVersion` sin distinguir comprobaciones de estado de fallos de código.
+- **Mitigación reportada:** Avanzar `requirementVersion` mediante `revise_task_requirements` para invalidar packs STOP previos que hayan quedado obsoletos.
 
-### 2. Conflicto CAS (`SHADOW_CONFLICT`) en `shadow_publish` por archivos de editor (`.swp`)
+## Incidencia 5: Bloqueo de ejecución de tsc por política de ejecución (runBuild: false)
+- **Descripción:** Se reportó una denegación de política al intentar ejecutar `node ./node_modules/typescript/bin/tsc --noEmit`.
+- **Causa raíz reportada:** `runBuild` estaba deshabilitado en `set_execution_policy`, clasificando `tsc` como una compilación prohibida.
+- **Mitigación reportada:** Mantener `runBuild: true` en `set_execution_policy` cuando se requiera la verificación de compilación.
 
-- **Problema reportado:** `shadow_publish` fallaba con `SHADOW_CONFLICT: real repository changed since baseline; preserve both trees and rebase`.
-- **Causa raíz reportada:** `src/shadow.ts` calcula el baseline del repositorio host con `git ls-files --cached --others --exclude-standard -z`. Un archivo temporal de Vim/Neovim, por ejemplo `ref/.mejoras_v6.2.md.swp`, no excluido por `.gitignore`, hacía diferir el snapshot del host del snapshot del sandbox.
-- **Solución reportada:** Agregar `*.swp` a `.gitignore` y solicitar el cierre de editores interactivos registrando `USER_ACTION_REQUIRED` bajo la categoría `PRIVILEGE_BOUNDARY`.
+## Incidencia 6: Ausencia de herramienta determinista git_create_branch
+- **Descripción:** Se reportó que el usuario tenía que ejecutar `git checkout -b` en su terminal local, con una solicitud de acción del usuario considerada innecesaria.
+- **Causa raíz reportada:** El plano determinista de Git carecía de un operador `createScopedBranch` registrado en el servidor MCP.
+- **Mitigación reportada:** Implementar `createScopedBranch` en `src/gitops.ts` y registrar la herramienta MCP `git_create_branch` en `src/index.ts`.
 
-### 3. Supresión de decisiones internas frente a la compuerta legacy de `spawn_validator`
+## Incidencia 7: Frontmatter YAML no situado en el byte 0 en integrations/antigravity/agent.md
+- **Descripción:** Se reportó que parsers YAML/de agente rechazaban o ignoraban el frontmatter por texto duplicado que lo precedía.
+- **Causa raíz reportada:** Había líneas explicativas antes del delimitador inicial `---`.
+- **Mitigación reportada:** Colocar `---` al inicio exacto del archivo (byte 0).
 
-- **Problema reportado:** En V5, `request_decision` con `category: "validation"` o `"workflow"` se suprimía con el mensaje `Internal routing/validation mechanics belong to the control plane; no user decision created`. Sin embargo, `spawn_validator` en `src/index.ts` mantenía una compuerta heredada de V4 que exigía una decisión de usuario si el Scout previo recomendaba `default`.
-- **Causa raíz reportada:** Desconexión entre la supresión de microdecisiones internas del control plane y la compuerta legacy de validación.
-- **Solución propuesta en el contexto:** Permitir la ejecución determinista de `spawn_validator` cuando el control plane suprima decisiones internas de validación, sin exigir tokens de decisión ficticios. La evidencia proporcionada no confirma que este cambio se haya implementado.
+## Incidencia 8: Invalidación de decisiones (DEC) por versión de requisitos
+- **Descripción:** Se reportó que DEC creadas bajo versiones anteriores no eran reconocidas por el runtime.
+- **Causa raíz reportada:** `requirementVersion` estaba desfasada entre la DEC y el estado de la tarea.
+- **Mitigación reportada:** Volver a resolver las decisiones con la `requirementVersion` actualizada o usar envelopes globales.
 
-### 4. Declaraciones de éxito no respaldadas y validación permisiva (*Failure of Completion Semantics*)
+## Incidencia 9: Redirección a archivo local de salidas >4KB en antigravity-cli
+- **Descripción:** Se reportó que respuestas de herramientas de más de 4000 caracteres no eran legibles directamente en el stream.
+- **Causa raíz reportada:** Una limitación interna de antigravity CLI truncaba salidas grandes y las guardaba en `.system_generated/steps/`.
+- **Mitigación reportada:** Filtrar trazas mediante `messagesBack` acotado o leer `markerId` mediante trace contextualizado.
 
-- **Problema reportado:** El sistema declaró repetidamente éxito —por ejemplo, que todas las incidencias estaban corregidas y que la compilación era limpia— pero al ejecutar `./install.sh` aparecieron errores de TypeScript.
-- **Causa raíz reportada:** `certifyShadow` aceptaba cualquier evidencia de proceso con código de salida 0 (`evidence.length > 0`). Un `git status` podía satisfacer ese requisito sin que se hubiera ejecutado `tsc`.
-- **Solución reportada:** Incorporar `ValidationProfile` y `detectMandatoryChecks` en `src/shadow.ts`, requiriendo para candidatos con archivos de código modificados (`*.ts`, `*.java`, `*.go`) un `PROCESS_RESULT` correspondiente al comando de compilación/pruebas y con `exitCode === 0`. Su implementación y eficacia no se verificaron para este documento.
+## Incidencia 10: Clamping de reserva dinámica en Adaptive Planner Governor
+- **Descripción:** Se reportó que el planner podía exceder o subestimar presupuestos en especificaciones complejas.
+- **Causa raíz reportada:** Los presupuestos fijos no se ajustaban dinámicamente según el score de complejidad.
+- **Mitigación reportada:** Implementar `PLANNER_COMPLEXITY_ENVELOPES` y limitar `dynamicReserve` al intervalo `[2.5, 5.0]`.
 
-### 5. Discrepancia al comparar tuplas de comando/argumentos en `certifyShadow`
+## Incidencia 11: Detección automática de perfiles de validación por ecosistema
+- **Descripción:** Se reportó que proyectos multilingües (TypeScript, Go, Java y Python) requerían comandos de verificación configurados manualmente.
+- **Causa raíz reportada:** Faltaban reglas de detección de archivos en `detectMandatoryChecks()` de `src/shadow.ts`.
+- **Mitigación reportada:** Asociar extensiones (`.ts`/`.tsx`, `.go`, `.java`, `.py`) con sus respectivos chequeos obligatorios.
 
-- **Problema reportado:** La derivación de checks obligatorios dividía `['npm', 'run', 'check']` en tres tuplas independientes `{ program: p, args: [] }`, mientras que los resultados de `validator_exec` se indexaban como `{ program: 'npm', args: ['run', 'check'] }`. Por ello, la evidencia no coincidía con el check obligatorio.
-- **Causa raíz reportada:** Mapeo incorrecto de los arrays de comandos durante la certificación.
-- **Solución reportada:** Interpretar `command[0]` como ejecutable y `command.slice(1)` como argumentos, admitiendo también la coincidencia con `command.join(' ')`.
+## Incidencia 12: Requisitos de validación atómica Whole-Baseline CAS
+- **Descripción:** Se reportó que `shadow_publish` rechazaba publicaciones cuando faltaban artefactos de validación o candidatos.
+- **Causa raíz reportada:** La verificación exigía tres artefactos: `candidatePatchId`, `validationId` y `patchGraphId`.
+- **Mitigación reportada:** Asegurar que el ciclo genere y valide los tres identificadores antes de publicar.
 
-### 6. Modelos ligeros (Flash/Cheap) y `BLOCKER_EVIDENCE_GUARD`
+## Incidencia 13: Ambigüedad en coincidencia exacta de source_edit en archivos grandes
+- **Descripción:** Se reportó que `source_edit` fallaba con `exact-match ambiguity` al reemplazar fragmentos repetitivos.
+- **Causa raíz reportada:** Los bloques `oldText` eran demasiado breves y coincidían en varios lugares del archivo.
+- **Mitigación reportada:** Incluir suficiente contexto circundante en `oldText` para que la coincidencia sea única.
 
-- **Problema reportado:** Con el perfil `cheap` (`mai-code-1.1-flash`) u otros modelos ligeros en tareas de validación/implementación, ante un error o una condición incumplida el modelo podía emitir texto explicativo en vez del contrato estructurado `VALIDATION_FAILURE_JSON`. Esto activaba `BLOCKER_EVIDENCE_GUARD: malformed blocker contract`.
-- **Causa raíz reportada:** Sensibilidad del SDK de Copilot a contratos de bloqueo que no contienen los campos obligatorios.
-- **Solución reportada:** Estructurar los prompts con esquemas explícitos para ambas ramas: PASS (`VALIDATION_DECISION: stop`) y FAIL (`VALIDATION_DECISION: cheap` junto con `VALIDATION_FAILURE_JSON`). No se aportó evidencia de validación de esta solución.
+## Incidencia 14: Autoridad de turnToken y recuperación tras reinicio de contexto
+- **Descripción:** Se reportó que algunos comandos eran rechazados con `TURN_TOKEN_INVALID` al cambiar de turno o mensaje.
+- **Causa raíz reportada:** El `turnToken` se desincronizaba entre llamadas sucesivas del supervisor.
+- **Mitigación reportada:** Usar `begin_supervisor_turn` con un `requestId` estable y consultar `session_trace` con `messagesBack=1`.
 
-### 7. Resolución de ejecutables en el sandbox (`tsc: command not found`)
-
-- **Problema reportado:** `npm run check` ejecutado mediante `validator_exec` dentro del sandbox falló con `sh: tsc: command not found` (código 127).
-- **Causa raíz reportada:** El PATH mínimo del runner de procesos aislado no incluía las herramientas globales.
-- **Solución reportada:** Invocar el binario local instalado en el repositorio con `node ./node_modules/typescript/bin/tsc --noEmit`.
+## Incidencia 15: Regla de verificación negativa doble (Two-Check Negative Verification)
+- **Descripción:** Se reportaron afirmaciones erróneas de que una rama o archivo no existía basadas en un solo comando.
+- **Causa raíz reportada:** Se dependía de una única fuente de datos sin confirmación independiente.
+- **Mitigación reportada:** Exigir dos comprobaciones independientes de solo lectura antes de declarar una ausencia.

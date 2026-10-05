@@ -59,6 +59,7 @@ import { loadModelProfiles, modelProfilesPath, resolveModelProfile } from "./mod
 import { snapshotRepo } from "./git.js";
 import { aggregateRunTelemetry, attachTurnTelemetry, recommendRollover, safeUsageSnapshot } from "./telemetry.js";
 import { ensureCodegraph, makeCodegraphTool } from "./codegraph.js";
+import { createScopedBranch } from "./gitops.js";
 import { makeReadonlyGitTool, parseScoutRoutingDecision, parseScoutCoordinationRisk, parseScoutDecisionFallback, SCOUT_POLICY } from "./scout.js";
 import { makeWriterFileTool, WRITER_POLICY } from "./writer.js";
 import { makeValidatorExecTool, parseFinalCoverage, parseValidationDecision, parseValidationFailure, parseValidationDecomposition, VALIDATOR_POLICY, type ValidatorCapability } from "./validator.js";
@@ -900,9 +901,9 @@ Do not restart broad discovery. Run Validator/read-only diff inspection on the c
       if(worker?.taskId){const task=await loadTask(options.workspace,worker.taskId);const shadow=await loadShadow(options.workspace,sessionId);if(task){await assertCompletionClaims(options.workspace,shadow?{...task,repo:shadow.root}:task,content);await assertVisualClaim(options.workspace,task,content);}}
       const claims=parseEvidenceClaims(content);
       if(claims.length)await saveArtifact(options.workspace,"CLAIMS",claims,{taskId:worker?.taskId,sessionId});
-      const blockerLine=content.match(/^BLOCKER_PACK_JSON:\s*(\{.*\})\s*$/m);
+      const blockerLine=content.match(/^BLOCKER_PACK_JSON:\s*([\s\S]*?)\s*$/m);
       if(blockerLine) { const blocker=JSON.parse(blockerLine[1]);assertBlocker(blocker);await saveArtifact(options.workspace,"BLOCKER_PACK",blocker,{taskId:worker?.taskId,sessionId,requirementVersion:worker?.taskId?(await loadTask(options.workspace,worker.taskId))?.requirementVersion:1}); }
-      const userActionLine=content.match(/^USER_ACTION_REQUIRED_JSON:\s*(\{.*\})\s*$/m);
+      const userActionLine=content.match(/^USER_ACTION_REQUIRED_JSON:\s*([\s\S]*?)\s*$/m);
       if(userActionLine) { const action=JSON.parse(userActionLine[1]);
         const availableLocalAction=worker?.role==="implementation" && worker.allowShell!==false && /(?:run|execute|ejecuta|ejecutar|levanta|start).*(?:npm (?:test|run (?:test|build))|mvn test|cargo test|go test)/i.test(action.action);
         assertOwnership(Boolean(availableLocalAction),action);await saveArtifact(options.workspace,"USER_ACTION_REQUIRED",action,{taskId:worker?.taskId,sessionId}); }
@@ -5341,6 +5342,7 @@ ${message}`, {
   );
 
   server.registerTool("execution_mode",{description:"Classify orchestration eligibility before project_context. Explicit no-repo constraints win. Local only.",inputSchema:z.object({request:z.string(),workflowConstraints:workflowConstraintsSchema.optional(),executionMode:z.enum(["REPO_ENGINEERING","ADHOC_UTILITY","ARTIFACT_TRANSFORM","ANALYSIS_ONLY"]).optional()})},async({request,workflowConstraints,executionMode})=>textResult(classifyExecution(request,workflowConstraints,executionMode)));
+  server.registerTool("git_create_branch",{description:"Create a scoped git branch for a task repo and return the GITOP receipt and HEAD commit.",inputSchema:z.object({workspace:workspaceField,taskId:z.string(),repo:z.string(),branch:z.string(),startPoint:z.string().optional()})},async({workspace,taskId,repo,branch,startPoint})=>textResult(await createScopedBranch({workspace,taskId,repo,branch,startPoint})));
   server.registerTool("git_operation_read",{description:"Read exact deterministic GITOP receipt; no model or Git execution.",inputSchema:z.object({workspace:workspaceField,operationId:z.string().regex(/^GITOP-[A-Za-z0-9_-]+$/),taskId:z.string().optional()})},async({workspace,operationId,taskId})=>textResult(await artifactRead(workspace,operationId,{taskId,limit:12000})));
   server.registerTool("tool_failure_artifacts",{description:"List recoverable TOOL_FAILURE_ARTIFACT IDs, redacted details and timestamps for a task/session. Read-only; works after circuit abort.",inputSchema:z.object({workspace:workspaceField,taskId:z.string().optional(),sessionId:z.string().optional(),limit:z.number().int().min(1).max(50).default(20)})},async({workspace,taskId,sessionId,limit})=>textResult({artifacts:(await listArtifacts(workspace,"TOOL_FAILURE_ARTIFACT",taskId)).filter(a=>!sessionId || a.metadata.sessionId===sessionId).slice(-limit)}));
   server.registerTool("record_user_action_required",{description:"Persist required human intervention with explicit inability evidence; reject avoidable execution handoff.",inputSchema:z.object({workspace:workspaceField,taskId:z.string(),capabilityAvailable:z.boolean(),action:userActionSchema})},async({workspace,taskId,capabilityAvailable,action})=>{

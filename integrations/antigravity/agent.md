@@ -1,3 +1,6 @@
+---
+name: antigravity
+---
 ## V6.1 — repo binding and PLAN guard
 
 - La sesión activa persiste `repo` y `executionMode` en el `WorkTurn`; los workers usan ese repo si no se pasa `repo` explícito.

@@ -8,6 +8,20 @@ import path from "node:path";
 import { listGitOperations, recordGitOperation, loadSprint, loadTask } from "./state.js";
 import { serialized } from "./failures.js";
 
+export async function createScopedBranch(input: { workspace?: string; taskId: string; repo: string; branch: string; startPoint?: string }): Promise<{ receiptId: string; branch: string; commit: string }> {
+  const repo = repoRoot(input.repo);
+  const task = await loadTask(input.workspace, input.taskId);
+  if (!task || repoRoot(task.repo || "") !== repo) throw new Error("Scoped branch must belong to the task repository.");
+  const bareBranch = input.branch.trim();
+  if (!bareBranch || bareBranch.startsWith("-") || !/^[A-Za-z0-9._/-]+$/.test(bareBranch)) throw new Error("Invalid scoped branch name");
+  const current = git(repo, ["rev-parse", "HEAD"]);
+  const base = input.startPoint && input.startPoint.trim() ? input.startPoint.trim() : "HEAD";
+  git(repo, ["checkout", "-b", bareBranch, base]);
+  const commit = git(repo, ["rev-parse", "HEAD"]);
+  const receipt = await recordGitOperation(input.workspace, { taskId: input.taskId, kind: "branch_create", repo, data: { branch: bareBranch, startPoint: base, from: current, commit } });
+  return { receiptId: receipt.id, branch: bareBranch, commit };
+}
+
 // Only exact, single-use, message-only amendments and soft resets are supported.
 // Hard reset, arbitrary rebase scripts and force push remain unavailable.
 export async function authorizedHistoryOperation(input: {

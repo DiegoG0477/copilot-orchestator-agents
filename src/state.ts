@@ -832,7 +832,7 @@ export async function latestEvidencePackForTask(workspace: string | undefined, t
 export type GitOperationReceipt = {
   id: string;
   taskId?: string | null;
-  kind: "prepare_commit" | "commit" | "tag" | "push" | "history" | "pull_request";
+  kind: "prepare_commit" | "commit" | "tag" | "push" | "history" | "pull_request" | "branch_create";
   repo: string;
   createdAt: string;
   data: Record<string, unknown>;

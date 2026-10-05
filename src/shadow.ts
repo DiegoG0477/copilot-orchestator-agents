@@ -27,7 +27,13 @@ export async function detectMandatoryChecks(workspace:string|undefined,s:Shadow,
   const files=Object.keys(candidate.payload.current ?? {});
   const codeFiles=files.filter(file => /\.(?:[jt]s|tsx|jsx|java|go)$/i.test(file));
   if(!codeFiles.length)return [];
-  return [{id:'shadow:code-validation',kind:'compile',files:codeFiles,command:'node',args:['./node_modules/typescript/bin/tsc','--noEmit'],reason:'Modified code files require a passing validation command before shadow publication.'}];
+  const checks: MandatoryCheck[] = [];
+  const byType = { ts: codeFiles.some(file => /\.(?:ts|tsx)$/i.test(file)), go: codeFiles.some(file => /\.go$/i.test(file)), java: codeFiles.some(file => /\.java$/i.test(file)), py: codeFiles.some(file => /\.py$/i.test(file)) };
+  if (byType.ts) checks.push({id:'shadow:ts-compile',kind:'compile',files:codeFiles.filter(file => /\.(?:ts|tsx)$/i.test(file)),command:'node',args:['./node_modules/typescript/bin/tsc','--noEmit'],reason:'TypeScript sources require a clean no-emit compile.'});
+  if (byType.go) checks.push({id:'shadow:go-test',kind:'test',files:codeFiles.filter(file => /\.go$/i.test(file)),command:'go',args:['test','./...'],reason:'Go sources require the project test suite to pass.'});
+  if (byType.java) checks.push({id:'shadow:java-test-compile',kind:'compile',files:codeFiles.filter(file => /\.java$/i.test(file)),command:'mvn',args:['test-compile'],reason:'Java sources require test compilation.'});
+  if (byType.py) checks.push({id:'shadow:py-compile',kind:'compile',files:codeFiles.filter(file => /\.py$/i.test(file)),command:'python',args:['-m','py_compile'],reason:'Python sources require successful compilation.'});
+  return checks;
 }
 function location(workspace:string|undefined, sessionId:string) { return path.join(statePaths(workspace).root,'shadows',createHash('sha256').update(sessionId).digest('hex')); }
 export async function loadShadow(workspace:string|undefined,sessionId:string):Promise<Shadow|null> {
