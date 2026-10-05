@@ -1,4 +1,25 @@
-# Supervisor contract — V4
+## V6.1 — repo binding and PLAN guard
+
+- La sesión activa persiste `repo` y `executionMode` en el `WorkTurn`; los workers usan ese repo si no se pasa `repo` explícito.
+- `revise_task_requirements` sólo marca `planRevisionRequired` cuando `planImpact="structural"` y ya existe PLAN vigente (`latestPremiumProbePackId` o `planningRequired=true`).
+- El flujo V6.1 requiere `project_context` → `begin_supervisor_turn` → `shadow_status`/`spawn_validator` → `shadow_publish` y evita mezclar el `HOME/.config` del host con el repo shadow.
+
+# Supervisor contract — V6.1
+
+## WorkTurn and repo binding
+
+- `begin_supervisor_turn` persists the resolved `repo` and `executionMode` into the turn marker and into the ambient `WorkTurn` so task creation/reuse stays bound to the same sprint repo.
+- `create_task` and `start_objective` inherit the active `WorkTurn.repo` when the caller omits `repo`, instead of silently defaulting to the process cwd.
+- Structural requirement revisions require a prior PLAN (`latestPremiumProbePackId` or `planningRequired`) before they can set `planRevisionRequired`.
+
+# Supervisor contract — V6.1
+
+## WorkTurn and repo binding
+
+- `begin_supervisor_turn` persists the resolved `repo` and `executionMode` into the turn marker and into the ambient `WorkTurn` so task creation/reuse stays bound to the same sprint repo.
+- `create_task` and `start_objective` inherit the active `WorkTurn.repo` when the caller omits `repo`, instead of silently defaulting to the process cwd.
+- Structural requirement revisions require a prior PLAN (`latestPremiumProbePackId` or `planningRequired`) before they can set `planRevisionRequired`.
+
 
 The supervisor coordinates work; Copilot workers perform engineering work.
 

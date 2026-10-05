@@ -10,7 +10,12 @@ import { saveArtifact, loadArtifact, listArtifacts } from './artifacts.js';
 import { serialized } from './failures.js';
 
 const exec = promisify(execFile);
-export const secretPath = (file:string) => /(?:^|\/)(?:\.env(?!\.(?:example|sample|template)$)(?:\.[^/]*)?|\.ssh|\.aws|\.azure|\.kube|\.gnupg|\.netrc|\.npmrc|\.pypirc|\.git-credentials|\.vault-token|\.config|\.docker|id_rsa|id_ed25519)(?:\/|$)/i.test(file);
+const homeConfigRoot = process.env.HOME ? path.resolve(process.env.HOME, '.config') : null;
+export const secretPath = (file:string) => {
+  if (path.isAbsolute(file) && homeConfigRoot && (file === homeConfigRoot || file.startsWith(homeConfigRoot + path.sep))) return true;
+  const normalized = file.split(path.sep).join('/');
+  return /(?:^|\/)(?:\.env(?!\.(?:example|sample|template)$)(?:\.[^/]*)?|\.ssh|\.aws|\.azure|\.kube|\.gnupg|\.netrc|\.npmrc|\.pypirc|\.git-credentials|\.vault-token|\.config|\.docker|id_rsa|id_ed25519)(?:\/|$)/i.test(normalized);
+};
 const metadata = /(?:^|\/)(?:\.git|\.orchestrator|\.sandbox-downloads|\.codegraph-cache)(?:\/|$)/;
 export type Shadow = { id:string; root:string; repo:string; taskId:string; sessionId:string; role:string; requirementVersion:number; baseline:BlobSnapshot; hostBaseline?:BlobSnapshot; publishedSnapshot?:BlobSnapshot; baselineCommit:string; candidateId?:string; published?:boolean };
 const identity = (s:BlobSnapshot) => createHash('sha256').update(JSON.stringify(Object.entries(s).sort(([a],[b])=>a<b?-1:a>b?1:0))).digest('hex');

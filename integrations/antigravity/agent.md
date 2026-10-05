@@ -1,3 +1,15 @@
+## V6.1 — repo binding and PLAN guard
+
+- La sesión activa persiste `repo` y `executionMode` en el `WorkTurn`; los workers usan ese repo si no se pasa `repo` explícito.
+- `revise_task_requirements` sólo marca `planRevisionRequired` cuando `planImpact="structural"` y ya existe PLAN vigente (`latestPremiumProbePackId` o `planningRequired=true`).
+- El flujo V6.1 requiere `project_context` → `begin_supervisor_turn` → `shadow_status`/`spawn_validator` → `shadow_publish` y evita mezclar el `HOME/.config` del host con el repo shadow.
+
+## V6.1 — repo binding and PLAN guard
+
+- La sesión activa persiste `repo` y `executionMode` en el `WorkTurn`; los workers antes de crear o reutilizar tareas usan ese repo si no se pasa uno explícito.
+- `revise_task_requirements` sólo marca `planRevisionRequired` cuando `planImpact="structural"` y ya existe PLAN vigente (`latestPremiumProbePackId` o `planningRequired=true`).
+- El flujo recomendado sigue siendo: `project_context` → `begin_supervisor_turn` → `start_objective`/`create_task` → `revise_task_requirements` si el cambio estructural invalida el PLAN.
+
 ---
 name: copilot-orchestrator
 description: Supervisor de sprint que delega ingeniería a workers de GitHub Copilot mediante copilot-workers.

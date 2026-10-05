@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import { listRuns, loadSprint, resolveWorkspace, saveRun, sprintContext } from "./state.js";
 import { serialized } from "./failures.js";
+import type { ExecutionMode } from "./intelligence.js";
 
 // The marker contains the resolved project, so boundary and context cannot disagree.
 // requestId provides explicit retry idempotency; equal labels are distinct turns.
@@ -17,16 +18,19 @@ export async function beginSupervisorTurn(projectContext: Record<string, any>, i
       runId: `turn-${randomUUID()}`, kind: "supervisor.turn", client: input.client,
       label: input.label?.trim() || null, requestId: input.requestId || null,
       boundarySource: "begin_supervisor_turn", projectContext,
+      repo: projectContext.repo ?? null,
+      executionMode: projectContext.executionMode ?? null,
       previousMarkerId: previous?.runId || null, createdAt: new Date(Math.max(Date.now(), (Date.parse(previous?.createdAt || "") || 0) + 1)).toISOString(),
     };
     if (!existing) await saveRun(workspace, marker);
-    return { workspace, turnToken: marker.runId, active: !existing || previous?.runId === marker.runId, markerId: marker.runId, projectContext, sprintId: projectContext.repo ? (await loadSprint(workspace))?.id ?? null : null,
+    return { workspace, turnToken: marker.runId, active: !existing || previous?.runId === marker.runId, markerId: marker.runId, projectContext, repo: marker.repo ?? projectContext.repo ?? null, executionMode: marker.executionMode ?? projectContext.executionMode ?? null,
+      sprintId: projectContext.repo ? (await loadSprint(workspace))?.id ?? null : null,
       context: projectContext.repo ? await sprintContext(workspace) : null, previousMarkerId: marker.previousMarkerId,
       markerCreated: !existing, reused: !!existing };
   });
 }
 
-export type WorkTurn = { workspace: string; turnToken: string; client: string };
+export type WorkTurn = { workspace: string; turnToken: string; client: string; repo: string | null; executionMode: ExecutionMode | null };
 export const workTurns = new AsyncLocalStorage<WorkTurn>();
 export function currentWorkTurn() { return workTurns.getStore(); }
 export async function assertWorkTurn(input: WorkTurn) {

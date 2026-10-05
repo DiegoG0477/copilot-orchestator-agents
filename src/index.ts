@@ -1246,7 +1246,8 @@ When the user changes to a materially different technical objective (for example
     const schema = config.inputSchema.extend({ turnToken: z.string().min(1), client: z.string().min(1) });
     return register(name, { ...config, inputSchema: schema }, async (input: any, extra: any) => {
       const workspace = input.workspace || (name === "utility_run" ? input.scope?.workspaceRoot : undefined) || currentProjectContext(input.repo).workspace;
-      const authority = { workspace: resolveWorkspace(workspace), turnToken: input.turnToken, client: input.client };
+      const repo = input.repo ? resolveRepoPath(input.repo) : currentProjectContext(input.repo).repo ?? null;
+      const authority = { workspace: resolveWorkspace(workspace), turnToken: input.turnToken, client: input.client, repo, executionMode: currentProjectContext(input.repo).executionMode ?? null };
       await assertWorkTurn(authority);
       return workTurns.run(authority, async () => {
         await saveRun(authority.workspace,{runId:`control-${randomUUID()}`,kind:"control.call",tool:name,taskId:input.taskId ?? input.id ?? null,createdAt:new Date().toISOString()});
@@ -1536,9 +1537,11 @@ When the user changes to a materially different technical objective (for example
           });
         }
       }
+      const workTurn = currentWorkTurn();
+      const fallbackRepo = workTurn?.repo ? workTurn.repo : undefined;
       const created = await createTask({
         ...input,
-        repo: input.repo ? resolveRepoPath(input.repo) : resolveRepoPath(),
+        repo: input.repo ? resolveRepoPath(input.repo) : fallbackRepo ? resolveRepoPath(fallbackRepo) : resolveRepoPath(),
         supportingReadRoots: input.supportingReadRoots.map(resolveSupportPath),
       });
       return textResult({ ...created, reused: false });
@@ -1563,11 +1566,15 @@ When the user changes to a materially different technical objective (for example
         supportingReadRoots: z.array(z.string()).default([]).describe("Explicit read-only supporting files/directories or sibling repos needed across this objective."),
       }),
     },
-    async (input) => textResult(await startObjective({
-      ...input,
-      repo: input.repo ? resolveRepoPath(input.repo) : resolveRepoPath(),
-      supportingReadRoots: input.supportingReadRoots.map(resolveSupportPath),
-    })),
+    async (input) => {
+      const workTurn = currentWorkTurn();
+      const fallbackRepo = workTurn?.repo ? workTurn.repo : undefined;
+      return textResult(await startObjective({
+        ...input,
+        repo: input.repo ? resolveRepoPath(input.repo) : fallbackRepo ? resolveRepoPath(fallbackRepo) : resolveRepoPath(),
+        supportingReadRoots: input.supportingReadRoots.map(resolveSupportPath),
+      }));
+    },
   );
 
   server.registerTool(
@@ -1776,7 +1783,7 @@ When the user changes to a materially different technical objective (for example
         requirementRevisionSummary: summary,
         constraintsToAdd,
         constraintsToRemove,
-        planRevisionRequired: planImpact === "structural",
+        planRevisionRequired: planImpact === "structural" && Boolean((await loadTask(workspace, taskId))?.latestPremiumProbePackId != null || (await loadTask(workspace, taskId))?.planningRequired === true),
         status: "active",
         blockedReason: null,
       });
