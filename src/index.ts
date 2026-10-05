@@ -4296,7 +4296,7 @@ ${JSON.stringify(acceptanceCriteria)}`;
         reason: z.string().optional().describe("Short human-readable reason for the rollover."),
       }),
     },
-    lockedWorkerHandler(async ({ workspace, taskId, sourceSessionId, decisionId, message, profile, reason }) => {
+    lockedWorkerHandler(async ({ workspace, taskId, sourceSessionId, decisionId, message, instruction, profile, reason }) => {
       const sprint = await loadSprint(workspace);
       const task = await loadTask(workspace, taskId);
       if (!task) throw new Error(`Unknown task ${taskId}`);
@@ -4761,10 +4761,11 @@ ${message}`;
         repo: z.string().optional().describe("Omit to reuse the persisted worker repo/current launch repo. '~/' is expanded safely."),
         taskId: z.string().optional().describe("Task id. Can be used instead of sessionId only when the task has exactly one worker lane; otherwise provide sessionId explicitly."),
         message: z.string().optional(),
+        instruction: z.string().optional(),
         maxAiCredits: z.number().min(30).max(500).optional().describe("Optional lower/equal SDK cap only. Copilot sessions require >=30; scout soft targets are stored separately."),
       }),
     },
-    lockedWorkerHandler(async ({ workspace, sessionId, repo, taskId, message, maxAiCredits }) => {
+    lockedWorkerHandler(async ({ workspace, sessionId, repo, taskId, message, instruction, maxAiCredits }) => {
       const runId = `run-${randomUUID()}`;
       const turnStartedAt = new Date().toISOString();
       const workers = await listWorkers(workspace);
