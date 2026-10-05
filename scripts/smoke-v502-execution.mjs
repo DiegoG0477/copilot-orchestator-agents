@@ -51,7 +51,9 @@ if (process.argv.includes('--serve')) {
       }
       if(prompt.includes('HANDOFF_FIXTURE'))return {data:{content:'Ejecuta esto en tu terminal y dime listo'}};
       if(prompt.includes('COMPACT PLANNING PACKET')) {
-        credits=4e9;
+        const packet=JSON.parse(prompt.split('COMPACT PLANNING PACKET\n')[1].split('\n\nREAD-ONLY SUPPORT ROOTS')[0]);
+        assert.ok(packet.budget.reserve>=2);
+        credits=packet.budget.discoveryCeiling*1e9;
         assert.equal((await options.hooks.onPreToolUse({toolName:'repo_read'})).permissionDecision,'deny');
         return {data:{content:'PLANNER_FALLBACK_JSON: {"kind":"PLANNER_FALLBACK","known":[],"missing":["localized dependency"],"recommendedNextAction":"inspect exact dependency"}'}};
       }
