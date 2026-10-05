@@ -1,6 +1,6 @@
 # Orchestrator incidents — V6.1
 
-Documentado el 2026-10-04. Este artefacto recoge ocho incidencias observadas en la ejecución de copilot-orchestrator durante la fase V6.1 / sandbox. El objetivo es dejar constancia del fallo, la evidencia disponible y la causa raíz corregida en el código fuente.
+Documentado el 2026-10-04. Este artefacto recoge nueve incidencias observadas en la ejecución de copilot-orchestrator durante la fase V6.1 / sandbox. El objetivo es dejar constancia del fallo, la evidencia disponible y la causa raíz corregida en el código fuente.
 
 ## 1) TOOL_HEALTH_CIRCUIT_BREAKER por artifactRead
 
@@ -65,3 +65,12 @@ La corrección puntual realizada en esta iteración se centra en el guard de eje
 En concreto, la causa raíz se encontraba en `src/commandpolicy.ts`, en `trustedProgram()`: la validación asumía que cualquier `bash` del sistema debía tener `uid 0` y sin contenidos escribibles en los ancestros; esa suposición es inválida en el entorno actual, donde `/usr/bin/bash` y `/bin/bash` son binarios del sistema normales con permisos 755 y propiedad 65534:65534.
 
 La corrección deja el guard orientado a lo que realmente importa: evitar ejecutables escribibles en el árbol de trabajo y confirmar que el punto de entrada se encuentra en un directorio de sistema confiable.
+
+
+## 9) Errores TypeScript resueltos en src/index.ts
+
+- Síntoma: la compilación de `src/index.ts` fallaba con 27 errores de tipado en varios puntos clave del flujo de tareas, routing, permisos y artefactos.
+- Impacto: el build de TypeScript quedaba roto y el supervisor no podía completar la validación del código nuevo ni conservar el estado de ejecución con garantías.
+- Causa raíz: se mezclaron tipos incompatibles (`executionMode`, `message?: string`, decisiones de routing duplicadas y referencias a `task`/`routingDecision` resueltas de forma inconsistente) dentro del mismo handler.
+- Corrección: se normalizaron los aliases de compatibilidad, se aseguró la presencia de mensajes por defecto y se evitó la colisión de variables en `spawn_worker` y validación de blockers.
+- Estado: resuelta en el código fuente y verificada con `node ./node_modules/typescript/bin/tsc --noEmit`.

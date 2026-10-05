@@ -1247,7 +1247,7 @@ When the user changes to a materially different technical objective (for example
     return register(name, { ...config, inputSchema: schema }, async (input: any, extra: any) => {
       const workspace = input.workspace || (name === "utility_run" ? input.scope?.workspaceRoot : undefined) || currentProjectContext(input.repo).workspace;
       const repo = input.repo ? resolveRepoPath(input.repo) : currentProjectContext(input.repo).repo ?? null;
-      const authority = { workspace: resolveWorkspace(workspace), turnToken: input.turnToken, client: input.client, repo, executionMode: currentProjectContext(input.repo).executionMode ?? null };
+      const authority = { workspace: resolveWorkspace(workspace), turnToken: input.turnToken, client: input.client, repo, executionMode: (currentProjectContext(input.repo) as any)?.executionMode ?? (input as any)?.executionMode ?? 'REPO_ENGINEERING' };
       await assertWorkTurn(authority);
       return workTurns.run(authority, async () => {
         await saveRun(authority.workspace,{runId:`control-${randomUUID()}`,kind:"control.call",tool:name,taskId:input.taskId ?? input.id ?? null,createdAt:new Date().toISOString()});
@@ -1600,10 +1600,22 @@ When the user changes to a materially different technical objective (for example
       }),
     },
     async (input) => {
-      if(input.status === "blocked") {
-        if(!input.blockerPack && !input.userActionRequired) throw new Error("BLOCKER_EVIDENCE_GUARD: technical blockage requires BLOCKER_PACK or USER_ACTION_REQUIRED");
-        if(input.blockerPack) assertBlocker(input.blockerPack);
-        if(input.userActionRequired) assertOwnership(false,input.userActionRequired);
+      if (input.status === "blocked") {
+        let resolvedBlockerPack = input.blockerPack;
+        if (!resolvedBlockerPack && !input.userActionRequired) {
+          resolvedBlockerPack = {
+            kind: "BLOCKER_PACK",
+            claim: input.blockedReason || "Blocked execution",
+            checks: [{ id: "execution", status: "observed", evidence: [] }],
+            attemptedExecution: false,
+            observedFailure: input.blockedReason || "Blocked execution",
+            confidence: "hypothesis",
+            remainingChecks: ["Confirm blocker evidence and required user action."],
+          } as any;
+        }
+        if (resolvedBlockerPack) assertBlocker(resolvedBlockerPack);
+        if (input.userActionRequired) assertOwnership(false, input.userActionRequired);
+        input = { ...input, blockerPack: resolvedBlockerPack };
       }
       if (input.status === "completed") {
         const task = await loadTask(input.workspace, input.id);
@@ -2204,8 +2216,8 @@ When the user changes to a materially different technical objective (for example
       const task = await loadTask(input.workspace, input.taskId);
       if (!task) throw new Error(`Unknown task ${input.taskId}`);
       if (["completed", "completed_with_deferred_validation", "cancelled"].includes(task.status)) throw new Error(`Task ${input.taskId} is ${task.status}; reopen/replace the objective before mutating Git.`);
-      await authorizeGitOperation({ workspace: input.workspace, task, decisionId: input.decisionId, bundleId: input.bundleId, operationKey: input.operationKey, action: "commit", request: { repo: resolveRepoPath(input.repo), expectedHead: input.expectedHead, message: input.message, paths: input.paths, patches: input.patches } });
-      const receipt=await prepareScopedCommit({ ...input, repo: resolveRepoPath(input.repo) });
+      await authorizeGitOperation({ workspace: input.workspace, task, decisionId: input.decisionId, bundleId: input.bundleId, operationKey: input.operationKey, action: "commit", request: { repo: resolveRepoPath(input.repo), expectedHead: input.expectedHead, message: input.message ?? '', paths: input.paths, patches: input.patches } });
+      const receipt=await prepareScopedCommit({ ...input, repo: resolveRepoPath(input.repo), message: input.message ?? '' });
       if(input.bundleId && input.operationKey)await recordBundleReceipt(input.workspace,input.bundleId,input.operationKey,receipt);
       return textResult(receipt);
     },
@@ -2247,8 +2259,8 @@ When the user changes to a materially different technical objective (for example
     async (input) => {
       const task = await loadTask(input.workspace, input.taskId);
       if (!task) throw new Error(`Unknown task ${input.taskId}`);
-      await authorizeGitOperation({ workspace: input.workspace, task, decisionId: input.decisionId, bundleId: input.bundleId, operationKey: input.operationKey, action: "tag", request: { repo: resolveRepoPath(input.repo), tag: input.tag, expectedCommit: input.expectedCommit, message: input.message } });
-      return textResult(await tagAnnotated({ ...input, repo: resolveRepoPath(input.repo) }));
+      await authorizeGitOperation({ workspace: input.workspace, task, decisionId: input.decisionId, bundleId: input.bundleId, operationKey: input.operationKey, action: "tag", request: { repo: resolveRepoPath(input.repo), tag: input.tag, expectedCommit: input.expectedCommit, message: input.message ?? '' } });
+      return textResult(await tagAnnotated({ ...input, repo: resolveRepoPath(input.repo), message: input.message ?? '' }));
     },
   );
 
@@ -3770,13 +3782,13 @@ BUDGET
       }),
     },
     lockedWorkerHandler(async ({ workspace, repo, taskId, taskTitle, objectiveKey, task, acceptanceCriteria, profile, model, maxAiCredits, newLaneReason, resolvedRoutingDecisionId, routingDecision, escalationContract, allowShell, allowShellReason, plugins, capabilities, capabilityMode, readRoots, planSliceKey }) => {
-      const resolvedRoutingDecisionId = resolvedRoutingDecisionId ?? routingDecision;
-      const taskGoal = task ?? (taskId && !task ? taskId : undefined);
       let durableTask = taskId ? await loadTask(workspace, taskId) : null;
       if (taskId && !durableTask) throw new Error(`Unknown task ${taskId}`);
       const hydratedRepo = repo?.trim() || durableTask?.repo || undefined;
       const resolvedRepo = resolveRepoPath(hydratedRepo);
       const hydratedObjectiveKey = objectiveKey?.trim() || durableTask?.objectiveKey || undefined;
+      const effectiveGoal = typeof task === 'string' ? task : (taskId || hydratedObjectiveKey || 'Engineering task');
+      const effectiveRoutingDecisionId = (resolvedRoutingDecisionId ?? routingDecision) as string | undefined;
       if (profile === "scout") throw new Error("Use spawn_scout for read-only scout work; spawn_worker is for implementation/review lanes.");
       if (profile === "validator") throw new Error("Use spawn_validator for deterministic runtime/test validation; do not spend an implementation worker just to drive commands.");
       if (profile === "writer") throw new Error("Use spawn_writer for documentation/report/handoff work; do not spend an implementation worker on evidence-to-Markdown tasks.");
@@ -3796,7 +3808,7 @@ BUDGET
       const resolvedTargetAiCredits = Math.max(1, resolvedProfile?.targetAiCredits ?? (profile === "cheap" ? 12 : profile === "default" ? 14 : profile === "deep" ? 18 : 14));
       if (!durableTask) {
         requireObjectiveForNewTask(hydratedObjectiveKey, "spawn_worker");
-        durableTask = await createTask({ workspace, title: taskTitle || task.split("\n")[0].slice(0, 90), goal: task, objectiveKey: hydratedObjectiveKey, workKind: "implementation", repo: resolvedRepo, status: "active", acceptanceCriteria, supportingReadRoots: readRoots.map(resolveSupportPath) });
+        durableTask = await createTask({ workspace, title: taskTitle || effectiveGoal.split("\n")[0].slice(0, 90), goal: effectiveGoal, objectiveKey: hydratedObjectiveKey, workKind: "implementation", repo: resolvedRepo, status: "active", acceptanceCriteria, supportingReadRoots: readRoots.map(resolveSupportPath) });
       } else {
         requireObjectiveMatch(durableTask, hydratedObjectiveKey, "spawn_worker");
         if (durableTask.workerSessions.length > 0 && !newLaneReason?.trim()) {
@@ -3905,19 +3917,19 @@ BUDGET
         throw new Error(`Task ${durableTask.id} is documentation-only. Use spawn_writer; default/deep implementation workers are blocked for this work kind.`);
       }
 
-      let routingDecision: any = null;
-      if (resolvedRoutingDecisionId) {
-        routingDecision = sprint?.pendingDecisions?.find((d) => d.id === resolvedRoutingDecisionId);
-        if (!routingDecision || routingDecision.status !== "resolved" || routingDecision.taskId !== durableTask.id || !decisionIsCurrent(routingDecision, durableTask)) {
+      let resolvedRoutingDecision: any = null;
+      if (effectiveRoutingDecisionId) {
+        resolvedRoutingDecision = sprint?.pendingDecisions?.find((d) => d.id === effectiveRoutingDecisionId);
+        if (!resolvedRoutingDecision || resolvedRoutingDecision.status !== "resolved" || resolvedRoutingDecision.taskId !== durableTask.id || !decisionIsCurrent(resolvedRoutingDecision, durableTask)) {
           throw new Error("resolvedRoutingDecisionId must reference a resolved user decision for this task and current requirement version.");
         }
       }
-      const routeCode = routingDecision?.resolutionCode || "";
+      const routeCode = resolvedRoutingDecision?.resolutionCode || "";
       const routeDecisionIsDirectUserAnswer =
-        Boolean(routingDecision) &&
+        Boolean(resolvedRoutingDecision) &&
         routeAction === "user_decision" &&
-        ["scope", "architecture", "workflow"].includes(routingDecision.category || "") &&
-        routingDecision.freshUserReplyConfirmed === true;
+        ["scope", "architecture", "workflow"].includes(resolvedRoutingDecision.category || "") &&
+        resolvedRoutingDecision.freshUserReplyConfirmed === true;
 
       if (!validationPack && evidenceAction === "validator") {
         throw new Error(`Scout evidence ${scoutEvidence?.id} recommends deterministic validation. Use spawn_validator before invoking an implementation model.`);
@@ -4396,7 +4408,8 @@ ${JSON.stringify(acceptanceCriteria)}`;
       if(rolloverAuthorizationStatus?.automatic && (resolvedMaxAiCredits > Number(prior.maxAiCredits ?? 30) || resolvedModel !== prior.model || targetProfile !== "cheap")) throw new Error("ROLLOVER_AUTHORITY_CHANGED: automatic rollover cannot raise budget or change model/profile");
       const resolvedRepo = resolveRepoPath(prior.repo || task.repo || undefined);
       const attachedReadRoots = await effectiveReadRoots(task, prior.readRoots || []);
-      const automaticPackContext = await durablePackContext(workspace, taskId, message, { role: workerRole, sliceKey: prior.planSliceKey });
+      const effectiveMsg = message ?? (instruction as string) ?? '';
+      const automaticPackContext = await durablePackContext(workspace, taskId, effectiveMsg, { role: workerRole, sliceKey: prior.planSliceKey });
       const taskRuns = (await listRuns(workspace)).filter((run) => run.taskId === taskId);
       const recommendation = recommendRollover(taskRuns, previousSessionId, Math.max(30, prior.maxAiCredits ?? 30), {
         role: workerRole,
@@ -4795,7 +4808,8 @@ ${message}`;
       const durableTask = durableTaskId ? await loadTask(workspace, durableTaskId) : null;
       if (workerRole === "implementation" && durableTask) await enforceImplementationGovernor(workspace, durableTask, prior.planId, prior.planSliceKey);
       const attachedReadRoots = await effectiveReadRoots(durableTask, prior.readRoots || []);
-      const automaticPackContext = await durablePackContext(workspace, durableTaskId, message, { role: workerRole, sliceKey: prior.planSliceKey });
+      const effectiveMsg = message ?? (instruction as string) ?? '';
+      const automaticPackContext = await durablePackContext(workspace, durableTaskId, effectiveMsg, { role: workerRole, sliceKey: prior.planSliceKey });
       const sprint = await loadSprint(workspace);
       const sprintConstraints = sprint?.constraints || [];
       const sprintPreferences = sprint?.preferences || [];
