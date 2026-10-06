@@ -5,7 +5,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 export const MIN_COPILOT_CLI_VERSION = '1.0.92';
 
 export function parseCopilotCliVersion(value) {
-  const match=String(value??'').match(/(?:^|\s|v)(\d+)\.(\d+)\.(\d+)(?:[-+][0-9A-Za-z.-]+)?(?:\s|$)/);
+  const match=String(value??'').match(/(?:^|[\s vV])(\d+)\.(\d+)\.(\d+)(?:[-+][0-9A-Za-z.-]+)?(?=$|[\s.,;:()[\]{}])/);
   return match ? [Number(match[1]),Number(match[2]),Number(match[3])] : null;
 }
 export function compareVersions(a,b) {
