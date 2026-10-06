@@ -8,6 +8,14 @@ export const SUPERVISOR_TOOLS = ['work_begin','work_investigate','work_implement
 type Dispatch=(name:string,input:any,extra:any)=>Promise<any>;
 type Register=(name:string,config:any,handler:(input:any,extra:any)=>Promise<any>)=>any;
 const text=(value:any)=>({content:[{type:'text' as const,text:JSON.stringify(value)}]});
+const PREPARATION_ROLES = new Set(['scout','validator','writer','planner','critic','advisor']);
+export function implementationHandoffState(taskWorkers:Array<{role?:string|null;status?:string|null}>){
+  const isPreparation=(worker:{role?:string|null})=>PREPARATION_ROLES.has(String(worker.role||''));
+  const hasImplementation=taskWorkers.some(worker=>!isPreparation(worker));
+  const hasRunningPreparation=taskWorkers.some(worker=>isPreparation(worker)&&worker.status==='running');
+  const hasCompletedPreparation=taskWorkers.some(worker=>isPreparation(worker)&&worker.status==='completed');
+  return {hasImplementation,hasRunningPreparation,hasCompletedPreparation,canSpawnFirstImplementation:!hasImplementation&&!hasRunningPreparation&&hasCompletedPreparation};
+}
 export function unpack(result:any):any {
   const content=result?.content?.find((c:any)=>c.type==='text')?.text;
   if(result?.isError) throw new Error(content || 'Control operation failed');
@@ -36,16 +44,16 @@ export function registerSupervisorFacade(register:Register,dispatch:Dispatch) {
     const {authority,task}=await facadeAuthority(input);
     return unpack(await dispatch(name,{...parameters,workspace:authority.workspace,taskId:input.taskId,repo:task?.repo??authority.repo,turnToken:authority.turnToken,client:authority.client},extra));
   };
-  register('work_begin',{description:'Start/reuse one objective for this user message. Resolves repository, boundary and durable task. Call once per new message; retry with the same requestId. No model.',inputSchema:z.object({client:work.client,requestId:work.requestId,repo:z.string().optional(),objectiveKey:z.string().min(1),title:z.string().min(1),goal:z.string().min(1),acceptanceCriteria:z.array(z.string()).default([]),constraints:z.array(z.string()).default([])})},async(input,extra)=>{
+  register('work_begin',{description:'Start/reuse one objective for this user message. Resolves repository, boundary and durable task. Call once per new message; retry with the same requestId. Returns workContext; copy all of its fields unchanged into later mutating work_* calls. No model.',inputSchema:z.object({client:work.client,requestId:work.requestId,repo:z.string().optional(),objectiveKey:z.string().min(1),title:z.string().min(1),goal:z.string().min(1),acceptanceCriteria:z.array(z.string()).default([]),constraints:z.array(z.string()).default([])})},async(input,extra)=>{
     const boundary=unpack(await dispatch('begin_supervisor_turn',{client:input.client,requestId:input.requestId,repoHint:input.repo,label:input.title,detail:'compact'},extra));
     if(!boundary.workspace||!boundary.turnToken) return text({requiresRepoSelection:true,guidance:'Provide the exact repository path to work_begin.'});
     if(boundary.active===false)throw new Error('WORK_MESSAGE_SUPERSEDED: use the current user message requestId');
     const bound={...input,workspace:boundary.workspace};
     await invoke('ensure_sprint',bound,extra,{title:input.title,goal:input.goal,supervisorClient:input.client});
     const result=await invoke('start_objective',bound,extra,{objectiveKey:input.objectiveKey,title:input.title,goal:input.goal,acceptanceCriteria:input.acceptanceCriteria,constraints:input.constraints});
-    return text({workspace:boundary.workspace,taskId:result.task.id,objectiveKey:result.task.objectiveKey,repo:result.task.repo,created:result.created,requirementVersion:result.task.requirementVersion||1,guidance:'Use work_investigate, work_implement or work_validate for this objective. Existing task requirements are not overwritten; revise explicitly with work_decide.'});
+    return text({workspace:boundary.workspace,taskId:result.task.id,objectiveKey:result.task.objectiveKey,repo:result.task.repo,created:result.created,requirementVersion:result.task.requirementVersion||1,workContext:{workspace:boundary.workspace,client:input.client,requestId:input.requestId,taskId:result.task.id},guidance:'For work_investigate/work_implement/work_validate/work_publish/work_decide/work_git, copy every field from workContext unchanged. Use work_status/work_wait for diagnostics. Existing task requirements are not overwritten; revise explicitly with work_decide.'});
   });
-  register('work_investigate',{description:'Investigate or plan within the same objective. Existing Scout/Planner routing and scope checks remain enforced.',inputSchema:z.object({...work,instruction:z.string().min(1),mode:z.enum(['scout','planner']).default('scout'),parameters:z.record(z.string(),z.unknown()).default({})})},async(input,extra)=>{
+  register('work_investigate',{description:'Investigate or plan within the same objective. REQUIRED: copy workspace/client/requestId/taskId from work_begin.workContext unchanged; never call with instruction alone. Existing Scout/Planner routing and scope checks remain enforced.',inputSchema:z.object({...work,instruction:z.string().min(1),mode:z.enum(['scout','planner']).default('scout'),parameters:z.record(z.string(),z.unknown()).default({})})},async(input,extra)=>{
     const {task}=await facadeAuthority(input);
     const decisions=(await loadSprint(input.workspace))?.pendingDecisions?.filter(d=>decisionIsCurrent(d,task!)&&d.status==='resolved'&&d.resolutionCode==='route_premium_probe')??[];
     const parameters={...(input.mode==='planner'?{mode:task!.latestPremiumProbePackId?'delta':decisions.length===1?'escalation':'preimplementation',priorPlanId:task!.latestPremiumProbePackId??undefined,...(decisions.length===1?{resolvedRoutingDecisionId:decisions[0].id}:{})}:{}),...input.parameters,instruction:input.instruction,question:input.instruction,objectiveKey:task!.objectiveKey};
@@ -57,7 +65,7 @@ export function registerSupervisorFacade(register:Register,dispatch:Dispatch) {
     }
     return bounded(result,input);
   });
-  register('work_implement',{description:'Spawn or continue the existing implementation lane; preserves all evidence, PLAN, scope, budget and escalation gates. Never grants itself a premium route.',inputSchema:z.object({...work,instruction:z.string().min(1),parameters:z.record(z.string(),z.unknown()).default({})})},async(input,extra)=>{
+  register('work_implement',{description:'Spawn or continue the existing implementation lane. REQUIRED: copy workspace/client/requestId/taskId from work_begin.workContext unchanged. Preserves all evidence, PLAN, scope, budget and escalation gates; never grants itself a premium route.',inputSchema:z.object({...work,instruction:z.string().min(1),parameters:z.record(z.string(),z.unknown()).default({})})},async(input,extra)=>{
     const {task}=await facadeAuthority(input);
     const workers=(await listWorkers(input.workspace)).filter(w=>w.taskId===input.taskId&&w.role==='implementation');
     const latest=workers.sort((a,b)=>String(a.updatedAt).localeCompare(String(b.updatedAt))).at(-1);
@@ -69,8 +77,8 @@ export function registerSupervisorFacade(register:Register,dispatch:Dispatch) {
     if(!task.workerSessions?.at(-1))return text({taskId:task.id,status:task.status,worker:null});
     return bounded(unpack(await dispatch('wait_worker',{workspace:input.workspace,sessionId:task.workerSessions?.at(-1),timeoutSeconds:input.timeoutSeconds},extra)),input);
   });
-  register('work_validate',{description:'Validate the current candidate through the bounded Validator. Physical mode requires an explicitly authorized device profile.',inputSchema:z.object({...work,instruction:z.string().min(1),mode:z.enum(['source','physical']).default('source'),parameters:z.record(z.string(),z.unknown()).default({})})},async(input,extra)=>bounded(await invoke(input.mode==='physical'?'physical_validate':'spawn_validator',input,extra,{...input.parameters,instruction:input.instruction}),input));
-  register('work_publish',{description:'Resolve the latest exact candidate, Validator proof and PatchGraph internally, then apply the existing atomic publication gate. Does not commit, push or merge.',inputSchema:z.object(work)},async(input,extra)=>{
+  register('work_validate',{description:'Validate the current candidate through the bounded Validator. REQUIRED: copy workspace/client/requestId/taskId from work_begin.workContext unchanged. Physical mode requires an explicitly authorized device profile.',inputSchema:z.object({...work,instruction:z.string().min(1),mode:z.enum(['source','physical']).default('source'),parameters:z.record(z.string(),z.unknown()).default({})})},async(input,extra)=>bounded(await invoke(input.mode==='physical'?'physical_validate':'spawn_validator',input,extra,{...input.parameters,instruction:input.instruction}),input));
+  register('work_publish',{description:'Resolve the latest exact candidate, Validator proof and PatchGraph internally, then apply the existing atomic publication gate. REQUIRED: copy workspace/client/requestId/taskId from work_begin.workContext unchanged. Does not commit, push or merge.',inputSchema:z.object(work)},async(input,extra)=>{
     const {task}=await facadeAuthority(input);
     const candidate=(await listArtifacts(input.workspace,'SHADOW_PATCH',input.taskId)).filter(a=>a.metadata.requirementVersion===(task!.requirementVersion||1)).at(-1);
     if(!candidate)throw new Error('WORK_CANDIDATE_REQUIRED: no current shadow candidate');

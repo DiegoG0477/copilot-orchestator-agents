@@ -5,10 +5,19 @@ import { spawn, execFileSync } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { listRuns, loadTask, saveEvidencePack, listWorkers, requestDecision, resolveDecision } from '../dist/state.js';
-import { SUPERVISOR_TOOLS, facadeAuthority } from '../dist/supervisor-facade.js';
+import { SUPERVISOR_TOOLS, facadeAuthority, implementationHandoffState } from '../dist/supervisor-facade.js';
 import { validateDeviceProfile, physicalCommand, executePhysical } from '../dist/physical-validator.js';
 const root=fileURLToPath(new URL('..',import.meta.url));
 const profile=()=>validateDeviceProfile({device:'fixture-tv',serial:'192.168.1.45:5555',capabilities:['adb.read','adb.input','screenshot','docker.logs','localhost.http'],allowedPackages:['com.example.player'],allowedContainers:['gateway'],allowedHttp:[{origin:'http://127.0.0.1:8080',pathPrefix:'/health'}],expiresAt:new Date(Date.now()+60000).toISOString()});
+test('first implementation handoff ignores failed prep after valid completed evidence',()=>{
+ const recovered=implementationHandoffState([{role:'scout',status:'completed'},{role:'scout',status:'failed'}]);
+ assert.equal(recovered.canSpawnFirstImplementation,true);
+ assert.equal(implementationHandoffState([{role:'planner',status:'completed'}]).canSpawnFirstImplementation,true);
+ assert.equal(implementationHandoffState([{role:'scout',status:'running'}]).canSpawnFirstImplementation,false);
+ assert.equal(implementationHandoffState([{role:'scout',status:'failed'}]).canSpawnFirstImplementation,false);
+ assert.equal(implementationHandoffState([{role:'scout',status:'completed'},{role:'implementation',status:'failed'}]).canSpawnFirstImplementation,false);
+ assert.equal(implementationHandoffState([{role:null,status:'completed'}]).canSpawnFirstImplementation,false);
+});
 test('device grants expire and do not infer unbounded access',()=>{
  assert.throws(()=>validateDeviceProfile({...profile(),expiresAt:new Date(0).toISOString()}),/EXPIRED/);
  assert.throws(()=>validateDeviceProfile({...profile(),serial:'x; rm -rf /'}));
@@ -53,7 +62,7 @@ test('actual MCP facade lists ten tools and preserves task, turn and Git gates w
   await rpc('initialize',{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'fixture',version:'1'}});child.stdin.write(JSON.stringify({jsonrpc:'2.0',method:'notifications/initialized'})+'\n');
   const names=(await rpc('tools/list',{})).result.tools.map(t=>t.name).sort();assert.deepEqual(names,[...SUPERVISOR_TOOLS].sort());
   const begin={client:'codex',requestId:'message-1',repo,objectiveKey:'fixture',title:'Fixture',goal:'Bounded change',acceptanceCriteria:['syntax']};
-  const opened=await call('work_begin',begin);assert(!opened.isError,opened.content?.[0]?.text);const work=decoded(opened);workspace=work.workspace;assert(work.taskId);assert.equal(work.turnToken,undefined);
+  const opened=await call('work_begin',begin);assert(!opened.isError,opened.content?.[0]?.text);const work=decoded(opened);workspace=work.workspace;assert(work.taskId);assert.equal(work.turnToken,undefined);assert.deepEqual(work.workContext,{workspace,client:'codex',requestId:'message-1',taskId:work.taskId});
   assert.equal(decoded(await call('work_begin',begin)).taskId,work.taskId);
   const input={workspace,taskId:work.taskId,client:'codex',requestId:'message-1'};
   assert.equal((await facadeAuthority(input)).task.id,work.taskId);

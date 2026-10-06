@@ -1,5 +1,5 @@
 import { registerPhysicalTools } from './physical-validator.js';
-import { registerSupervisorFacade } from './supervisor-facade.js';
+import { registerSupervisorFacade, implementationHandoffState } from './supervisor-facade.js';
 import { ensureShadow, loadShadow, stageShadow, certifyShadow, publishShadow, shadowFingerprint, detectMandatoryChecks } from './shadow.js';
 import { makeBoundaryTool, type AmberReviewer } from './boundary.js';
 import {PACKAGE_VERSION} from './version.js';
@@ -1191,7 +1191,7 @@ export function buildServer(runtime: { getClient?: () => Promise<CopilotClient>;
   const server = new McpServer(
     { name: "copilot-workers", version: PACKAGE_VERSION },
     {
-      instructions: (runtime.surface ?? process.env.ORCHESTRATOR_API_SURFACE)==="supervisor" ? "Use only the ten work_* tools. Start each user work message with work_begin(client,requestId,repo,objectiveKey,title,goal); retain its workspace and taskId. Reuse the same requestId only for retries. Investigate/implement/validate in the same objective. Do not inspect or edit the repository with native tools. Resolve fresh human scope/budget/Git/device decisions with work_decide; never synthesize authorization. work_status/work_wait/work_usage are read-only diagnostics. work_publish publishes only an exactly validated shadow; Git remains separate and exactly authorized. On timeout inspect status, do not duplicate lanes. Requirements and explicit user constraints outrank stale documentation. Read large results by artifact via work_status." : `
+      instructions: (runtime.surface ?? process.env.ORCHESTRATOR_API_SURFACE)==="supervisor" ? "Use only the ten work_* tools. Start each user work message with work_begin(client,requestId,repo,objectiveKey,title,goal); copy its returned workContext {workspace,client,requestId,taskId} unchanged into every later mutating work_* call. Reuse the same requestId only for retries. Investigate/implement/validate in the same objective. Do not inspect or edit the repository with native tools. Resolve fresh human scope/budget/Git/device decisions with work_decide; never synthesize authorization. work_status/work_wait/work_usage are read-only diagnostics. work_publish publishes only an exactly validated shadow; Git remains separate and exactly authorized. On timeout inspect status, do not duplicate lanes. Requirements and explicit user constraints outrank stale documentation. Read large results by artifact via work_status." : `
 Technology-agnostic control plane. The supervisor manages sprint memory and delegates implementation to Copilot worker sessions.
 Do not inspect/implement the target repo from the supervisor when a worker can do it.
 STEP 0: classify execution eligibility locally or use execution_mode before project_context. Simple non-repo file operations use begin_supervisor_turn(executionMode="ADHOC_UTILITY",workspaceRoot=explicitRoot) then utility_run/utility_validate. No Git initialization, sprint, Scout or Planner. Explicit user negations are authoritative.
@@ -3877,13 +3877,15 @@ BUDGET
           const taskWorkers = durableTask.workerSessions
             .map((id) => existingWorkers.find((w) => w.sessionId === id))
             .filter(Boolean) as Array<any>;
-          const hasImplementation = taskWorkers.some((w) => !["scout", "validator", "writer"].includes(w.role || ""));
-          const allPrepCompleted = taskWorkers.length > 0 && taskWorkers.every((w) =>
-            ["scout", "validator", "writer"].includes(w.role || "") && w.status === "completed"
-          );
-          if (hasImplementation || !allPrepCompleted) {
+          const handoff = implementationHandoffState(taskWorkers);
+          if (!handoff.canSpawnFirstImplementation) {
             const previous = durableTask.workerSessions[durableTask.workerSessions.length - 1];
-            throw new Error(`Task ${durableTask.id} already has worker session ${previous}. Use continue_worker for an existing implementation lane. Completed scout/writer preparation may hand off once to the first implementation worker automatically; otherwise pass newLaneReason only for a genuine escalation/review lane.`);
+            const reason = handoff.hasImplementation
+              ? "an implementation/review lane already exists; use continue_worker"
+              : handoff.hasRunningPreparation
+                ? "preparation is still running; use work_wait/work_status instead of spawning a competing lane"
+                : "no completed preparation lane exists; recover or rerun the bounded investigation before implementation";
+            throw new Error(`Task ${durableTask.id} already has worker session ${previous}: ${reason}. A failed/paused follow-up Scout does not invalidate an earlier completed Scout/Validator/Planner/Writer handoff.`);
           }
         }
         await updateTask({ workspace, id: durableTask.id, status: "active" });
