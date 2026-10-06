@@ -27,6 +27,9 @@ command -v python3 >/dev/null || die "python3 is required for safe config mergin
 NODE_MAJOR="$(node -p 'Number(process.versions.node.split(".")[0])')"
 (( NODE_MAJOR >= 22 )) || die "Node 22+ required; found $(node -v)."
 node "$SRC_DIR/scripts/antigravity-check.mjs" --source-only || die "Invalid supervisor agent; installation aborted before configuration changes."
+export ORCHESTRATOR_MODELS_CONFIG="$MODELS_CONFIG"
+ORCHESTRATOR_MODEL_PRESET="$(node "$SRC_DIR/scripts/select-model-preset.mjs" "$@")" || die "Model selection failed; installation aborted."
+export ORCHESTRATOR_MODEL_PRESET
 mkdir -p "$BACKUP_ROOT" "$BIN_DIR" "$SPRINTS_ROOT" "$(dirname "$MODELS_CONFIG")"
 
 log "1/9 Installing Copilot Orchestrator V6 ($VERSION)"
@@ -103,7 +106,7 @@ if ORCHESTRATOR_MODELS_CONFIG="$MODELS_CONFIG" node "$INSTALL_DIR/scripts/config
 else
   warn "Model profile auto-configuration failed. This can mean Copilot is not logged in, or the SDK catalog does not expose any compatible model for one of the logical profiles."
   warn "No model IDs were synthesized. Any previous models configuration is preserved; configure-models must succeed before profile-based execution."
-  warn "After `copilot` -> /login, run: copilot-orchestrator configure-models"
+  warn 'After copilot -> /login, run: copilot-orchestrator configure-models (your selection is preserved).'
 fi
 
 log "5/9 Configuring Antigravity CLI"
@@ -321,6 +324,7 @@ printf '\nCopilot Orchestrator V6 (%s) installed.\n' "$VERSION"
 printf '  Code:           %s\n' "$INSTALL_DIR"
 printf '  MCP:            %s\n' "$MCP_BIN"
 printf '  Profiles:       %s\n' "$MODELS_CONFIG"
+printf '  Model preset:   %s\n' "$ORCHESTRATOR_MODEL_PRESET"
 printf '  Sprint root:    %s\n' "$SPRINTS_ROOT"
 printf '  Backups:        %s\n' "$BACKUP_ROOT"
 printf '\nNext steps on a NEW laptop:\n'
