@@ -105,6 +105,14 @@ test('actual MCP facade lists ten tools and preserves task, turn and Git gates w
   const missingDecision=await call('work_decide',input);assert(!missingDecision.isError,missingDecision.content?.[0]?.text);assert.equal(decoded(missingDecision).reason,'work_arguments_required');assert.deepEqual(decoded(missingDecision).missing,['action']);
   const incompleteDecision=await call('work_decide',{...input,action:'request',parameters:{}});assert(!incompleteDecision.isError,incompleteDecision.content?.[0]?.text);const decisionRepair=decoded(incompleteDecision);assert.equal(decisionRepair.reason,'work_arguments_required');assert.equal(decisionRepair.action,'request');assert(decisionRepair.missing.includes('category'));assert(decisionRepair.missing.includes('question'));
   const missingGit=await call('work_git',input);assert(!missingGit.isError,missingGit.content?.[0]?.text);assert.equal(decoded(missingGit).reason,'work_arguments_required');assert.deepEqual(decoded(missingGit).missing,['action']);
+  for(const [name,args,key] of [
+    ['work_investigate',{...input,instruction:'fixture',mode:'bogus'},'mode'],
+    ['work_implement',{...input,instruction:'fixture',profile:'bogus'},'profile'],
+    ['work_validate',{...input,instruction:'fixture',mode:'bogus'},'mode'],
+    ['work_usage',{workspace,taskId:work.taskId,kind:'bogus'},'kind'],
+  ]){const invalid=await call(name,args);assert(!invalid.isError,invalid.content?.[0]?.text);const repair=decoded(invalid);assert.equal(repair.reason,'work_arguments_invalid');assert.deepEqual(repair.invalid,[key]);assert.equal(repair.next.tool,name);}
+  const invalidGitParams=await call('work_git',{...input,action:'branch',parameters:{}});assert(!invalidGitParams.isError,invalidGitParams.content?.[0]?.text);const gitRepair=decoded(invalidGitParams);assert.equal(gitRepair.reason,'work_arguments_required');assert.equal(gitRepair.tool,'work_git');assert.equal(gitRepair.action,'branch');
+  const invalidUsageParams=await call('work_usage',{workspace,taskId:work.taskId,kind:'trace',parameters:{messagesBack:0}});assert(!invalidUsageParams.isError,invalidUsageParams.content?.[0]?.text);const usageRepair=decoded(invalidUsageParams);assert.equal(usageRepair.reason,'work_arguments_required');assert.equal(usageRepair.tool,'work_usage');assert.equal(usageRepair.kind,'trace');
   assert.equal((await facadeAuthority(input)).task.id,work.taskId);
   assert.equal((await call('work_publish',input)).isError,true);
   const push=await call('work_git',{...input,action:'push',parameters:{remote:'origin',branch:'master',expectedCommit:'abcd'}});assert.equal(push.isError,true);assert(!push.content[0].text.includes('NO_SDK_ALLOWED'));
