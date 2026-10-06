@@ -132,9 +132,9 @@ export async function persistPlanHierarchy(workspace: string | undefined, task: 
       ...missingRequirements.map(id => `requirement:${id}:unmapped`),
       ...nonExecutableCoverage.map((row: any) => `coverage:${row.requirementId ?? row.criterionIndex}:${row.disposition}`),
       ...crossGroupTargets.map((row: any) => `coverage:${row.requirementId ?? row.criterionIndex}:target_outside_group`),
-      ...incompleteSlices.map(slice => `slice:${slice.key}:missing_paths_symbols_invariants_or_criteria`),
     ];
-    const status = blockers.length ? "BLOCKED" : groupSlices.length ? "READY" : "PLANNING";
+    const planningGaps = incompleteSlices.map(slice => `slice:${slice.key}:missing_paths_symbols_invariants_or_criteria`);
+    const status = blockers.length ? "BLOCKED" : (!groupSlices.length || planningGaps.length) ? "PLANNING" : "READY";
     const payload = {
       role: "planner",
       groupId: spec.id,
@@ -151,6 +151,7 @@ export async function persistPlanHierarchy(workspace: string | undefined, task: 
       acceptanceMappings: groupCoverage,
       sliceAcceptanceMappings: groupSlices.flatMap(slice => (slice.acceptanceCriteria ?? []).map(criterion => ({ sliceKey: slice.key, criterion }))),
       blockers,
+      planningGaps,
       legacyMaterialized,
       implementationReady: status === "READY",
     };
