@@ -38,6 +38,26 @@ function runOutcome(run: AnyRun) {
 function workerLike(run: AnyRun) {
   return String(run.kind || "").startsWith("worker.") || run.kind === "utility.run";
 }
+function facadeLike(run: AnyRun) {
+  return run.kind === "supervisor.facade.call";
+}
+function aggregateSupervisorFacade(runs: AnyRun[]) {
+  const byTool: Record<string,{calls:number;successes:number;failures:number;contractErrors:number}> = {};
+  const seen = new Map<string,AnyRun>();
+  let successes=0,failures=0,contractErrors=0,retries=0,schemaProbeLikeRetries=0;
+  for (const run of runs) {
+    const tool=String(run.tool||"unknown");
+    const bucket=byTool[tool]??={calls:0,successes:0,failures:0,contractErrors:0};
+    bucket.calls+=1;
+    if(run.success===true){successes+=1;bucket.successes+=1;}else{failures+=1;bucket.failures+=1;}
+    if(run.failureClass==="contract"){contractErrors+=1;bucket.contractErrors+=1;}
+    const key=[tool,run.client??"",run.requestId??"",run.taskId??""].join("|");
+    const prior=seen.get(key);
+    if(prior){retries+=1;if(prior.failureClass==="contract")schemaProbeLikeRetries+=1;}
+    seen.set(key,run);
+  }
+  return {calls:runs.length,successes,failures,contractErrors,retries,schemaProbeLikeRetries,byTool};
+}
 
 function quotaSnapshotUsed(snapshot: AnyRun | null | undefined) {
   if (!snapshot) return null;
@@ -97,6 +117,8 @@ export function buildSessionTrace(
     .sort((a, b) => isoMs(a.createdAt || a.finishedAt) - isoMs(b.createdAt || b.finishedAt));
 
   const workerRuns = selected.filter(workerLike);
+  const supervisorCalls = selected.filter(facadeLike);
+  const supervisor = aggregateSupervisorFacade(supervisorCalls);
   const aggregate = aggregateRunTelemetry(workerRuns);
   const creditsByRole: Record<string, number> = {};
   const creditsByProfile: Record<string, number> = {};
@@ -290,7 +312,7 @@ export function buildSessionTrace(
       boundaryConfidence: startMarker.boundarySource === "begin_supervisor_turn" ? "known" : "legacy-marker",
     },
     coverage: {
-      telemetryScope: "orchestrator-workers",
+      telemetryScope: supervisorCalls.length ? "supervisor-facade+orchestrator-workers" : "orchestrator-workers",
       fieldCoverage: Object.fromEntries([
         ["modelCalls", (r: any) => typeof r.telemetry?.usage?.modelCalls === "number"],
         ["toolCalls", (r: any) => typeof r.telemetry?.tools?.total === "number"],
@@ -304,13 +326,29 @@ export function buildSessionTrace(
       workerModelCalls: workerRuns.length && !workerRuns.some(r => typeof r.telemetry?.usage?.modelCalls === "number") ? null : aggregate.totals.modelCalls,
       workerToolCalls: workerRuns.length && !workerRuns.some(r => typeof r.telemetry?.tools?.total === "number") ? null : aggregate.totals.toolCalls,
       workerAiCredits: workerRuns.length && !workerRuns.some(r => r.telemetry?.usage?.creditsObserved !== false && (typeof r.aiCredits === "number" || typeof r.telemetry?.usage?.aiCredits === "number")) ? null : aggregate.totals.aiCredits,
-      supervisorNativeToolsObserved: false,
+      supervisorNativeToolsObserved: supervisorCalls.length > 0,
+      supervisorFacadeCallsObserved: supervisorCalls.length > 0,
+      supervisorTransportValidationObserved: false,
       telemetryCompleteness: workerRuns.length > 0 && workerRuns.every(r => typeof r.telemetry?.usage?.inputTokens === "number" && typeof r.telemetry?.usage?.modelCalls === "number" && typeof r.telemetry?.tools?.total === "number" && r.telemetry?.usage?.creditsObserved !== false && (typeof r.aiCredits === "number" || typeof r.telemetry?.usage?.aiCredits === "number")) ? "complete" : workerRuns.some(r => !!r.telemetry) ? "partial" : "absent",
     },
-    warnings: ["supervisor_activity_not_observed", ...(!nextMarker ? ["open_window", "stale_marker_possible"] : []),
+    warnings: [...(!supervisorCalls.length ? ["supervisor_activity_not_observed"] : []), "supervisor_transport_validation_not_observed", ...(!nextMarker ? ["open_window", "stale_marker_possible"] : []),
       ...(startMarker.boundarySource !== "begin_supervisor_turn" ? ["legacy_boundary"] : []),
       ...(workerRuns.some(r => !r.telemetry || r.telemetry?.usage?.creditsObserved === false) ? ["missing_worker_telemetry"] : [])],
     totals: aggregate.totals,
+    supervisor,
+    workers: aggregate.totals,
+    workflowTotals: {
+      supervisorCalls: supervisor.calls,
+      supervisorFailures: supervisor.failures,
+      supervisorContractErrors: supervisor.contractErrors,
+      supervisorRetries: supervisor.retries,
+      schemaProbeLikeRetries: supervisor.schemaProbeLikeRetries,
+      workerRuns: aggregate.totals.runs,
+      workerModelCalls: aggregate.totals.modelCalls,
+      workerToolCalls: aggregate.totals.toolCalls,
+      workerFailures: aggregate.totals.toolFailures,
+      aiCredits: aggregate.totals.aiCredits,
+    },
     models: aggregate.models,
     creditsByRole,
     creditsByProfile,
@@ -336,7 +374,7 @@ export function buildSessionTrace(
     runs,
     note: detail === "compact"
       ? "Compact V4.5.3 trace omits raw worker answers and high-cardinality tool/model detail. Validation-check failures are separated from infrastructure/edit/timeouts. Re-run with detail=full or includeResults=true only when diagnosis needs it."
-      : "Full V4.5.3 trace includes token/cache/tool breakdown but still avoids full raw worker transcripts unless includeResults=true.",
+      : "Full trace includes worker token/cache/tool breakdown plus supervisor-facade calls. MCP transport-level schema rejection happens before facade handlers and is explicitly marked unobserved; includeResults=true still controls raw worker excerpts.",
   };
 }
 
