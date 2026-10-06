@@ -140,6 +140,20 @@ test('PLAN_ROOT and PLAN_GROUP artifacts enforce blockers, dependencies and lega
   await assert.rejects(persistPlanHierarchy(workspace,{...task,requirementVersion:3},planPack),/STALE_REQUIREMENTS/);
  } finally {await rm(workspace,{recursive:true,force:true});}
 });
+test('progressive root promotes checkpoints, expands groups on demand and gates pipeline execution',async()=>{
+ const {ensureSprint,createTask}=await import('../dist/state.js');const {saveArtifact}=await import('../dist/artifacts.js');
+ const {persistProgressivePlanRoot,expandProgressivePlanGroup,assertProgressiveGroupImplementable,markProgressiveGroupValidated}=await import('../dist/plan-hierarchy.js');
+ const workspace=await mkdtemp('/tmp/planner-progressive-');
+ try{
+  await ensureSprint({workspace,title:'Progressive',projectKey:'PROG'});const task=await createTask({workspace,title:'Progressive task',goal:'Plan A then B',objectiveKey:'progressive',acceptanceCriteria:['A','B'],constraints:[]});
+  const checkpoint=await saveArtifact(workspace,'PLAN_CHECKPOINT',{groups:[{key:'A',summary:'Group A',criterionIndexes:[1],dependencies:[],requirementIds:[]},{key:'B',summary:'Group B',criterionIndexes:[2],dependencies:['A'],requirementIds:[]}],remainingCriterionIndexes:[],missing:[]},{taskId:task.id,sessionId:'planner-root',requirementVersion:1});
+  const root=await persistProgressivePlanRoot(workspace,task,{artifactId:checkpoint.artifactId,requirementVersion:1,...checkpoint.payload},'planner-root');assert.equal(root.planningState,'ROOT_READY');assert.deepEqual(root.groups.map(g=>g.status),['PLANNING','PLANNING']);
+  const a=await expandProgressivePlanGroup(workspace,task,root.artifactId,{groupId:'A',goal:'Implement A',slices:[{key:'a1',goal:'A slice',dependencies:[],allowedPaths:['src/a.ts'],targetSymbols:['runA'],acceptanceCriteria:['A'],doNotChange:['API']}]},'planner-a');assert.equal(a.group.status,'READY');assert.equal(assertProgressiveGroupImplementable(a.root,'A').groupId,'A');
+  const b=await expandProgressivePlanGroup(workspace,task,a.root.artifactId,{groupId:'B',goal:'Implement B',slices:[{key:'b1',goal:'B slice',dependencies:[],allowedPaths:['src/b.ts'],targetSymbols:['runB'],acceptanceCriteria:['B'],doNotChange:['API']}]},'planner-b');assert.equal(b.group.status,'READY');assert.throws(()=>assertProgressiveGroupImplementable(b.root,'B'),/DEPENDENCY_INCOMPLETE/);
+  const validated=await markProgressiveGroupValidated(workspace,task,b.root.artifactId,'A','VALID-A');assert.equal(assertProgressiveGroupImplementable(validated,'B').groupId,'B');assert.equal(validated.groups.find(g=>g.id==='A').status,'VALIDATED');
+ }finally{await rm(workspace,{recursive:true,force:true});}
+});
+
 test('PLAN_GROUP dependencies require validated completion before downstream work',async()=>{
  const {persistPlanHierarchy,assertPlanGroupImplementable}=await import('../dist/plan-hierarchy.js');
  const workspace=await mkdtemp('/tmp/planner-group-deps-');
