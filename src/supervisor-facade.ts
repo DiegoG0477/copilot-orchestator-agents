@@ -1,8 +1,8 @@
 import * as z from 'zod/v4';
 import { randomUUID } from 'node:crypto';
-import { listRuns, listWorkers, loadTask, loadSprint, latestCurrentPackForTask, decisionIsCurrent, saveRun } from './state.js';
+import { listRuns, listWorkers, loadTask, loadSprint, latestCurrentPackForTask, decisionIsCurrent, saveRun, resolveWorkspace } from './state.js';
 import { assertWorkTurn, type WorkTurn } from './turns.js';
-import { artifactRead, listArtifacts, saveArtifact } from './artifacts.js';
+import { artifactRead, listArtifacts, loadArtifact, saveArtifact } from './artifacts.js';
 import { loadShadow } from './shadow.js';
 import { buildPatchGraph } from './patchgraph.js';
 import { loadPlanHierarchy } from './plan-hierarchy.js';
@@ -64,7 +64,7 @@ function facadeFailureClass(error:any){
 }
 export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch) {
   const missingContextPrefix='__WORK_CONTEXT_MISSING_';
-  const repairReasons=new Set(['work_context_required','work_arguments_required','work_arguments_invalid','work_begin_arguments_required']);
+  const repairReasons=new Set(['work_context_required','work_arguments_required','work_arguments_invalid','work_begin_arguments_required','work_artifact_invalid']);
   const register:Register=(name,config,handler)=>registerBase(name,config,async(input:any,extra:any)=>{
     const started=Date.now(),createdAt=new Date().toISOString();
     let workspace=typeof input?.workspace==='string'&&input.workspace&&!input.workspace.startsWith(missingContextPrefix)?input.workspace:null;
@@ -108,9 +108,11 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
   const argumentRequired=(field:string)=>z.string().min(1).catch(`__WORK_ARGUMENT_MISSING_${field}__`).describe(`REQUIRED semantic argument: ${field}`);
   const bounded=async(value:any,input:any)=>{
     if(JSON.stringify(value).length<=3200)return text(value);
-    const task=input.taskId?await loadTask(input.workspace,input.taskId):null;
-    const handle=await saveArtifact(input.workspace,'SUPERVISOR_RESULT',value,{taskId:input.taskId,requirementVersion:task?.requirementVersion||1});
-    return text({taskId:input.taskId,resultArtifactId:handle.artifactId,truncated:true,summary:handle.summary.slice(0,1600),guidance:'Read the full result with work_status(artifactId, offset). Resolve any pending decision before continuing.'});
+    const effectiveWorkspace=resolveWorkspace(input.workspace);
+    const task=input.taskId?await loadTask(effectiveWorkspace,input.taskId):null;
+    const handle=await saveArtifact(effectiveWorkspace,'SUPERVISOR_RESULT',value,{taskId:input.taskId,requirementVersion:task?.requirementVersion||1});
+    const taskBound=Boolean(input.taskId);
+    return text({workspace:effectiveWorkspace,...(taskBound?{taskId:input.taskId}:{}),resultArtifactId:handle.artifactId,truncated:true,summary:handle.summary.slice(0,1600),guidance:taskBound?'Read the full result with work_status({workspace,taskId,artifactId,offset}). Resolve any pending decision before continuing.':'Read the full diagnostic result with work_status({workspace,artifactId,offset}); no work_begin or task boundary is required.'});
   };
   const invoke=async(name:string,input:any,extra:any,parameters:any={})=>{
     const {authority,task}=await facadeAuthority(input);
@@ -285,9 +287,24 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       throw error;
     }
   });
-  register('work_status',{description:'Read task/worker/decision state or a bounded task artifact. Diagnostics never create a turn or model session. Returns an explicit facade next action for live vs stale implementation workers.',inputSchema:z.object({...read,artifactId:z.string().optional().catch('__WORK_ARGUMENT_INVALID_artifactId__' as any),offset:z.number().int().min(0).default(0).catch('__WORK_ARGUMENT_INVALID_offset__' as any),limit:z.number().int().min(1).max(2500).default(2000).catch('__WORK_ARGUMENT_INVALID_limit__' as any)})},async(input,extra)=>{
+  register('work_status',{description:'Read task/worker/decision state or a bounded artifact. For task state, taskId is required. A taskless SUPERVISOR_RESULT returned by work_usage(kind=global|trace) may be paged with workspace+artifactId only, without opening a work boundary. Cross-task artifacts are rejected with structured repair.',inputSchema:z.object({workspace:contextRequired('workspace'),taskId:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_taskId__' as any),artifactId:z.string().optional().catch('__WORK_ARGUMENT_INVALID_artifactId__' as any),offset:z.number().int().min(0).default(0).catch('__WORK_ARGUMENT_INVALID_offset__' as any),limit:z.number().int().min(1).max(2500).default(2000).catch('__WORK_ARGUMENT_INVALID_limit__' as any)})},async(input,extra)=>{
+    if(input.artifactId){
+      try{
+        const artifact=await loadArtifact(input.workspace,input.artifactId);
+        const globalSupervisorResult=artifact.kind==='SUPERVISOR_RESULT'&&artifact.metadata?.taskId==null;
+        if(globalSupervisorResult)return text(await artifactRead(input.workspace,input.artifactId,{offset:input.offset,limit:input.limit}));
+        if(!input.taskId)return text({blocked:true,reason:'work_context_required',tool:'work_status',missing:['taskId'],artifactId:input.artifactId,next:{tool:'work_begin'},guidance:'This artifact is task-bound. Obtain the current workContext with work_begin and retry work_status with its taskId. Global/trace SUPERVISOR_RESULT artifacts do not require a task boundary.'});
+        const task=await loadTask(input.workspace,input.taskId);if(!task)return text({blocked:true,reason:'work_context_invalid',tool:'work_status',invalid:['taskId'],next:{tool:'work_begin'},guidance:'Task not found in this workspace. Reacquire the current workContext with work_begin; do not guess another taskId.'});
+        if(artifact.metadata?.taskId!==input.taskId)return text({blocked:true,reason:'work_artifact_invalid',tool:'work_status',invalid:['artifactId'],artifactId:input.artifactId,artifactTaskId:artifact.metadata?.taskId??null,currentTaskId:input.taskId,next:{tool:'work_status'},guidance:'The artifact belongs to another task. Keep the current workContext and use only artifact IDs returned for this task, or page a taskless SUPERVISOR_RESULT from work_usage.'});
+        return text(await artifactRead(input.workspace,input.artifactId,{taskId:input.taskId,offset:input.offset,limit:input.limit}));
+      }catch(error){
+        const message=String((error as any)?.message??error);
+        if(/Unknown artifact|Artifact belongs to a different task/i.test(message))return text({blocked:true,reason:'work_artifact_invalid',tool:'work_status',invalid:['artifactId'],artifactId:input.artifactId,next:{tool:'work_status'},guidance:'The artifact ID is unknown or not readable in this task/workspace. Do not guess artifact IDs; reuse one returned by the current facade result.'});
+        throw error;
+      }
+    }
+    if(!input.taskId)return text({blocked:true,reason:'work_context_required',tool:'work_status',missing:['taskId'],next:{tool:'work_begin'},guidance:'Task status requires taskId from work_begin.workContext. If you only need a global/trace artifact, call work_status with workspace+artifactId instead.'});
     const task=await loadTask(input.workspace,input.taskId);if(!task)return text({blocked:true,reason:'work_context_invalid',tool:'work_status',invalid:['taskId'],next:{tool:'work_begin'},guidance:'Task not found in this workspace. Reacquire the current workContext with work_begin; do not guess another taskId.'});
-    if(input.artifactId)return text(await artifactRead(input.workspace,input.artifactId,{taskId:input.taskId,offset:input.offset,limit:input.limit}));
     const pendingDecisions=(await loadSprint(input.workspace))?.pendingDecisions?.filter(d=>d.taskId===task.id&&d.status!=='resolved')??[];
     const worker=unpack(await dispatch('worker_status',{workspace:input.workspace,taskId:task.id},extra));
     const next=worker?.staleRunning===true
