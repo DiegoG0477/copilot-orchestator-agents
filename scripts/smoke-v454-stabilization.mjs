@@ -35,6 +35,15 @@ try {
   assert.equal(buildSessionTrace(markers,2).coverage.workerRuns,0);
   assert.equal(buildSessionTrace(markers,2).coverage.supervisorNativeToolsObserved,false);
   assert.equal(buildSessionTrace(markers,3).coverage.workerRuns,1);
+  const facadeTrace=buildSessionTrace([
+    markers[0],
+    {runId:'facade-1',kind:'supervisor.facade',tool:'work_investigate',taskId:'T',status:'error',classification:'contract',schemaProbeLike:true,createdAt:at+'00:10Z'},
+    {runId:'facade-2',kind:'supervisor.facade',tool:'work_investigate',taskId:'T',status:'success',createdAt:at+'00:11Z'},
+    markers[1],
+  ],2);
+  assert.equal(facadeTrace.coverage.telemetryScope,'orchestrator-supervisor-workers');
+  assert.equal(facadeTrace.coverage.supervisorFacadeCalls,2);assert.equal(facadeTrace.coverage.supervisorContractErrors,1);
+  assert.equal(facadeTrace.supervisor.retries,1);assert.equal(facadeTrace.supervisor.schemaProbeLikeRetries,1);assert.equal(facadeTrace.workflow.supervisorFailures,1);
   const stale = buildSessionTrace(markers.slice(0,2),1);
   assert.equal(stale.selection.openEnded,true); assert.ok(stale.warnings.includes('stale_marker_possible'));
   assert.equal(stale.selection.boundaryConfidence,'known');
