@@ -11,7 +11,7 @@ import { assertVisualClaim } from './visual-spec.js';
 import { ContextBudgetManager, sessionContextBudgets, sessionPromptFrames, contextHealth } from './context-budget.js';
 import { promptFrame } from './prompt-frame.js';
 import { commandFamily } from './commandpolicy.js';
-import { classifyExecution, EVIDENCE_DISCIPLINE, assertBlocker, assertOwnership, requiresUserDecision, validatorRequiredByControlPlane, automaticCheapRollover, cheapGovernorValidationRequired, rolloverAuthority, parseEvidenceClaims, repairEvidenceClaims, claimRepairSessions, untrustedScoutOutput } from "./intelligence.js";
+import { classifyExecution, EVIDENCE_DISCIPLINE, assertBlocker, assertOwnership, requiresUserDecision, validatorRequiredByControlPlane, automaticCheapRollover, cheapGovernorValidationRequired, facadeValidationRecheckEligibility, rolloverAuthority, parseEvidenceClaims, repairEvidenceClaims, claimRepairSessions, untrustedScoutOutput } from "./intelligence.js";
 import { assertCoverageDeferrals, assertDeferralAuthority } from "./requirements.js";
 import { captureToolExceptions, redact } from "./toolhealth.js";
 import { registerUtilityTools } from "./utility.js";
@@ -2759,10 +2759,8 @@ ${JSON.stringify(acceptanceCriteria)}`;
       const governorRequiresValidation=cheapGovernorValidationRequired(taskRunsForValidation,durableTask.id);
       let facadeRecheckRequiresValidation=false;
       if(controlRecheckValidationId){
-        if(priorValidation?.id!==controlRecheckValidationId)throw new Error(`VALIDATION_RECHECK_INVALID: requested ${controlRecheckValidationId} is not the current VALID pack`);
-        const classification=String(priorValidation.failure?.classification??'');
-        const safeRecheck=['infra','stale_expectation','fixture','unknown'].includes(classification)&&priorValidation.recommendedAction==='stop'&&!priorValidation.finalCoverage&&Number(priorValidation.repeatedFailureCount??0)<1;
-        if(!safeRecheck)throw new Error(`VALIDATION_RECHECK_INVALID: VALID ${priorValidation.id} is not eligible for a bounded facade recheck (classification=${classification||'none'}, repeats=${Number(priorValidation.repeatedFailureCount??0)})`);
+        const eligibility=facadeValidationRecheckEligibility(priorValidation,controlRecheckValidationId);
+        if(!eligibility.allowed)throw new Error(`VALIDATION_RECHECK_INVALID: ${eligibility.reason}`);
         facadeRecheckRequiresValidation=true;
       }
       const controlRequiresValidation=governorRequiresValidation||facadeRecheckRequiresValidation||validatorRequiredByControlPlane({pendingPlanSliceValidation:planRequiresSliceValidation,finalValidation,pendingGitPrepareReview,activeValidationEnvelope:validationAuthorization.allowed});
