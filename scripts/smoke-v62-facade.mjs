@@ -216,8 +216,12 @@ test('progressive PLAN root leaves groups PLANNING and expansion readies only on
     {id:'G2',goal:'Second group',requirementIds:[],criterionIndexes:[2],sliceKeys:['b-placeholder'],dependencies:['G1'],blockingDecisionKeys:[],blockingEvidenceKeys:[]},
    ]}};
   assert(parsePremiumProbePlan('PREMIUM_PROBE_JSON: '+JSON.stringify(rootPlan)));
+  const {saveArtifact}=await import('../dist/artifacts.js');
+  const checkpoint=await saveArtifact(workspace,'PLAN_CHECKPOINT',{groups:[{key:'G1',summary:'First group checkpoint',criterionIndexes:[1]}],missing:['group 2']},{taskId:task.id,requirementVersion:1,sessionId:'planner-checkpoint'});
   const root=await persistPlanHierarchy(workspace,task,{id:'PLAN-root',taskId:task.id,sessionId:'planner-root',requirementVersion:1,plan:rootPlan});
   assert.deepEqual(root.groups.map(g=>g.status),['PLANNING','PLANNING']);
+  assert.equal(root.groups.find(g=>g.groupId==='G1').promotedFromCheckpointArtifactId,checkpoint.artifactId);
+  assert.equal(root.root.checkpointPromotionCount,1);
   const expandedPlan={...rootPlan,decision:'cheap_slices',revisionOfPlanId:'PLAN-root',implementationReady:true,slices:[
     {...rootPlan.slices[0],allowedPaths:['src/a.ts'],targetSymbols:['src/a.ts:runA'],doNotChange:['public API']},
     rootPlan.slices[1],
