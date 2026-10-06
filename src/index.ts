@@ -3275,21 +3275,22 @@ COST TARGET: ${writerTargetAiCredits}; SDK cap: ${resolvedMaxAiCredits}.`;
   server.registerTool(
     "spawn_premium_probe",
     {
-      description: "Run one bounded READ-ONLY strong-model planner. V4.5.2 supports preimplementation planning for high coordination risk, escalation planning before default/Sonnet, and delta replanning after requirement corrections. No edits/shell/tests/builds.",
+      description: "Run one bounded READ-ONLY strong-model planner. Adaptive mode supports progressive root-only planning, on-demand group expansion, compatibility preimplementation planning, escalation, and delta replanning. No edits/shell/tests/builds.",
       inputSchema: z.object({
         workspace: workspaceField,
         repo: z.string().optional(),
         taskId: z.string().min(1),
         objectiveKey: z.string().min(1),
         instruction: z.string().min(1).describe("Focused planning question/correction only; no implementation request."),
-        mode: z.enum(["preimplementation", "escalation", "delta"]).default("escalation"),
+        mode: z.enum(["root", "group_expand", "preimplementation", "escalation", "delta"]).default("escalation"),
+        targetGroupId: z.string().min(1).optional().describe("Required for mode=group_expand. Expand only this PLAN_GROUP; independent groups remain unchanged and may be planned ahead of dependency validation."),
         resolvedRoutingDecisionId: z.string().min(1).optional().describe("Required only for mode=escalation: fresh resolved escalation decision with resolutionCode='route_premium_probe'."),
         routingDecisionId: z.string().min(1).optional().describe("Compatibility alias for resolvedRoutingDecisionId."),
         priorPlanId: z.string().min(1).optional().describe("Required for mode=delta. Existing PLAN-* to revise; unaffected slices should be preserved."),
         readRoots: z.array(z.string()).default([]),
       }),
     },
-    lockedWorkerHandler(async ({ workspace, repo, taskId, objectiveKey, instruction, mode, resolvedRoutingDecisionId, routingDecisionId, priorPlanId, readRoots }) => {
+    lockedWorkerHandler(async ({ workspace, repo, taskId, objectiveKey, instruction, mode, targetGroupId, resolvedRoutingDecisionId, routingDecisionId, priorPlanId, readRoots }) => {
       const effectiveRoutingDecisionId = resolvedRoutingDecisionId ?? routingDecisionId;
       const resolvedRepo = resolveRepoPath(repo);
       const durableTask = await loadTask(workspace, taskId);
@@ -3305,14 +3306,15 @@ COST TARGET: ${writerTargetAiCredits}; SDK cap: ${resolvedMaxAiCredits}.`;
       }
 
       let priorPlan: any = null;
-      if (mode === "preimplementation") {
+      if (mode === "root" || mode === "preimplementation") {
         const risk = evidencePack?.coordinationRisk;
         if (!durableTask.planningRequired && !risk?.requiresPlanning) {
-          throw new Error(`preimplementation planner is reserved for high coordination risk. Current Scout risk is ${risk?.score ?? "unknown"} / threshold ${risk?.threshold ?? COORDINATION_PLANNER_THRESHOLD}. Route directly from evidence instead.`);
+          throw new Error(`${mode} planner is reserved for high coordination risk. Current Scout risk is ${risk?.score ?? "unknown"} / threshold ${risk?.threshold ?? COORDINATION_PLANNER_THRESHOLD}. Route directly from evidence instead.`);
         }
         if (validationPack) {
-          throw new Error("preimplementation planning must occur before implementation/validation churn. A Validator pack already exists; use escalation or delta mode as appropriate.");
+          throw new Error(`${mode} planning must occur before implementation/validation churn. A Validator pack already exists; use escalation or delta mode as appropriate.`);
         }
+        if(mode==="root"&&priorPlanId)throw new Error("mode=root starts a new progressive hierarchy and must not receive priorPlanId.");
       } else if (mode === "escalation") {
         const decision = effectiveRoutingDecisionId ? sprint?.pendingDecisions?.find((d) => d.id === effectiveRoutingDecisionId) : null;
         if (
@@ -3330,6 +3332,16 @@ COST TARGET: ${writerTargetAiCredits}; SDK cap: ${resolvedMaxAiCredits}.`;
         if (!["premium_probe", "decompose", "default", "deep"].includes(routeAction)) {
           throw new Error(`Current pack recommends '${routeAction}', not premium escalation planning. Use the cheaper/native route instead.`);
         }
+      } else if(mode === "group_expand") {
+        if(!priorPlanId||!targetGroupId)throw new Error("mode=group_expand requires priorPlanId and targetGroupId.");
+        priorPlan=await loadPremiumProbePack(workspace,priorPlanId);
+        if(!priorPlan||priorPlan.taskId!==taskId)throw new Error(`Prior plan ${priorPlanId} is missing or belongs to another task.`);
+        const hierarchy=await loadPlanHierarchy(workspace,taskId,priorPlan.id,durableTask.requirementVersion||1);
+        const group=hierarchy?.groups.find((item:any)=>item.groupId===targetGroupId);
+        if(!group)throw new Error(`PLAN_GROUP_UNKNOWN:${targetGroupId}`);
+        if(group.status==="READY"&&group.implementationReady===true)return textResult({reused:true,premiumProbePackId:priorPlan.id,planningMode:mode,targetGroupId,planHierarchy:{rootArtifactId:hierarchy.rootArtifactId,groups:hierarchy.groups.map((item:any)=>({id:item.groupId,status:item.status}))},guidance:"Target group is already READY; implement it instead of paying the planner again."});
+        const hardBlockers=(group.blockers??[]).filter((value:string)=>value.startsWith("decision:")||value.startsWith("external_evidence:"));
+        if(hardBlockers.length)throw new Error(`PLAN_GROUP_BLOCKED:${targetGroupId}:${hardBlockers.join(",")}; resolve exact blockers before paid expansion.`);
       } else {
         if (!priorPlanId) throw new Error("mode=delta requires priorPlanId.");
         priorPlan = await loadPremiumProbePack(workspace, priorPlanId);
@@ -3342,7 +3354,7 @@ COST TARGET: ${writerTargetAiCredits}; SDK cap: ${resolvedMaxAiCredits}.`;
       if(/(?:implementa?|implement|specification|especificaci[oó]n).*(?:ref\/|docs\/|\.md\b)/i.test(durableTask.goal) && !(durableTask.requirementItems ?? []).some(r=>r.authority==="USER_PROVIDED_SPEC")) throw new Error("REQUIREMENT_ITEMS_REQUIRED: materialize the user's source specification requirements with Scout before PLAN");
       const latestPlan = await latestCurrentPackForTask(workspace, "PLAN", taskId);
       if (
-        mode !== "delta" &&
+        !["delta","group_expand"].includes(mode) &&
         latestPlan &&
         latestPlan.sourcePackId === sourcePack.id &&
         Number(latestPlan.requirementVersion || 0) === Number(durableTask.requirementVersion || 1) &&
@@ -3364,12 +3376,13 @@ COST TARGET: ${writerTargetAiCredits}; SDK cap: ${resolvedMaxAiCredits}.`;
         compact: JSON.stringify({ goal: durableTask.goal, criteria: durableTask.acceptanceCriteria, priorPlan: priorPlan?.plan, decisions: evidencePack?.decisionFallback }).length < 12000 });
       const plannerRuns=(await listRuns(workspace)).filter(r=>r.kind==='worker.premium_probe'&&r.taskId===taskId&&(r.requirementVersion==null||r.requirementVersion===(durableTask.requirementVersion||1)));
       if(plannerRuns.some(r=>r.telemetry?.usage?.creditsObserved===false||!Number.isFinite(r.aiCredits)))throw new Error('PLANNER_USAGE_UNKNOWN: reconcile observed credits before another planner epoch');
-      const envelope=process.env.ORCHESTRATOR_PLANNER_GOVERNOR==='legacy'?legacyEnvelope:adaptivePlannerEnvelope({requirements:Math.max(durableTask.requirementItems?.length??0,durableTask.acceptanceCriteria.length),slices:priorPlan?.plan?.slices?.length??0,ownedPaths:priorPlan?.plan?.defaultWork?.ownedPaths?.length??0,packetChars:JSON.stringify({task:durableTask,evidence:evidencePack,priorPlan}).length,externalEvidenceCount:evidencePack?.decisionFallback?.externalEvidence?.length??0,delta:mode==='delta',spentCredits:plannerRuns.reduce((sum,r)=>sum+Math.max(0,Number(r.aiCredits)||0),0)});
+      const envelope=process.env.ORCHESTRATOR_PLANNER_GOVERNOR==='legacy'?legacyEnvelope:adaptivePlannerEnvelope({requirements:Math.max(durableTask.requirementItems?.length??0,durableTask.acceptanceCriteria.length),slices:priorPlan?.plan?.slices?.length??0,ownedPaths:priorPlan?.plan?.defaultWork?.ownedPaths?.length??0,packetChars:JSON.stringify({task:durableTask,evidence:evidencePack,priorPlan}).length,externalEvidenceCount:evidencePack?.decisionFallback?.externalEvidence?.length??0,delta:mode==='delta'||mode==='group_expand',spentCredits:plannerRuns.reduce((sum,r)=>sum+Math.max(0,Number(r.aiCredits)||0),0)});
       const priorCheckpoint=(await listArtifacts(workspace,'PLAN_CHECKPOINT',taskId)).filter(a=>a.metadata.requirementVersion===(durableTask.requirementVersion||1)).at(-1);
       const checkpointProgress=(checkpoint:any)=>(checkpoint?.payload.coveredCriterionIndexes?.length??0)+(checkpoint?.payload.groups?.length??0);
       const planningEpoch=plannerRuns.length+1;
-      if(planningEpoch>3)throw new Error('PLANNER_EPOCH_LIMIT: three planning epochs for this requirement version; no new paid session');
-      const lastAttempt=plannerRuns.filter(r=>r.sourcePackId===sourcePack.id&&r.planningMode===mode&&r.revisionOfPlanId===(priorPlanId||null)).at(-1);
+      const epochLimit=mode==='group_expand'?12:3;
+      if(planningEpoch>epochLimit)throw new Error(`PLANNER_EPOCH_LIMIT: ${epochLimit} planning epochs for this requirement version; no new paid session`);
+      const lastAttempt=plannerRuns.filter(r=>r.sourcePackId===sourcePack.id&&r.planningMode===mode&&r.revisionOfPlanId===(priorPlanId||null)&&(r.targetGroupId??null)===(targetGroupId??null)).at(-1);
       if(lastAttempt&&/PREMIUM_PROBE_BUDGET_GUARD/.test(String(lastAttempt.error))&&checkpointProgress(priorCheckpoint)<=(lastAttempt.checkpointStartProgress??0))throw new Error('PLANNER_SAME_ENVELOPE_RETRY_DENIED: no checkpoint progress; gather the exact missing evidence instead of repeating a paid attempt');
       let plannerDiscoveryTools = 0;
       const profile = await resolveModelProfile("premium_probe");
@@ -3472,6 +3485,7 @@ COST TARGET: ${writerTargetAiCredits}; SDK cap: ${resolvedMaxAiCredits}.`;
             requirementVersion: priorPlan.requirementVersion,
             plan: priorPlan.plan,
           } : null,
+          targetGroupId: targetGroupId ?? null,
           planningQuestion: instruction,
         };
 
@@ -3479,6 +3493,8 @@ COST TARGET: ${writerTargetAiCredits}; SDK cap: ${resolvedMaxAiCredits}.`;
 
 PLANNING MODE: ${mode}
 CURRENT SOURCE PACK ID: ${sourcePack.id}
+TARGET PLAN GROUP: ${targetGroupId ?? "(none)"}
+${mode==="root"?"ROOT-ONLY: emit decision=progressive_root. Define the complete group DAG and one non-executable placeholder slice per group; do not discover implementation paths/symbols yet.":mode==="group_expand"?`GROUP-EXPAND: revise PLAN ${priorPlanId}; detail ONLY group ${targetGroupId}. Preserve every non-target group and its slices byte-for-byte in meaning/content.`:""}
 
 Call planner_checkpoint after completing a requirement group and before yielding. Reuse the checkpoint, do not repeat settled discovery. Checkpoints are partial self-reports, not valid PLAN coverage.
 COMPACT PLANNING PACKET
@@ -3514,11 +3530,33 @@ BUDGET
         if (coverageIssues.length) throw new Error(`PLAN_INVALID_INCOMPLETE_COVERAGE: ${coverageIssues.join("; ")}`);
         await assertCoverageDeferrals(workspace,durableTask,plan.requirementCoverage);
         if (plan.sourcePackId !== sourcePack.id) throw new Error(`Planner references stale source pack ${plan.sourcePackId}; expected ${sourcePack.id}.`);
-        if (mode === "delta" && plan.revisionOfPlanId !== priorPlanId) {
-          throw new Error(`Delta planner must set revisionOfPlanId=${priorPlanId}; got ${plan.revisionOfPlanId || "null"}.`);
+        const revisionMode=mode==="delta"||mode==="group_expand";
+        if (revisionMode && plan.revisionOfPlanId !== priorPlanId) {
+          throw new Error(`${mode} planner must set revisionOfPlanId=${priorPlanId}; got ${plan.revisionOfPlanId || "null"}.`);
         }
-        if (mode !== "delta" && plan.revisionOfPlanId) {
-          throw new Error("Only delta planning may set revisionOfPlanId.");
+        if (!revisionMode && plan.revisionOfPlanId) {
+          throw new Error("Only delta/group_expand planning may set revisionOfPlanId.");
+        }
+        if(mode==="root"){
+          if(plan.decision!=="progressive_root")throw new Error("PROGRESSIVE_ROOT_REQUIRED: root mode must emit decision=progressive_root.");
+          if(!plan.hierarchy?.groups.length||plan.hierarchy.groups.some(group=>!group.sliceKeys.length))throw new Error("PROGRESSIVE_ROOT_INVALID: every root group requires at least one placeholder slice.");
+        }
+        if(mode==="group_expand"){
+          if(!priorPlan?.plan?.hierarchy||!plan.hierarchy)throw new Error("GROUP_EXPANSION_REQUIRES_HIERARCHY");
+          const target=plan.hierarchy.groups.find(group=>group.id===targetGroupId);
+          if(!target||!target.sliceKeys.length)throw new Error(`GROUP_EXPANSION_TARGET_MISSING:${targetGroupId}`);
+          const targetSlices=plan.slices.filter(slice=>target.sliceKeys.includes(slice.key));
+          if(targetSlices.length!==target.sliceKeys.length||targetSlices.some(slice=>!slice.allowedPaths.length||!slice.targetSymbols.length||!slice.doNotChange.length||!slice.acceptanceCriteria.length))throw new Error(`GROUP_EXPANSION_NOT_EXECUTABLE:${targetGroupId}`);
+          const priorGroups=new Map(priorPlan.plan.hierarchy.groups.map((group:any)=>[group.id,group]));
+          const nextGroups=new Map(plan.hierarchy.groups.map((group:any)=>[group.id,group]));
+          for(const [id,priorGroup] of priorGroups){
+            if(id===targetGroupId)continue;
+            const nextGroup=nextGroups.get(id);
+            if(JSON.stringify(nextGroup)!==JSON.stringify(priorGroup))throw new Error(`GROUP_EXPANSION_SCOPE_VIOLATION:${id}`);
+            const priorSlices=(priorPlan.plan.slices??[]).filter((slice:any)=>(priorGroup as any).sliceKeys.includes(slice.key));
+            const nextSlices=plan.slices.filter((slice:any)=>(nextGroup as any).sliceKeys.includes(slice.key));
+            if(JSON.stringify(nextSlices)!==JSON.stringify(priorSlices))throw new Error(`GROUP_EXPANSION_SLICE_SCOPE_VIOLATION:${id}`);
+          }
         }
 
         const saved = await savePremiumProbePack(workspace, {
@@ -3534,6 +3572,11 @@ BUDGET
           requirementVersion: durableTask.requirementVersion || 1,
         });
         const planHierarchy = await persistPlanHierarchy(workspace, durableTask, saved);
+        if(mode==="root"&&planHierarchy.groups.some(group=>group.status==="READY"))throw new Error("PROGRESSIVE_ROOT_PREMATURE_READY: root-only planning must leave groups PLANNING/BLOCKED until expanded.");
+        if(mode==="group_expand"){
+          const expanded=planHierarchy.groups.find(group=>group.groupId===targetGroupId);
+          if(!expanded||expanded.status!=="READY"||expanded.implementationReady!==true)throw new Error(`GROUP_EXPANSION_NOT_READY:${targetGroupId}:${expanded?.blockers?.join(",")||expanded?.status||"missing"}`);
+        }
 
         await upsertWorker(workspace, {
           sessionId,
@@ -3556,7 +3599,7 @@ BUDGET
         const externalEvidenceCount = plan.externalEvidence?.length || 0;
         const readyPlanGroupCount = planHierarchy.groups.filter(group => group.status === "READY").length;
         const blockOnExternalEvidence = plan.decision === "external_evidence_required" && !readyPlanGroupCount;
-        const blockOnNoReadyGroups = plan.slices.length > 0 && !readyPlanGroupCount;
+        const blockOnNoReadyGroups = plan.decision!=="progressive_root" && plan.slices.length > 0 && !readyPlanGroupCount;
         await updateTask({
           workspace,
           id: taskId,
@@ -3573,7 +3616,7 @@ BUDGET
         });
         await saveRun(workspace, {
           runId,
-          kind: "worker.premium_probe", requirementVersion:durableTask.requirementVersion||1, plannerEnvelope:envelope, planningEpoch, checkpointStartProgress:checkpointProgress(priorCheckpoint),
+          kind: "worker.premium_probe", requirementVersion:durableTask.requirementVersion||1, plannerEnvelope:envelope, planningEpoch, checkpointStartProgress:checkpointProgress(priorCheckpoint), targetGroupId:targetGroupId??null,
           plannerAbortWatchCredits:envelope.plannerAbortWatchCredits, plannerOvershootCredits:Math.max(0,telemetry.usage.aiCredits-envelope.plannerAbortWatchCredits),
           taskId,
           sessionId,
@@ -3597,7 +3640,9 @@ BUDGET
           finishedAt: new Date().toISOString(),
         });
 
-        const guidance = plan.openDecisions.length
+        const guidance = plan.decision==="progressive_root"
+          ? `Progressive PLAN root is durable with ${planHierarchy.groups.length} group(s). Expand one unblocked PLANNING group on demand with mode=group_expand, priorPlanId='${saved.id}', targetGroupId=<group>; do not discover every group up front. Independent groups may be expanded while another READY group is being implemented/validated.`
+          : plan.openDecisions.length
           ? readyPlanGroupCount
             ? `Plan has ${plan.openDecisions.length} scoped open decision(s). Only the ${readyPlanGroupCount} READY PLAN_GROUP(s) may start, using their exact planSliceKey and dependency gates. Materialize/present decisions for blocked groups; resolve them and delta-plan before those groups.`
             : `Plan has ${plan.openDecisions.length} open decision(s). Call materialize_plan_decisions(planId='${saved.id}'), present ALL decisions to the user (batch when sensible), resolve each, then run spawn_premium_probe(mode='delta', priorPlanId='${saved.id}') before implementation.`
@@ -3621,6 +3666,7 @@ BUDGET
           profile: "premium_probe",
           model: profile.model,
           planningMode: mode,
+          targetGroupId: targetGroupId ?? null,
           aiCredits: telemetry.usage.aiCredits,
           targetAiCredits,
           plannerAbortWatchCredits: envelope.plannerAbortWatchCredits,
@@ -4032,6 +4078,9 @@ BUDGET
         }
       }
 
+      if (currentPlan && currentPlanDecision === "progressive_root") {
+        throw new Error(`PLAN_GROUP_EXPANSION_REQUIRED:${currentPlan.id}; root-only hierarchy is durable but no group is executable yet. Expand one PLANNING group before implementation.`);
+      }
       if (currentPlan && currentPlanDecision === "stop") {
         throw new Error(`PLAN ${currentPlan.id} says stop; no implementation lane is justified.`);
       }
