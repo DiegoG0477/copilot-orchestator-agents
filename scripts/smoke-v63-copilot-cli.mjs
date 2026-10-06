@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import os from 'node:os';
+import path from 'node:path';
+import { beginSupervisorTurn } from '../dist/turns.js';
+
+const root = path.resolve('.');
+async function fixture(run) {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'copilot-cli-integration-'));
+  try { return await run(dir); } finally { await rm(dir, { recursive: true, force: true }); }
+}
+
+test('Copilot CLI is an official client and reuses request IDs idempotently', () => fixture(async dir => {
+  const projectContext = { repo: path.join(dir, 'repo'), workspace: path.join(dir, 'workspace'), executionMode: 'REPO_ENGINEERING' };
+  await assert.rejects(beginSupervisorTurn(projectContext, { client: 'copilot-cli' }), /requestId/);
+  const first = await beginSupervisorTurn(projectContext, { client: 'copilot-cli', requestId: 'message-1' });
+  const retry = await beginSupervisorTurn(projectContext, { client: 'copilot-cli', requestId: 'message-1' });
+  assert.equal(first.markerId, retry.markerId);
+  assert.equal(retry.reused, true);
+}));
+
+test('Copilot CLI configuration merges safely and limits MCP tools to supervisor facade', () => fixture(async dir => {
+  const home = path.join(dir, '.copilot');
+  const configPath = path.join(home, 'mcp-config.json');
+  const initial = { customSetting: true, mcpServers: { existing: { type: 'local', command: 'existing-server' } } };
+  await mkdir(home, { recursive: true });
+  await writeFile(configPath, `${JSON.stringify(initial)}\n`);
+  const result = spawnSync(process.execPath, ['scripts/configure-copilot-cli.mjs'], {
+    cwd: root,
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      ORCHESTRATOR_COPILOT_HOME: home,
+      ORCHESTRATOR_COPILOT_MCP_BIN: path.join(dir, 'bin', 'copilot-workers-mcp'),
+      ORCHESTRATOR_SPRINTS_ROOT: path.join(dir, 'sprints'),
+      ORCHESTRATOR_MODELS_CONFIG: path.join(dir, 'models.json'),
+    },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const config = JSON.parse(await readFile(configPath, 'utf8'));
+  assert.equal(config.customSetting, true);
+  assert.deepEqual(config.mcpServers.existing, initial.mcpServers.existing);
+  const server = config.mcpServers['copilot-workers'];
+  assert.equal(server.type, 'local');
+  assert.equal(server.command, path.join(dir, 'bin', 'copilot-workers-mcp'));
+  assert.equal(server.env.ORCHESTRATOR_API_SURFACE, 'supervisor');
+  assert.deepEqual(server.tools, ['work_begin', 'work_investigate', 'work_implement', 'work_wait', 'work_validate', 'work_publish', 'work_decide', 'work_git', 'work_status', 'work_usage']);
+  const agent = await readFile(path.join(home, 'agents', 'copilot-orchestrator.agent.md'), 'utf8');
+  assert.match(agent, /client="copilot-cli"/);
+  assert.match(agent, /copilot-workers\/work_begin/);
+}));
+
+test('Invalid Copilot CLI config is left untouched', () => fixture(async dir => {
+  const home = path.join(dir, '.copilot');
+  const configPath = path.join(home, 'mcp-config.json');
+  await mkdir(home, { recursive: true });
+  await writeFile(configPath, '{invalid json');
+  const result = spawnSync(process.execPath, ['scripts/configure-copilot-cli.mjs'], {
+    cwd: root,
+    encoding: 'utf8',
+    env: { ...process.env, ORCHESTRATOR_COPILOT_HOME: home },
+  });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /not modified/);
+  assert.equal(await readFile(configPath, 'utf8'), '{invalid json');
+}));

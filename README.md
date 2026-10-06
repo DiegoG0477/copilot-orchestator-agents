@@ -597,6 +597,7 @@ The control-plane MCP now exposes 22 tools; CodeGraph is exposed separately as a
 - `copilot-orchestrator configure-models`, `doctor`, and `models` commands.
 - Antigravity global MCP, supervisor agent, `/orchestrate` skill, and scoped MCP permission rule.
 - Codex `orchestrator` profile, `$orchestrate` skill, and `codex-orchestrator` launcher.
+- GitHub Copilot CLI global MCP configuration and restricted `copilot-orchestrator` agent.
 - Persistent sprint state and worker sessions from V2.1 remain intact.
 
 ## Requirements
@@ -633,6 +634,7 @@ and creates:
 ~/.local/bin/copilot-orchestrator
 ~/.local/bin/codex-orchestrator
 ~/.local/bin/agy-orchestrator
+~/.local/bin/copilot-cli-orchestrator
 ```
 
 If GitHub Copilot is not authenticated yet:
@@ -649,6 +651,8 @@ copilot-orchestrator doctor
 ```
 
 The installer does not need your model IDs hard-coded. It asks the Copilot SDK for the model IDs actually exposed to your account.
+
+For GitHub Copilot CLI, use `copilot-cli-orchestrator` or run `copilot --agent copilot-orchestrator` from the target repository. The installer merges the `copilot-workers` server into `~/.copilot/mcp-config.json` and installs a user-level agent restricted to the ten `work_*` tools. The CLI must trust the active repository; project-level MCP configuration can override the user-level server. See [integrations/copilot-cli/SKILL.md](integrations/copilot-cli/SKILL.md).
 
 ## Model profiles
 
