@@ -184,6 +184,11 @@ test('actual MCP facade lists ten tools and preserves task, turn and Git gates w
   const wrong=await call('work_decide',{...input,client:'other',action:'reconcile',parameters:{}});assert(!wrong.isError,wrong.content?.[0]?.text);const wrongRepair=decoded(wrong);assert.equal(wrongRepair.reason,'work_context_invalid');assert.equal(wrongRepair.next.tool,'work_begin');
   const requested=await call('work_decide',{...input,action:'request',parameters:{impact:'scope',category:'scope',question:'Choose fixture behavior',options:['A','B']}});assert(!requested.isError,requested.content?.[0]?.text);const requestDecisionResult=decoded(requested);assert(requestDecisionResult.id);
   const resolved=await call('work_decide',{...input,action:'resolve',parameters:{decisionId:requestDecisionResult.id,answer:'A',resolutionCode:'fixture',freshUserReply:true}});assert(!resolved.isError,resolved.content?.[0]?.text);
+  const freshRequested=await call('work_decide',{...input,action:'request',parameters:{category:'scope',question:'Choose fresh fixture behavior',options:['A','B'],requiresFreshUserReply:true}});assert(!freshRequested.isError,freshRequested.content?.[0]?.text);const freshDecision=decoded(freshRequested);assert(freshDecision.id);
+  const sameTurnFresh=decoded(await call('work_decide',{...input,action:'resolve',parameters:{decisionId:freshDecision.id,answer:'A',freshUserReply:true}}));assert.equal(sameTurnFresh.blocked,true);assert.equal(sameTurnFresh.reason,'fresh_user_reply_required');assert.equal(sameTurnFresh.next.awaitUser,true);
+  const nextUserTurn=decoded(await call('work_begin',{...begin}));assert.equal(nextUserTurn.taskId,work.taskId);assert.notEqual(nextUserTurn.workContext.requestId,input.requestId);
+  const freshResolved=await call('work_decide',{...nextUserTurn.workContext,action:'resolve',parameters:{decisionId:freshDecision.id,answer:'A',freshUserReply:true}});assert(!freshResolved.isError,freshResolved.content?.[0]?.text);
+  const inputAfterFresh={...nextUserTurn.workContext};
   const before=(await listRuns(workspace)).filter(r=>r.kind==='supervisor.turn').length;
   assert(!(await call('work_status',{workspace,taskId:work.taskId})).isError);
   assert(!(await call('work_wait',{workspace,taskId:work.taskId,timeoutSeconds:1})).isError);
