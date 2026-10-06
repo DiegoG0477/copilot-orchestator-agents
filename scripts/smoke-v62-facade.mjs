@@ -125,17 +125,19 @@ test('actual MCP facade lists ten tools and preserves task, turn and Git gates w
   assert.equal((await facadeAuthority(input)).task.id,work.taskId);
   assert.equal((await call('work_publish',input)).isError,true);
   const push=await call('work_git',{...input,action:'push',parameters:{remote:'origin',branch:'master',expectedCommit:'abcd'}});assert.equal(push.isError,true);assert(!push.content[0].text.includes('NO_SDK_ALLOWED'));
-  const wrong=await call('work_decide',{...input,client:'other',action:'reconcile',parameters:{}});assert.equal(wrong.isError,true);
+  const wrong=await call('work_decide',{...input,client:'other',action:'reconcile',parameters:{}});assert(!wrong.isError,wrong.content?.[0]?.text);const wrongRepair=decoded(wrong);assert.equal(wrongRepair.reason,'work_context_invalid');assert.equal(wrongRepair.next.tool,'work_begin');
   const requested=await call('work_decide',{...input,action:'request',parameters:{impact:'scope',category:'scope',question:'Choose fixture behavior',options:['A','B']}});assert(!requested.isError,requested.content?.[0]?.text);const requestDecisionResult=decoded(requested);assert(requestDecisionResult.id);
   const resolved=await call('work_decide',{...input,action:'resolve',parameters:{decisionId:requestDecisionResult.id,answer:'A',resolutionCode:'fixture',freshUserReply:true}});assert(!resolved.isError,resolved.content?.[0]?.text);
   const before=(await listRuns(workspace)).filter(r=>r.kind==='supervisor.turn').length;
   assert(!(await call('work_status',{workspace,taskId:work.taskId})).isError);
   assert(!(await call('work_wait',{workspace,taskId:work.taskId,timeoutSeconds:1})).isError);
   assert.equal((await listRuns(workspace)).filter(r=>r.kind==='supervisor.turn').length,before);
+  for(const name of ['work_status','work_wait']){const missingTask=decoded(await call(name,{workspace,taskId:'ORCH-does-not-exist'}));assert.equal(missingTask.reason,'work_context_invalid');assert.equal(missingTask.next.tool,'work_begin');}
+  const missingTaskUsage=decoded(await call('work_usage',{workspace,taskId:'ORCH-does-not-exist',kind:'task'}));assert.equal(missingTaskUsage.reason,'work_context_invalid');assert.equal(missingTaskUsage.next.tool,'work_begin');
   const hinted=decoded(await call('work_begin',{...begin,requestId:'host-message-2'}));assert.equal(hinted.taskId,work.taskId);assert.match(hinted.workContext.requestId,/^facade-msg-/);assert.notEqual(hinted.workContext.requestId,'host-message-2');assert.equal(hinted.requestIdSource,'legacy_hint_ignored');assert.equal(hinted.requestIdRebased,true);
   const repeatedHint=decoded(await call('work_begin',{...begin,requestId:'host-message-2'}));assert.equal(repeatedHint.taskId,work.taskId);assert.match(repeatedHint.workContext.requestId,/^facade-msg-/);assert.notEqual(repeatedHint.workContext.requestId,hinted.workContext.requestId);assert.equal(repeatedHint.requestIdSource,'legacy_hint_ignored');
-  assert.equal((await call('work_decide',{...input,action:'reconcile'})).isError,true);
-  const current={...repeatedHint.workContext};assert(!(await call('work_decide',{...current,action:'reconcile'})).isError);
+  const staleDecision=await call('work_decide',{...input,action:'reconcile',parameters:{}});assert(!staleDecision.isError,staleDecision.content?.[0]?.text);const staleDecisionRepair=decoded(staleDecision);assert.equal(staleDecisionRepair.reason,'work_context_invalid');assert.equal(staleDecisionRepair.next.tool,'work_begin');
+  const current={...repeatedHint.workContext};assert(!(await call('work_decide',{...current,action:'reconcile',parameters:{}})).isError);
   const reusableEvidence=await saveEvidencePack(workspace,{taskId:work.taskId,sessionId:'scout-current-message',model:'fixture',profile:'scout',content:'Current durable evidence',recommendedAction:'default'});
   await (await import('../dist/state.js')).saveRun(workspace,{runId:'facade-scout-current',kind:'supervisor.facade.call',tool:'work_investigate',taskId:work.taskId,client:'codex',requestId:current.requestId,success:true,createdAt:new Date().toISOString()});
   const scoutRunsBefore=(await listRuns(workspace)).filter(r=>r.kind==='worker.scout').length;
