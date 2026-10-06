@@ -233,3 +233,87 @@ export function materializeLegacyPlanView(planPack: any, hierarchy: any) {
   const slices = hierarchy.root.groupIds.flatMap((id: string) => (byId.get(id) as any)?.slices ?? []);
   return { ...planPack.plan, slices, hierarchyRootArtifactId: hierarchy.rootArtifactId };
 }
+
+
+export type ProgressiveGroupExpansion = {
+  groupId:string;
+  goal:string;
+  slices:PlanSlice[];
+  blockingDecisionKeys?:string[];
+  blockingEvidenceKeys?:string[];
+};
+
+export async function persistProgressivePlanRoot(workspace:string|undefined,task:any,checkpoint:any,sessionId:string) {
+  if(!task||Number(task.requirementVersion||1)!==Number(checkpoint.requirementVersion||checkpoint.metadata?.requirementVersion||1))throw new Error("PROGRESSIVE_ROOT_STALE_REQUIREMENTS");
+  const groups=(checkpoint.groups??checkpoint.payload?.groups??[]).map((group:any)=>({
+    id:String(group.key),goal:String(group.summary),criterionIndexes:(group.criterionIndexes??[]).map(Number),requirementIds:unique(group.requirementIds??[]),
+    dependencies:unique(group.dependencies??[]),sliceKeys:[],status:"PLANNING",implementationReady:false,
+  }));
+  validateGroupGraph(groups.map((group:any)=>({id:group.id,goal:group.goal,criterionIndexes:group.criterionIndexes,requirementIds:group.requirementIds,sliceKeys:[],dependencies:group.dependencies})));
+  const count=task.acceptanceCriteria?.length||task.requirementItems?.length||0;
+  const covered=[...new Set(groups.flatMap((group:any)=>group.criterionIndexes))].sort((a:any,b:any)=>a-b);
+  if(covered.some((index:any)=>!Number.isInteger(index)||index<1||index>count))throw new Error("PROGRESSIVE_ROOT_INVALID_COVERAGE");
+  const remaining=Array.from({length:count},(_,i)=>i+1).filter(index=>!covered.includes(index));
+  const payload={
+    role:"planner",progressive:true,planningState:remaining.length?"DRAFT":"ROOT_READY",objective:String(task.goal),implementationStrategy:"progressive_on_demand",
+    progressivePlanId:`PROGRESSIVE-${task.id}-v${task.requirementVersion||1}`,sourceCheckpointId:checkpoint.artifactId??null,sourcePackId:checkpoint.sourcePackId??null,
+    groupIds:groups.map((group:any)=>group.id),groups,dependencyDAG:groups.map((group:any)=>({groupId:group.id,dependsOn:group.dependencies})),
+    status:remaining.length?"PLANNING":"READY",coveredCriterionIndexes:covered,remainingCriterionIndexes:remaining,requirementVersion:task.requirementVersion||1,
+    implementationReady:false,expandedGroupIds:[],validatedGroupIds:[],
+  };
+  const record=await saveArtifact(workspace,"PLAN_ROOT",payload,{taskId:task.id,sessionId,planId:payload.progressivePlanId,requirementVersion:task.requirementVersion||1,progressive:true});
+  return {...payload,artifactId:record.artifactId};
+}
+
+export async function loadProgressivePlanRoot(workspace:string|undefined,taskId:string,rootArtifactId?:string|null,requirementVersion?:number) {
+  if(rootArtifactId){
+    const artifact=await loadArtifact(workspace,rootArtifactId);
+    if(artifact.kind!=="PLAN_ROOT"||artifact.metadata.taskId!==taskId||artifact.payload.progressive!==true)throw new Error("PROGRESSIVE_ROOT_INVALID");
+    if(requirementVersion!=null&&Number(artifact.metadata.requirementVersion)!==Number(requirementVersion))throw new Error("PROGRESSIVE_ROOT_STALE_REQUIREMENTS");
+    return {artifactId:artifact.artifactId,...artifact.payload};
+  }
+  const roots=await listArtifactMetadata(workspace,"PLAN_ROOT",taskId);
+  const current=roots.filter(item=>item.metadata.progressive===true&&(requirementVersion==null||Number(item.metadata.requirementVersion)===Number(requirementVersion))).at(-1);
+  if(!current)return null;
+  const artifact=await loadArtifact(workspace,current.artifactId);return {artifactId:artifact.artifactId,...artifact.payload};
+}
+
+export async function expandProgressivePlanGroup(workspace:string|undefined,task:any,rootArtifactId:string,expansion:ProgressiveGroupExpansion,sessionId:string) {
+  const root=await loadProgressivePlanRoot(workspace,task.id,rootArtifactId,task.requirementVersion||1);if(!root)throw new Error("PROGRESSIVE_ROOT_MISSING");
+  const spec=root.groups.find((group:any)=>group.id===expansion.groupId);if(!spec)throw new Error(`PROGRESSIVE_GROUP_UNKNOWN:${expansion.groupId}`);
+  if(["READY","VALIDATED"].includes(spec.status))return {reused:true,root,group:spec};
+  const slices=expansion.slices??[];
+  if(!slices.length)throw new Error("PROGRESSIVE_GROUP_EMPTY");
+  const keys=unique(slices.map(slice=>slice.key));if(keys.length!==slices.length)throw new Error("PROGRESSIVE_GROUP_DUPLICATE_SLICE");
+  const incomplete=slices.filter(slice=>!slice.allowedPaths?.length||!slice.targetSymbols?.length||!slice.acceptanceCriteria?.length||!slice.doNotChange?.length);
+  if(incomplete.length)throw new Error(`PROGRESSIVE_GROUP_INCOMPLETE_SLICE:${incomplete.map(slice=>slice.key).join(",")}`);
+  const blockers=[...(expansion.blockingDecisionKeys??[]).map(key=>`decision:${key}`),...(expansion.blockingEvidenceKeys??[]).map(key=>`external_evidence:${key}`)];
+  const payload={role:"planner",progressive:true,progressivePlanId:root.progressivePlanId,planRootArtifactId:root.artifactId,groupId:spec.id,goal:expansion.goal||spec.goal,
+    status:blockers.length?"BLOCKED":"READY",requirementIds:spec.requirementIds??[],criterionIndexes:spec.criterionIndexes??[],dependencies:spec.dependencies??[],
+    sliceKeys:keys,slices,allowedPaths:unique(slices.flatMap(slice=>slice.allowedPaths??[])),targetSymbols:unique(slices.flatMap(slice=>slice.targetSymbols??[])),
+    invariants:unique(slices.flatMap(slice=>slice.doNotChange??[])),blockers,implementationReady:blockers.length===0};
+  const groupRecord=await saveArtifact(workspace,"PLAN_GROUP",payload,{taskId:task.id,sessionId,planId:root.progressivePlanId,requirementVersion:task.requirementVersion||1,groupId:spec.id,progressive:true,rootArtifactId:root.artifactId});
+  const groups=root.groups.map((group:any)=>group.id===spec.id?{...group,status:payload.status,implementationReady:payload.implementationReady,sliceKeys:keys,artifactId:groupRecord.artifactId}:group);
+  const rootPayload={...root,artifactId:undefined,groups,expandedGroupIds:unique([...root.expandedGroupIds,spec.id]),implementationReady:groups.some((group:any)=>group.status==="READY"),status:groups.some((group:any)=>group.status==="READY")?"READY":root.status,supersedesRootArtifactId:root.artifactId};
+  const nextRoot=await saveArtifact(workspace,"PLAN_ROOT",rootPayload,{taskId:task.id,sessionId,planId:root.progressivePlanId,requirementVersion:task.requirementVersion||1,progressive:true});
+  return {reused:false,root:{...rootPayload,artifactId:nextRoot.artifactId},group:{...payload,artifactId:groupRecord.artifactId}};
+}
+
+export function assertProgressiveGroupImplementable(root:any,groupId:string) {
+  const group=root?.groups?.find((item:any)=>item.id===groupId);if(!group)throw new Error(`PROGRESSIVE_GROUP_UNKNOWN:${groupId}`);
+  if(group.status!=="READY"||group.implementationReady!==true)throw new Error(`PROGRESSIVE_GROUP_NOT_READY:${groupId}:${group.status}`);
+  for(const dependencyId of group.dependencies??[]){
+    const dependency=root.groups.find((item:any)=>item.id===dependencyId);
+    if(!dependency||dependency.status!=="VALIDATED")throw new Error(`PROGRESSIVE_GROUP_DEPENDENCY_INCOMPLETE:${dependencyId}`);
+  }
+  return group;
+}
+
+export async function markProgressiveGroupValidated(workspace:string|undefined,task:any,rootArtifactId:string,groupId:string,validationPackId:string) {
+  const root=await loadProgressivePlanRoot(workspace,task.id,rootArtifactId,task.requirementVersion||1);if(!root)throw new Error("PROGRESSIVE_ROOT_MISSING");
+  const group=root.groups.find((item:any)=>item.id===groupId);if(!group)throw new Error(`PROGRESSIVE_GROUP_UNKNOWN:${groupId}`);
+  const groups=root.groups.map((item:any)=>item.id===groupId?{...item,status:"VALIDATED",implementationReady:false,validationPackId}:item);
+  const rootPayload={...root,artifactId:undefined,groups,validatedGroupIds:unique([...root.validatedGroupIds,groupId]),status:groups.every((item:any)=>item.status==="VALIDATED")?"COMPLETED":groups.some((item:any)=>item.status==="READY")?"READY":"PLANNING",implementationReady:groups.some((item:any)=>item.status==="READY"),supersedesRootArtifactId:root.artifactId};
+  const record=await saveArtifact(workspace,"PLAN_ROOT",rootPayload,{taskId:task.id,planId:root.progressivePlanId,requirementVersion:task.requirementVersion||1,progressive:true});
+  return {...rootPayload,artifactId:record.artifactId};
+}
