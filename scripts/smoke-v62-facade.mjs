@@ -50,7 +50,9 @@ test('Cheap governor grants exactly one control-plane Validator pass',()=>{
   {taskId:'T',kind:'worker.continue',role:'implementation',cheapGovernorTriggered:true,finishedAt:'2026-10-06T00:00:02.000Z'},
  ];
  assert.equal(cheapGovernorValidationRequired(runs,'T'),true);
- const validated=[...runs,{taskId:'T',kind:'worker.validator',role:'validator',finishedAt:'2026-10-06T00:00:03.000Z'}];
+ const failedValidation=[...runs,{taskId:'T',kind:'worker.validator',role:'validator',error:'transport',finishedAt:'2026-10-06T00:00:03.000Z'}];
+ assert.equal(cheapGovernorValidationRequired(failedValidation,'T'),true);
+ const validated=[...failedValidation,{taskId:'T',kind:'worker.validator',role:'validator',finishedAt:'2026-10-06T00:00:03.500Z'}];
  assert.equal(cheapGovernorValidationRequired(validated,'T'),false);
  const newGovernor=[...validated,{taskId:'T',kind:'worker.rollover',role:'implementation',cheapGovernorTriggered:true,finishedAt:'2026-10-06T00:00:04.000Z'}];
  assert.equal(cheapGovernorValidationRequired(newGovernor,'T'),true);
