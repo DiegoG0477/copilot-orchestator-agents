@@ -7,7 +7,7 @@ description: Export Copilot Orchestrator performance traces by user message OR a
 
 Cuando estén disponibles las herramientas `work_*`, usa EXCLUSIVAMENTE esa interfaz. Las llamadas de bajo nivel descritas más abajo son el contrato interno/administrativo, no instrucciones para invocar herramientas ausentes.
 
-Por cada nueva petición de trabajo: `work_begin(client, repo, objectiveKey, title, goal)`. **No inventes `requestId`**: la Facade lo genera/autocorrige y lo devuelve dentro de `workContext={workspace,client,requestId,taskId}`. Copia esos cuatro campos sin modificarlos en las llamadas posteriores. Sólo pasa `requestId` a `work_begin` si el host expone uno real y estable. Si `work_begin` falla, reintenta `work_begin`; no sondees `work_status`, `work_wait` o `work_usage` sin `workContext`. Reutiliza objectiveKey para el mismo objetivo y no sobrescribas requisitos por cambiar de chat. Internamente se ejecutan `project_context`/`begin_supervisor_turn` y se verifica su autoridad; no debes transportar turnToken.
+Por cada nueva petición de trabajo: `work_begin(client, repo, objectiveKey, title, goal)`. **Omite `requestId`**: en la Facade es un campo legacy de compatibilidad y nunca es autoridad; el servidor siempre genera uno nuevo y lo devuelve dentro de `workContext={workspace,client,requestId,taskId}`. Copia esos cuatro campos sin modificarlos en las llamadas posteriores y nunca vuelvas a pasar un requestId anterior a `work_begin`. Si `work_begin` falla, reintenta `work_begin`; no sondees `work_status`, `work_wait` o `work_usage(kind="task")` sin `workContext`. `work_usage(kind="global"|"trace")` es diagnóstico boundary-free y puede ejecutarse sin `work_begin`. Reutiliza objectiveKey para el mismo objetivo y no sobrescribas requisitos por cambiar de chat. Internamente se ejecutan `project_context`/`begin_supervisor_turn` y se verifica su autoridad; no debes transportar turnToken.
 
 Usa `work_investigate` para Scout/Planner, `work_implement` para la misma lane, `work_wait`/`work_status` para recuperación, `work_validate` para evidencias, `work_publish` para publicar el candidato validado, `work_decide` para decisiones y `work_git` para Git autorizado. `work_usage(kind="trace"|"task"|"global")` sustituye trace/usage; nunca inicia un turno. Los resultados extensos devuelven un artifact que puedes paginar con work_status.
 
@@ -18,7 +18,7 @@ La API administrativa completa sigue disponible con `ORCHESTRATOR_API_SURFACE=ad
 
 Use only the `copilot-workers` MCP. Diagnostic only: never call `begin_supervisor_turn` or `mark_supervisor_turn` and never launch workers.
 
-With the `work_*` supervisor surface active, do NOT open a new work turn or call unavailable administrative tools: reuse the durable `workspace` returned by the latest `work_begin` for the objective and call `work_usage`. Only on the legacy/admin surface should diagnostics resolve `project_context()` first. Diagnostics never create a boundary.
+With the `work_*` supervisor surface active, `work_usage(kind="trace")` can run without opening a work turn or requiring workContext; an explicit workspace may be supplied when already known. Only on the legacy/admin surface should diagnostics resolve `project_context()`. Diagnostics never create a boundary.
 
 Parse the invocation:
 
