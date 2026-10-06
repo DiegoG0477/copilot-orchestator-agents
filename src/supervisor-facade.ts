@@ -70,6 +70,10 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     if(missingContext.length){
       return text({blocked:true,reason:'work_context_required',tool:name,missing:missingContext,next:{tool:'work_begin'},guidance:'This call has no valid workContext yet. Call work_begin once for the current user request, then copy the server-issued workspace/client/requestId/taskId unchanged. Do not probe work_status/work_usage/work_wait before work_begin succeeds.'});
     }
+    const missingArguments=Object.entries(input??{}).filter(([,value])=>typeof value==='string'&&value.startsWith('__WORK_ARGUMENT_MISSING_')).map(([key])=>key);
+    if(missingArguments.length){
+      return text({blocked:true,reason:'work_arguments_required',tool:name,missing:missingArguments,next:{tool:name},guidance:'Retry this same facade tool once with the missing semantic arguments. Do not probe internal tools or schemas.'});
+    }
     let workspace=typeof input?.workspace==='string'&&input.workspace?input.workspace:null;
     try{
       const result=await handler(input,extra);
@@ -87,6 +91,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
   const work={workspace:contextRequired('workspace'),client:contextRequired('client'),requestId:contextRequired('requestId'),taskId:contextRequired('taskId')};
   const read={workspace:contextRequired('workspace'),taskId:contextRequired('taskId')};
   const beginRequired=(field:string)=>z.string().min(1).catch(`__WORK_BEGIN_MISSING_${field}__`).describe(`REQUIRED work_begin string: ${field}`);
+  const argumentRequired=(field:string)=>z.string().min(1).catch(`__WORK_ARGUMENT_MISSING_${field}__`).describe(`REQUIRED semantic argument: ${field}`);
   const bounded=async(value:any,input:any)=>{
     if(JSON.stringify(value).length<=3200)return text(value);
     const task=input.taskId?await loadTask(input.workspace,input.taskId):null;
@@ -164,7 +169,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     }
     return bounded(result,input);
   });
-  register('work_implement',{description:'Spawn, continue, or recover the single implementation lane. REQUIRED: copy workspace/client/requestId/taskId from work_begin.workContext unchanged. Under Standard, the first lane auto-selects the current Scout implementationProfile (mechanical/cheap/agentic/default/deep). profile=coding_strong is experimental and requires benchmarkReason. Existing lanes always retain their persisted profile. If a persisted worker is stale after MCP restart, this facade reconciles and resumes/replaces that SAME lane internally.',inputSchema:z.object({...work,instruction:z.string().min(1),profile:z.enum(['mechanical','cheap','agentic','coding_strong','default','deep']).optional(),benchmarkReason:z.string().min(1).optional(),parameters:z.record(z.string(),z.unknown()).default({})})},async(input,extra)=>{
+  register('work_implement',{description:'Spawn, continue, or recover the single implementation lane. REQUIRED: copy workspace/client/requestId/taskId from work_begin.workContext unchanged. Under Standard, the first lane auto-selects the current Scout implementationProfile (mechanical/cheap/agentic/default/deep). profile=coding_strong is experimental and requires benchmarkReason. Existing lanes always retain their persisted profile. If a persisted worker is stale after MCP restart, this facade reconciles and resumes/replaces that SAME lane internally.',inputSchema:z.object({...work,instruction:argumentRequired('instruction'),profile:z.enum(['mechanical','cheap','agentic','coding_strong','default','deep']).optional(),benchmarkReason:z.string().min(1).optional(),parameters:z.record(z.string(),z.unknown()).default({})})},async(input,extra)=>{
     const {task}=await facadeAuthority(input);
     const workers=(await listWorkers(input.workspace)).filter(w=>w.taskId===input.taskId&&w.role==='implementation');
     const latest=workers.sort((a,b)=>String(a.updatedAt).localeCompare(String(b.updatedAt))).at(-1);
@@ -205,7 +210,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     if(status?.staleRunning===true)return bounded({...status,recoveryRequired:true,next:{tool:'work_implement',taskId:task.id},guidance:'The persisted worker belongs to an older MCP instance. Do not wait or call internal continue_worker; call work_implement with the focused continuation instruction and it will reconcile/recover the same lane.'},input);
     return bounded(unpack(await dispatch('wait_worker',{workspace:input.workspace,sessionId,timeoutSeconds:input.timeoutSeconds},extra)),input);
   });
-  register('work_validate',{description:'Validate the current candidate through the bounded Validator. REQUIRED: copy workspace/client/requestId/taskId from work_begin.workContext unchanged. The facade hydrates the durable objectiveKey automatically; callers must not reconstruct it. Physical mode requires an explicitly authorized device profile.',inputSchema:z.object({...work,instruction:z.string().min(1),mode:z.enum(['source','physical']).default('source'),parameters:z.record(z.string(),z.unknown()).default({})})},async(input,extra)=>{
+  register('work_validate',{description:'Validate the current candidate through the bounded Validator. REQUIRED: copy workspace/client/requestId/taskId from work_begin.workContext unchanged. The facade hydrates the durable objectiveKey automatically; callers must not reconstruct it. Physical mode requires an explicitly authorized device profile.',inputSchema:z.object({...work,instruction:argumentRequired('instruction'),mode:z.enum(['source','physical']).default('source'),parameters:z.record(z.string(),z.unknown()).default({})})},async(input,extra)=>{
     const {task}=await facadeAuthority(input);
     return bounded(await invoke(input.mode==='physical'?'physical_validate':'spawn_validator',input,extra,{...input.parameters,instruction:input.instruction,objectiveKey:task!.objectiveKey}),input);
   });
@@ -239,22 +244,32 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     persistedText:z.string().optional(),resolutionCode:z.string().optional(),
     freshUserReply:z.boolean().default(false),
   });
-  const decisionInput=z.discriminatedUnion('action',[
-    z.object({...work,action:z.literal('request'),parameters:requestParameters}),
-    z.object({...work,action:z.literal('resolve'),parameters:resolveParameters}),
-    z.object({...work,action:z.literal('write_scope'),parameters:z.object({exactPaths:z.array(z.string()).default([]),allowedDirectories:z.array(z.string()).default([]),allowCreate:z.boolean().default(false),allowDelete:z.boolean().default(false)})}),
-    z.object({...work,action:z.literal('execution'),parameters:z.object({decisionId:z.string().optional(),editProduction:z.boolean(),editTests:z.boolean(),runTests:z.boolean(),runBuild:z.boolean(),commit:z.boolean(),outputDirs:z.array(z.string()).max(8).optional(),caches:z.array(z.enum(['maven','gradle','npm','go','cargo'])).max(5).default([]),networkPolicy:z.enum(['none','localhost','unrestricted']).default('none'),registryDownloads:z.boolean().optional(),networkDomains:z.array(z.string()).max(32).optional(),note:z.string().optional()})}),
-    z.object({...work,action:z.literal('validation'),parameters:z.object({decisionId:z.string().optional(),enabled:z.boolean().default(true),maxTaskAiCredits:z.number().min(1).max(100).default(15),capabilities:z.array(z.enum(['readonly','focused_tests','docker_readonly'])).min(1).default(['readonly','focused_tests']),note:z.string().min(1)})}),
-    z.object({...work,action:z.literal('rollover'),parameters:z.object({decisionId:z.string().min(1),maxRollovers:z.number().int().min(1).max(20).default(4),maxTaskAiCredits:z.number().min(1).max(300).default(60),until:z.string().min(1),note:z.string().min(1)})}),
-    z.object({...work,action:z.literal('reconcile'),parameters:z.object({}).default({})}),
-    z.object({...work,action:z.literal('complete_slice'),parameters:z.object({planId:z.string().min(1),sliceKey:z.string().min(1),validationPackId:z.string().min(1)})}),
-    z.object({...work,action:z.literal('finalize'),parameters:z.object({validationId:z.string().optional(),summary:z.string().optional()})}),
-    z.object({...work,action:z.literal('revise'),parameters:z.record(z.string(),z.unknown())}),
-    z.object({...work,action:z.literal('device'),parameters:z.record(z.string(),z.unknown())}),
-  ]);
-  register('work_decide',{description:'Persist a human decision or explicit scope/policy change. This tool is action-discriminated: action=request REQUIRES parameters.category and parameters.question; action=resolve REQUIRES parameters.decisionId and parameters.answer. Do not probe the schema with empty/test calls. Fresh-reply and exact authorization checks remain enforced.',inputSchema:decisionInput},async(input:any,extra)=>bounded(await invoke(decisions[input.action as keyof typeof decisions],input,extra,input.parameters),input));
+  const decisionParameterSchemas={
+    request:requestParameters,
+    resolve:resolveParameters,
+    write_scope:z.object({exactPaths:z.array(z.string()).default([]),allowedDirectories:z.array(z.string()).default([]),allowCreate:z.boolean().default(false),allowDelete:z.boolean().default(false)}),
+    execution:z.object({decisionId:z.string().optional(),editProduction:z.boolean(),editTests:z.boolean(),runTests:z.boolean(),runBuild:z.boolean(),commit:z.boolean(),outputDirs:z.array(z.string()).max(8).optional(),caches:z.array(z.enum(['maven','gradle','npm','go','cargo'])).max(5).default([]),networkPolicy:z.enum(['none','localhost','unrestricted']).default('none'),registryDownloads:z.boolean().optional(),networkDomains:z.array(z.string()).max(32).optional(),note:z.string().optional()}),
+    validation:z.object({decisionId:z.string().optional(),enabled:z.boolean().default(true),maxTaskAiCredits:z.number().min(1).max(100).default(15),capabilities:z.array(z.enum(['readonly','focused_tests','docker_readonly'])).min(1).default(['readonly','focused_tests']),note:z.string().min(1)}),
+    rollover:z.object({decisionId:z.string().min(1),maxRollovers:z.number().int().min(1).max(20).default(4),maxTaskAiCredits:z.number().min(1).max(300).default(60),until:z.string().min(1),note:z.string().min(1)}),
+    reconcile:z.object({}).default({}),
+    complete_slice:z.object({planId:z.string().min(1),sliceKey:z.string().min(1),validationPackId:z.string().min(1)}),
+    finalize:z.object({validationId:z.string().optional(),summary:z.string().optional()}),
+    revise:z.record(z.string(),z.unknown()),
+    device:z.record(z.string(),z.unknown()),
+  } as const;
+  const decisionActions=Object.keys(decisions) as [keyof typeof decisions,...(keyof typeof decisions)[]];
+  const decisionInput=z.object({...work,action:z.enum(decisionActions).catch('__WORK_ARGUMENT_MISSING_action__' as any),parameters:z.record(z.string(),z.unknown()).default({})});
+  register('work_decide',{description:'Persist a human decision or explicit scope/policy change. action is required; parameters are validated inside the facade so incomplete calls return a structured repair instead of transport/schema errors. action=request needs category+question; action=resolve needs decisionId+answer. Fresh-reply and exact authorization checks remain enforced.',inputSchema:decisionInput},async(input:any,extra)=>{
+    const schema=decisionParameterSchemas[input.action as keyof typeof decisionParameterSchemas];
+    const parsed=schema.safeParse(input.parameters);
+    if(!parsed.success){
+      const missing=[...new Set(parsed.error.issues.map((issue:any)=>String(issue.path?.[0]??'parameters')))];
+      return text({blocked:true,reason:'work_arguments_required',tool:'work_decide',action:input.action,missing,issues:parsed.error.issues.map((issue:any)=>({path:issue.path,message:issue.message})).slice(0,8),next:{tool:'work_decide',action:input.action},guidance:'Retry work_decide once with the required parameters for this exact action. Do not probe alternate actions or internal tools.'});
+    }
+    return bounded(await invoke(decisions[input.action as keyof typeof decisions],input,extra,parsed.data),input);
+  });
   const git={branch:'git_create_branch',prepare:'git_prepare_commit',commit:'git_commit_scoped',tag:'git_tag_annotated',push:'git_push_scoped',pull_request:'git_create_pull_request',receipt:'git_release_receipt',bundle:'authorization_bundle',confirm:'confirm_authorization_bundle'} as const;
-  register('work_git',{description:'Run exactly authorized deterministic Git operations. Retains existing fresh-user, expected-HEAD, scoped-path and bundle constraints; never force pushes.',inputSchema:z.object({...work,action:z.enum(Object.keys(git) as [keyof typeof git,...(keyof typeof git)[]]),parameters:z.record(z.string(),z.unknown()).default({})})},async(input,extra)=>bounded(await invoke(git[input.action as keyof typeof git],input,extra,input.parameters),input));
+  register('work_git',{description:'Run exactly authorized deterministic Git operations. Retains existing fresh-user, expected-HEAD, scoped-path and bundle constraints; never force pushes. Missing action is repaired by the facade instead of transport validation.',inputSchema:z.object({...work,action:z.enum(Object.keys(git) as [keyof typeof git,...(keyof typeof git)[]]).catch('__WORK_ARGUMENT_MISSING_action__' as any),parameters:z.record(z.string(),z.unknown()).default({})})},async(input,extra)=>bounded(await invoke(git[input.action as keyof typeof git],input,extra,input.parameters),input));
   register('work_status',{description:'Read task/worker/decision state or a bounded task artifact. Diagnostics never create a turn or model session. Returns an explicit facade next action for live vs stale implementation workers.',inputSchema:z.object({...read,artifactId:z.string().optional(),offset:z.number().int().min(0).default(0),limit:z.number().int().min(1).max(2500).default(2000)})},async(input,extra)=>{
     const task=await loadTask(input.workspace,input.taskId);if(!task)throw new Error('Unknown task');
     if(input.artifactId)return text(await artifactRead(input.workspace,input.artifactId,{taskId:input.taskId,offset:input.offset,limit:input.limit}));
