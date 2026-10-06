@@ -91,6 +91,8 @@ Rules:
 - When a lower-authority source conflicts with a higher-authority source, record it as stale/supporting evidence, not as a new user_decision.
 - user_decision is only for a material ambiguity that remains AFTER applying this hierarchy.
 - If the user says "I want X" or gives exact endpoint/schema/commit conventions, treat X as authoritative for this objective unless it conflicts with a safety constraint or another equally-fresh explicit decision.
+- If the CURRENT user goal explicitly asks to implement/add/change/fix product code, runtime behavior, configuration, installer behavior, or tests, ROUTING_DECISION: writer is valid only when evidence proves the requested implementation is already complete and the sole remaining deliverable is documentation/report/handoff. Existing partial infrastructure is not enough to reclassify an implementation request as writer.
+- Do not recommend another Scout merely because the current route surprises you. A completed EVID pack is durable; only materially missing or contradictory evidence justifies a later delta refresh.
 
 Token discipline:
 - For unknown structure/cross-file flows, use codegraph_explore FIRST only when an index is available. Without an index, use code_search text/AST; do not request indexing or retry graph queries.
