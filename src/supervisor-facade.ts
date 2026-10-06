@@ -92,6 +92,10 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     if(investigateKind==='scout'){
       const priorSuccessfulScoutFacade=(await listRuns(input.workspace)).some(run=>run.kind==='supervisor.facade.call'&&run.tool==='work_investigate'&&run.requestId===input.requestId&&run.taskId===input.taskId&&run.success===true);
       const currentEvidence=await latestCurrentPackForTask(input.workspace,'EVID',task!);
+      const implementationLane=(await listWorkers(input.workspace)).filter(w=>w.taskId===input.taskId&&w.role==='implementation').sort((a,b)=>String(a.updatedAt).localeCompare(String(b.updatedAt))).at(-1);
+      if(implementationLane&&!input.refresh){
+        return bounded({reused:Boolean(currentEvidence),blocked:true,reason:'implementation_lane_exists',taskId:input.taskId,implementationSessionId:implementationLane.sessionId,implementationStatus:implementationLane.status,evidencePackId:currentEvidence?.id??null,recommendedAction:currentEvidence?.recommendedAction??null,summary:String(currentEvidence?.content??'').slice(0,1400),next:{tool:implementationLane.status==='running'?'work_status':'work_implement'},guidance:'An implementation lane already exists for this objective. Do not launch another Scout to inspect/recover implementation internals. Use work_status; if follow-up or recovery is needed, use work_implement on the same lane. Set refresh=true with refreshReason only for an intentional independent read-only review.'},input);
+      }
       if(priorSuccessfulScoutFacade&&currentEvidence&&!input.refresh){
         return bounded({reused:true,reason:'same_message_scout_evidence_reused',taskId:input.taskId,evidencePackId:currentEvidence.id,recommendedAction:currentEvidence.recommendedAction??'unknown',coordinationRisk:currentEvidence.coordinationRisk??null,decisionFallback:currentEvidence.decisionFallback??null,summary:String(currentEvidence.content??'').slice(0,1400),guidance:'This user message already completed a Scout. Reuse EVID instead of paying for another pass. Read the earlier SUPERVISOR_RESULT/work_status artifact for detail, then implement/validate/plan as required. Set refresh=true with refreshReason only if evidence is materially insufficient or contradicted.'},input);
       }
@@ -117,7 +121,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
         plannerParameters=candidate?{mode:'group_expand',priorPlanId:task!.latestPremiumProbePackId,targetGroupId:candidate.groupId}:{mode:'delta',priorPlanId:task!.latestPremiumProbePackId};
       }
     }
-    const parameters={...plannerParameters,...input.parameters,...(investigateKind==='scout'?{mode:scoutMode}:{}),instruction,question:instruction,objectiveKey:task!.objectiveKey};
+    const parameters={...plannerParameters,...input.parameters,...(investigateKind==='scout'?{mode:scoutMode,...(input.refresh&&input.refreshReason?{newLaneReason:input.refreshReason}:{})}:{}),instruction,question:instruction,objectiveKey:task!.objectiveKey};
     let result=await invoke(investigateKind==='planner'?'spawn_premium_probe':'spawn_scout',input,extra,parameters);
     if(investigateKind==='planner'&&result.plannerState==='YIELD'&&result.canResume===true){
       const checkpointId=result.checkpointId;
@@ -126,11 +130,21 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     }
     return bounded(result,input);
   });
-  register('work_implement',{description:'Spawn or continue the existing implementation lane. REQUIRED: copy workspace/client/requestId/taskId from work_begin.workContext unchanged. Preserves all evidence, PLAN, scope, budget and escalation gates; never grants itself a premium route.',inputSchema:z.object({...work,instruction:z.string().min(1),parameters:z.record(z.string(),z.unknown()).default({})})},async(input,extra)=>{
+  register('work_implement',{description:'Spawn, continue, or recover the single implementation lane. REQUIRED: copy workspace/client/requestId/taskId from work_begin.workContext unchanged. If a persisted worker is stale after MCP restart, this facade reconciles and resumes/replaces that SAME lane internally; never call internal continue_worker directly. Preserves evidence, PLAN, scope, budget and escalation gates.',inputSchema:z.object({...work,instruction:z.string().min(1),parameters:z.record(z.string(),z.unknown()).default({})})},async(input,extra)=>{
     const {task}=await facadeAuthority(input);
     const workers=(await listWorkers(input.workspace)).filter(w=>w.taskId===input.taskId&&w.role==='implementation');
     const latest=workers.sort((a,b)=>String(a.updatedAt).localeCompare(String(b.updatedAt))).at(-1);
-    if(latest?.status==='running') return bounded(await dispatch('worker_status',{workspace:input.workspace,taskId:input.taskId,sessionId:latest.sessionId},extra).then(unpack),input);
+    if(latest?.status==='running'){
+      const status=unpack(await dispatch('worker_status',{workspace:input.workspace,taskId:input.taskId,sessionId:latest.sessionId},extra));
+      if(status?.staleRunning===true){
+        const reconciliation=await invoke('state_reconcile',input,extra,{});
+        const recovered=await invoke('continue_worker',input,extra,{...input.parameters,sessionId:latest.sessionId,message:input.instruction});
+        return bounded({recovered:true,recoveredFromSessionId:latest.sessionId,reconciliationArtifactId:reconciliation?.artifactId??null,result:recovered,guidance:'Recovered the stale implementation lane through the facade. Continue using work_implement/work_validate/work_status only; do not call internal continue_worker or spawn a replacement lane.'},input);
+      }
+      if(status?.worker?.status==='running'){
+        return bounded({...status,next:{tool:'work_wait',taskId:input.taskId},guidance:'Implementation is genuinely running in the current MCP instance. Use work_wait/work_status; do not probe internal/admin tools or create another lane.'},input);
+      }
+    }
     try{
       return bounded(await invoke(latest?'continue_worker':'spawn_worker',input,extra,{...input.parameters,...(latest?{sessionId:latest.sessionId,message:input.instruction}:{task:input.instruction,currentUserRequestedImplementation:true}),objectiveKey:task!.objectiveKey}),input);
     }catch(error){
@@ -144,12 +158,18 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       throw error;
     }
   });
-  register('work_wait',{description:'Wait locally for the objective worker; no model, new lane or boundary.',inputSchema:z.object({...read,timeoutSeconds:z.number().int().min(1).max(300).default(60)})},async(input,extra)=>{
+  register('work_wait',{description:'Wait locally for the objective worker; no model, new lane or boundary. If persisted state is stale after restart, return a structured work_implement recovery route instead of polling forever.',inputSchema:z.object({...read,timeoutSeconds:z.number().int().min(1).max(300).default(60)})},async(input,extra)=>{
     const task=await loadTask(input.workspace,input.taskId);if(!task)throw new Error('Unknown task');
-    if(!task.workerSessions?.at(-1))return text({taskId:task.id,status:task.status,worker:null});
-    return bounded(unpack(await dispatch('wait_worker',{workspace:input.workspace,sessionId:task.workerSessions?.at(-1),timeoutSeconds:input.timeoutSeconds},extra)),input);
+    const sessionId=task.workerSessions?.at(-1);
+    if(!sessionId)return text({taskId:task.id,status:task.status,worker:null});
+    const status=unpack(await dispatch('worker_status',{workspace:input.workspace,taskId:task.id,sessionId},extra));
+    if(status?.staleRunning===true)return bounded({...status,recoveryRequired:true,next:{tool:'work_implement',taskId:task.id},guidance:'The persisted worker belongs to an older MCP instance. Do not wait or call internal continue_worker; call work_implement with the focused continuation instruction and it will reconcile/recover the same lane.'},input);
+    return bounded(unpack(await dispatch('wait_worker',{workspace:input.workspace,sessionId,timeoutSeconds:input.timeoutSeconds},extra)),input);
   });
-  register('work_validate',{description:'Validate the current candidate through the bounded Validator. REQUIRED: copy workspace/client/requestId/taskId from work_begin.workContext unchanged. Physical mode requires an explicitly authorized device profile.',inputSchema:z.object({...work,instruction:z.string().min(1),mode:z.enum(['source','physical']).default('source'),parameters:z.record(z.string(),z.unknown()).default({})})},async(input,extra)=>bounded(await invoke(input.mode==='physical'?'physical_validate':'spawn_validator',input,extra,{...input.parameters,instruction:input.instruction}),input));
+  register('work_validate',{description:'Validate the current candidate through the bounded Validator. REQUIRED: copy workspace/client/requestId/taskId from work_begin.workContext unchanged. The facade hydrates the durable objectiveKey automatically; callers must not reconstruct it. Physical mode requires an explicitly authorized device profile.',inputSchema:z.object({...work,instruction:z.string().min(1),mode:z.enum(['source','physical']).default('source'),parameters:z.record(z.string(),z.unknown()).default({})})},async(input,extra)=>{
+    const {task}=await facadeAuthority(input);
+    return bounded(await invoke(input.mode==='physical'?'physical_validate':'spawn_validator',input,extra,{...input.parameters,instruction:input.instruction,objectiveKey:task!.objectiveKey}),input);
+  });
   register('work_publish',{description:'Resolve the latest exact candidate, Validator proof and PatchGraph internally, then apply the existing atomic publication gate. REQUIRED: copy workspace/client/requestId/taskId from work_begin.workContext unchanged. Does not commit, push or merge.',inputSchema:z.object(work)},async(input,extra)=>{
     const {task}=await facadeAuthority(input);
     const candidate=(await listArtifacts(input.workspace,'SHADOW_PATCH',input.taskId)).filter(a=>a.metadata.requirementVersion===(task!.requirementVersion||1)).at(-1);
@@ -196,11 +216,17 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
   register('work_decide',{description:'Persist a human decision or explicit scope/policy change. This tool is action-discriminated: action=request REQUIRES parameters.category and parameters.question; action=resolve REQUIRES parameters.decisionId and parameters.answer. Do not probe the schema with empty/test calls. Fresh-reply and exact authorization checks remain enforced.',inputSchema:decisionInput},async(input:any,extra)=>bounded(await invoke(decisions[input.action as keyof typeof decisions],input,extra,input.parameters),input));
   const git={branch:'git_create_branch',prepare:'git_prepare_commit',commit:'git_commit_scoped',tag:'git_tag_annotated',push:'git_push_scoped',pull_request:'git_create_pull_request',receipt:'git_release_receipt',bundle:'authorization_bundle',confirm:'confirm_authorization_bundle'} as const;
   register('work_git',{description:'Run exactly authorized deterministic Git operations. Retains existing fresh-user, expected-HEAD, scoped-path and bundle constraints; never force pushes.',inputSchema:z.object({...work,action:z.enum(Object.keys(git) as [keyof typeof git,...(keyof typeof git)[]]),parameters:z.record(z.string(),z.unknown()).default({})})},async(input,extra)=>bounded(await invoke(git[input.action as keyof typeof git],input,extra,input.parameters),input));
-  register('work_status',{description:'Read task/worker/decision state or a bounded task artifact. Diagnostics never create a turn or model session.',inputSchema:z.object({...read,artifactId:z.string().optional(),offset:z.number().int().min(0).default(0),limit:z.number().int().min(1).max(2500).default(2000)})},async(input,extra)=>{
+  register('work_status',{description:'Read task/worker/decision state or a bounded task artifact. Diagnostics never create a turn or model session. Returns an explicit facade next action for live vs stale implementation workers.',inputSchema:z.object({...read,artifactId:z.string().optional(),offset:z.number().int().min(0).default(0),limit:z.number().int().min(1).max(2500).default(2000)})},async(input,extra)=>{
     const task=await loadTask(input.workspace,input.taskId);if(!task)throw new Error('Unknown task');
     if(input.artifactId)return text(await artifactRead(input.workspace,input.artifactId,{taskId:input.taskId,offset:input.offset,limit:input.limit}));
     const pendingDecisions=(await loadSprint(input.workspace))?.pendingDecisions?.filter(d=>d.taskId===task.id&&d.status!=='resolved')??[];
-    return bounded({taskId:task.id,status:task.status,requirementVersion:task.requirementVersion||1,pendingDecisions,worker:unpack(await dispatch('worker_status',{workspace:input.workspace,taskId:task.id},extra))},input);
+    const worker=unpack(await dispatch('worker_status',{workspace:input.workspace,taskId:task.id},extra));
+    const next=worker?.staleRunning===true
+      ? {tool:'work_implement',reason:'recover_stale_lane'}
+      : worker?.worker?.status==='running'
+        ? {tool:'work_wait',reason:'worker_live'}
+        : null;
+    return bounded({taskId:task.id,status:task.status,requirementVersion:task.requirementVersion||1,pendingDecisions,worker,next,guidance:worker?.staleRunning===true?'Call work_implement to recover the same implementation lane. Do not call internal continue_worker/test tools.':worker?.worker?.status==='running'?'Use work_wait/work_status while the current MCP instance owns the running worker.':null},input);
   });
   register('work_usage',{description:'Read usage or traces without creating boundaries, workers or paid calls.',inputSchema:z.object({workspace:read.workspace,taskId:z.string().optional(),kind:z.enum(['task','global','trace']).default('task'),parameters:z.record(z.string(),z.unknown()).default({})})},async(input,extra)=>{
     if(input.kind==='task'&&!input.taskId)throw new Error('taskId is required for task usage');
