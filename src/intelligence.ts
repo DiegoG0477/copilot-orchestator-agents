@@ -116,6 +116,15 @@ export function automaticCheapRollover(task: any, prior: any, runs: any[], curre
   return prior.profile === "cheap" && (!requestedProfile || requestedProfile === "cheap") && prior.taskId === task.id && prior.rolloverAuthority === currentAuthority && automatic.length < 2 && sameSlice.length < 1;
 }
 
+export function cheapGovernorValidationRequired(runs:any[],taskId:string){
+  const scoped=runs.filter(r=>r.taskId===taskId);
+  const at=(r:any)=>Date.parse(String(r?.finishedAt||r?.createdAt||''))||0;
+  const latestImplementation=[...scoped].filter(r=>r.role==='implementation'||String(r.kind||'').startsWith('worker.spawn')||String(r.kind||'').includes('implementation')||String(r.kind||'')==='worker.continue'||String(r.kind||'')==='worker.rollover').sort((a,b)=>at(b)-at(a))[0];
+  if(!latestImplementation?.cheapGovernorTriggered)return false;
+  const latestValidator=[...scoped].filter(r=>String(r.kind||'').startsWith('worker.validator')&&!r.error).sort((a,b)=>at(b)-at(a))[0];
+  return !latestValidator||at(latestValidator)<at(latestImplementation);
+}
+
 export const EVIDENCE_DISCIPLINE = `
 Execution ownership: execute requested actions with the granted tools. A user handoff must include USER_ACTION_REQUIRED_JSON with kind, allowed reason, action, whySystemCannotPerform and resumeCondition. Never ask a user to run an available local command.
 Before declaring a technical blocker inspect the configuration and attempt bounded execution. Emit BLOCKER_PACK_JSON with checks/evidence, attemptedExecution, observedFailure, confidence and remainingChecks. Unfinished feasible checks mean hypothesis.

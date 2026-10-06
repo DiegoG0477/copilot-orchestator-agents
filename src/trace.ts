@@ -44,19 +44,26 @@ function facadeLike(run: AnyRun) {
 function aggregateSupervisorFacade(runs: AnyRun[]) {
   const byTool: Record<string,{calls:number;successes:number;failures:number;contractErrors:number}> = {};
   const seen = new Map<string,AnyRun>();
-  let successes=0,failures=0,contractErrors=0,retries=0,schemaProbeLikeRetries=0;
+  let successes=0,failures=0,contractErrors=0,retries=0,schemaProbeLikeRetries=0,artifactPaginationCalls=0,pollingCalls=0,sameToolRepairs=0;
   for (const run of runs) {
     const tool=String(run.tool||"unknown");
     const bucket=byTool[tool]??={calls:0,successes:0,failures:0,contractErrors:0};
     bucket.calls+=1;
     if(run.success===true){successes+=1;bucket.successes+=1;}else{failures+=1;bucket.failures+=1;}
     if(run.failureClass==="contract"){contractErrors+=1;bucket.contractErrors+=1;}
+    const operationClass=String(run.operationClass||"operation");
+    if(operationClass==="artifact_pagination")artifactPaginationCalls+=1;
+    if(operationClass==="polling")pollingCalls+=1;
     const key=[tool,run.client??"",run.requestId??"",run.taskId??""].join("|");
     const prior=seen.get(key);
-    if(prior){retries+=1;if(prior.failureClass==="contract")schemaProbeLikeRetries+=1;}
+    if(prior&&operationClass!=="artifact_pagination"&&operationClass!=="polling"){
+      retries+=1;
+      if(prior.success===false)sameToolRepairs+=1;
+      if(prior.failureClass==="contract")schemaProbeLikeRetries+=1;
+    }
     seen.set(key,run);
   }
-  return {calls:runs.length,successes,failures,contractErrors,retries,schemaProbeLikeRetries,byTool};
+  return {calls:runs.length,successes,failures,contractErrors,retries,schemaProbeLikeRetries,artifactPaginationCalls,pollingCalls,sameToolRepairs,byTool};
 }
 
 function quotaSnapshotUsed(snapshot: AnyRun | null | undefined) {
@@ -364,6 +371,9 @@ export function buildSessionTrace(
       supervisorContractErrors: supervisor.contractErrors,
       supervisorRetries: supervisor.retries,
       schemaProbeLikeRetries: supervisor.schemaProbeLikeRetries,
+      artifactPaginationCalls: supervisor.artifactPaginationCalls,
+      pollingCalls: supervisor.pollingCalls,
+      sameToolRepairs: supervisor.sameToolRepairs,
       workerRuns: aggregate.totals.runs,
       workerModelCalls: aggregate.totals.modelCalls,
       workerToolCalls: aggregate.totals.toolCalls,

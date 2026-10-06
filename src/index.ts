@@ -11,7 +11,7 @@ import { assertVisualClaim } from './visual-spec.js';
 import { ContextBudgetManager, sessionContextBudgets, sessionPromptFrames, contextHealth } from './context-budget.js';
 import { promptFrame } from './prompt-frame.js';
 import { commandFamily } from './commandpolicy.js';
-import { classifyExecution, EVIDENCE_DISCIPLINE, assertBlocker, assertOwnership, requiresUserDecision, validatorRequiredByControlPlane, automaticCheapRollover, rolloverAuthority, parseEvidenceClaims, repairEvidenceClaims, claimRepairSessions, untrustedScoutOutput } from "./intelligence.js";
+import { classifyExecution, EVIDENCE_DISCIPLINE, assertBlocker, assertOwnership, requiresUserDecision, validatorRequiredByControlPlane, automaticCheapRollover, cheapGovernorValidationRequired, rolloverAuthority, parseEvidenceClaims, repairEvidenceClaims, claimRepairSessions, untrustedScoutOutput } from "./intelligence.js";
 import { assertCoverageDeferrals, assertDeferralAuthority } from "./requirements.js";
 import { captureToolExceptions, redact } from "./toolhealth.js";
 import { registerUtilityTools } from "./utility.js";
@@ -1222,7 +1222,7 @@ A completed scout is not a competing implementation lane; a later implementation
 For deterministic runtime/image inspection or focused tests that require local commands but no source edits, use spawn_validator. Do not spend Sonnet merely to drive shell/test commands after a scout.
 For documentation-only/report/handoff work, use spawn_writer. Do not use default/deep implementation workers merely to turn an evidence/validation pack into Markdown. The writer profile is cheap and documentation-scoped.
 For a precise evidence/validation-backed code change, prefer cheap implementation first. V4.5.3: planning is driven by coordination risk and evidence readiness, not task/repo size. A PLAN may contain 0..N open decisions, externalEvidence blockers, cheap prep slices, and an optional default remainder. Never start default/Sonnet unless the current PLAN says default_required AND implementationReady=true AND externalEvidence is empty. If PLAN says external_evidence_required, gather the named official/source/runtime evidence and delta-plan; do not use an implementation worker to research it. If default_required includes cheap slices, execute them in dependency order with planSliceKey, validate each, and call complete_plan_slice before opening the default remainder. A localized/root-known Validator defect after Sonnet routes directly to cheap FIX_PACK without another planner. Existing taskId hydrates its repo/objective after compaction.
-Treat cheap as a bounded-slice implementer, not a monolithic coworker. If a cheap turn returns CHEAP_TURN_GOVERNOR_HANDOFF, preserve its edits, validate the current slice, and continue/roll over cheap only for the exact remainder; do not restart broad discovery.
+Treat cheap as a bounded-slice implementer, not a monolithic coworker. If a cheap turn returns CHEAP_TURN_GOVERNOR_HANDOFF, preserve its edits. The control plane grants exactly one bounded Validator pass for that preserved slice even if older Scout routing recommended another tier; after that use the resulting VALID pack and continue/roll over cheap only for the exact remainder. Do not restart broad discovery.
 Scout follow-ups are incremental by default: latest EVID/VALID/PLAN packs are prior knowledge. Use forceFullRescan only when that evidence is actually invalidated. Instructions that name EVID-*, VALID-*, or PLAN-* are automatically hydrated from durable state; workers should never spend a turn saying a named pack is unavailable.
 Routing codes describe the actual tier: route_cheap=cheap, route_validator=Validator, route_default=default/Sonnet, route_deep=deep. A fresh scope/architecture/workflow answer that resolved a Scout user_decision may be passed directly; do not create a fake route_default token for cheap.
 In multi-repo objectives, keep one primary edit repo and attach specs/sibling repos as supportingReadRoots/readRoots. Those roots are exposed only through read-only context_read and never imply edit permission.
@@ -2754,7 +2754,9 @@ ${JSON.stringify(acceptanceCriteria)}`;
       const planRequiresSliceValidation = Boolean(pendingPlanSliceValidation(durableTask, activePlan, planSliceWorkers));
       const gitOperations=await listGitOperations(workspace,durableTask.id);
       const pendingGitPrepareReview=gitOperations.some(op=>op.kind==="prepare_commit" && !gitOperations.some(commit=>commit.kind==="commit" && commit.data.prepareId===op.id));
-      const controlRequiresValidation=validatorRequiredByControlPlane({pendingPlanSliceValidation:planRequiresSliceValidation,finalValidation,pendingGitPrepareReview,activeValidationEnvelope:validationAuthorization.allowed});
+      const taskRunsForValidation=await listRuns(workspace);
+      const governorRequiresValidation=cheapGovernorValidationRequired(taskRunsForValidation,durableTask.id);
+      const controlRequiresValidation=governorRequiresValidation||validatorRequiredByControlPlane({pendingPlanSliceValidation:planRequiresSliceValidation,finalValidation,pendingGitPrepareReview,activeValidationEnvelope:validationAuthorization.allowed});
       if (validationAuthorization.auth?.enabled && !validationAuthorization.allowed && validationAuthorization.reason === "task_validation_budget_exhausted") {
         throw new Error(`Task-level validation authorization is exhausted (${validationAuthorization.spent.toFixed(2)} / ${validationAuthorization.auth.maxTaskAiCredits.toFixed(2)} AI credits). Ask the user whether to renew/increase the validation authorization before spawning another Validator.`);
       }
