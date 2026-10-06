@@ -1,29 +1,32 @@
 // Presets express user preferences, not plan entitlements or price guarantees.
 // The SDK-visible catalog remains authoritative for actual worker availability.
-const luna = ['gpt-6-luna', 'gpt-5.6-luna', 'claude-haiku-4.5'];
+const legacyLuna = ['gpt-6-luna', 'gpt-5.6-luna', 'claude-haiku-4.5'];
+const standardLuna = ['gpt-6-luna', 'gpt-5.6-luna'];
 const sonnet = ['claude-sonnet-5.5'];
 const opus = ['claude-opus-5.5', ...sonnet];
-const flash = ['gemini-3.8-flash', 'claude-haiku-4.5', 'gpt-6-luna'];
-const structuredCheap = ['claude-haiku-4.5', 'gemini-3.8-flash', 'gpt-6-luna'];
-const agentic = ['grok-4.7', 'claude-sonnet-5.5', 'gemini-3.8-flash'];
-const control = Object.fromEntries(['scout','validator','writer','critic','auto_reviewer'].map(role=>[role,luna]));
+const legacyFlash = ['gemini-3.8-flash', 'claude-haiku-4.5', 'gpt-6-luna'];
+const standardCheap = ['gemini-3.8-flash', 'gemini-3.7-flash', 'mai-code-1.1-flash', 'gpt-6-luna'];
+const agentic = ['grok-4.7', 'claude-sonnet-5.5', 'gpt-5.3-codex'];
+const codingStrong = ['gpt-5.3-codex', 'claude-sonnet-5.5', 'grok-4.7'];
+const legacyControl = Object.fromEntries(['scout','validator','writer','critic','auto_reviewer'].map(role=>[role,legacyLuna]));
+const standardControl = Object.fromEntries(['scout','validator','writer','critic','auto_reviewer'].map(role=>[role,standardLuna]));
 
 const standardBase = {
-  ...control,
-  cheap: flash,
-  structured_cheap: structuredCheap,
+  ...standardControl,
+  cheap: standardCheap,
   agentic,
-  planner_small: luna,
+  coding_strong: codingStrong,
+  planner_small: standardLuna,
   premium_probe: sonnet,
   advisor: sonnet,
   default: sonnet,
 };
 
 const cheapBase = {
-  ...control,
-  cheap: ['mai-code-1.1-flash', ...flash],
-  cheap_recovery: flash,
-  planner_small: luna,
+  ...legacyControl,
+  cheap: ['mai-code-1.1-flash', ...legacyFlash],
+  cheap_recovery: legacyFlash,
+  planner_small: legacyLuna,
   premium_probe: sonnet,
   advisor: sonnet,
   default: sonnet,
@@ -33,12 +36,12 @@ export const MODEL_PRESETS = Object.freeze({
   legacy: {
     label:'Legacy',
     description:'Baraja histórica: Gemini Flash en cheap, Luna para control, Sonnet 5.5 en planner/default/deep y Terra como fallback.',
-    candidates:{...control,cheap:flash,premium_probe:sonnet,advisor:sonnet,default:sonnet,deep:sonnet,fallback:['gpt-5.6-terra','gpt-5.4']}
+    candidates:{...legacyControl,cheap:legacyFlash,premium_probe:sonnet,advisor:sonnet,default:sonnet,deep:sonnet,fallback:['gpt-5.6-terra','gpt-5.4']}
   },
 
   standard_pro: {
     label:'Estándar — Pro',
-    description:'Baraja especializada por resultado: Luna control, MAI mechanical, Gemini cheap general, Haiku structured cheap, Grok agentic y Sonnet 5.5 planner/default/deep.',
+    description:'Baraja especializada por resultado: Luna control; MAI mechanical; cheap Gemini 3.8 → 3.7 → MAI; Grok agentic; GPT-5.3-Codex como coding_strong experimental; Sonnet 5.5 planner/default/deep.',
     candidates:{...standardBase,deep:sonnet,deep_coding:sonnet,deep_architecture:sonnet,fallback:['gpt-5.6-terra',...sonnet]}
   },
   standard_pro_plus: {
