@@ -18,7 +18,7 @@ La API administrativa completa sigue disponible con `ORCHESTRATOR_API_SURFACE=ad
 
 Use only the `copilot-workers` MCP. Diagnostic only: never call `begin_supervisor_turn` or `mark_supervisor_turn` and never launch workers.
 
-Before ANY trace call, call `project_context()` and use its returned workspace explicitly. This is mandatory after compaction/restart so diagnostics never fall back to the orchestrator installation workspace. If message-scope trace returns zero markers from a different/unexpected workspace, call `project_context()` again and retry once with the repo-specific workspace; do not silently accept a context-* workspace when the selected project is a Git repo.
+With the `work_*` supervisor surface active, do NOT open a new work turn or call unavailable administrative tools: reuse the durable `workspace` returned by the latest `work_begin` for the objective and call `work_usage`. Only on the legacy/admin surface should diagnostics resolve `project_context()` first. Diagnostics never create a boundary.
 
 Parse the invocation:
 
@@ -50,4 +50,15 @@ Examples:
 - `$orch-trace task GT-001 full`
 - `$orch-trace objective pausas-genericas-modelo full`
 
-V5 semantics: last selects the latest persisted work boundary. Return `selection.boundaryConfidence`, `windowClosed`, `openEnded`, `coverage` and `warnings`; never omit stale/open-window notices. Coverage is orchestrator-workers, supervisorNativeToolsObserved=false. Zero worker runs do not prove zero supervisor activity. `includeQuota=false` keeps the trace offline. Diagnostics never create a boundary.
+V6.3 trace semantics: `last` selects the latest persisted work boundary. Return `selection.boundaryConfidence`, `windowClosed`, `openEnded`, `coverage` and `warnings`; never omit stale/open-window notices.
+
+When `supervisorFacadeCallsObserved=true`, render THREE separate layers:
+1. **Supervisor** — `supervisor.calls`, `successes`, `failures`, `contractErrors`, `retries`, `schemaProbeLikeRetries`, plus `byTool`.
+2. **Workers** — `workers` / worker totals: runs, model calls, worker tool calls/failures, tokens/cache/reasoning, AI credits.
+3. **Total workflow** — `workflowTotals`: supervisor calls/failures + worker model/tool calls/failures + AI credits. Do not add supervisor calls to worker tool calls; they are different layers.
+
+Always surface `coverage.supervisorTransportValidationObserved`. When it is false, keep the `supervisor_transport_validation_not_observed` warning: MCP/Zod transport rejection can occur before the facade handler, so the trace MUST NOT claim complete supervisor-contract coverage. If no facade calls were observed, retain `supervisor_activity_not_observed`.
+
+For progressive plans, when present also render `efficiency.progressiveRootRuns`, `groupExpansionRuns`, `groupExpansionAiCredits`, `timeToFirstReadyGroupMs`, `plannerCreditsUntilFirstReadyGroup`, `plannerImplementationOverlapMs` and `pipeliningObserved`. These are observed metrics, not targets or guarantees.
+
+`includeQuota=false` keeps the trace offline. Diagnostics never create a boundary.

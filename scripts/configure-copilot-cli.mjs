@@ -4,9 +4,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { runCopilotPreflight } from './copilot-cli-contract.mjs';
 
 const scriptRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const home = path.resolve(process.env.ORCHESTRATOR_COPILOT_HOME || path.join(os.homedir(), '.copilot'));
+const home = path.resolve(process.env.ORCHESTRATOR_COPILOT_HOME || process.env.COPILOT_HOME || path.join(os.homedir(), '.copilot'));
 const configPath = path.join(home, 'mcp-config.json');
 const agentPath = path.join(home, 'agents', 'copilot-orchestrator.agent.md');
 const agentSource = path.join(scriptRoot, 'integrations', 'copilot-cli', 'copilot-orchestrator.agent.md');
@@ -76,6 +77,14 @@ async function atomicWrite(file, content) {
 
 try {
   if (!path.isAbsolute(mcpCommand)) throw new Error('Copilot MCP command must be absolute');
+  if(process.env.ORCHESTRATOR_COPILOT_SKIP_RUNTIME_CHECKS!=='1'){
+    const preflight=runCopilotPreflight({
+      projectDir:path.resolve(process.env.ORCHESTRATOR_SESSION_CWD||process.cwd()),
+      expectedServer:{command:mcpCommand,tools},
+      strictAuth:process.env.ORCHESTRATOR_COPILOT_STRICT_AUTH!=='0',
+    });
+    console.log(`Copilot CLI runtime verified: ${preflight.version}; auth=${preflight.auth.source}; projectOverride=${preflight.projectOverride.path??'none'}`);
+  }
   const config = await readConfig();
   const mcpServers = config.mcpServers ?? {};
   if (!mcpServers || typeof mcpServers !== 'object' || Array.isArray(mcpServers)) {

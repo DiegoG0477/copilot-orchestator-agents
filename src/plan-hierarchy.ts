@@ -88,6 +88,10 @@ export async function persistPlanHierarchy(workspace: string | undefined, task: 
     throw new Error("PLAN_HIERARCHY_STALE_REQUIREMENTS");
   }
   const plan = planPack.plan ?? {};
+  const checkpointMetadata=await listArtifactMetadata(workspace,"PLAN_CHECKPOINT",task.id);
+  const checkpointMeta=checkpointMetadata.filter(item=>Number(item.metadata.requirementVersion)===Number(planPack.requirementVersion||1)).at(-1);
+  const checkpoint=checkpointMeta?await loadArtifact(workspace,checkpointMeta.artifactId):null;
+  const checkpointGroups=new Map((checkpoint?.payload?.groups??[]).map((group:any)=>[String(group.key),group]));
   const { groups: specs, legacyMaterialized } = planGroups(task, planPack);
   validateGroupGraph(specs);
   const slices: PlanSlice[] = Array.isArray(plan.slices) ? plan.slices : [];
@@ -132,12 +136,15 @@ export async function persistPlanHierarchy(workspace: string | undefined, task: 
       ...missingRequirements.map(id => `requirement:${id}:unmapped`),
       ...nonExecutableCoverage.map((row: any) => `coverage:${row.requirementId ?? row.criterionIndex}:${row.disposition}`),
       ...crossGroupTargets.map((row: any) => `coverage:${row.requirementId ?? row.criterionIndex}:target_outside_group`),
-      ...incompleteSlices.map(slice => `slice:${slice.key}:missing_paths_symbols_invariants_or_criteria`),
     ];
-    const status = blockers.length ? "BLOCKED" : groupSlices.length ? "READY" : "PLANNING";
+    const planningGaps = incompleteSlices.map(slice => `slice:${slice.key}:missing_paths_symbols_invariants_or_criteria`);
+    const status = blockers.length ? "BLOCKED" : (!groupSlices.length || planningGaps.length) ? "PLANNING" : "READY";
+    const promotedCheckpointGroup=checkpointGroups.get(spec.id)??null;
     const payload = {
       role: "planner",
       groupId: spec.id,
+      promotedFromCheckpointArtifactId: promotedCheckpointGroup?checkpoint?.artifactId??null:null,
+      promotedFromCheckpointGroupKey: promotedCheckpointGroup?spec.id:null,
       goal: spec.goal,
       status,
       requirementIds,
@@ -151,6 +158,7 @@ export async function persistPlanHierarchy(workspace: string | undefined, task: 
       acceptanceMappings: groupCoverage,
       sliceAcceptanceMappings: groupSlices.flatMap(slice => (slice.acceptanceCriteria ?? []).map(criterion => ({ sliceKey: slice.key, criterion }))),
       blockers,
+      planningGaps,
       legacyMaterialized,
       implementationReady: status === "READY",
     };
@@ -186,6 +194,8 @@ export async function persistPlanHierarchy(workspace: string | undefined, task: 
     requirementVersion: planPack.requirementVersion,
     legacyMaterialized,
     implementationReady: groupRecords.some(record => record.status === "READY"),
+    checkpointPromotionCount: groupRecords.filter(record=>record.promotedFromCheckpointArtifactId).length,
+    promotedFromCheckpointArtifactId: checkpoint?.artifactId??null,
   };
   const rootRecord = await saveArtifact(workspace, "PLAN_ROOT", rootPayload, {
     taskId: task.id,
@@ -204,6 +214,7 @@ export async function loadPlanHierarchy(workspace: string | undefined, taskId: s
   const groupMetadata = await listArtifactMetadata(workspace, "PLAN_GROUP", taskId);
   const groups = await Promise.all(groupMetadata
     .filter(item => item.metadata.planId === planId && Number(item.metadata.requirementVersion) === requirementVersion)
+    .sort((a:any,b:any)=>Date.parse(a.createdAt||'')-Date.parse(b.createdAt||''))
     .map(item => loadArtifact(workspace, item.artifactId)));
   const byId = new Map(groups.map(group => [group.payload.groupId, group]));
   return { rootArtifactId: root.artifactId, root: root.payload, groups: root.payload.groupIds.map((id: string) => byId.get(id)?.payload).filter(Boolean) };

@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 import { CopilotClient } from "@github/copilot-sdk";
 
 import { checkAntigravity } from './antigravity-check.mjs';
+import { runCopilotPreflight, MIN_COPILOT_CLI_VERSION } from './copilot-cli-contract.mjs';
 const execFileAsync = promisify(execFile);
 const integrationChecks = await checkAntigravity({ discover: !process.argv.includes('--offline') });
 for (const check of integrationChecks) {
@@ -20,6 +21,9 @@ const checks = [
   ["models config", modelsPath],
   ["codex-orchestrator launcher", path.join(home, ".local", "bin", "codex-orchestrator")],
   ["agy-orchestrator launcher", path.join(home, ".local", "bin", "agy-orchestrator")],
+  ["copilot-cli-orchestrator launcher", path.join(home, ".local", "bin", "copilot-cli-orchestrator")],
+  ["Copilot CLI MCP config", path.join(process.env.COPILOT_HOME || path.join(home, ".copilot"), "mcp-config.json")],
+  ["Copilot CLI agent", path.join(process.env.COPILOT_HOME || path.join(home, ".copilot"), "agents", "copilot-orchestrator.agent.md")],
   ["Antigravity MCP config", path.join(home, ".gemini", "config", "mcp_config.json")],
   ["Antigravity agent", path.join(home, ".gemini", "config", "agents", "copilot-orchestrator", "agent.md")],
   ["Antigravity skill", path.join(home, ".gemini", "antigravity-cli", "skills", "orchestrate", "SKILL.md")],
@@ -29,6 +33,19 @@ const checks = [
 const {version} = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
 console.log(`Copilot Orchestrator: ${version}`);
 console.log(`Node: ${process.version}`);
+if (!process.argv.includes("--offline")) {
+  try {
+    const preflight=runCopilotPreflight({
+      projectDir:process.env.ORCHESTRATOR_SESSION_CWD || process.cwd(),
+      expectedServer:{command:path.join(home,'.local','bin','copilot-workers-mcp'),tools:['work_begin','work_investigate','work_implement','work_wait','work_validate','work_publish','work_decide','work_git','work_status','work_usage']},
+      strictAuth:true,
+    });
+    console.log(`[OK] Copilot CLI: ${preflight.version} (contract >=${MIN_COPILOT_CLI_VERSION}), auth=${preflight.auth.source}, projectOverride=${preflight.projectOverride.path??'none'}`);
+  } catch (error) {
+    console.log(`[ERROR] Copilot CLI preflight: ${error?.message || error}`);
+    process.exitCode=1;
+  }
+}
 try{const {vendorStatus}=await import('../dist/capability-registry.js');const {rgPath}=await import('@vscode/ripgrep');console.log(`[OK] V6 pinned search binary: ${rgPath}`);for(const entry of vendorStatus())console.log(`[${entry.status==='verified'?'OK':'INVALID'}] Capability ${entry.id}: ${entry.source.commit}`);}catch(error){console.log(`[MISSING] V6 adaptive build/dependency: ${String(error)}`);}
 try {
   const { stdout, stderr } = await execFileAsync("codegraph", ["--version"], { encoding: "utf8", timeout: 10000 });
@@ -65,7 +82,8 @@ try {
     console.log(JSON.stringify(quota.quotaSnapshots, null, 2));
   } catch (e) { console.log(`[WARN] quota unavailable: ${e?.message || e}`); }
 } catch (e) {
-  console.log(`[WARN] Copilot SDK not authenticated/available: ${e?.message || e}`);
+  console.log(`[ERROR] Copilot SDK not authenticated/available: ${e?.message || e}`);
+  process.exitCode = 1;
 } finally {
   try { await client.stop?.(); } catch {}
 }

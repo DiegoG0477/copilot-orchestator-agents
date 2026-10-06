@@ -6,6 +6,7 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { listRuns, loadTask, saveEvidencePack, listWorkers, requestDecision, resolveDecision } from '../dist/state.js';
 import { SUPERVISOR_TOOLS, facadeAuthority, implementationHandoffState } from '../dist/supervisor-facade.js';
+import { buildSessionTrace } from '../dist/trace.js';
 import { validateDeviceProfile, physicalCommand, executePhysical } from '../dist/physical-validator.js';
 const root=fileURLToPath(new URL('..',import.meta.url));
 const profile=()=>validateDeviceProfile({device:'fixture-tv',serial:'192.168.1.45:5555',capabilities:['adb.read','adb.input','screenshot','docker.logs','localhost.http'],allowedPackages:['com.example.player'],allowedContainers:['gateway'],allowedHttp:[{origin:'http://127.0.0.1:8080',pathPrefix:'/health'}],expiresAt:new Date(Date.now()+60000).toISOString()});
@@ -22,6 +23,21 @@ test('device grants expire and do not infer unbounded access',()=>{
  assert.throws(()=>validateDeviceProfile({...profile(),expiresAt:new Date(0).toISOString()}),/EXPIRED/);
  assert.throws(()=>validateDeviceProfile({...profile(),serial:'x; rm -rf /'}));
  for(const origin of ['http://localhost:8080','https://127.0.0.1:8080','http://example.com','http://127.0.0.1:8080/path'])assert.throws(()=>validateDeviceProfile({...profile(),allowedHttp:[{origin,pathPrefix:'/'}]}),/BOUNDS/);
+});
+test('session trace separates supervisor facade and worker telemetry',()=>{
+ const runs=[
+  {runId:'turn-1',kind:'supervisor.turn',boundarySource:'begin_supervisor_turn',client:'copilot-cli',requestId:'message-1',createdAt:'2026-10-06T00:00:00.000Z'},
+  {runId:'facade-1',kind:'supervisor.facade.call',tool:'work_decide',client:'copilot-cli',requestId:'message-1',taskId:'T',success:false,failureClass:'contract',createdAt:'2026-10-06T00:00:01.000Z'},
+  {runId:'facade-2',kind:'supervisor.facade.call',tool:'work_decide',client:'copilot-cli',requestId:'message-1',taskId:'T',success:true,createdAt:'2026-10-06T00:00:02.000Z'},
+  {runId:'worker-1',kind:'worker.scout',role:'scout',profile:'scout',taskId:'T',createdAt:'2026-10-06T00:00:03.000Z',telemetry:{durationMs:10,usage:{creditsObserved:true,aiCredits:.4,modelCalls:4,inputTokens:10,outputTokens:2,reasoningTokens:1,cacheReadTokens:5,cacheWriteTokens:0},tools:{total:18,failures:0,validationCheckFailures:0,infrastructureFailures:0,contractFailures:0,editFailures:0,timeouts:0},context:{compactions:0}}},
+ ];
+ const report=buildSessionTrace(runs,1,'full',false,null);
+ assert.equal(report.coverage.telemetryScope,'supervisor-facade+orchestrator-workers');
+ assert.equal(report.coverage.supervisorNativeToolsObserved,true);
+ assert.equal(report.coverage.supervisorTransportValidationObserved,false);
+ assert.equal(report.supervisor.calls,2);assert.equal(report.supervisor.contractErrors,1);assert.equal(report.supervisor.retries,1);assert.equal(report.supervisor.schemaProbeLikeRetries,1);
+ assert.equal(report.workflowTotals.workerModelCalls,4);assert.equal(report.workflowTotals.workerToolCalls,18);assert.equal(report.workflowTotals.aiCredits,.4);
+ assert(!report.warnings.includes('supervisor_activity_not_observed'));assert(report.warnings.includes('supervisor_transport_validation_not_observed'));
 });
 test('physical commands keep exact device, package and container bounds',()=>{
  const p=profile();assert.deepEqual(physicalCommand(p,{kind:'adb.read',property:'ro.product.model'}).args,['-H','127.0.0.1','-P','5037','-s',p.serial,'shell','getprop','ro.product.model']);
@@ -62,13 +78,15 @@ test('actual MCP facade lists ten tools and preserves task, turn and Git gates w
   await rpc('initialize',{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'fixture',version:'1'}});child.stdin.write(JSON.stringify({jsonrpc:'2.0',method:'notifications/initialized'})+'\n');
   const names=(await rpc('tools/list',{})).result.tools.map(t=>t.name).sort();assert.deepEqual(names,[...SUPERVISOR_TOOLS].sort());
   const begin={client:'codex',requestId:'message-1',repo,objectiveKey:'fixture',title:'Fixture',goal:'Bounded change',acceptanceCriteria:['syntax']};
-  const opened=await call('work_begin',begin);assert(!opened.isError,opened.content?.[0]?.text);const work=decoded(opened);workspace=work.workspace;assert(work.taskId);assert.equal(work.turnToken,undefined);assert.deepEqual(work.workContext,{workspace,client:'codex',requestId:'message-1',taskId:work.taskId});
+  const opened=await call('work_begin',begin);assert(!opened.isError,opened.content?.[0]?.text);const work=decoded(opened);workspace=work.workspace;assert(work.taskId);assert.equal(work.turnToken,undefined);assert.deepEqual(work.workContext,{workspace,client:'codex',requestId:'message-1',taskId:work.taskId});assert.deepEqual(work.next.investigate.required,['instruction']);assert.match(work.next.decide.actions.request,/category/);
   assert.equal(decoded(await call('work_begin',begin)).taskId,work.taskId);
   const input={workspace,taskId:work.taskId,client:'codex',requestId:'message-1'};
   assert.equal((await facadeAuthority(input)).task.id,work.taskId);
   assert.equal((await call('work_publish',input)).isError,true);
   const push=await call('work_git',{...input,action:'push',parameters:{remote:'origin',branch:'master',expectedCommit:'abcd'}});assert.equal(push.isError,true);assert(!push.content[0].text.includes('NO_SDK_ALLOWED'));
-  const wrong=await call('work_decide',{...input,client:'other',action:'reconcile'});assert.equal(wrong.isError,true);
+  const wrong=await call('work_decide',{...input,client:'other',action:'reconcile',parameters:{}});assert.equal(wrong.isError,true);
+  const requested=await call('work_decide',{...input,action:'request',parameters:{impact:'scope',category:'scope',question:'Choose fixture behavior',options:['A','B']}});assert(!requested.isError,requested.content?.[0]?.text);const requestDecisionResult=decoded(requested);assert(requestDecisionResult.id);
+  const resolved=await call('work_decide',{...input,action:'resolve',parameters:{decisionId:requestDecisionResult.id,answer:'A',resolutionCode:'fixture',freshUserReply:true}});assert(!resolved.isError,resolved.content?.[0]?.text);
   const before=(await listRuns(workspace)).filter(r=>r.kind==='supervisor.turn').length;
   assert(!(await call('work_status',{workspace,taskId:work.taskId})).isError);
   assert(!(await call('work_wait',{workspace,taskId:work.taskId,timeoutSeconds:1})).isError);
@@ -178,4 +196,59 @@ test('premium planner accepts complete hierarchical grouping and rejects cyclic 
   ]}};
  assert.equal(parsePremiumProbePlan(`PREMIUM_PROBE_JSON: ${JSON.stringify(progressive)}`)?.decision,'cheap_slices');
  assert.equal(parsePremiumProbePlan(`PREMIUM_PROBE_JSON: ${JSON.stringify({...progressive,openDecisions:[{...progressive.openDecisions[0],blockingSlices:['unknown']}]})}`),null);
+});
+
+test('progressive PLAN root leaves groups PLANNING and expansion readies only one group',async()=>{
+ const {persistPlanHierarchy,assertPlanGroupImplementable}=await import('../dist/plan-hierarchy.js');
+ const {parsePremiumProbePlan}=await import('../dist/premium.js');
+ const workspace=await mkdtemp('/tmp/progressive-plan-');
+ try{
+  const task={id:'TASK-progressive',requirementVersion:1,goal:'Progressive two-group objective'};
+  const rootPlan={decision:'progressive_root',reason:'defer implementation detail',sourcePackId:'EVID-root',revisionOfPlanId:null,implementationReady:false,coordinationRisk:{score:8,reason:'two groups'},openDecisions:[],externalEvidence:[],
+   slices:[
+    {key:'a-placeholder',goal:'Group A',dependencies:[],allowedPaths:[],targetSymbols:[],acceptanceCriteria:['A works'],doNotChange:[],commitBucket:'',recommendedProfile:'cheap'},
+    {key:'b-placeholder',goal:'Group B',dependencies:['a-placeholder'],allowedPaths:[],targetSymbols:[],acceptanceCriteria:['B works'],doNotChange:[],commitBucket:'',recommendedProfile:'cheap'},
+   ],
+   requirementCoverage:[{criterionIndex:1,disposition:'planned',target:'a-placeholder',reason:''},{criterionIndex:2,disposition:'planned',target:'b-placeholder',reason:''}],
+   invalidatedSlices:[],unchangedSlices:[],defaultWork:null,
+   hierarchy:{objective:'Progressive objective',implementationStrategy:'expand on demand',groups:[
+    {id:'G1',goal:'First group',requirementIds:[],criterionIndexes:[1],sliceKeys:['a-placeholder'],dependencies:[],blockingDecisionKeys:[],blockingEvidenceKeys:[]},
+    {id:'G2',goal:'Second group',requirementIds:[],criterionIndexes:[2],sliceKeys:['b-placeholder'],dependencies:['G1'],blockingDecisionKeys:[],blockingEvidenceKeys:[]},
+   ]}};
+  assert(parsePremiumProbePlan('PREMIUM_PROBE_JSON: '+JSON.stringify(rootPlan)));
+  const {saveArtifact}=await import('../dist/artifacts.js');
+  const checkpoint=await saveArtifact(workspace,'PLAN_CHECKPOINT',{groups:[{key:'G1',summary:'First group checkpoint',criterionIndexes:[1]}],missing:['group 2']},{taskId:task.id,requirementVersion:1,sessionId:'planner-checkpoint'});
+  const root=await persistPlanHierarchy(workspace,task,{id:'PLAN-root',taskId:task.id,sessionId:'planner-root',requirementVersion:1,plan:rootPlan});
+  assert.deepEqual(root.groups.map(g=>g.status),['PLANNING','PLANNING']);
+  assert.equal(root.groups.find(g=>g.groupId==='G1').promotedFromCheckpointArtifactId,checkpoint.artifactId);
+  assert.equal(root.root.checkpointPromotionCount,1);
+  const expandedPlan={...rootPlan,decision:'cheap_slices',revisionOfPlanId:'PLAN-root',implementationReady:true,slices:[
+    {...rootPlan.slices[0],allowedPaths:['src/a.ts'],targetSymbols:['src/a.ts:runA'],doNotChange:['public API']},
+    rootPlan.slices[1],
+  ]};
+  assert(parsePremiumProbePlan('PREMIUM_PROBE_JSON: '+JSON.stringify(expandedPlan)));
+  const expanded=await persistPlanHierarchy(workspace,task,{id:'PLAN-root',taskId:task.id,sessionId:'planner-expand',requirementVersion:1,plan:expandedPlan});
+  assert.equal(expanded.groups.find(g=>g.groupId==='G1').status,'READY');
+  assert.equal(expanded.groups.find(g=>g.groupId==='G2').status,'PLANNING');
+  assert.equal(assertPlanGroupImplementable(expanded,'a-placeholder',new Set()).groupId,'G1');
+  const loaded=await (await import('../dist/plan-hierarchy.js')).loadPlanHierarchy(workspace,task.id,'PLAN-root',1);
+  assert.equal(loaded.groups.find(g=>g.groupId==='G1').status,'READY');
+ }finally{await rm(workspace,{recursive:true,force:true});}
+});
+
+test('trace exposes progressive planner ROI and planner implementation overlap',()=>{
+ const telemetry=(credits,calls=1,tools=1)=>({durationMs:1000,usage:{creditsObserved:true,aiCredits:credits,modelCalls:calls,inputTokens:10,outputTokens:2,reasoningTokens:1,cacheReadTokens:3,cacheWriteTokens:0},tools:{total:tools,failures:0,validationCheckFailures:0,infrastructureFailures:0,contractFailures:0,editFailures:0,timeouts:0},context:{compactions:0}});
+ const runs=[
+  {runId:'turn',kind:'supervisor.turn',boundarySource:'begin_supervisor_turn',client:'copilot-cli',createdAt:'2026-10-06T00:00:00.000Z'},
+  {runId:'root',kind:'worker.premium_probe',taskId:'T',role:'planner',profile:'premium_probe',planningMode:'root',implementationReady:false,createdAt:'2026-10-06T00:00:01.000Z',finishedAt:'2026-10-06T00:00:04.000Z',telemetry:telemetry(2)},
+  {runId:'impl',kind:'worker.spawn',taskId:'T',role:'implementation',profile:'cheap',createdAt:'2026-10-06T00:00:05.000Z',finishedAt:'2026-10-06T00:00:10.000Z',telemetry:telemetry(.5)},
+  {runId:'expand',kind:'worker.premium_probe',taskId:'T',role:'planner',profile:'premium_probe',planningMode:'group_expand',targetGroupId:'G2',implementationReady:true,createdAt:'2026-10-06T00:00:06.000Z',finishedAt:'2026-10-06T00:00:08.000Z',telemetry:telemetry(1)},
+ ];
+ const report=buildSessionTrace(runs,1,'full',false,null);
+ assert.equal(report.efficiency.progressiveRootRuns,1);
+ assert.equal(report.efficiency.groupExpansionRuns,1);
+ assert.equal(report.efficiency.plannerCreditsUntilFirstReadyGroup,3);
+ assert.equal(report.efficiency.timeToFirstReadyGroupMs,7000);
+ assert.equal(report.efficiency.plannerImplementationOverlapMs,2000);
+ assert.equal(report.efficiency.pipeliningObserved,true);
 });
