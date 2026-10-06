@@ -121,7 +121,7 @@ export function cheapGovernorValidationRequired(runs:any[],taskId:string){
   const at=(r:any)=>Date.parse(String(r?.finishedAt||r?.createdAt||''))||0;
   const latestImplementation=[...scoped].filter(r=>r.role==='implementation'||String(r.kind||'').startsWith('worker.spawn')||String(r.kind||'').includes('implementation')||String(r.kind||'')==='worker.continue'||String(r.kind||'')==='worker.rollover').sort((a,b)=>at(b)-at(a))[0];
   if(!latestImplementation?.cheapGovernorTriggered)return false;
-  const latestValidator=[...scoped].filter(r=>String(r.kind||'').startsWith('worker.validator')).sort((a,b)=>at(b)-at(a))[0];
+  const latestValidator=[...scoped].filter(r=>String(r.kind||'').startsWith('worker.validator')&&!r.error).sort((a,b)=>at(b)-at(a))[0];
   return !latestValidator||at(latestValidator)<at(latestImplementation);
 }
 
