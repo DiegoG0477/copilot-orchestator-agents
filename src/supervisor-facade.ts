@@ -91,8 +91,12 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       const parsed=resultObject(result);
       if(!workspace&&name==='work_begin')workspace=parsed?.workspace??null;
       const effectiveRequestId=name==='work_begin'?(parsed?.workContext?.requestId??input?.requestId??null):(input?.requestId??null);
-      const structuredContractFailure=parsed?.blocked===true&&repairReasons.has(String(parsed?.reason??''));
-      if(workspace)await saveRun(workspace,{runId:`facade-${randomUUID()}`,kind:'supervisor.facade.call',tool:name,operationClass:facadeOperationClass(name,input),taskId:input?.taskId??parsed?.taskId??null,client:input?.client??null,requestId:effectiveRequestId,success:!structuredContractFailure,failureClass:structuredContractFailure?'contract':null,...(structuredContractFailure?{error:`${parsed.reason}:${JSON.stringify(parsed.missing??parsed.invalid??parsed.issues??[])}`.slice(0,1200)}:{}),durationMs:Date.now()-started,createdAt,finishedAt:new Date().toISOString()}).catch(()=>{});
+      const structuredFailureClass=parsed?.blocked===true
+        ? repairReasons.has(String(parsed?.reason??''))?'contract'
+          : parsed?.reason==='worker_output_invalid'?'worker_output'
+          : null
+        : null;
+      if(workspace)await saveRun(workspace,{runId:`facade-${randomUUID()}`,kind:'supervisor.facade.call',tool:name,operationClass:facadeOperationClass(name,input),taskId:input?.taskId??parsed?.taskId??null,client:input?.client??null,requestId:effectiveRequestId,success:!structuredFailureClass,failureClass:structuredFailureClass,...(structuredFailureClass?{error:`${parsed.reason}:${JSON.stringify(parsed.missing??parsed.invalid??parsed.issues??parsed.message??[])}`.slice(0,1200)}:{}),durationMs:Date.now()-started,createdAt,finishedAt:new Date().toISOString()}).catch(()=>{});
       return result;
     }catch(error){
       const message=String((error as any)?.message??error);
