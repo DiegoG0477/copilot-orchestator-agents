@@ -55,6 +55,7 @@ export function buildModelConfiguration({ models, previous = {}, env = {}, auth 
   const oldProfiles = previous.profiles ?? {};
   if (!oldProfiles || typeof oldProfiles !== 'object' || Array.isArray(oldProfiles)) throw new Error('Invalid profiles map');
   const profiles = {}, selections = {}, warnings = [];
+  const optionalProfiles = new Set(['coding_strong']);
   const choices = { ...(preset === 'current' ? PROFILE_CANDIDATES : MODEL_PRESETS[preset].candidates) };
   if (available.has('mai-code-1.1-flash') && !excluded.has('mai-code-1.1-flash')) choices.mechanical = ['mai-code-1.1-flash'];
   for (const [name, candidates] of Object.entries(choices)) {
@@ -70,6 +71,10 @@ export function buildModelConfiguration({ models, previous = {}, env = {}, auth 
     } else {
       model = candidates.find(id => allowed(id, name));
       if (!model && !switching && typeof old.model === 'string' && allowed(old.model, name)) { model = old.model; selectedBy = 'compatible_previous'; }
+      if (!model && optionalProfiles.has(name)) {
+        warnings.push(`${name}: optional profile unavailable; no SDK-visible candidate (${candidates.join(', ')})`);
+        continue;
+      }
       if (!model) throw new Error(`${name}: no allowed SDK-visible candidate (${candidates.join(', ')}); configuration unchanged`);
       selectedBy ??= 'preferred_available';
     }
