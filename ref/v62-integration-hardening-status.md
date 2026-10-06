@@ -22,7 +22,7 @@ Fecha original de documentación: 5 de octubre de 2026. Actualizado tras el cier
 
 `work_begin`, `work_investigate`, `work_implement`, `work_wait`, `work_validate`, `work_publish`, `work_decide`, `work_git`, `work_status`, `work_usage`.
 
-Cada mensaje de trabajo empieza con `work_begin` y su propio `requestId`. El mismo objetivo conserva `objectiveKey`, workspace y task. Las operaciones de diagnóstico no crean un nuevo turno. `work_publish` no hace commit/push/merge: Git conserva su autorización independiente. La API administrativa completa sigue disponible al iniciar un servidor explícitamente con `ORCHESTRATOR_API_SURFACE=admin`.
+Cada petición de trabajo empieza con `work_begin`. En la Facade, `requestId` es autoridad generada por el servidor: el cliente puede omitirlo y debe copiar el valor devuelto en `workContext`; un hint viejo se rebasa automáticamente. El mismo objetivo conserva `objectiveKey`, workspace y task. Campos de contexto/argumentos omitidos en `work_*` devuelven reparación estructurada en vez de errores de transporte. Las operaciones de diagnóstico no crean un nuevo turno. `work_publish` no hace commit/push/merge: Git conserva su autorización independiente. La API administrativa completa sigue disponible al iniciar un servidor explícitamente con `ORCHESTRATOR_API_SURFACE=admin`, donde `begin_supervisor_turn` conserva su contrato estricto.
 
 ## Pruebas y límites
 
