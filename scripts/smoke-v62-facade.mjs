@@ -29,7 +29,9 @@ test('Scout implementation profile is parsed independently from route',()=>{
 test('Standard facade auto-routes bounded profiles but keeps coding_strong explicit',()=>{
  assert.deepEqual(selectFacadeImplementationProfile({modelPreset:'standard_pro',evidenceProfile:'mechanical'}),{profile:'mechanical',source:'scout_evidence'});
  assert.deepEqual(selectFacadeImplementationProfile({modelPreset:'standard_pro',evidenceProfile:'agentic'}),{profile:'agentic',source:'scout_evidence'});
+ assert.deepEqual(selectFacadeImplementationProfile({modelPreset:'standard_pro',evidenceProfile:'mechanical',availableProfiles:['cheap','agentic','default','deep']}),{profile:'cheap',source:'safe_default'});
  assert.deepEqual(selectFacadeImplementationProfile({modelPreset:'cheap_pro',evidenceProfile:'agentic'}),{profile:'cheap',source:'safe_default'});
+ assert.throws(()=>selectFacadeImplementationProfile({modelPreset:'standard_pro',evidenceProfile:'cheap',requestedProfile:'coding_strong',benchmarkReason:'compare',availableProfiles:['cheap','agentic']}),/PROFILE_UNAVAILABLE/);
  assert.throws(()=>selectFacadeImplementationProfile({modelPreset:'standard_pro',evidenceProfile:'cheap',requestedProfile:'coding_strong'}),/BENCHMARK_REASON_REQUIRED/);
  assert.deepEqual(selectFacadeImplementationProfile({modelPreset:'standard_pro',evidenceProfile:'cheap',requestedProfile:'coding_strong',benchmarkReason:'Compare verified solution efficiency'}),{profile:'coding_strong',source:'explicit'});
  assert.throws(()=>selectFacadeImplementationProfile({modelPreset:'standard_pro',evidenceProfile:'agentic',requestedProfile:'cheap',existingProfile:'agentic'}),/PROFILE_CHANGE_REQUIRES_NEW_LANE/);
