@@ -197,3 +197,52 @@ test('premium planner accepts complete hierarchical grouping and rejects cyclic 
  assert.equal(parsePremiumProbePlan(`PREMIUM_PROBE_JSON: ${JSON.stringify(progressive)}`)?.decision,'cheap_slices');
  assert.equal(parsePremiumProbePlan(`PREMIUM_PROBE_JSON: ${JSON.stringify({...progressive,openDecisions:[{...progressive.openDecisions[0],blockingSlices:['unknown']}]})}`),null);
 });
+
+test('progressive PLAN root leaves groups PLANNING and expansion readies only one group',async()=>{
+ const {persistPlanHierarchy,assertPlanGroupImplementable}=await import('../dist/plan-hierarchy.js');
+ const {parsePremiumProbePlan}=await import('../dist/premium.js');
+ const workspace=await mkdtemp('/tmp/progressive-plan-');
+ try{
+  const task={id:'TASK-progressive',requirementVersion:1,goal:'Progressive two-group objective'};
+  const rootPlan={decision:'progressive_root',reason:'defer implementation detail',sourcePackId:'EVID-root',revisionOfPlanId:null,implementationReady:false,coordinationRisk:{score:8,reason:'two groups'},openDecisions:[],externalEvidence:[],
+   slices:[
+    {key:'a-placeholder',goal:'Group A',dependencies:[],allowedPaths:[],targetSymbols:[],acceptanceCriteria:['A works'],doNotChange:[],commitBucket:'',recommendedProfile:'cheap'},
+    {key:'b-placeholder',goal:'Group B',dependencies:['a-placeholder'],allowedPaths:[],targetSymbols:[],acceptanceCriteria:['B works'],doNotChange:[],commitBucket:'',recommendedProfile:'cheap'},
+   ],
+   requirementCoverage:[{criterionIndex:1,disposition:'planned',target:'a-placeholder',reason:''},{criterionIndex:2,disposition:'planned',target:'b-placeholder',reason:''}],
+   invalidatedSlices:[],unchangedSlices:[],defaultWork:null,
+   hierarchy:{objective:'Progressive objective',implementationStrategy:'expand on demand',groups:[
+    {id:'G1',goal:'First group',requirementIds:[],criterionIndexes:[1],sliceKeys:['a-placeholder'],dependencies:[],blockingDecisionKeys:[],blockingEvidenceKeys:[]},
+    {id:'G2',goal:'Second group',requirementIds:[],criterionIndexes:[2],sliceKeys:['b-placeholder'],dependencies:['G1'],blockingDecisionKeys:[],blockingEvidenceKeys:[]},
+   ]}};
+  assert(parsePremiumProbePlan('PREMIUM_PROBE_JSON: '+JSON.stringify(rootPlan)));
+  const root=await persistPlanHierarchy(workspace,task,{id:'PLAN-root',taskId:task.id,sessionId:'planner-root',requirementVersion:1,plan:rootPlan});
+  assert.deepEqual(root.groups.map(g=>g.status),['PLANNING','PLANNING']);
+  const expandedPlan={...rootPlan,decision:'cheap_slices',revisionOfPlanId:'PLAN-root',implementationReady:true,slices:[
+    {...rootPlan.slices[0],allowedPaths:['src/a.ts'],targetSymbols:['src/a.ts:runA'],doNotChange:['public API']},
+    rootPlan.slices[1],
+  ]};
+  assert(parsePremiumProbePlan('PREMIUM_PROBE_JSON: '+JSON.stringify(expandedPlan)));
+  const expanded=await persistPlanHierarchy(workspace,task,{id:'PLAN-expanded',taskId:task.id,sessionId:'planner-expand',requirementVersion:1,plan:expandedPlan});
+  assert.equal(expanded.groups.find(g=>g.groupId==='G1').status,'READY');
+  assert.equal(expanded.groups.find(g=>g.groupId==='G2').status,'PLANNING');
+  assert.equal(assertPlanGroupImplementable(expanded,'a-placeholder',new Set()).groupId,'G1');
+ }finally{await rm(workspace,{recursive:true,force:true});}
+});
+
+test('trace exposes progressive planner ROI and planner implementation overlap',()=>{
+ const telemetry=(credits,calls=1,tools=1)=>({durationMs:1000,usage:{creditsObserved:true,aiCredits:credits,modelCalls:calls,inputTokens:10,outputTokens:2,reasoningTokens:1,cacheReadTokens:3,cacheWriteTokens:0},tools:{total:tools,failures:0,validationCheckFailures:0,infrastructureFailures:0,contractFailures:0,editFailures:0,timeouts:0},context:{compactions:0}});
+ const runs=[
+  {runId:'turn',kind:'supervisor.turn',boundarySource:'begin_supervisor_turn',client:'copilot-cli',createdAt:'2026-10-06T00:00:00.000Z'},
+  {runId:'root',kind:'worker.premium_probe',taskId:'T',role:'planner',profile:'premium_probe',planningMode:'root',implementationReady:false,createdAt:'2026-10-06T00:00:01.000Z',finishedAt:'2026-10-06T00:00:04.000Z',telemetry:telemetry(2)},
+  {runId:'impl',kind:'worker.spawn',taskId:'T',role:'implementation',profile:'cheap',createdAt:'2026-10-06T00:00:05.000Z',finishedAt:'2026-10-06T00:00:10.000Z',telemetry:telemetry(.5)},
+  {runId:'expand',kind:'worker.premium_probe',taskId:'T',role:'planner',profile:'premium_probe',planningMode:'group_expand',targetGroupId:'G2',implementationReady:true,createdAt:'2026-10-06T00:00:06.000Z',finishedAt:'2026-10-06T00:00:08.000Z',telemetry:telemetry(1)},
+ ];
+ const report=buildSessionTrace(runs,1,'full',false,null);
+ assert.equal(report.efficiency.progressiveRootRuns,1);
+ assert.equal(report.efficiency.groupExpansionRuns,1);
+ assert.equal(report.efficiency.plannerCreditsUntilFirstReadyGroup,3);
+ assert.equal(report.efficiency.timeToFirstReadyGroupMs,7000);
+ assert.equal(report.efficiency.plannerImplementationOverlapMs,2000);
+ assert.equal(report.efficiency.pipeliningObserved,true);
+});
