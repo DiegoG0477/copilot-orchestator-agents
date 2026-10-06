@@ -80,7 +80,7 @@ test('Copilot CLI configuration merges safely and limits MCP tools to supervisor
   assert.match(agent, /server-issued workContext fields unchanged/);
   assert.match(agent, /workContext=\{workspace,client,requestId,taskId\}/);
   assert.match(agent, /SCOUT_DELTA_BUDGET_GUARD/);
-  assert.match(agent, /next.*contract/i);
+  assert.match(agent, /next\.<operation>\.required/);
   assert.match(agent, /action="request"/);
   assert.match(agent, /work_begin\(\{client:"copilot-cli",repo:/);
   assert.doesNotMatch(agent, /work_begin\(\{client:"copilot-cli",requestId:/);
