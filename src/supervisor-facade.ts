@@ -79,8 +79,10 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const result=await invoke('start_objective',bound,extra,{objectiveKey:input.objectiveKey,title:input.title,goal:input.goal,acceptanceCriteria:input.acceptanceCriteria,constraints:input.constraints});
     return text({workspace:boundary.workspace,taskId:result.task.id,objectiveKey:result.task.objectiveKey,repo:result.task.repo,created:result.created,requirementVersion:result.task.requirementVersion||1,workContext:{workspace:boundary.workspace,client:input.client,requestId:input.requestId,taskId:result.task.id},next:{investigate:{tool:'work_investigate',required:['instruction'],optional:['mode','plannerPhase','targetGroupId','parameters'],instruction:'Summarize the current user investigation request in a non-empty string. For mode=planner the adaptive default creates a root first, then expands one PLANNING group on the next planner call.'},implement:{tool:'work_implement',required:['instruction'],optional:['parameters'],instruction:'State the exact implementation slice; reuse current evidence instead of rediscovering it.'},validate:{tool:'work_validate',required:['instruction'],optional:['mode','parameters']},decide:{tool:'work_decide',required:['action','parameters'],actions:{request:'parameters.category + parameters.question are required; options/recommendation/context are optional',resolve:'parameters.decisionId + parameters.answer are required; freshUserReply is true only for an actual new user reply'}}},guidance:'Copy every field from workContext unchanged into mutating work_* calls. Add the fields listed in next.<operation>.required; never probe schemas with intentionally invalid calls.'});
   });
-  register('work_investigate',{description:'Investigate or plan within the same objective. REQUIRED: workspace/client/requestId/taskId from workContext plus non-empty instruction. mode=scout|planner. For planner, plannerPhase=auto creates a progressive root on first high-coordination planning and expands the next unblocked PLANNING group on later calls; plannerPhase=root|next_group can be explicit, with targetGroupId optional for auto selection. Never probe schemas with invalid calls.',inputSchema:z.object({...work,instruction:z.string().min(1),mode:z.enum(['scout','planner']).default('scout'),plannerPhase:z.enum(['auto','root','next_group']).default('auto'),targetGroupId:z.string().min(1).optional(),parameters:z.record(z.string(),z.unknown()).default({})})},async(input,extra)=>{
+  register('work_investigate',{description:'Investigate or plan within the same objective. REQUIRED context: workspace/client/requestId/taskId from workContext. instruction SHOULD be a non-empty summary of the current request; if omitted, the facade reuses the durable task goal instead of causing a transport/schema failure. mode=scout|planner. For planner, plannerPhase=auto creates a progressive root on first high-coordination planning and expands the next unblocked PLANNING group on later calls; plannerPhase=root|next_group can be explicit. Never probe schemas with invalid calls.',inputSchema:z.object({...work,instruction:z.string().min(1).optional(),mode:z.enum(['scout','planner']).default('scout'),plannerPhase:z.enum(['auto','root','next_group']).default('auto'),targetGroupId:z.string().min(1).optional(),parameters:z.record(z.string(),z.unknown()).default({})})},async(input,extra)=>{
     const {task}=await facadeAuthority(input);
+    const instruction=String(input.instruction??task?.goal??'').trim();
+    if(!instruction)throw new Error('WORK_INSTRUCTION_REQUIRED: provide instruction or a durable task goal');
     const decisions=(await loadSprint(input.workspace))?.pendingDecisions?.filter(d=>decisionIsCurrent(d,task!)&&d.status==='resolved'&&d.resolutionCode==='route_premium_probe')??[];
     let plannerParameters:any={};
     if(input.mode==='planner'){
@@ -101,7 +103,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
         plannerParameters=candidate?{mode:'group_expand',priorPlanId:task!.latestPremiumProbePackId,targetGroupId:candidate.groupId}:{mode:'delta',priorPlanId:task!.latestPremiumProbePackId};
       }
     }
-    const parameters={...plannerParameters,...input.parameters,instruction:input.instruction,question:input.instruction,objectiveKey:task!.objectiveKey};
+    const parameters={...plannerParameters,...input.parameters,instruction,question:instruction,objectiveKey:task!.objectiveKey};
     let result=await invoke(input.mode==='planner'?'spawn_premium_probe':'spawn_scout',input,extra,parameters);
     if(input.mode==='planner'&&result.plannerState==='YIELD'&&result.canResume===true){
       const checkpointId=result.checkpointId;
@@ -115,7 +117,18 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const workers=(await listWorkers(input.workspace)).filter(w=>w.taskId===input.taskId&&w.role==='implementation');
     const latest=workers.sort((a,b)=>String(a.updatedAt).localeCompare(String(b.updatedAt))).at(-1);
     if(latest?.status==='running') return bounded(await dispatch('worker_status',{workspace:input.workspace,taskId:input.taskId,sessionId:latest.sessionId},extra).then(unpack),input);
-    return bounded(await invoke(latest?'continue_worker':'spawn_worker',input,extra,{...input.parameters,...(latest?{sessionId:latest.sessionId,message:input.instruction}:{task:input.instruction}),objectiveKey:task!.objectiveKey}),input);
+    try{
+      return bounded(await invoke(latest?'continue_worker':'spawn_worker',input,extra,{...input.parameters,...(latest?{sessionId:latest.sessionId,message:input.instruction}:{task:input.instruction}),objectiveKey:task!.objectiveKey}),input);
+    }catch(error){
+      const message=error instanceof Error?error.message:String(error);
+      if(!latest&&/recommends 'stop'|PLAN .* says stop|no implementation .*justified/i.test(message)){
+        const sprint=await loadSprint(input.workspace);
+        const existing=sprint?.pendingDecisions?.find(d=>d.taskId===input.taskId&&d.status==='pending'&&d.category==='workflow'&&String(d.context||'').includes('WORK_IMPLEMENT_STOP_GATE'));
+        const pendingDecision=existing??await invoke('request_decision',input,extra,{impact:'routing_mechanic',category:'workflow',question:'Current evidence recommends stopping, but this user message requests implementation. Proceed with a bounded cheap implementation override for the current objective?',options:['Proceed with bounded cheap implementation','Keep STOP / no implementation'],recommendation:'Keep STOP unless the requested implementation is intentionally overriding current evidence.',context:`WORK_IMPLEMENT_STOP_GATE\n${message}`,requiresFreshUserReply:true,persistHint:'none'});
+        return bounded({blocked:true,reason:'current_evidence_stop',message,pendingDecision,next:{tool:'work_decide',action:'resolve',parameters:{decisionId:pendingDecision.id,answer:'<fresh user reply>',resolutionCode:'route_cheap',freshUserReply:true},guidance:'Present the exact pending decision to the user. Do not probe schemas or synthesize approval. Use resolutionCode=route_cheap only if the fresh reply chooses to proceed; otherwise resolve without a route override and stop.'}},input);
+      }
+      throw error;
+    }
   });
   register('work_wait',{description:'Wait locally for the objective worker; no model, new lane or boundary.',inputSchema:z.object({...read,timeoutSeconds:z.number().int().min(1).max(300).default(60)})},async(input,extra)=>{
     const task=await loadTask(input.workspace,input.taskId);if(!task)throw new Error('Unknown task');
