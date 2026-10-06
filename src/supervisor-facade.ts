@@ -36,6 +36,16 @@ export function selectFacadeImplementationProfile(input:{modelPreset?:string|nul
   if(profile==='coding_strong'&&!String(input.benchmarkReason??'').trim())throw new Error('WORK_CODING_STRONG_BENCHMARK_REASON_REQUIRED: coding_strong is experimental; provide benchmarkReason instead of making it an automatic escalation.');
   return {profile,source:requested?'explicit':profile===evidenceCandidate?'scout_evidence':'safe_default'};
 }
+export function facadeAuthorizedRollover(result:any,latest:any,instruction:string){
+  if(!latest||!(result?.needsAuthorizedRollover===true||result?.needsAuthorizedPremiumRollover===true))return null;
+  return {
+    sourceSessionId:result.sessionId??latest.sessionId,
+    message:instruction,
+    profile:latest.profile,
+    reason:'Facade absorbed an already-authorized same-lane rollover after soft-target pressure',
+  };
+}
+
 export function unpack(result:any):any {
   const content=result?.content?.find((c:any)=>c.type==='text')?.text;
   if(result?.isError) throw new Error(content || 'Control operation failed');
@@ -208,9 +218,10 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     }
     try{
       const implementationResult=await invoke(latest?'continue_worker':'spawn_worker',input,extra,{...input.parameters,...(latest?{sessionId:latest.sessionId,message:input.instruction}:{task:input.instruction,currentUserRequestedImplementation:true,profile:selectedProfile}),objectiveKey:task!.objectiveKey});
-      if(latest&&(implementationResult?.needsAuthorizedRollover===true||implementationResult?.needsAuthorizedPremiumRollover===true)){
-        const rollover=await invoke('rollover_worker',input,extra,{sourceSessionId:implementationResult.sessionId??latest.sessionId,message:input.instruction,profile:latest.profile,reason:'Facade absorbed an already-authorized same-lane rollover after soft-target pressure'});
-        return bounded({taskId:input.taskId,automaticRollover:true,rolloverFromSessionId:implementationResult.sessionId??latest.sessionId,result:rollover,guidance:'The facade consumed the already-authorized rollover internally. Continue with work_validate/work_implement/work_status only; never call rollover_worker directly.'},input);
+      const rolloverRequest=facadeAuthorizedRollover(implementationResult,latest,input.instruction);
+      if(rolloverRequest){
+        const rollover=await invoke('rollover_worker',input,extra,rolloverRequest);
+        return bounded({taskId:input.taskId,automaticRollover:true,rolloverFromSessionId:rolloverRequest.sourceSessionId,result:rollover,guidance:'The facade consumed the already-authorized rollover internally. Continue with work_validate/work_implement/work_status only; never call rollover_worker directly.'},input);
       }
       return bounded(implementationResult,input);
     }catch(error){
