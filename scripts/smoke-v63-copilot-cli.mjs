@@ -13,6 +13,13 @@ async function fixture(run) {
   try { return await run(dir); } finally { await rm(dir, { recursive: true, force: true }); }
 }
 
+test('Copilot CLI helper scripts and installer remain syntactically valid',()=>{
+ for(const file of ['scripts/copilot-cli-contract.mjs','scripts/copilot-cli-preflight.mjs','scripts/configure-copilot-cli.mjs','scripts/smoke-v63-copilot-cli-live.mjs']){
+  const checked=spawnSync(process.execPath,['--check',file],{cwd:root,encoding:'utf8'});assert.equal(checked.status,0,checked.stderr);
+ }
+ const bash=spawnSync('bash',['-n','install.sh'],{cwd:root,encoding:'utf8'});assert.equal(bash.status,0,bash.stderr);
+});
+
 test('Copilot CLI is an official client and reuses request IDs idempotently', () => fixture(async dir => {
   const projectContext = { repo: path.join(dir, 'repo'), workspace: path.join(dir, 'workspace'), executionMode: 'REPO_ENGINEERING' };
   await assert.rejects(beginSupervisorTurn(projectContext, { client: 'copilot-cli' }), /requestId/);
