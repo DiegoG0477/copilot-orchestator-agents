@@ -223,10 +223,12 @@ test('progressive PLAN root leaves groups PLANNING and expansion readies only on
     rootPlan.slices[1],
   ]};
   assert(parsePremiumProbePlan('PREMIUM_PROBE_JSON: '+JSON.stringify(expandedPlan)));
-  const expanded=await persistPlanHierarchy(workspace,task,{id:'PLAN-expanded',taskId:task.id,sessionId:'planner-expand',requirementVersion:1,plan:expandedPlan});
+  const expanded=await persistPlanHierarchy(workspace,task,{id:'PLAN-root',taskId:task.id,sessionId:'planner-expand',requirementVersion:1,plan:expandedPlan});
   assert.equal(expanded.groups.find(g=>g.groupId==='G1').status,'READY');
   assert.equal(expanded.groups.find(g=>g.groupId==='G2').status,'PLANNING');
   assert.equal(assertPlanGroupImplementable(expanded,'a-placeholder',new Set()).groupId,'G1');
+  const loaded=await (await import('../dist/plan-hierarchy.js')).loadPlanHierarchy(workspace,task.id,'PLAN-root',1);
+  assert.equal(loaded.groups.find(g=>g.groupId==='G1').status,'READY');
  }finally{await rm(workspace,{recursive:true,force:true});}
 });
 
