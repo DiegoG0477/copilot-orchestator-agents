@@ -9,6 +9,7 @@ export async function orchestrationMetrics(workspace: string | undefined, taskId
   const artifacts=await listArtifacts(workspace);
   for (const task of tasks) {
     const taskRuns=allRuns.filter(r=>r.taskId===task.id);
+    const facadeRuns=taskRuns.filter(r=>r.kind==="supervisor.facade");
     const taskArtifacts=artifacts.filter(a=>a.metadata.taskId===task.id);
     const claims=taskArtifacts.filter(a=>a.kind==="CLAIMS").flatMap(a=>a.payload);
     const blockers=taskArtifacts.filter(a=>a.kind==="BLOCKER_PACK");
@@ -27,7 +28,14 @@ export async function orchestrationMetrics(workspace: string | undefined, taskId
     const manifest = await latestArtifact(workspace, "CHANGE_MANIFEST", task.id);
     const duplicates = Object.values(runs.reduce((acc: Record<string, number>, r) => { if (r.sessionId && ["worker.spawn", "worker.rollover"].includes(r.kind)) acc[r.sessionId] = (acc[r.sessionId] || 0) + 1; return acc; }, {})).filter((n: any) => n > 1).length;
     const captures = runs.flatMap(r => r.progress?.captureMetrics ?? []);
-    rows.push({ worktreeCapture: captures.length ? { samples:captures.length, wallMs:captures.reduce((s,m)=>s+m.wallMs,0), hashedFiles:captures.reduce((s,m)=>s+m.hashedFiles,0), reusedHashes:captures.reduce((s,m)=>s+m.reusedHashes,0), hashedBytes:captures.reduce((s,m)=>s+m.hashedBytes,0) } : null, taskId: task.id, status: task.status, workerRuns: runs.length, ...roi,
+    const taskStart=Date.parse(task.createdAt||"");const taskEnd=Math.max(taskStart,...taskRuns.map(r=>Date.parse(r.finishedAt||r.createdAt||"")||0));
+    const taskWallClockMs=Number.isFinite(taskStart)&&taskEnd>=taskStart?taskEnd-taskStart:null;
+    const workerActiveMs=runs.reduce((sum,r)=>sum+Math.max(0,Number(r.telemetry?.durationMs)||Math.max(0,(Date.parse(r.finishedAt||"")||0)-(Date.parse(r.createdAt||"")||0))),0);
+    const interval=(r:any)=>({start:Date.parse(r.createdAt||"")||0,end:Date.parse(r.finishedAt||r.createdAt||"")||0});
+    const plannerRuns=runs.filter(r=>r.role==="planner"||r.profile==="premium_probe"),implementationRuns=runs.filter(r=>r.role==="implementation");
+    const planningImplementationOverlapMs=plannerRuns.reduce((sum,p)=>{const a=interval(p);return sum+implementationRuns.reduce((inner,w)=>{const b=interval(w);return inner+Math.max(0,Math.min(a.end,b.end)-Math.max(a.start,b.start));},0);},0);
+    const creditsFor=(predicate:any)=>creditRuns.filter(predicate).reduce((sum,r)=>sum+Number(r.aiCredits??r.telemetry?.usage?.aiCredits??0),0);
+    rows.push({ supervisorFacade:{calls:facadeRuns.length,failures:facadeRuns.filter(r=>r.status==="error").length,contractErrors:facadeRuns.filter(r=>r.classification==="contract").length,schemaProbeLike:facadeRuns.filter(r=>r.schemaProbeLike===true).length},taskWallClockMs,workerActiveMs,orchestrationObservedGapMs:taskWallClockMs==null?null:Math.max(0,taskWallClockMs-workerActiveMs),planningImplementationOverlapMs,progressivePlanning:{rootRuns:plannerRuns.filter(r=>r.planningMode==="root").length,groupRuns:plannerRuns.filter(r=>r.planningMode==="group").length},creditsByExecutionRole:{planner:creditsFor((r:any)=>r.role==="planner"||r.profile==="premium_probe"),implementation:creditsFor((r:any)=>r.role==="implementation"),validator:creditsFor((r:any)=>r.role==="validator"||r.profile==="validator"),scout:creditsFor((r:any)=>r.role==="scout"||r.profile==="scout")}, worktreeCapture: captures.length ? { samples:captures.length, wallMs:captures.reduce((s,m)=>s+m.wallMs,0), hashedFiles:captures.reduce((s,m)=>s+m.hashedFiles,0), reusedHashes:captures.reduce((s,m)=>s+m.reusedHashes,0), hashedBytes:captures.reduce((s,m)=>s+m.hashedBytes,0) } : null, taskId: task.id, status: task.status, workerRuns: runs.length, ...roi,
       executionMode:task.executionMode ?? "REPO_ENGINEERING",orchestrationEligible:true,
       avoidableUserActionCount:taskRuns.reduce((n,r)=>n+Number(r.avoidableUserActionCount??0),0),
       requiredUserActionCount:taskRuns.reduce((n,r)=>n+Number(r.requiredUserActionCount??0),0)+taskArtifacts.filter(a=>a.kind==="USER_ACTION_REQUIRED" && !taskRuns.some(r=>r.artifactId===a.artifactId)).length,
@@ -51,8 +59,8 @@ export async function orchestrationMetrics(workspace: string | undefined, taskId
   }
   const markers = allRuns.filter(r => r.kind === "supervisor.turn");
   const utilities=allRuns.filter(r=>r.kind==="utility.run");
-  return { executionMetrics:{utilityRuns:utilities.length,repoEngineeringRuns:allRuns.filter(r=>r.role==="implementation" && r.kind.startsWith("worker.")).length,automaticRollovers:allRuns.filter(r=>r.kind==="rollover.automatic_reserved").length,avoidableUserActionCount:allRuns.reduce((n,r)=>n+Number(r.avoidableUserActionCount??0),0)},utilities:utilities.map(r=>({sessionId:r.sessionId??r.runId,executionMode:r.executionMode,orchestrationEligible:false,orchestrationTax:r.orchestrationTax??null,avoidableUserActionCount:0,status:r.error?"failed":"completed",aiCredits:r.telemetry?.usage?.aiCredits??r.aiCredits??null})),telemetryScope: "orchestrator-workers", taskCount: tasks.length,
+  return { executionMetrics:{utilityRuns:utilities.length,repoEngineeringRuns:allRuns.filter(r=>r.role==="implementation" && r.kind.startsWith("worker.")).length,automaticRollovers:allRuns.filter(r=>r.kind==="rollover.automatic_reserved").length,avoidableUserActionCount:allRuns.reduce((n,r)=>n+Number(r.avoidableUserActionCount??0),0)},utilities:utilities.map(r=>({sessionId:r.sessionId??r.runId,executionMode:r.executionMode,orchestrationEligible:false,orchestrationTax:r.orchestrationTax??null,avoidableUserActionCount:0,status:r.error?"failed":"completed",aiCredits:r.telemetry?.usage?.aiCredits??r.aiCredits??null})),telemetryScope: "orchestrator-supervisor-workers", taskCount: tasks.length,
     traceBoundaryKnownShare: markers.length ? markers.filter(r => r.boundarySource === "begin_supervisor_turn").length / markers.length : null,
     tasks: rows, acceptanceTargets: { localizedRepairDepthP95: 2, repeatedFingerprintThirdRepair: 0, destructiveWorkerGitMutations: 0, recoveryDuplication: 0 },
-    note: "Observed metrics only; null denotes unavailable measurements. Partial-telemetry ratios use observed runs and are not bounds on full-task ratios. Progress uses observed turn deltas. Source edit calls and blob changes are separate measurements." };
+    note: "Observed metrics only; null denotes unavailable measurements. Supervisor facade calls and worker runs are measured separately. taskWallClockMs and planner/implementation overlap become production ROI evidence only when generated by real executions; fixture/synthetic runs must not be presented as production measurements." };
 }
