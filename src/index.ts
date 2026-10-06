@@ -3981,7 +3981,7 @@ BUDGET
       if ((durableTask.planningRequired || (coordinationRisk?.requiresPlanning && !localizedValidatorFix)) && !currentPlan) {
         throw new Error("PLAN required for the durable coordination classification. Refresh current evidence with delta Scout and produce a bounded current/delta PLAN before implementation.");
       }
-      if ((currentPlanOpenDecisions.length || currentPlanDecision === "user_decision") && assignedPlanGroup?.implementationReady !== true) {
+      if ((currentPlanOpenDecisions.length || currentPlanDecision === "user_decision") && (assignedPlanGroup?.implementationReady !== true || resolvedProfileName !== "cheap")) {
         throw new Error(`PLAN ${currentPlan?.id} has unresolved material decisions. Call materialize_plan_decisions, resolve ALL DEC-* items from a fresh user reply, then run spawn_premium_probe(mode='delta', priorPlanId='${currentPlan?.id}') before implementation.`);
       }
 
