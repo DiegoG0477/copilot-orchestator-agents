@@ -32,9 +32,9 @@ PREMIUM_PROBE_JSON: {"decision":"cheap_slices|default_required|external_evidence
 
 Rules:
 - openDecisions is an ARRAY and may contain zero, one, or many independent decisions.
-- If any unresolved openDecisions exist, decision MUST be user_decision. List every known material ambiguity, not only the first one.
+- Without a hierarchy, unresolved openDecisions require decision=user_decision. A hierarchy may retain blockers on specific groups while allowing independently READY groups to proceed; map every decision/evidence blocker to the affected group or slice.
 - user_decision requires at least one openDecisions item.
-- cheap_slices requires at least one slice, no unresolved open decisions, no externalEvidence blockers, implementationReady=true, and defaultWork=null.
+- cheap_slices requires at least one executable slice, implementationReady=true, and defaultWork=null. When blockers exist, this is allowed only with hierarchy and at least one group not blocked by any open decision or external-evidence item.
 - external_evidence_required requires at least one externalEvidence item and implementationReady=false. It may include safe cheap preparatory slices, but defaultWork must be null until the external contract is established by a later evidence/plan revision.
 - default_required requires non-empty defaultWork, no unresolved open decisions, no externalEvidence blockers, and implementationReady=true. slices may contain cheap preparatory work that MUST be validated before the default remainder starts.
 - stop requires no implementation slice/defaultWork.
@@ -44,6 +44,7 @@ Rules:
 - Include requirementCoverage entries by requirementId for ALL active authoritative RequirementItems, in addition to exactly one entry for every durable acceptance criterion (1-based criterionIndex). Map each to planned work (target a slice key or "defaultWork"), an explicit blocking decision, explicit external evidence, or a deferred item with a concrete reason AND existing deferralAuthority (USER_DECISION/decisionId, EXTERNAL_BLOCKER/evidenceId or TASK_SPLIT/successorTaskId). Never invent authority or defer because you decided it is out of scope. Never omit a criterion because its source pack has only prose.
 - commitBucket should preserve an explicitly requested semantic commit partition when one exists.
 - Never recommend deep here. A later Validator/user decision may justify deep separately.
+- For coordination plans, include a hierarchy object with objective, implementationStrategy, and groups[] (id, goal, requirementIds, criterionIndexes, sliceKeys, dependencies, blockingDecisionKeys, blockingEvidenceKeys). Assign every slice to exactly one group; dependencies must be an acyclic group DAG. Do not self-assert group readiness: the runtime computes READY/BLOCKED/PLANNING from coverage and blockers. Omit hierarchy only for legacy-compatible plans with no independent groups.
 `.trim();
 
 export type PremiumProbeDecision = "cheap_slices" | "default_required" | "external_evidence_required" | "user_decision" | "stop" | "unknown";
@@ -98,7 +99,22 @@ export type PremiumProbePlan = {
     cheapLimitation: string;
   } | null;
   requirementCoverage: Array<{ criterionIndex?: number; requirementId?: string; deferralAuthority?: DeferralAuthority; disposition: "planned" | "decision" | "external_evidence" | "deferred"; target: string; reason: string }>;
+  hierarchy: {
+    objective: string;
+    implementationStrategy: string;
+    groups: Array<{
+      id: string;
+      goal: string;
+      requirementIds: string[];
+      criterionIndexes: number[];
+      sliceKeys: string[];
+      dependencies: string[];
+      blockingDecisionKeys: string[];
+      blockingEvidenceKeys: string[];
+    }>;
+  } | null;
 };
+type PremiumPlanGroup = NonNullable<PremiumProbePlan["hierarchy"]>["groups"][number];
 
 export function validatePlanRequirementCoverage(plan: PremiumProbePlan | Record<string, any>, criteria: string[], requirements: RequirementItem[] = []) {
   const issues: string[] = [];
@@ -153,6 +169,13 @@ export function parsePremiumProbePlan(content: string): PremiumProbePlan | null 
   if (!match) return null;
   try {
     const raw = JSON.parse(match[1]);
+    if (
+      (Array.isArray(raw?.openDecisions) && raw.openDecisions.length > 20) ||
+      (Array.isArray(raw?.externalEvidence) && raw.externalEvidence.length > 20) ||
+      (Array.isArray(raw?.slices) && raw.slices.length > 20) ||
+      (Array.isArray(raw?.requirementCoverage) && raw.requirementCoverage.length > 80) ||
+      (Array.isArray(raw?.hierarchy?.groups) && raw.hierarchy.groups.length > 20)
+    ) return null;
     const decision = String(raw?.decision || "").toLowerCase() as PremiumProbeDecision;
     if (!["cheap_slices", "default_required", "external_evidence_required", "user_decision", "stop"].includes(decision)) return null;
     const reason = String(raw?.reason || "").trim();
@@ -174,6 +197,7 @@ export function parsePremiumProbePlan(content: string): PremiumProbePlan | null 
       : null;
 
     const allowedCategories = new Set(["scope", "workflow", "architecture", "validation", "git", "deployment", "other"]);
+    const openDecisionCount = Array.isArray(raw?.openDecisions) ? raw.openDecisions.length : 0;
     const openDecisions: PremiumOpenDecision[] = Array.isArray(raw?.openDecisions)
       ? raw.openDecisions.slice(0, 20).map((item: any) => {
           const category = String(item?.category || "other").toLowerCase();
@@ -188,7 +212,9 @@ export function parsePremiumProbePlan(content: string): PremiumProbePlan | null 
           };
         }).filter((item: PremiumOpenDecision) => item.key && item.question && item.reason)
       : [];
+    if (openDecisions.length !== openDecisionCount) return null;
 
+    const externalEvidenceCount = Array.isArray(raw?.externalEvidence) ? raw.externalEvidence.length : 0;
     const externalEvidence: PremiumExternalEvidence[] = Array.isArray(raw?.externalEvidence)
       ? raw.externalEvidence.slice(0, 20).map((item: any) => ({
           key: String(item?.key || "").trim().slice(0, 120),
@@ -198,6 +224,7 @@ export function parsePremiumProbePlan(content: string): PremiumProbePlan | null 
           blockingSlices: strings(item?.blockingSlices, 20),
         })).filter((item: PremiumExternalEvidence) => item.key && item.question && item.reason && item.acceptableSources.length)
       : [];
+    if (externalEvidence.length !== externalEvidenceCount) return null;
 
     const slices: PremiumProbeSlice[] = Array.isArray(raw?.slices)
       ? raw.slices.slice(0, 20).map((item: any) => ({
@@ -235,10 +262,93 @@ export function parsePremiumProbePlan(content: string): PremiumProbePlan | null 
           reason: String(item?.reason || "").trim().slice(0, 1200),
         }))
       : [];
+    let hierarchy: PremiumProbePlan["hierarchy"] = null;
+    if (raw?.hierarchy != null) {
+      const groups: PremiumPlanGroup[] = Array.isArray(raw.hierarchy.groups)
+        ? raw.hierarchy.groups.slice(0, 20).map((group: any) => ({
+            id: String(group?.id || "").trim().slice(0, 60),
+            goal: String(group?.goal || "").trim().slice(0, 1200),
+            requirementIds: strings(group?.requirementIds, 100),
+            criterionIndexes: Array.isArray(group?.criterionIndexes)
+              ? group.criterionIndexes.map(Number).filter((value: number) => Number.isInteger(value) && value > 0).slice(0, 100)
+              : [],
+            sliceKeys: strings(group?.sliceKeys, 20),
+            dependencies: strings(group?.dependencies, 20),
+            blockingDecisionKeys: strings(group?.blockingDecisionKeys, 20),
+            blockingEvidenceKeys: strings(group?.blockingEvidenceKeys, 20),
+          }))
+        : [];
+      const groupIds = new Set(groups.map(group => group.id));
+      const assignedSlices = groups.flatMap(group => group.sliceKeys);
+      const assignedCriteria = groups.flatMap(group => group.criterionIndexes);
+      const assignedRequirements = groups.flatMap(group => group.requirementIds);
+      const decisionKeys = new Set(openDecisions.map(item => item.key));
+      const evidenceKeys = new Set(externalEvidence.map(item => item.key));
+      if (
+        groups.some(group => !group.id || !group.goal) ||
+        groupIds.size !== groups.length ||
+        new Set(assignedCriteria).size !== assignedCriteria.length ||
+        new Set(assignedRequirements).size !== assignedRequirements.length ||
+        assignedSlices.length !== slices.length ||
+        new Set(assignedSlices).size !== assignedSlices.length ||
+        slices.some(slice => !assignedSlices.includes(slice.key)) ||
+        groups.some(group =>
+          group.sliceKeys.some(key => !slices.some(slice => slice.key === key)) ||
+          group.dependencies.some(key => !groupIds.has(key) || key === group.id) ||
+          group.blockingDecisionKeys.some(key => !decisionKeys.has(key)) ||
+          group.blockingEvidenceKeys.some(key => !evidenceKeys.has(key))
+        )
+      ) return null;
+      const knownBlockTargets = new Set([...groupIds, ...assignedSlices]);
+      if (
+        openDecisions.some(item => item.blockingSlices.some(key => !knownBlockTargets.has(key))) ||
+        externalEvidence.some(item => item.blockingSlices.some(key => !knownBlockTargets.has(key)))
+      ) return null;
+      const byId = new Map<string, PremiumPlanGroup>(groups.map(group => [group.id, group]));
+      const visiting = new Set<string>();
+      const visited = new Set<string>();
+      const visit = (id: string): boolean => {
+        if (visiting.has(id)) return false;
+        if (visited.has(id)) return true;
+        visiting.add(id);
+        for (const dependency of byId.get(id)?.dependencies ?? []) if (!visit(dependency)) return false;
+        visiting.delete(id);
+        visited.add(id);
+        return true;
+      };
+      if (groups.some(group => !visit(group.id))) return null;
+      hierarchy = {
+        objective: String(raw.hierarchy.objective || "").trim().slice(0, 2000),
+        implementationStrategy: String(raw.hierarchy.implementationStrategy || "").trim().slice(0, 1200),
+        groups,
+      };
+      if (!hierarchy.objective || !hierarchy.implementationStrategy) return null;
+    }
 
-    if (openDecisions.length && decision !== "user_decision") return null;
+    if (openDecisions.length && decision !== "user_decision" && !hierarchy) return null;
     if (decision === "user_decision" && !openDecisions.length) return null;
-    if (decision === "cheap_slices" && (!implementationReady || !slices.length || defaultWork || externalEvidence.length)) return null;
+    if (hierarchy) {
+      const mappedDecisions = new Set(hierarchy.groups.flatMap(group => [
+        ...group.blockingDecisionKeys,
+        ...openDecisions.filter(item => item.blockingSlices.some(key => key === group.id || group.sliceKeys.includes(key))).map(item => item.key),
+      ]));
+      const mappedEvidence = new Set(hierarchy.groups.flatMap(group => [
+        ...group.blockingEvidenceKeys,
+        ...externalEvidence.filter(item => item.blockingSlices.some(key => key === group.id || group.sliceKeys.includes(key))).map(item => item.key),
+      ]));
+      if (openDecisions.some(item => !mappedDecisions.has(item.key)) || externalEvidence.some(item => !mappedEvidence.has(item.key))) return null;
+    }
+    const hasUnblockedGroup = Boolean(hierarchy?.groups.some(group =>
+      group.sliceKeys.length > 0 &&
+      !openDecisions.some(item => group.blockingDecisionKeys.includes(item.key) || item.blockingSlices.some(key => key === group.id || group.sliceKeys.includes(key))) &&
+      !externalEvidence.some(item => group.blockingEvidenceKeys.includes(item.key) || item.blockingSlices.some(key => key === group.id || group.sliceKeys.includes(key)))
+    ));
+    if (decision === "cheap_slices" && (
+      !implementationReady ||
+      !slices.length ||
+      defaultWork ||
+      (Boolean(openDecisions.length || externalEvidence.length) && !hasUnblockedGroup)
+    )) return null;
     if (decision === "external_evidence_required" && (implementationReady || !externalEvidence.length || defaultWork)) return null;
     if (decision === "default_required" && (
       !implementationReady ||
@@ -263,6 +373,7 @@ export function parsePremiumProbePlan(content: string): PremiumProbePlan | null 
       unchangedSlices,
       defaultWork,
       requirementCoverage,
+      hierarchy,
     };
   } catch {
     return null;

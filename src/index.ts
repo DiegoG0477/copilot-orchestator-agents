@@ -1,4 +1,6 @@
-import { ensureShadow, loadShadow, stageShadow, certifyShadow, publishShadow, shadowFingerprint } from './shadow.js';
+import { registerPhysicalTools } from './physical-validator.js';
+import { registerSupervisorFacade } from './supervisor-facade.js';
+import { ensureShadow, loadShadow, stageShadow, certifyShadow, publishShadow, shadowFingerprint, detectMandatoryChecks } from './shadow.js';
 import { makeBoundaryTool, type AmberReviewer } from './boundary.js';
 import {PACKAGE_VERSION} from './version.js';
 import {benchmarkCaseSignature} from './capability-evals.js';
@@ -80,7 +82,8 @@ import { serialized } from "./failures.js";
 import { compileHandoff, compileTaskCapsule, type HandoffRole } from "./context.js";
 import { saveArtifact, loadArtifact, makeArtifactReadTool, artifactRead, listArtifacts } from "./artifacts.js";
 import { saveInsight, validInsights } from "./insights.js";
-import { plannerEnvelope, plannerFallback, parsePlannerFallback, pendingPlanSliceValidation } from "./planner.js";
+import { makePlannerCheckpointTool, adaptivePlannerEnvelope, plannerEnvelope, plannerFallback, parsePlannerFallback, pendingPlanSliceValidation } from "./planner.js";
+import { assertPlanGroupImplementable, loadPlanHierarchy, materializeLegacyPlanView, persistPlanHierarchy } from "./plan-hierarchy.js";
 import { beginSupervisorTurn } from "./turns.js";
 import { stopBlocks, failureHistory, repairGovernor } from "./failures.js";
 import { taskCapabilitySource, normalizedScope } from "./capabilities.js";
@@ -299,8 +302,8 @@ async function cheapRolloverAuthorizationStatus(workspace: string | undefined, t
   };
 }
 
-function completedPlanSliceKeys(task: any, planId: string) {
-  return new Set(
+function completedPlanSliceKeys(task: any, planId: string): Set<string> {
+  return new Set<string>(
     (task?.completedPlanSlices || [])
       .filter((item: any) => item.planId === planId)
       .map((item: any) => String(item.sliceKey || "").trim())
@@ -435,7 +438,7 @@ async function workerSessionTools(
       const task = await loadTask(workspace, taskId);
       const afterProcessHash=await observedFingerprint();
       if(beforeProcessHash!==afterProcessHash)manager.progress++;
-      const process = await saveArtifact(workspace, "PROCESS_RESULT", {program:args[0].program,args:args[0].args??[],family:commandFamily(args[0].program,args[0].args??[]),result,sourceHash:beforeProcessHash===afterProcessHash?afterProcessHash:null,sourceChangedDuringExecution:beforeProcessHash!==afterProcessHash}, {taskId,sessionId,requirementVersion:invocationCaps.requirementVersion??requirementVersion??1});
+      const process = await saveArtifact(workspace, "PROCESS_RESULT", {program:args[0].program,args:args[0].args??[],cwd:args[0].cwd??'.',sourceRoot:repo,candidateId:shadow?.candidateId??null,family:commandFamily(args[0].program,args[0].args??[]),result,sourceHash:beforeProcessHash===afterProcessHash?afterProcessHash:null,sourceChangedDuringExecution:beforeProcessHash!==afterProcessHash}, {taskId,sessionId,requirementVersion:invocationCaps.requirementVersion??requirementVersion??1});
       const debug = task && await currentDebug(workspace, task);
       if (debug && beforeProcessHash===afterProcessHash && Number.isFinite(result?.exitCode) && result.exitCode !== 0 && !result.timedOut) {
         const pack = {...debug.payload, observations:[...debug.payload.observations,{artifactId:process.artifactId,boundary:"failure" as const}]};
@@ -451,8 +454,9 @@ async function workerSessionTools(
     return ["debug_record","source_edit"].includes(tool.name) ? result : manager.observation(workspace,{taskId,sessionId,requirementVersion},tool.name,result);
   } }, {workspace, taskId, sessionId, requirementVersion,recoverable:true,repo,originalRepo:realRepo});
   const readTools = [makeRepoReadTool(repo), makeArtifactReadTool(workspace, taskId), makeCodeSearchTool(repo,workspace,source,readRoots), ...(taskId ? [makeDebugTool(workspace,taskId),makeCapabilityResourceTool(workspace,taskId,role)] : []), ...(readRoots.length ? [makeContextReadTool(readRoots)] : [])];
+  if(role==="planner"&&taskId&&sessionId)readTools.push(makePlannerCheckpointTool(workspace,taskId,sessionId,requirementVersion||1) as any);
   const boundedReadTools = readTools.map(guarded);
-  const readNames = ["repo_read", "artifact_read", "code_search", ...(taskId ? ["debug_record","capability_resource"] : []), ...(readRoots.length ? ["context_read"] : [])];
+  const readNames = [...(role==="planner"?["planner_checkpoint"]:[]),"repo_read", "artifact_read", "code_search", ...(taskId ? ["debug_record","capability_resource"] : []), ...(readRoots.length ? ["context_read"] : [])];
   const hooks = workerSafetyHooks(repo, source);
   if (role === "critic" || role === "advisor") return { repo, tools: boundedReadTools, availableTools:readNames, hooks };
   if (role === "scout" || role === "planner") return { repo, tools: [guarded(makeCodegraphTool(repo, workspace, source)), guarded(makeReadonlyGitTool(realRepo, workspace, source)), ...(role==="scout"&&shadow?[guarded(makeWorkerExecTool(repo,workspace,source))]:[]), ...boundedReadTools], availableTools: ["codegraph_explore", "git_inspect", ...(role==="scout"&&shadow?["worker_exec"]:[]), ...readNames], hooks };
@@ -676,7 +680,7 @@ async function sendWorkerTurn(
     sparseReasoning?: boolean;
     sparseTarget?: number;
     premiumProbe?: boolean;
-    plannerEnvelope?: ReturnType<typeof plannerEnvelope>;
+    plannerEnvelope?: ReturnType<typeof plannerEnvelope> & {maxModelCalls?:number};
     scoutDelta?: boolean;
     usageBaselineNanoAiu?: number;
     profile?: string | null;
@@ -787,7 +791,7 @@ async function sendWorkerTurn(
           }
           if (
             !abortKind &&
-            (currentCredits >= (options.plannerEnvelope?.ceiling ?? PREMIUM_PROBE_ABORT_AI_CREDITS) || modelCalls >= PREMIUM_PROBE_ABORT_CALLS)
+            (currentCredits >= (options.plannerEnvelope?.ceiling ?? PREMIUM_PROBE_ABORT_AI_CREDITS) || modelCalls >= (options.plannerEnvelope?.maxModelCalls ?? PREMIUM_PROBE_ABORT_CALLS))
           ) {
             abortKind = "premium-probe-budget";
             try { await session.abort(); } catch {}
@@ -1182,12 +1186,12 @@ const requirementItemsSchema=z.array(z.object({id:z.string().min(1),authority:z.
 const blockerSchema=z.object({kind:z.literal("BLOCKER_PACK"),claim:z.string().min(1),checks:z.array(z.object({id:z.string(),status:z.enum(["observed","missing","unavailable"]),evidence:z.string().min(1)})).min(1),attemptedExecution:z.boolean(),observedFailure:z.string(),confidence:z.enum(["confirmed","hypothesis"]),remainingChecks:z.array(z.string())});
 const userActionSchema=z.object({kind:z.literal("USER_ACTION_REQUIRED"),reason:z.enum(["PHYSICAL_INTERACTION","SECRET_UNAVAILABLE","EXTERNAL_INTERACTIVE_AUTH","SAFETY_APPROVAL","PRIVILEGE_BOUNDARY","UNAVAILABLE_CAPABILITY","EXTERNAL_DEVICE_ACCESS"]),action:z.string().min(1),whySystemCannotPerform:z.string().min(1),resumeCondition:z.string().min(1)});
 
-export function buildServer(runtime: { getClient?: () => Promise<CopilotClient> } = {}) {
+export function buildServer(runtime: { getClient?: () => Promise<CopilotClient>; surface?: "admin" | "supervisor" } = {}) {
   const getClient = runtime.getClient ?? productionGetClient;
   const server = new McpServer(
     { name: "copilot-workers", version: PACKAGE_VERSION },
     {
-      instructions: `
+      instructions: (runtime.surface ?? process.env.ORCHESTRATOR_API_SURFACE)==="supervisor" ? "Use only the ten work_* tools. Start each user work message with work_begin(client,requestId,repo,objectiveKey,title,goal); retain its workspace and taskId. Reuse the same requestId only for retries. Investigate/implement/validate in the same objective. Do not inspect or edit the repository with native tools. Resolve fresh human scope/budget/Git/device decisions with work_decide; never synthesize authorization. work_status/work_wait/work_usage are read-only diagnostics. work_publish publishes only an exactly validated shadow; Git remains separate and exactly authorized. On timeout inspect status, do not duplicate lanes. Requirements and explicit user constraints outrank stale documentation. Read large results by artifact via work_status." : `
 Technology-agnostic control plane. The supervisor manages sprint memory and delegates implementation to Copilot worker sessions.
 Do not inspect/implement the target repo from the supervisor when a worker can do it.
 STEP 0: classify execution eligibility locally or use execution_mode before project_context. Simple non-repo file operations use begin_supervisor_turn(executionMode="ADHOC_UTILITY",workspaceRoot=explicitRoot) then utility_run/utility_validate. No Git initialization, sprint, Scout or Planner. Explicit user negations are authoritative.
@@ -1235,7 +1239,7 @@ When the user changes to a materially different technical objective (for example
       const previous=(await listRuns(workspace)).filter(r=>r.kind==='boundary.review'&&r.taskId===taskId&&r.requirementVersion===requirementVersion);
       const cached=previous.find(r=>r.requestKey===key&&r.decision);if(cached)return cached.decision;
       if(previous.length>=2||previous.reduce((sum,r)=>sum+Number(r.aiCredits??0),0)>=3)return {allow:false,reason:'Automatic AMBER review budget exhausted; deterministic local operations remain available'};
-      const copilot=await getClient();const profile=await resolveModelProfile('auto_reviewer').catch(()=>({model:'gpt-6-luna'}));
+      const copilot=await getClient();const profile=await resolveModelProfile('auto_reviewer');
       const sessionId='amber-'+randomUUID();const session=await copilot.createSession({sessionId,model:profile.model,sessionLimits:{maxAiCredits:30},tools:[],availableTools:[],onPermissionRequest:async()=>({kind:'reject'}),systemMessage:{mode:'replace',content:'Sparse AMBER reviewer. Decide ONLY the bounded local request. Never grant RED, credentials, host access, publication or network expansion. Return JSON {allow:boolean,reason:string}. No tools.'}});
       const before=await safeUsageSnapshot(session),telemetry=attachTurnTelemetry(session,{sessionId,taskId,workspace,requirementVersion});
       const guard=setInterval(async()=>{const live=telemetry.liveSnapshot(),usage=await safeUsageSnapshot(session);if(live.modelCalls>=2||(usage.totalNanoAiu-before.totalNanoAiu)/1e9>=1)session.abort().catch(()=>{});},1000);
@@ -1249,7 +1253,13 @@ When the user changes to a materially different technical objective (for example
   const workspaceField = z.string().optional().describe("Sprint/control workspace. State is stored in <workspace>/.orchestrator. In normal use omit it and use the workspace returned by project_context.");
 
   const diagnostics = new Set(["shadow_status","design_catalog","theme_catalog","list_capabilities","capability_route","capability_explain","code_search","context_health","vendor_status","skill_candidates","debug_pack","begin_supervisor_turn", "mark_supervisor_turn", "list_plugins", "project_context", "sprint_context", "code_profile", "worker_status", "wait_worker", "worker_registry", "session_trace", "task_trace", "global_usage", "task_usage", "evidence_pack", "validation_pack", "premium_probe_pack", "mcp_diagnostics", "model_profiles", "validate_model_profiles", "copilot_quota", "copilot_models", "task_capsule", "artifact_read", "insight_cache", "supervisor_packet", "orchestration_metrics", "git_release_receipt", "utility_validate", "execution_mode", "tool_failure_artifacts", "git_operation_read", "authorization_bundle_read", "work_begin", "work_status", "work_wait", "work_validate", "work_publish", "work_usage", "work_decide", "work_git"]);
-  const register = server.registerTool.bind(server) as any;
+  const nativeRegister = server.registerTool.bind(server) as any;
+  const surface = runtime.surface ?? process.env.ORCHESTRATOR_API_SURFACE ?? "admin";
+  const controlHandlers = new Map<string,{schema:any;handler:any}>();
+  const register = (name:string,config:any,handler:any) => {
+    controlHandlers.set(name,{schema:config.inputSchema,handler});
+    return surface === "supervisor" ? undefined : nativeRegister(name,config,handler);
+  };
   (server as any).registerTool = (name: string, config: any, handler: any) => {
     if (diagnostics.has(name)) return register(name, config, handler);
     const schema = config.inputSchema.extend({ turnToken: z.string().min(1), client: z.string().min(1) });
@@ -1465,7 +1475,7 @@ When the user changes to a materially different technical objective (for example
         title: z.string().optional(),
         projectKey: z.string().optional().describe("Short task prefix, e.g. ZB, AUTH, ING. If omitted, TASK is used."),
         goal: z.string().optional(),
-        supervisorClient: z.string().optional().describe("antigravity, codex, or another MCP client"),
+        supervisorClient: z.string().optional().describe("antigravity, codex, copilot-cli, or another MCP client"),
         externalSessionId: z.string().optional().describe("Optional client conversation/session id when the client exposes one. Sprint continuity does not depend on it."),
       }),
     },
@@ -2107,7 +2117,7 @@ When the user changes to a materially different technical objective (for example
         completedAt: new Date().toISOString(),
       });
       const updated = await updateTask({ workspace, id: taskId, completedPlanSlices: completions });
-      const allKeys = new Set((plan.plan?.slices || []).map((item: any) => String(item.key)));
+      const allKeys = new Set<string>((plan.plan?.slices || []).map((item: any) => String(item.key)));
       const completed = completedPlanSliceKeys(updated, planId);
       const remaining = [...allKeys].filter((key) => !completed.has(key));
       return textResult({
@@ -2803,6 +2813,8 @@ ${JSON.stringify(acceptanceCriteria)}`;
 
       const copilot = await getClient();
       const capability = await workerSessionTools("validator", resolvedRepo, [], validatorCaps, true, attachedReadRoots, workspace, durableTask.id, sessionId, durableTask.requirementVersion || 1);
+      const validationShadow=await loadShadow(workspace,sessionId);
+      const mandatoryChecks=validationShadow?.candidateId ? await detectMandatoryChecks(workspace,validationShadow,validationShadow.candidateId) : [];
       const session = await copilot.createSession({
         sessionId,
         model: validatorProfile.model,
@@ -2824,6 +2836,8 @@ ${attachedPackContext}
 TASK ID: ${durableTask.id}; REQUIREMENT VERSION: ${durableTask.requirementVersion || 1}.
 FINAL VALIDATION: ${finalValidation ? "YES — cover every durable criterion exactly once" : "no; validate the exact changed/failing checks first"}.
 GRANTED CAPABILITIES: ${JSON.stringify(validatorCaps)}
+MANDATORY SOURCE CHECKS (exact program, args and cwd; a generic passing command is not a substitute):
+${JSON.stringify(mandatoryChecks)}
 SUPPORT ROOTS
 ${describeReadRoots(attachedReadRoots)}
 VALIDATION INSTRUCTION
@@ -3344,14 +3358,24 @@ COST TARGET: ${writerTargetAiCredits}; SDK cap: ${resolvedMaxAiCredits}.`;
         });
       }
 
-      const envelope = plannerEnvelope({ target: PREMIUM_PROBE_TARGET_AI_CREDITS, ceiling: PREMIUM_PROBE_ABORT_AI_CREDITS,
+      const legacyEnvelope = plannerEnvelope({ target: PREMIUM_PROBE_TARGET_AI_CREDITS, ceiling: PREMIUM_PROBE_ABORT_AI_CREDITS,
         externalEvidenceCount: evidencePack?.decisionFallback?.externalEvidence?.length || priorPlan?.plan?.externalEvidence?.length || 0,
         openDecisionsKnown: !!(evidencePack?.decisionFallback || priorPlan), deltaScopeSmall: mode === "delta" && instruction.length < 2000 && (priorPlan?.plan?.slices?.length ?? 100) <= 3 && (priorPlan?.plan?.defaultWork?.ownedPaths?.length ?? 0) <= 3,
         compact: JSON.stringify({ goal: durableTask.goal, criteria: durableTask.acceptanceCriteria, priorPlan: priorPlan?.plan, decisions: evidencePack?.decisionFallback }).length < 12000 });
+      const plannerRuns=(await listRuns(workspace)).filter(r=>r.kind==='worker.premium_probe'&&r.taskId===taskId&&(r.requirementVersion==null||r.requirementVersion===(durableTask.requirementVersion||1)));
+      if(plannerRuns.some(r=>r.telemetry?.usage?.creditsObserved===false||!Number.isFinite(r.aiCredits)))throw new Error('PLANNER_USAGE_UNKNOWN: reconcile observed credits before another planner epoch');
+      const envelope=process.env.ORCHESTRATOR_PLANNER_GOVERNOR==='legacy'?legacyEnvelope:adaptivePlannerEnvelope({requirements:Math.max(durableTask.requirementItems?.length??0,durableTask.acceptanceCriteria.length),slices:priorPlan?.plan?.slices?.length??0,ownedPaths:priorPlan?.plan?.defaultWork?.ownedPaths?.length??0,packetChars:JSON.stringify({task:durableTask,evidence:evidencePack,priorPlan}).length,externalEvidenceCount:evidencePack?.decisionFallback?.externalEvidence?.length??0,delta:mode==='delta',spentCredits:plannerRuns.reduce((sum,r)=>sum+Math.max(0,Number(r.aiCredits)||0),0)});
+      const priorCheckpoint=(await listArtifacts(workspace,'PLAN_CHECKPOINT',taskId)).filter(a=>a.metadata.requirementVersion===(durableTask.requirementVersion||1)).at(-1);
+      const checkpointProgress=(checkpoint:any)=>(checkpoint?.payload.coveredCriterionIndexes?.length??0)+(checkpoint?.payload.groups?.length??0);
+      const planningEpoch=plannerRuns.length+1;
+      if(planningEpoch>3)throw new Error('PLANNER_EPOCH_LIMIT: three planning epochs for this requirement version; no new paid session');
+      const lastAttempt=plannerRuns.filter(r=>r.sourcePackId===sourcePack.id&&r.planningMode===mode&&r.revisionOfPlanId===(priorPlanId||null)).at(-1);
+      if(lastAttempt&&/PREMIUM_PROBE_BUDGET_GUARD/.test(String(lastAttempt.error))&&checkpointProgress(priorCheckpoint)<=(lastAttempt.checkpointStartProgress??0))throw new Error('PLANNER_SAME_ENVELOPE_RETRY_DENIED: no checkpoint progress; gather the exact missing evidence instead of repeating a paid attempt');
       let plannerDiscoveryTools = 0;
       const profile = await resolveModelProfile("premium_probe");
+      if(lastAttempt && /PREMIUM_PROBE_BUDGET_GUARD/.test(String(lastAttempt.error)) && lastAttempt.model!==profile.model)throw new Error("PLANNER_MODEL_CHANGED: checkpoint rollover cannot silently change the planning model");
       const maxAiCredits = Math.max(30, profile.maxAiCredits ?? 30);
-      const targetAiCredits = Math.max(1, Math.min(PREMIUM_PROBE_ABORT_AI_CREDITS, profile.targetAiCredits ?? PREMIUM_PROBE_TARGET_AI_CREDITS));
+      const targetAiCredits = "targetAiCredits" in envelope ? Number(envelope.targetAiCredits) : Math.max(1, Math.min(PREMIUM_PROBE_ABORT_AI_CREDITS, profile.targetAiCredits ?? PREMIUM_PROBE_TARGET_AI_CREDITS));
       const attachedReadRoots = await effectiveReadRoots(durableTask, readRoots);
       const sessionId = `planner-${randomUUID()}`;
       const runId = `run-${randomUUID()}`;
@@ -3368,6 +3392,7 @@ COST TARGET: ${writerTargetAiCredits}; SDK cap: ${resolvedMaxAiCredits}.`;
         availableTools: capability.availableTools,
         sessionLimits: { maxAiCredits },
         hooks: { onPreToolUse: async (input) => {
+          if(input.toolName==="planner_checkpoint")return capability.hooks.onPreToolUse(input);
           if (++plannerDiscoveryTools > envelope.maxDiscoveryTools || Math.max(0,(await safeUsageSnapshot(session)).totalNanoAiu-before.totalNanoAiu)/1e9 >= envelope.discoveryCeiling) return { permissionDecision: "deny", permissionDecisionReason: "Planner completion reserve: stop discovery and emit PREMIUM_PROBE_JSON from the current packet." };
           return capability.hooks.onPreToolUse(input);
         } },
@@ -3409,6 +3434,7 @@ COST TARGET: ${writerTargetAiCredits}; SDK cap: ${resolvedMaxAiCredits}.`;
           }));
 
         const planningPacket = {
+          planningEpoch, budget:envelope, checkpoint:priorCheckpoint?.payload??null,
           task: {
             requirementItems: durableTask.requirementItems ?? [],
             id: taskId,
@@ -3454,6 +3480,7 @@ COST TARGET: ${writerTargetAiCredits}; SDK cap: ${resolvedMaxAiCredits}.`;
 PLANNING MODE: ${mode}
 CURRENT SOURCE PACK ID: ${sourcePack.id}
 
+Call planner_checkpoint after completing a requirement group and before yielding. Reuse the checkpoint, do not repeat settled discovery. Checkpoints are partial self-reports, not valid PLAN coverage.
 COMPACT PLANNING PACKET
 ${JSON.stringify(planningPacket, null, 2)}
 
@@ -3465,7 +3492,7 @@ BUDGET
 - SDK safety cap: ${maxAiCredits}
 - Planner target: ${targetAiCredits} AI credits
 - Completion reserve: ${envelope.reserve}; stop discovery by ${envelope.discoveryCeiling} credits / ${envelope.maxDiscoveryTools} tools. Emit structured fallback if PLAN cannot be established.
-- Abort-watch threshold: approximately ${PREMIUM_PROBE_ABORT_AI_CREDITS} AI credits (one model call may overshoot before telemetry is observable; stop reads at the completion reserve).
+- Abort-watch threshold: approximately ${envelope.ceiling} AI credits (one model call may overshoot before telemetry is observable; stop reads at the completion reserve).
 - No edits, shell, tests, builds, or implementation are permitted.
 `;
 
@@ -3506,6 +3533,7 @@ BUDGET
           revisionOfPlanId: plan.revisionOfPlanId,
           requirementVersion: durableTask.requirementVersion || 1,
         });
+        const planHierarchy = await persistPlanHierarchy(workspace, durableTask, saved);
 
         await upsertWorker(workspace, {
           sessionId,
@@ -3526,22 +3554,26 @@ BUDGET
           ownerInstanceId: MCP_INSTANCE_ID,
         });
         const externalEvidenceCount = plan.externalEvidence?.length || 0;
-        const blockOnExternalEvidence = plan.decision === "external_evidence_required" && !plan.slices.length;
+        const readyPlanGroupCount = planHierarchy.groups.filter(group => group.status === "READY").length;
+        const blockOnExternalEvidence = plan.decision === "external_evidence_required" && !readyPlanGroupCount;
+        const blockOnNoReadyGroups = plan.slices.length > 0 && !readyPlanGroupCount;
         await updateTask({
           workspace,
           id: taskId,
-          latestResult: `Planner ${saved.id} (${mode}): ${plan.decision}; implementationReady=${plan.implementationReady}; open decisions=${plan.openDecisions.length}; external evidence=${externalEvidenceCount}.`,
+          latestResult: `Planner ${saved.id} (${mode}): ${plan.decision}; implementationReady=${plan.implementationReady}; hierarchy=${planHierarchy.rootArtifactId}; ready groups=${planHierarchy.groups.filter(group => group.status === "READY").length}; open decisions=${plan.openDecisions.length}; external evidence=${externalEvidenceCount}.`,
           latestCredits: telemetry.usage.aiCredits,
-          status: plan.openDecisions.length || blockOnExternalEvidence ? "blocked" : "active",
-          blockedReason: plan.openDecisions.length
+          status: (plan.openDecisions.length && !readyPlanGroupCount) || blockOnExternalEvidence || blockOnNoReadyGroups ? "blocked" : "active",
+          blockedReason: plan.openDecisions.length && !readyPlanGroupCount
             ? `Plan ${saved.id} has ${plan.openDecisions.length} unresolved material decision(s). Materialize and resolve them before implementation.`
             : blockOnExternalEvidence
               ? `Plan ${saved.id} requires ${externalEvidenceCount} external evidence item(s) before implementation can continue.`
+              : blockOnNoReadyGroups
+                ? `Plan ${saved.id} has no READY group; resolve missing coverage/detail before implementation.`
               : null,
         });
         await saveRun(workspace, {
           runId,
-          kind: "worker.premium_probe",
+          kind: "worker.premium_probe", requirementVersion:durableTask.requirementVersion||1, plannerEnvelope:envelope, planningEpoch, checkpointStartProgress:checkpointProgress(priorCheckpoint),
           plannerAbortWatchCredits:envelope.plannerAbortWatchCredits, plannerOvershootCredits:Math.max(0,telemetry.usage.aiCredits-envelope.plannerAbortWatchCredits),
           taskId,
           sessionId,
@@ -3553,6 +3585,7 @@ BUDGET
           telemetry,
           sourcePackId: sourcePack.id,
           premiumProbePackId: saved.id,
+          planRootArtifactId: planHierarchy.rootArtifactId,
           premiumProbeDecision: plan.decision,
           planningMode: mode,
           revisionOfPlanId: plan.revisionOfPlanId,
@@ -3565,11 +3598,15 @@ BUDGET
         });
 
         const guidance = plan.openDecisions.length
-          ? `Plan has ${plan.openDecisions.length} open decision(s). Call materialize_plan_decisions(planId='${saved.id}'), present ALL decisions to the user (batch when sensible), resolve each, then run spawn_premium_probe(mode='delta', priorPlanId='${saved.id}') before implementation.`
+          ? readyPlanGroupCount
+            ? `Plan has ${plan.openDecisions.length} scoped open decision(s). Only the ${readyPlanGroupCount} READY PLAN_GROUP(s) may start, using their exact planSliceKey and dependency gates. Materialize/present decisions for blocked groups; resolve them and delta-plan before those groups.`
+            : `Plan has ${plan.openDecisions.length} open decision(s). Call materialize_plan_decisions(planId='${saved.id}'), present ALL decisions to the user (batch when sensible), resolve each, then run spawn_premium_probe(mode='delta', priorPlanId='${saved.id}') before implementation.`
           : plan.decision === "external_evidence_required"
             ? `Do NOT start default/Sonnet implementation. Gather the ${plan.externalEvidence.length} external evidence item(s) from an acceptable source (official docs/source/bounded runtime experiment). Safe listed cheap prep slices may run first; after evidence is attached to the task/readRoots, run a delta planner.`
             : plan.decision === "cheap_slices"
-              ? "Execute PLAN slices in dependency order with profile=cheap. Use planSliceKey and complete_plan_slice after Validator confirms each material slice."
+              ? readyPlanGroupCount
+                ? "Execute only READY PLAN_GROUP slices in dependency order with profile=cheap. Use planSliceKey and complete_plan_slice after Validator confirms each material slice."
+                : "No PLAN_GROUP is READY yet. Resolve blockers or re-plan missing group detail; do not start implementation."
               : plan.decision === "default_required"
                 ? plan.slices.length
                   ? `Execute and validate all ${plan.slices.length} preparatory cheap slice(s) first. Only after complete_plan_slice marks every slice done may the implementation-ready default remainder start.`
@@ -3590,6 +3627,10 @@ BUDGET
           plannerOvershootCredits: Math.max(0,telemetry.usage.aiCredits-envelope.plannerAbortWatchCredits),
           sourcePackId: sourcePack.id,
           premiumProbePackId: saved.id,
+          planHierarchy: {
+            rootArtifactId: planHierarchy.rootArtifactId,
+            groups: planHierarchy.groups.map(group => ({ id: group.groupId, artifactId: group.artifactId, status: group.status })),
+          },
           plan,
           guidance,
         });
@@ -3608,7 +3649,7 @@ BUDGET
           targetAiCredits,
           readRoots: attachedReadRoots.map((r) => r.path),
           allowShell: false,
-          status: "failed",
+          status: /PREMIUM_PROBE_BUDGET_GUARD/.test(message)?"paused":"failed",
           createdAt,
           updatedAt: new Date().toISOString(),
           lastCredits: telemetry.usage.aiCredits,
@@ -3617,7 +3658,7 @@ BUDGET
         });
         await saveRun(workspace, {
           runId,
-          kind: "worker.premium_probe",
+          kind: "worker.premium_probe", requirementVersion:durableTask.requirementVersion||1, plannerEnvelope:envelope, planningEpoch, checkpointStartProgress:checkpointProgress(priorCheckpoint),
           plannerAbortWatchCredits:envelope.plannerAbortWatchCredits, plannerOvershootCredits:Math.max(0,telemetry.usage.aiCredits-envelope.plannerAbortWatchCredits),
           taskId,
           sessionId,
@@ -3634,10 +3675,13 @@ BUDGET
           createdAt,
           finishedAt: new Date().toISOString(),
         });
-        const boundedFallback = {...plannerFallback(sourcePack.id, durableTask.requirementVersion || 1, message, evidencePack, priorPlan),...(emittedPlannerFallback ?? {})};
-        const fallbackArtifact = await saveArtifact(workspace, "PLANNER_FALLBACK", boundedFallback, { taskId });
+        const checkpoint=(await listArtifacts(workspace,'PLAN_CHECKPOINT',taskId)).filter(a=>a.metadata.requirementVersion===(durableTask.requirementVersion||1)).at(-1);
+        const yielded=/PREMIUM_PROBE_BUDGET_GUARD/.test(message);
+        const canResume=yielded&&telemetry.usage.creditsObserved!==false&&planningEpoch<3&&checkpointProgress(checkpoint)>checkpointProgress(priorCheckpoint)&&plannerRuns.reduce((sum,r)=>sum+Math.max(0,Number(r.aiCredits)||0),0)+telemetry.usage.aiCredits<19;
+        const boundedFallback = {...plannerFallback(sourcePack.id, durableTask.requirementVersion || 1, message, evidencePack, priorPlan),...(emittedPlannerFallback ?? {}),state:yielded?'YIELD':'FAILED',planningEpoch,checkpointId:checkpoint?.artifactId??null,canResume};
+        const fallbackArtifact = await saveArtifact(workspace, "PLANNER_FALLBACK", boundedFallback, { taskId, requirementVersion:durableTask.requirementVersion||1 });
         await saveRun(workspace, { runId: `${runId}-fallback`, kind: "planner.fallback", taskId, plannerFallback: boundedFallback, createdAt: new Date().toISOString() });
-        await updateTask({ workspace, id: taskId, status: "blocked", blockedReason: `Planner bounded failure: ${message}`, latestResult: JSON.stringify(boundedFallback) });
+        await updateTask({ workspace, id: taskId, status: /PREMIUM_PROBE_BUDGET_GUARD/.test(message)?"active":"blocked", blockedReason: /PREMIUM_PROBE_BUDGET_GUARD/.test(message)?null:`Planner bounded failure: ${message}`, latestResult: JSON.stringify(boundedFallback) });
         const fallback = evidencePack?.decisionFallback || null;
         if (/PREMIUM_PROBE_BUDGET_GUARD/.test(message) && fallback && evidencePack) {
           await updateTask({
@@ -3653,7 +3697,7 @@ BUDGET
                 : null,
           });
           return textResult({
-            boundedAbort: true,
+            boundedAbort: true, plannerState:boundedFallback.state, canResume, checkpointId:boundedFallback.checkpointId,
             taskId,
             sessionId,
             runId,
@@ -3669,7 +3713,7 @@ BUDGET
                 : "Planner budget guard fired with no structured fallback. Reuse current evidence and ask only for the concrete unresolved blocker; do not start default automatically.",
           });
         }
-        return textResult({ boundedAbort: true, taskId, runId, artifactId: fallbackArtifact.artifactId, aiCredits: telemetry.usage.aiCredits, plannerFallback: boundedFallback });
+        return textResult({ boundedAbort: true, plannerState:boundedFallback.state, canResume, checkpointId:boundedFallback.checkpointId, taskId, runId, artifactId: fallbackArtifact.artifactId, aiCredits: telemetry.usage.aiCredits, plannerFallback: boundedFallback });
       }
     }),
   );
@@ -3916,6 +3960,19 @@ BUDGET
       const currentPlanExternalEvidence = Array.isArray(currentPlan?.plan?.externalEvidence) ? currentPlan.plan.externalEvidence : [];
       const currentPlanSlices = Array.isArray(currentPlan?.plan?.slices) ? currentPlan.plan.slices : [];
       const completedSliceKeys = currentPlan ? completedPlanSliceKeys(durableTask, currentPlan.id) : new Set<string>();
+      let currentPlanHierarchy = currentPlan
+        ? await loadPlanHierarchy(workspace, durableTask.id, currentPlan.id, durableTask.requirementVersion || 1)
+        : null;
+      if (currentPlan?.hierarchySchemaVersion === 1 && !currentPlanHierarchy) {
+        currentPlanHierarchy = await persistPlanHierarchy(workspace, durableTask, currentPlan);
+      }
+      if (currentPlan?.hierarchySchemaVersion === 1 && !currentPlanHierarchy) {
+        throw new Error(`PLAN_HIERARCHY_MISSING:${currentPlan.id}; do not implement until its current PLAN_ROOT/PLAN_GROUP artifacts are restored.`);
+      }
+      const assignedPlanGroup = planSliceKey && currentPlanHierarchy
+        ? currentPlanHierarchy.groups.find((group: any) => group.sliceKeys.includes(planSliceKey))
+        : null;
+      const groupSpecificImplementationReady = assignedPlanGroup?.implementationReady === true;
 
       if (premiumProbePack && durableTask.planRevisionRequired) {
         throw new Error(`V4.5.3 plan-staleness gate: structural requirement changes invalidated PLAN ${premiumProbePack.id}. Run spawn_premium_probe(mode='delta', priorPlanId='${premiumProbePack.id}') before further implementation.`);
@@ -3924,7 +3981,7 @@ BUDGET
       if ((durableTask.planningRequired || (coordinationRisk?.requiresPlanning && !localizedValidatorFix)) && !currentPlan) {
         throw new Error("PLAN required for the durable coordination classification. Refresh current evidence with delta Scout and produce a bounded current/delta PLAN before implementation.");
       }
-      if (currentPlanOpenDecisions.length || currentPlanDecision === "user_decision") {
+      if ((currentPlanOpenDecisions.length || currentPlanDecision === "user_decision") && (assignedPlanGroup?.implementationReady !== true || resolvedProfileName !== "cheap")) {
         throw new Error(`PLAN ${currentPlan?.id} has unresolved material decisions. Call materialize_plan_decisions, resolve ALL DEC-* items from a fresh user reply, then run spawn_premium_probe(mode='delta', priorPlanId='${currentPlan?.id}') before implementation.`);
       }
 
@@ -3954,8 +4011,9 @@ BUDGET
 
       const routeSource = validationPack ? `validation ${validationPack.id}` : scoutEvidence ? `scout evidence ${scoutEvidence.id}` : "no preparatory pack";
       const localStopAllowsPlan = validationPack && routeAction === "stop" && !stopBlocks(validationPack, currentPlan?.id, planSliceKey);
+      const groupPlanResolvesScopedDecision = groupSpecificImplementationReady && currentPlanDecision === "user_decision" && routeAction === "user_decision";
       const needsExplicitRoute =
-        !localStopAllowsPlan && Boolean(validationPack || scoutEvidence) &&
+        !groupPlanResolvesScopedDecision && !localStopAllowsPlan && Boolean(validationPack || scoutEvidence) &&
         (routeAction === "writer" || routeAction === "stop" || routeAction === "user_decision" || routeAction === "unknown");
       const expectedImplementationRoute = resolvedProfileName === "cheap"
         ? "route_cheap"
@@ -3963,7 +4021,7 @@ BUDGET
           ? "route_deep"
           : "route_default";
       if (needsExplicitRoute) {
-        if (!routingDecision) {
+        if (!resolvedRoutingDecision) {
           const preferred = routeAction === "writer" ? "spawn_writer" : "ask/resolve the user decision";
           throw new Error(`${routeSource} recommends '${routeAction}'. Do not invoke an implementation model automatically; ${preferred}. For a cheap implementation override use resolutionCode='route_cheap'. If routeAction=user_decision, pass the original resolved fresh scope/architecture/workflow decision instead of creating a fake model-tier token.`);
         }
@@ -3981,7 +4039,10 @@ BUDGET
         }
       }
 
-      if (currentPlan && ["cheap_slices", "default_required", "external_evidence_required"].includes(currentPlanDecision) && resolvedProfileName === "cheap" && !localizedValidatorFix) {
+      if (currentPlan && (
+        ["cheap_slices", "default_required", "external_evidence_required"].includes(currentPlanDecision) ||
+        (currentPlanDecision === "user_decision" && groupSpecificImplementationReady)
+      ) && resolvedProfileName === "cheap" && !localizedValidatorFix) {
         if (!currentPlanSlices.length) {
           throw new Error(`PLAN ${currentPlan.id} has no executable cheap slices. Do not start an unplanned cheap lane.`);
         }
@@ -3991,6 +4052,11 @@ BUDGET
         const slice = currentPlanSlices.find((item: any) => item.key === planSliceKey);
         if (!slice) throw new Error(`Unknown planSliceKey '${planSliceKey}' for PLAN ${currentPlan.id}`);
         if (completedSliceKeys.has(planSliceKey)) throw new Error(`PLAN ${currentPlan.id} slice '${planSliceKey}' is already validated/completed.`);
+        if (currentPlanHierarchy) {
+          const group = assertPlanGroupImplementable(currentPlanHierarchy, planSliceKey, completedSliceKeys);
+          const legacyPlanView = materializeLegacyPlanView(currentPlan, currentPlanHierarchy);
+          if (!legacyPlanView.slices.some((item: any) => item.key === slice.key)) throw new Error(`PLAN_GROUP_LEGACY_VIEW_MISSING_SLICE:${group.groupId}:${slice.key}`);
+        }
         const missingDeps = (slice.dependencies || []).filter((key: string) => !completedSliceKeys.has(key));
         if (missingDeps.length) {
           throw new Error(`PLAN ${currentPlan.id} slice '${planSliceKey}' has incomplete dependencies: ${missingDeps.join(", ")}`);
@@ -5342,6 +5408,17 @@ ${message}`, {
     },
   );
 
+  server.registerTool("state_reconcile", {
+    description:"Deterministically reconcile a task registry after MCP restart. No model, no edits to worker JSON by the supervisor; live workers and task/session identities are preserved.",
+    inputSchema:z.object({workspace:workspaceField,taskId:z.string().min(1)}),
+  },async({workspace,taskId})=>{
+    const task=await loadTask(workspace,taskId);if(!task)throw new Error("Unknown task");
+    const workers=(await listWorkers(workspace)).filter(w=>w.taskId===taskId);
+    const stale=workers.filter(w=>w.status==="running"&&w.ownerInstanceId!==MCP_INSTANCE_ID&&!liveWorkerSessions.has(w.sessionId));
+    const receipt=await saveArtifact(workspace,"STATE_RECONCILIATION",{taskId,staleSessionIds:stale.map(w=>w.sessionId),liveSessionIds:workers.filter(w=>liveWorkerSessions.has(w.sessionId)).map(w=>w.sessionId),action:"recovery_required_without_clobbering_other_instances",nextAction:"continue_worker",requirementVersion:task.requirementVersion||1},{taskId,requirementVersion:task.requirementVersion||1});
+    return textResult(receipt);
+  });
+
   server.registerTool(
     "worker_registry",
     {
@@ -5396,46 +5473,10 @@ ${message}`, {
     },
   );
 
-  server.registerTool(
-    "mark_supervisor_turn",
-    {
-      description: "Persist a lightweight boundary for one user/supervisor message so later V4.5 traces can select work since the last, previous, or Nth previous message. Local state only; no AI call and no raw message text is required.",
-      inputSchema: z.object({
-        workspace: workspaceField,
-        client: z.string().min(1).describe("Supervisor client, e.g. codex or antigravity."),
-        label: z.string().max(240).optional().describe("Optional short user-request label/snippet for trace identification. Do not store the full conversation."),
-      }),
-    },
-    async ({ workspace, client, label }) => {
-      const allRuns = await listRuns(workspace);
-      const lastMarker = [...allRuns].reverse().find((run) => run.kind === "supervisor.turn");
-      const normalizedLabel = label?.trim() || null;
-      const now = Date.now();
-      const lastAt = Date.parse(String(lastMarker?.createdAt || ""));
-      if (
-        lastMarker &&
-        lastMarker.client === client &&
-        (lastMarker.label || null) === normalizedLabel &&
-        Number.isFinite(lastAt) &&
-        now - lastAt < 30_000
-      ) {
-        return textResult({ reused: true, marker: lastMarker });
-      }
-      const createdAt = new Date(now).toISOString();
-      const accountQuota = await currentAccountQuotaSnapshot();
-      const marker = {
-        runId: `turn-${randomUUID()}`,
-        kind: "supervisor.turn",
-        client,
-        label: normalizedLabel,
-        accountQuota,
-        createdAt,
-        finishedAt: createdAt,
-      };
-      await saveRun(workspace, marker);
-      return textResult({ reused: false, marker });
-    },
-  );
+  server.registerTool("mark_supervisor_turn", {
+    description: "Deprecated read-only compatibility notice. Creates no boundary, authority, quota call or session. Use begin_supervisor_turn with a requestId.",
+    inputSchema:z.object({workspace:workspaceField,client:z.string().min(1),label:z.string().optional()}),
+  },async()=>textResult({deprecated:true,markerCreated:false,turnToken:null,replacement:"begin_supervisor_turn",guidance:"Use begin_supervisor_turn(client, requestId, repoHint) for each work message; diagnostics need no boundary."}));
 
   server.registerTool(
     "session_trace",
@@ -5717,6 +5758,11 @@ ${message}`, {
     },
   );
 
+  registerPhysicalTools(server);
+  registerSupervisorFacade(nativeRegister,async(name,input,extra)=>{
+    const operation=controlHandlers.get(name);if(!operation)throw new Error(`Unsupported control operation ${name}`);
+    return operation.handler(operation.schema.parse(input),extra);
+  });
   return server;
 }
 

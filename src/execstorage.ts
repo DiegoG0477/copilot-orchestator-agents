@@ -76,52 +76,24 @@ export function outputRepoMounts(root: string, dirs: string[], mount:(s:string,d
   walk("");return out;
 }
 
-export function validatorToolchainCaches(workspace: string | undefined, repo: string, taskId: string | undefined, explicitCaches: string[] = []): Array<{ source: string; destination: string; readonly?: boolean }> {
-  const explicit = taskId ? taskCaches(workspace, repo, taskId, explicitCaches) : [];
-  const mounts: Array<{ source: string; destination: string; readonly?: boolean }> = [...explicit];
-
-  // Toolchain discovery:
-  // 1. Go: go.mod detected -> host GOMODCACHE mounted readonly
-  const isGo = existsSync(path.join(repo, "go.mod")) || explicitCaches.includes("go");
-  if (isGo) {
-    const hostGoMod = process.env.GOMODCACHE || (process.env.HOME ? path.join(process.env.HOME, "go", "pkg", "mod") : null);
-    if (hostGoMod && existsSync(hostGoMod)) {
-      try {
-        const real = realpathSync(hostGoMod);
-        if (!mounts.some(m => m.destination === "/home/worker/go/pkg/mod")) {
-          mounts.push({ source: real, destination: "/home/worker/go/pkg/mod", readonly: true });
-        }
-      } catch {}
-    }
-  }
-
-  // 2. Maven: pom.xml detected -> host ~/.m2/repository mounted readonly
-  const isMaven = existsSync(path.join(repo, "pom.xml")) || explicitCaches.includes("maven");
-  if (isMaven) {
-    const hostM2Repo = process.env.HOME ? path.join(process.env.HOME, ".m2", "repository") : null;
-    if (hostM2Repo && existsSync(hostM2Repo)) {
-      try {
-        const real = realpathSync(hostM2Repo);
-        if (!mounts.some(m => m.destination === "/home/worker/.m2/repository" || m.destination === "/home/worker/.m2")) {
-          mounts.push({ source: real, destination: "/home/worker/.m2/repository", readonly: true });
-        }
-      } catch {}
-    }
-  }
-
-  // 3. Gradle: build.gradle/build.gradle.kts detected -> host ~/.gradle/caches mounted readonly
-  const isGradle = existsSync(path.join(repo, "build.gradle")) || existsSync(path.join(repo, "build.gradle.kts")) || explicitCaches.includes("gradle");
-  if (isGradle) {
-    const hostGradleCaches = process.env.HOME ? path.join(process.env.HOME, ".gradle", "caches") : null;
-    if (hostGradleCaches && existsSync(hostGradleCaches)) {
-      try {
-        const real = realpathSync(hostGradleCaches);
-        if (!mounts.some(m => m.destination === "/home/worker/.gradle/caches" || m.destination === "/home/worker/.gradle")) {
-          mounts.push({ source: real, destination: "/home/worker/.gradle/caches", readonly: true });
-        }
-      } catch {}
-    }
-  }
-
+export function validatorToolchainCaches(workspace: string | undefined, repo: string, taskId: string | undefined, explicitCaches: string[] = [], cwd = "."): Array<{ source: string; destination: string; readonly?: boolean }> {
+  const root=realpathSync(repo), selected=path.resolve(root,cwd);
+  if(selected!==root&&!selected.startsWith(root+path.sep))throw new Error("CACHE_SCOPE_DENIED: toolchain cwd escapes repo");
+  const at=(name:string)=>existsSync(path.join(selected,name))||existsSync(path.join(root,name));
+  const kinds=[...new Set([...explicitCaches,...(at("go.mod")?["go"]:[]),...(at("pom.xml")?["maven"]:[]),...(at("build.gradle")||at("build.gradle.kts")?["gradle"]:[]),...(at("package.json")?["npm"]:[]),...(at("Cargo.toml")?["cargo"]:[])])];
+  const mounts:Array<{source:string;destination:string;readonly?:boolean}>=taskId?taskCaches(workspace,root,taskId,kinds):[];
+  const home=process.env.HOME?path.resolve(process.env.HOME):null;
+  const seed=(candidate:string|null,destination:string)=>{
+    if(!candidate||!existsSync(candidate))return;
+    const source=path.resolve(candidate);
+    if(!lstatSync(source).isDirectory()||realpathSync(source)!==source)throw new Error("CACHE_SCOPE_DENIED: cache seed must be a real directory");
+    if(source==="/"||source===home||(home&&[".config",".ssh",".aws",".azure",".kube",".gnupg"].some(p=>source===path.join(home,p)||source.startsWith(path.join(home,p)+path.sep))))throw new Error("CACHE_SCOPE_DENIED: secret/host root cannot be a cache seed");
+    if(!mounts.some(m=>m.destination===destination))mounts.push({source,destination,readonly:true});
+  };
+  if(kinds.includes("go"))seed(process.env.GOMODCACHE||(home?path.join(home,"go/pkg/mod"):null),"/home/worker/go/pkg/mod");
+  // No settings.xml/settings-security.xml: only dependency repository contents.
+  if(kinds.includes("maven"))seed(home?path.join(home,".m2/repository"):null,"/home/worker/.m2/repository");
+  // Gradle's read-only dependency cache is separate from writable locks/transforms.
+  if(kinds.includes("gradle"))seed(home?path.join(home,".gradle/caches/modules-2"):null,"/home/worker/.gradle-readonly/modules-2");
   return mounts;
 }

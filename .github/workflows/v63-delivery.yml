@@ -1,0 +1,49 @@
+name: Verified model presets delivery
+on:
+  push:
+    branches: [fix/v6.2-integration-hardening]
+    paths: [scripts/apply-v63-presets.py, scripts/model-presets.mjs, scripts/select-model-preset.mjs, scripts/smoke-v63-presets.mjs, .github/workflows/v63-delivery.yml]
+permissions:
+  contents: write
+concurrency:
+  group: v63-delivery
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Apply exact model preset integration
+        run: python3 scripts/apply-v63-presets.py
+      - run: npm ci
+      - name: Prepare protected toolchains
+        run: |
+          sudo apt-get update > /tmp/apt.log 2>&1 || { tail -80 /tmp/apt.log; exit 1; }
+          sudo apt-get install -y bubblewrap npm >> /tmp/apt.log 2>&1 || { tail -80 /tmp/apt.log; exit 1; }
+          sudo chown root:root /usr/share
+          sudo chmod 0755 /usr/share
+          protected_jdk="$(dirname "$(dirname "$(readlink -f /usr/bin/javac)")")"
+          sudo chown -R root:root "$protected_jdk"
+          sudo chmod -R go-w "$protected_jdk"
+          sudo chown root:root /usr/lib/jvm
+          sudo chmod 0755 /usr/lib/jvm
+      - name: All model-free regressions
+        run: |
+          bash -n install.sh
+          npm test > /tmp/v63-test.log 2>&1 || { tail -160 /tmp/v63-test.log; exit 1; }
+          tail -100 /tmp/v63-test.log
+      - name: Publish verified native code
+        run: |
+          test "$GITHUB_REF" = refs/heads/fix/v6.2-integration-hardening
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add install.sh package.json config/models.example.json scripts/model-policy.mjs scripts/configure-models.mjs ref/notes.md
+          git commit -m 'feat: activate selectable legacy and Pro/Pro+ model presets'
+          git push origin HEAD:refs/heads/fix/v6.2-integration-hardening

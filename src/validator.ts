@@ -223,7 +223,7 @@ export function makeValidatorExecTool(repo: string, capabilities: ValidatorCapab
       try {
         const protectedResult = path.basename(program) !== "docker" ? await protectedExec(repo, program, args, cwd || ".", timeoutMs, async () => {
           const fresh = await resolveCapabilities(source);
-          return { ...fresh, cacheMounts:validatorToolchainCaches(workspace,fresh.cacheRepo??repo,fresh.taskId,fresh.executionPolicy?.caches), writeScope: { exactPaths: [], allowedDirectories: [], allowCreate: false, allowDelete: false }, internalReadonlyGit: path.basename(program) === "git" };
+          return { ...fresh, cacheMounts:validatorToolchainCaches(workspace,fresh.cacheRepo??repo,fresh.taskId,fresh.executionPolicy?.caches,cwd||"."), writeScope: { exactPaths: [], allowedDirectories: [], allowCreate: false, allowDelete: false }, internalReadonlyGit: path.basename(program) === "git" };
         }) : null;
         const dockerProgram = path.basename(program) === "docker" ? trustedProgram(program,repo) : program;
         if (path.basename(program) === "docker" && path.basename(dockerProgram) !== "docker") throw new Error("EXECUTION_POLICY_DENIED: Docker entry point identity mismatch");

@@ -317,3 +317,25 @@ Documentation time: 2026-10-05T21:12:00.000Z (UTC). Incident time: unknown for e
    - Preserved `copyTree` fast path in `src/shadow.ts` using `git ls-files -z`.
 
 Verification: Full `npm test` suite (20+ smoke test files and benchmarks) ran and exited with code 0 cleanly.
+
+
+## V6.2 integration hardening — 2026-10-05T22:40:58.012337+00:00
+
+Documentation timestamp above; exact original incident time unknown. Base: 6e4cc5a, package 1.7.0. Fixed duplicate Antigravity frontmatter, added strict source/installed validation and offline doctor, preserved AGY launch cwd, replaced unvalidated model defaults with live-catalog policy and explicit/unknown subscription metadata. No model sessions are created by discovery or regression tests. The earlier export workflow was packaging only, not implementation validation. CLI discovery is reported unverified when the binary does not advertise a non-interactive listing; never use `agy agents` as an invented prompt. Mandatory checks/remaining MCP gaps are tracked separately, not claimed closed by this integration migration.
+
+
+## V6.2 core hardening — 2026-10-05T22:59:38.173779+00:00
+
+Documentation timestamp; original incident time unknown. Base integration: 6db2739, package 1.7.0. Fixed snapshot hardlink detachment and exact subtree selection, tracked deletions, source .config separation, candidate-bound mandatory language checks at certification and publication, routing alias validation, disabled legacy turn mutations, removed synthesized reviewer model fallback, added deterministic reconciliation receipts that do not clobber another MCP instance, automatic private toolchain caches and isolated Gradle read-only dependency cache. Regression evidence: local tsc build and nine new core tests passed, including real syntax validation and hardlinked-host publication. Full protected suite requires bubblewrap: local container lacks it and correctly fails closed; GitHub Actions is the full validation environment. No paid model sessions. Gradle cache contract: https://docs.gradle.org/current/userguide/dependency_caching.html . Live Antigravity/device selection remains a runtime check, not a claimed CI result.
+
+
+## V6.2 supervisor, device and planner hardening — 2026-10-05T23:34:23.879936+00:00
+
+Documentation timestamp; original incident time unknown. Version 1.7.1, base 0769aa4. Added ten-tool supervisor facade with task/message authority, exact dispatch to existing guarded schemas, candidate publication and durable-result paging. Added expiring task/version DEVICE_PROFILE grants and bounded ADB, PNG, local Docker logs and loopback HTTP evidence collection. No arbitrary shell, device install, external HTTP or automatic audio/video PASS. Added adaptive Planner bands, completion reserve, per-version observed aggregate budget, maximum three epochs, durable partial checkpoint groups and bounded same-model rollover with no-progress rejection. A YIELD is not an implementation failure or valid PLAN. Updated installer and seven integration instructions, repairing Codex skill preamble. Local 49 new tests passed, including real stdio MCP with SDK fixtures; protected full suite runs in Actions. No paid model requests. Live AGY/device/account verification is not claimed. Plan detection remains unknown when explicit subscription metadata is not available. Abort watches are not absolute spend caps: one SDK request can overshoot. Full hierarchical PLAN_ROOT/PLAN_GROUP specification and production ROI benchmarks are not certified by these changes.
+
+The first complete phase-three CI run exposed a historical fixture hardcoding the four-credit discovery boundary. The fixture now reads the actual planning packet and still asserts discovery is denied at its boundary. The production prompt now reports the actual adaptive abort-watch instead of the old constant. New adaptive epoch tests remained passing; no assertion or policy gate was removed.
+
+
+## Model preset selector — 2026-10-06T01:00:59.123158+00:00
+
+Base 297973a / package 1.7.1. The interrupted previous turn left only a workspace export. Added installer menu legacy/new + Pro/Pro+, noninteractive options and durable selection before authentication. Legacy follows the former auto-config cheap Gemini route; pinned MAI is supported. All Sonnet5 roles upgraded to 5.5. New presets follow the user table, preserve explicit budgets/pins and never infer subscription from quota. Local node/bash syntax, typecheck and 43 model-free tests passed. Production credit savings are not claimed; prior incident time unknown.

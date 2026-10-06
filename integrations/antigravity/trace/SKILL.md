@@ -3,6 +3,19 @@ name: orch-trace
 description: Exporta trazas de rendimiento del Copilot Orchestrator por mensaje o para toda una tarea/objetivo durable.
 ---
 
+## V6.2 — Interfaz activa del supervisor
+
+Cuando estén disponibles las herramientas `work_*`, usa EXCLUSIVAMENTE esa interfaz. Las llamadas de bajo nivel descritas más abajo son el contrato interno/administrativo, no instrucciones para invocar herramientas ausentes.
+
+Por cada nuevo mensaje: `work_begin(client, requestId, repo, objectiveKey, title, goal)`; conserva `workspace` y `taskId`. Repite el mismo requestId sólo para reintentar ese mensaje. Reutiliza objectiveKey para el mismo objetivo y no sobrescribas requisitos por cambiar de chat. Internamente se ejecutan `project_context`/`begin_supervisor_turn` y se verifica su autoridad; no debes transportar turnToken.
+
+Usa `work_investigate` para Scout/Planner, `work_implement` para la misma lane, `work_wait`/`work_status` para recuperación, `work_validate` para evidencias, `work_publish` para publicar el candidato validado, `work_decide` para decisiones y `work_git` para Git autorizado. `work_usage(kind="trace"|"task"|"global")` sustituye trace/usage; nunca inicia un turno. Los resultados extensos devuelven un artifact que puedes paginar con work_status.
+
+No uses Bash/Read/Edit del supervisor. No amplíes permisos, red, modelos ni presupuestos por tu cuenta. work_decide no elimina la obligación de una respuesta humana nueva para autorizaciones sensibles. Las operaciones ADB/Docker/HTTP requieren DEVICE_PROFILE explícito y vigente; una captura no demuestra audio/video PASS. No inventes rutas, tiers, evidencia, comandos o modelos ausentes. No crees una lane nueva por timeout.
+
+La API administrativa completa sigue disponible con `ORCHESTRATOR_API_SURFACE=admin copilot-workers-mcp`, sin cambiar la configuración de un supervisor activo.
+
+
 Usa sólo el MCP `copilot-workers`. Es diagnóstico: NO llames `mark_supervisor_turn` y no inicies workers.
 
 Antes de CUALQUIER trace llama `project_context()` y pasa explícitamente el workspace devuelto. Esto es obligatorio tras compaction/restart para no caer por accidente en el workspace de instalación del orchestrator. Si un trace por mensaje devuelve cero markers desde un workspace inesperado/context-*, vuelve a resolver `project_context()` y reintenta una vez con el workspace repo-específico.

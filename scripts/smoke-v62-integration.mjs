@@ -1,0 +1,47 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { buildModelConfiguration, detectCopilotPlan } from './model-policy.mjs';
+import { validateAgent, checkAntigravity } from './antigravity-check.mjs';
+import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+const ids = ['gpt-6-luna','mai-code-1.1-flash','gemini-3.8-flash','claude-haiku-4.5','claude-sonnet-5.5','claude-sonnet-5','claude-opus-5.5','gpt-5.6-terra','gpt-6.1-sol','kimi-k3'];
+const models = ids.map(id => ({ id }));
+const build = (extra = {}) => buildModelConfiguration({ models, ...extra });
+test('catalog preferences and control-plane roles', () => { const c=build(); assert.equal(c.profiles.cheap.model,'gemini-3.8-flash'); assert.equal(c.profiles.default.model,'claude-sonnet-5.5'); assert.equal(c.profiles.deep.model,'claude-opus-5.5'); assert.equal(c.profiles.scout.model,'gpt-6-luna'); assert.equal(c.profiles.mechanical.model,'mai-code-1.1-flash'); });
+test('all generated profiles are SDK-visible', () => { for (const p of Object.values(build().profiles)) assert(ids.includes(p.model)); });
+test('missing Flash uses allowed cheap fallback, not MAI engineering or premium', () => assert.equal(build({models: models.filter(m=>m.id!=='gemini-3.8-flash')}).profiles.cheap.model,'claude-haiku-4.5'));
+test('missing control models fails rather than inventing Luna', () => assert.throws(()=>build({models:[{id:'claude-sonnet-5.5'}]}), /no allowed/));
+test('excluded IDs cannot be chosen by override', () => assert.throws(()=>build({env:{ORCHESTRATOR_CHEAP_MODEL:'kimi-k3'}}), /excluded/));
+test('MAI override restricted to mechanical role', () => assert.throws(()=>build({env:{ORCHESTRATOR_CHEAP_MODEL:'mai-code-1.1-flash'}}), /excluded/));
+test('unavailable explicit ID is rejected', () => assert.throws(()=>build({env:{ORCHESTRATOR_DEEP_MODEL:'not-real'}}), /unavailable/));
+test('disabled model is not SDK-available', () => assert.equal(build({models:models.map(m=>m.id==='gemini-3.8-flash'?{...m,policy:{state:'disabled'}}:m)}).profiles.cheap.model,'claude-haiku-4.5'));
+test('every special profile is validated, including reviewer/advisor', () => assert.throws(()=>build({previous:{profiles:{auto_reviewer:{model:'removed',pinned:true}}}}), /auto_reviewer/));
+test('pinned compatible configuration wins', () => assert.equal(build({previous:{profiles:{deep:{model:'claude-sonnet-5',pinned:true}}}}).profiles.deep.model,'claude-sonnet-5'));
+test('preserve budgets and unrelated metadata', () => { const c=build({previous:{custom:'kept',profiles:{cheap:{maxAiCredits:40,targetAiCredits:3,extensionAiCredits:60,notes:'kept'}}}}); assert.equal(c.custom,'kept'); assert.equal(c.profiles.cheap.maxAiCredits,40); assert.equal(c.profiles.cheap.targetAiCredits,3); assert.equal(c.profiles.cheap.notes,'kept'); });
+test('invalid existing profile maps fail without mutation', () => assert.throws(()=>build({previous:{profiles:[]}}), /Invalid/));
+test('empty catalog fails', () => assert.throws(()=>build({models:[]}), /empty/));
+for (const entitlement of [50,300,1500,-1,10000]) test(`quota ${entitlement} never implies a plan`, () => assert.equal(detectCopilotPlan({quota:{quotaSnapshots:{premium_interactions:{entitlementRequests:entitlement}}}}).plan,'unknown'));
+test('explicit account plan detected', () => assert.deepEqual(detectCopilotPlan({quota:{copilotPlan:'pro_plus'}}), {plan:'pro_plus',source:'quota.copilotPlan',detected:true}));
+test('conflicting metadata is unknown', () => assert.equal(detectCopilotPlan({auth:{copilotPlan:'pro'},quota:{copilotPlan:'business'}}).plan,'unknown'));
+test('plan override not called detected', () => assert.equal(detectCopilotPlan({override:'pro+'}).detected,false));
+test('unknown override rejected', () => assert.throws(()=>detectCopilotPlan({override:'platinum'}), /Invalid/));
+const agent='---\nname: copilot-orchestrator\ndescription: Supervisor\nmainAgent: true\nsubagent: false\nexcludeDefaultComponents: true\ntools:\n  - ask_question\n---\nUse copilot-workers project_context begin_supervisor_turn.\n';
+test('valid frontmatter parsed',()=>assert.equal(validateAgent(agent).name,'copilot-orchestrator'));
+for (const [label, text] of [['preamble','hello\n'+agent],['wrong name',agent.replace('name: copilot-orchestrator','name: antigravity')],['duplicate block',agent+agent],['duplicate key',agent.replace('mainAgent: true','mainAgent: true\nmainAgent: false')],['native tool',agent.replace('ask_question','run_command')],['false main agent',agent.replace('mainAgent: true','mainAgent: false')],['BOM','\uFEFF'+agent]]) test(`reject ${label}`,()=>assert.throws(()=>validateAgent(text)));
+test('complete installed configuration and hash validation', async () => {
+ const home=await mkdtemp(path.join(os.tmpdir(),'v62-agy-'));
+ const put=async(p,s)=>{const f=path.join(home,p);await mkdir(path.dirname(f),{recursive:true});await writeFile(f,s);};
+ try {
+  await put('integrations/antigravity/agent.md',agent); await put('.gemini/config/agents/copilot-orchestrator/agent.md',agent);
+  await put('.gemini/config/mcp_config.json',JSON.stringify({mcpServers:{'copilot-workers':{command:path.join(home,'.local/bin/copilot-workers-mcp'),disabled:false}}}));
+  await put('.gemini/antigravity-cli/skills/orchestrate/SKILL.md','copilot-workers');
+  await put('.gemini/antigravity-cli/settings.json',JSON.stringify({permissions:{allow:['mcp(copilot-workers/*)']}}));
+  await put('.local/bin/agy-orchestrator','export ORCHESTRATOR_SESSION_CWD="$PWD"\nexec agy --agent copilot-orchestrator --dangerously-skip-permissions "$@"');
+  const checks=await checkAntigravity({home,sourceRoot:home}); assert(checks.every(c=>c.status==='ok'),JSON.stringify(checks));
+  await put('.gemini/config/agents/copilot-orchestrator/agent.md',agent+'changed');
+  assert((await checkAntigravity({home,sourceRoot:home})).some(c=>c.name.includes('hash')&&c.status==='error'));
+  await put('.gemini/antigravity-cli/settings.json',JSON.stringify({permissions:{allow:['mcp(copilot-workers/*)'],ask:['mcp(*)']}}));
+  assert((await checkAntigravity({home,sourceRoot:home})).some(c=>c.name.includes('permission')&&c.status==='error'));
+ } finally {await rm(home,{recursive:true,force:true});}
+});

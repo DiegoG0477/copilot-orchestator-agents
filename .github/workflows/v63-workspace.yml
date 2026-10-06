@@ -1,0 +1,23 @@
+name: V63 exact workspace
+on:
+  push:
+    branches: [fix/v6.2-integration-hardening]
+    paths: [.github/workflows/v63-workspace.yml]
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          mkdir -p /tmp/workspace
+          git archive HEAD --format=tar.gz -o /tmp/workspace/source.tar.gz
+          git rev-parse HEAD > /tmp/workspace/commit.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v63-exact-source
+          path: /tmp/workspace
+          retention-days: 1

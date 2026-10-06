@@ -1,0 +1,44 @@
+name: V62 hardening verification
+on:
+  push:
+    branches: [fix/v6.2-integration-hardening]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: v62-hardening-ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Prepare protected toolchains
+        run: |
+          sudo apt-get update > /tmp/apt.log 2>&1 || { tail -80 /tmp/apt.log; exit 1; }
+          sudo apt-get install -y bubblewrap npm >> /tmp/apt.log 2>&1 || { tail -80 /tmp/apt.log; exit 1; }
+          sudo chown root:root /usr/share
+          sudo chmod 0755 /usr/share
+          protected_jdk="$(dirname "$(dirname "$(readlink -f /usr/bin/javac)")")"
+          sudo chown -R root:root "$protected_jdk"
+          sudo chmod -R go-w "$protected_jdk"
+          sudo chown root:root /usr/lib/jvm
+          sudo chmod 0755 /usr/lib/jvm
+      - name: Static and full model-free regressions
+        run: |
+          node scripts/antigravity-check.mjs --source-only
+          node --check scripts/configure-models.mjs
+          node --check scripts/doctor.mjs
+          bash -n install.sh
+          npm test > /tmp/v62-tests.log 2>&1 || { tail -180 /tmp/v62-tests.log; exit 1; }
+          tail -150 /tmp/v62-tests.log
+      - name: Verify checkout stayed unchanged
+        run: git diff --exit-code

@@ -1,0 +1,82 @@
+import { MODEL_PRESETS, normalizePreset } from './model-presets.mjs';
+// Pure policy: catalog membership is authoritative; quota size is never a plan ID.
+export const PROFILE_CANDIDATES = Object.freeze({
+  auto_reviewer: ['gpt-6-luna', 'gpt-5.6-luna', 'claude-haiku-4.5'],
+  critic: ['gpt-6-luna', 'gpt-5.6-luna', 'claude-haiku-4.5'],
+  validator: ['gpt-6-luna', 'gpt-5.6-luna', 'claude-haiku-4.5'],
+  writer: ['gpt-6-luna', 'gpt-5.6-luna', 'claude-haiku-4.5'],
+  scout: ['gpt-6-luna', 'gpt-5.6-luna', 'claude-haiku-4.5'],
+  cheap: ['gemini-3.8-flash', 'claude-haiku-4.5', 'gpt-6-luna', 'gpt-5.6-luna'],
+  premium_probe: ['claude-sonnet-5.5', 'claude-sonnet-5', 'gpt-5.6-terra', 'gpt-5.4'],
+  advisor: ['claude-sonnet-5.5', 'claude-sonnet-5', 'gpt-5.6-terra', 'gpt-5.4'],
+  default: ['claude-sonnet-5.5', 'claude-sonnet-5', 'gpt-5.6-terra', 'gpt-5.4'],
+  deep: ['claude-opus-5.5', 'claude-sonnet-5.5', 'claude-sonnet-5', 'gpt-5.6-terra', 'gpt-5.4'],
+  fallback: ['gpt-5.6-terra', 'gpt-5.4', 'claude-sonnet-5.5', 'claude-sonnet-5'],
+});
+const excludedFamily = /(?:^|[-_/])(kimi|qwen|deepseek|glm|minimax|ernie|hunyuan|doubao)(?:[-_/]|$)/i;
+const mechanicalOnly = /^mai-/i;
+const targets = { auto_reviewer: 1, critic: 1.5, advisor: 3, validator: 8, writer: 6, scout: 12, cheap: 12, premium_probe: 5, default: 14, deep: 18, fallback: 14, mechanical: 3 };
+const extensions = { cheap: 40, default: 45, deep: 50, fallback: 45 };
+const planNames = new Map([['free','free'],['copilot_free','free'],['pro','pro'],['copilot_pro','pro'],['pro+','pro_plus'],['pro_plus','pro_plus'],['copilot_pro_plus','pro_plus'],['business','business'],['copilot_business','business'],['enterprise','enterprise'],['copilot_enterprise','enterprise']]);
+const normalizePlan = value => typeof value === 'string' ? planNames.get(value.trim().toLowerCase().replace(/[ -]+/g, '_')) ?? null : null;
+export function detectCopilotPlan({ auth = {}, quota = {}, override } = {}) {
+  if (override) {
+    const plan = normalizePlan(override);
+    if (!plan) throw new Error('Invalid ORCHESTRATOR_COPILOT_PLAN; use free, pro, pro_plus, business or enterprise');
+    return { plan, source: 'user_override', detected: false };
+  }
+  // Feature-detect explicit runtime fields. Never infer a plan from quota/models.
+  const observations = [['auth.copilotPlan', auth?.copilotPlan], ['quota.copilotPlan', quota?.copilotPlan], ['auth.subscription.plan', auth?.subscription?.plan], ['quota.subscription.plan', quota?.subscription?.plan]]
+    .map(([source, value]) => ({ source, plan: normalizePlan(value) })).filter(x => x.plan);
+  if (new Set(observations.map(x => x.plan)).size > 1) return { plan: 'unknown', source: 'conflicting_explicit_metadata', detected: false };
+  return observations.length ? { ...observations[0], detected: true } : { plan: 'unknown', source: 'not_exposed_by_runtime', detected: false };
+}
+function positive(value, fallback, min = Number.MIN_VALUE, max = Infinity) {
+  return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max ? value : fallback;
+}
+export function buildModelConfiguration({ models, previous = {}, env = {}, auth = {}, quota = {}, now = new Date().toISOString() }) {
+  if (!Array.isArray(models) || !models.length) throw new Error('Copilot returned an empty model catalog; previous configuration is unchanged');
+  if (!previous || typeof previous !== 'object' || Array.isArray(previous)) throw new Error('Invalid previous models configuration');
+  const preset = normalizePreset(env.ORCHESTRATOR_MODEL_PRESET || previous.modelPreset || 'current');
+  const switching = preset !== (previous.modelPreset || 'current');
+  const excluded = new Set([...(Array.isArray(previous.excludedModels) ? previous.excludedModels : []), ...(env.ORCHESTRATOR_EXCLUDED_MODELS || '').split(',')].map(x => String(x).trim()).filter(Boolean));
+  const available = new Map(models.filter(m => m && typeof m.id === 'string' && m.id.trim() && m.available !== false && m.isAvailable !== false && m.policy?.state !== 'disabled').map(m => [m.id, m]));
+  const allowed = (id, name) => available.has(id) && !excluded.has(id) && !excludedFamily.test(id) && (!mechanicalOnly.test(id) || name === 'mechanical' || (preset !== 'current' && name === 'cheap'));
+  const oldProfiles = previous.profiles ?? {};
+  if (!oldProfiles || typeof oldProfiles !== 'object' || Array.isArray(oldProfiles)) throw new Error('Invalid profiles map');
+  const profiles = {}, selections = {}, warnings = [];
+  const choices = { ...(preset === 'current' ? PROFILE_CANDIDATES : MODEL_PRESETS[preset].candidates) };
+  if (available.has('mai-code-1.1-flash') && !excluded.has('mai-code-1.1-flash')) choices.mechanical = ['mai-code-1.1-flash'];
+  for (const [name, candidates] of Object.entries(choices)) {
+    const old = oldProfiles[name] ?? {};
+    const key = `ORCHESTRATOR_${name.toUpperCase()}_MODEL`;
+    const override = env[key]?.trim();
+    const pinned = old.pinned === true ? old.model : null;
+    let model, selectedBy;
+    if (override || pinned) {
+      model = override || pinned;
+      if (!allowed(model, name)) throw new Error(`${name}: ${model} is unavailable or excluded by policy (${override ? key : 'pinned configuration'}); configuration unchanged`);
+      selectedBy = override ? 'environment_override' : 'pinned';
+    } else {
+      model = candidates.find(id => allowed(id, name));
+      if (!model && !switching && typeof old.model === 'string' && allowed(old.model, name)) { model = old.model; selectedBy = 'compatible_previous'; }
+      if (!model) throw new Error(`${name}: no allowed SDK-visible candidate (${candidates.join(', ')}); configuration unchanged`);
+      selectedBy ??= 'preferred_available';
+    }
+    const cap = positive(old.maxAiCredits, 30, 30, 500);
+    const target = positive(old.targetAiCredits, positive(old.maxAiCredits, (targets[name] ?? ({cheap_recovery:12,planner_small:4,deep_coding:18,deep_architecture:18})[name] ?? 8), 0.01, 29.999));
+    profiles[name] = { ...old, model, maxAiCredits: cap, targetAiCredits: target };
+    if (extensions[name]) profiles[name].extensionAiCredits = positive(old.extensionAiCredits, extensions[name], 30, 500);
+    selections[name] = { model, selectedBy };
+    if (model !== candidates[0]) warnings.push(`${name}: preferred ${candidates[0]} unavailable/excluded/overridden; selected ${model}`);
+  }
+  for (const [name, old] of Object.entries(oldProfiles)) if (!(name in profiles)) {
+    if(switching && ['cheap_recovery','planner_small','deep_coding','deep_architecture'].includes(name) && old?.pinned!==true)continue;
+    if (!old || !allowed(old.model, name)) throw new Error(`Custom profile ${name} is unavailable or excluded; configuration unchanged`);
+    profiles[name] = { ...old };
+  }
+  const plan = detectCopilotPlan({ auth, quota, override: env.ORCHESTRATOR_COPILOT_PLAN });
+  if (plan.plan === 'unknown') warnings.push('Copilot plan is unknown: this runtime did not provide unambiguous explicit subscription metadata. Quota/catalog do not identify a plan.');
+  const quotaSnapshots = Object.fromEntries(Object.entries(quota?.quotaSnapshots ?? {}).map(([key, value]) => [key, Object.fromEntries(['entitlementRequests','usedRequests','remainingPercentage','resetDate'].filter(k => ['string','number'].includes(typeof value?.[k])).map(k => [k, value[k]]))]));
+  return { ...previous, modelPreset:preset, profiles, excludedModels: [...excluded], discovery: { capturedAt: now, plan, quotaSnapshots, selections, catalog: [...available.values()].map(m => ({ id: m.id, ...(m.billing && typeof m.billing === 'object' ? { billing: { multiplier: m.billing.multiplier ?? null, tokenPrices: m.billing.tokenPrices ?? null } } : {}) })), warnings } };
+}

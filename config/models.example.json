@@ -16,18 +16,18 @@
       "targetAiCredits": 12
     },
     "cheap": {
-      "model": "mai-code-1.1-flash",
+      "model": "gemini-3.8-flash",
       "maxAiCredits": 30,
       "targetAiCredits": 12,
       "extensionAiCredits": 40
     },
     "premium_probe": {
-      "model": "claude-sonnet-5",
+      "model": "claude-sonnet-5.5",
       "maxAiCredits": 30,
       "targetAiCredits": 5
     },
     "default": {
-      "model": "claude-sonnet-5",
+      "model": "claude-sonnet-5.5",
       "maxAiCredits": 30,
       "targetAiCredits": 14,
       "extensionAiCredits": 45
@@ -49,7 +49,7 @@
       "targetAiCredits": 1.5
     },
     "advisor": {
-      "model": "claude-sonnet-5",
+      "model": "claude-sonnet-5.5",
       "maxAiCredits": 30,
       "targetAiCredits": 3
     },
@@ -58,5 +58,6 @@
       "maxAiCredits": 30,
       "targetAiCredits": 1
     }
-  }
+  },
+  "modelPreset": "legacy"
 }

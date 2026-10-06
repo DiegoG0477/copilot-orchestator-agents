@@ -53,7 +53,7 @@ export function sandboxEnvironment(): NodeJS.ProcessEnv {
   // Debian npm splits dependencies into public system module directories. An
   // upstream Node binary does not search those automatically. Use only these
   // readonly system paths, never a NODE_PATH inherited from the host.
-  return {PATH:"/usr/local/bin:/usr/bin:/bin",NODE_PATH:"/usr/share/nodejs:/usr/lib/nodejs",HOME:"/home/worker",TMPDIR:"/tmp",LANG:"C.UTF-8",LC_ALL:"C.UTF-8",TERM:"dumb",NO_COLOR:"1",GIT_OPTIONAL_LOCKS:"0",GIT_CONFIG_NOSYSTEM:"1",PYTHONDONTWRITEBYTECODE:"1",GOCACHE:"/home/worker/.cache/go-build",GOPATH:"/tmp/go",GOMODCACHE:"/home/worker/go/pkg/mod",CARGO_HOME:"/home/worker/.cargo",npm_config_cache:"/home/worker/.npm",GRADLE_USER_HOME:"/home/worker/.gradle"};
+  return {PATH:"/usr/local/bin:/usr/bin:/bin",NODE_PATH:"/usr/share/nodejs:/usr/lib/nodejs",HOME:"/home/worker",TMPDIR:"/tmp",LANG:"C.UTF-8",LC_ALL:"C.UTF-8",TERM:"dumb",NO_COLOR:"1",GIT_OPTIONAL_LOCKS:"0",GIT_CONFIG_NOSYSTEM:"1",PYTHONDONTWRITEBYTECODE:"1",GOCACHE:"/home/worker/.cache/go-build",GOPATH:"/tmp/go",GOMODCACHE:"/home/worker/go/pkg/mod",CARGO_HOME:"/home/worker/.cargo",npm_config_cache:"/home/worker/.npm",GRADLE_USER_HOME:"/home/worker/.gradle",GRADLE_RO_DEP_CACHE:"/home/worker/.gradle-readonly"};
 }
 export function sandboxArgs(repo: string, cwd: string, protectedPaths: string[], program: string, args: string[], caps: WorkerCapabilities = {}, bind?: (source:string,dest:string,readonly:boolean)=>string[]) {
   const root=realpathSync(repo),target=realpathSync(path.resolve(root,cwd));
@@ -148,6 +148,6 @@ export function workerSafetyHooks(repo:string,source?:CapabilitySource){return{o
   if(["bash","shell","powershell","terminal","edit","apply_patch","create","write_file","view","grep","glob"].includes(input.toolName))return deny("Use bounded source_edit/repo_read/worker_exec; native filesystem/shell tools are disabled");
   try { await resolveCapabilities(source); } catch(e) { return deny(e instanceof Error ? e.message : String(e)); }
   if(["source_edit","docs_write_file"].includes(input.toolName)){try{const a=input.toolArgs as any;if(typeof a?.path!=="string")return deny("Explicit source path required");const operation=a.operation??(existsSync(path.resolve(repo,a.path))?"replace":"create");const caps=await resolveCapabilities(source);assertWriteAllowed(repo,a.path,caps.sandboxMode==="implementation"?{...caps,writeScope:null,executionPolicy:null}:caps,operation);}catch(e){return deny(e instanceof Error?e.message:String(e));}}
-  if (!["source_edit", "docs_write_file", "repo_read", "artifact_read", "context_read", "worker_exec", "validator_exec", "git_inspect", "codegraph_explore", "git_operation_read", "code_search", "debug_record", "capability_resource", "boundary_request"].includes(input.toolName)) return deny("Tool outside current worker capability allowlist");
+  if (!["source_edit", "docs_write_file", "repo_read", "artifact_read", "context_read", "worker_exec", "validator_exec", "git_inspect", "codegraph_explore", "git_operation_read", "code_search", "debug_record", "capability_resource", "boundary_request", "planner_checkpoint"].includes(input.toolName)) return deny("Tool outside current worker capability allowlist");
   return{permissionDecision:"allow" as const};
 }};}
