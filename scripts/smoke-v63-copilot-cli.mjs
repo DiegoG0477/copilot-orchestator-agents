@@ -85,6 +85,11 @@ test('Copilot CLI configuration merges safely and limits MCP tools to supervisor
   assert.match(agent, /SAME user message/);
   assert.match(agent, /refresh=true/);
   assert.match(agent, /Scout says `writer`/);
+  assert.match(agent, /staleRunning=true/);
+  assert.match(agent, /Never call administrative\/internal names/);
+  assert.match(agent, /`continue_worker`/);
+  assert.match(agent, /`test\/test`/);
+  assert.match(agent, /work_validate.*objectiveKey.*automatically/s);
   assert.match(agent, /copilot-workers\/work_begin/);
 }));
 
