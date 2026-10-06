@@ -1046,7 +1046,7 @@ async function persistBudgetDecision(workspace: string | undefined, taskId: stri
 
   const expensiveImplementation =
     workerRole === "implementation" &&
-    ["default", "deep", "fallback", "explicit"].includes(worker?.profile || "explicit");
+    ["coding_strong", "default", "deep", "fallback", "explicit"].includes(worker?.profile || "explicit");
 
   return requestDecision({
     workspace,
@@ -4421,7 +4421,7 @@ ${JSON.stringify(acceptanceCriteria)}`;
       if (!worker) throw new Error(`Worker ${sessionId} not found.`);
       const expensiveImplementation =
         (worker.role === "implementation" || worker.role === "reviewer") &&
-        ["default", "deep", "fallback", "explicit"].includes(worker.profile || "explicit");
+        ["coding_strong", "default", "deep", "fallback", "explicit"].includes(worker.profile || "explicit");
       if (expensiveImplementation) {
         if (decision.category !== "escalation" || decision.requiresFreshUserReply !== true || decision.freshUserReplyConfirmed !== true) {
           throw new Error("Increasing an expensive implementation session requires a fresh-user escalation decision. Do not self-authorize from an earlier/general instruction.");
@@ -4475,7 +4475,7 @@ ${JSON.stringify(acceptanceCriteria)}`;
       if (workerRole === "implementation") await enforceImplementationGovernor(workspace, task, prior.planId, prior.planSliceKey);
       const priorIsExpensiveImplementation =
         (workerRole === "implementation" || workerRole === "reviewer") &&
-        ["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit");
+        ["coding_strong", "default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit");
       const isCheapImplementation =
         (workerRole === "implementation" || workerRole === "reviewer") &&
         prior.profile === "cheap";
@@ -4671,8 +4671,8 @@ ${message}`;
           workspace,
           telemetry: telemetryCollector,
           expensiveImplementation: (workerRole === "implementation" || workerRole === "reviewer") &&
-            ["default", "deep", "fallback", "explicit"].includes(resolvedProfileName),
-          cheapImplementation: (workerRole === "implementation" || workerRole === "reviewer") && resolvedProfileName === "cheap",
+            ["coding_strong", "default", "deep", "fallback", "explicit"].includes(resolvedProfileName),
+          cheapImplementation: (workerRole === "implementation" || workerRole === "reviewer") && ["mechanical","cheap","agentic"].includes(resolvedProfileName),
           usageBaselineNanoAiu: usageBefore.totalNanoAiu,
           profile: resolvedProfileName,
         });
@@ -4693,6 +4693,7 @@ ${message}`;
               content: String(response?.data?.content || ""),
               usage: compactTelemetry(telemetry),
               recommendedAction: parseScoutRoutingDecision(String(response?.data?.content || "")),
+              implementationProfile: parseScoutImplementationProfile(String(response?.data?.content || "")),
               coordinationRisk: parseScoutCoordinationRisk(answer, COORDINATION_PLANNER_THRESHOLD),
             })
           : null;
@@ -5294,8 +5295,8 @@ ${recoveryHandoff}FOLLOW-UP
 ${message}`, {
         workspace,
         telemetry: turnTelemetry,
-        expensiveImplementation: (workerRole === "implementation" || workerRole === "reviewer") && ["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"),
-        cheapImplementation: (workerRole === "implementation" || workerRole === "reviewer") && prior.profile === "cheap",
+        expensiveImplementation: (workerRole === "implementation" || workerRole === "reviewer") && ["coding_strong", "default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"),
+        cheapImplementation: (workerRole === "implementation" || workerRole === "reviewer") && ["mechanical","cheap","agentic"].includes(String(prior.profile||"")),
         usageBaselineNanoAiu: usageBefore.totalNanoAiu,
         profile: prior.profile || "explicit",
       });
