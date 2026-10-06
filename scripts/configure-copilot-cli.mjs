@@ -24,6 +24,30 @@ const env = {
   ORCHESTRATOR_CODEGRAPH_MAX_OUTPUT_CHARS: '24000',
   ORCHESTRATOR_WORKER_TURN_TIMEOUT_MS: '3600000',
   ORCHESTRATOR_BUDGET_RESERVE_CREDITS: '2',
+  ORCHESTRATOR_CODE_PROFILE_TARGET_AI_CREDITS: '6',
+  ORCHESTRATOR_PREMIUM_PROBE_TARGET_AI_CREDITS: '5',
+  ORCHESTRATOR_PREMIUM_PROBE_ABORT_AI_CREDITS: '6',
+  ORCHESTRATOR_PREMIUM_PROBE_WARN_CALLS: '3',
+  ORCHESTRATOR_PREMIUM_PROBE_ABORT_CALLS: '5',
+  ORCHESTRATOR_COORDINATION_PLANNER_THRESHOLD: '5',
+  ORCHESTRATOR_SCOUT_DELTA_TARGET_AI_CREDITS: '2',
+  ORCHESTRATOR_SCOUT_DELTA_ABORT_AI_CREDITS: '4',
+  ORCHESTRATOR_SCOUT_DELTA_WARN_TOOL_CALLS: '15',
+  ORCHESTRATOR_SCOUT_DELTA_ABORT_TOOL_CALLS: '25',
+  ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_AI_CREDITS: '5',
+  ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_AI_CREDITS: '8',
+  ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_CALLS: '3',
+  ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_CALLS: '5',
+  ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_MS: '20000',
+  ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_MS: '55000',
+  ORCHESTRATOR_CHEAP_TURN_WARN_CALLS: '16',
+  ORCHESTRATOR_CHEAP_TURN_ABORT_CALLS: '28',
+  ORCHESTRATOR_CHEAP_TURN_WARN_MS: '60000',
+  ORCHESTRATOR_CHEAP_TURN_ABORT_MS: '150000',
+  ORCHESTRATOR_CHEAP_TURN_ABORT_CONTEXT_PCT: '78',
+  ORCHESTRATOR_CHEAP_TURN_COMPACTION_ABORT_CALLS: '22',
+  ORCHESTRATOR_CHEAP_TURN_WARN_TOOL_CALLS: '35',
+  ORCHESTRATOR_CHEAP_TURN_ABORT_TOOL_CALLS: '60',
 };
 
 async function readConfig() {
@@ -57,10 +81,14 @@ try {
   if (!mcpServers || typeof mcpServers !== 'object' || Array.isArray(mcpServers)) {
     throw new Error('Invalid Copilot CLI mcpServers object; not modified');
   }
+  const existingServer = mcpServers['copilot-workers'];
+  if (existingServer != null && (typeof existingServer !== 'object' || Array.isArray(existingServer))) {
+    throw new Error('Invalid existing copilot-workers server config; not modified');
+  }
   config.mcpServers = {
     ...mcpServers,
     'copilot-workers': {
-      ...(mcpServers['copilot-workers'] ?? {}),
+      ...(existingServer ?? {}),
       type: 'local',
       command: mcpCommand,
       args: [],

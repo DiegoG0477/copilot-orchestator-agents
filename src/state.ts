@@ -961,6 +961,7 @@ export async function savePremiumProbePack(workspace: string | undefined, input:
     sessionId: input.sessionId,
     model: input.model,
     profile: "premium_probe",
+    hierarchySchemaVersion: 1,
     createdAt,
     content: input.content,
     usage: input.usage ?? null,

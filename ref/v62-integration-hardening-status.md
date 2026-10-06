@@ -6,6 +6,7 @@ Fecha de documentación: 5 de octubre de 2026. Hora original de los incidentes: 
 
 | Área | Implementación y evidencia ejecutable |
 | --- | --- |
+| PLAN_ROOT / PLAN_GROUP (capa de compatibilidad) | Los PLAN nuevos persisten artefactos jerárquicos raíz/grupo, derivan READY/BLOCKED desde cobertura y blockers, validan el DAG, exigen dependencias completadas por Validator antes de iniciar un slice, y conservan la vista `PLAN-*` para consumidores existentes. Los planes anteriores se materializan como un grupo de compatibilidad. |
 | Catálogo y plan Copilot | `scripts/model-policy.mjs` y `configure-models.mjs` validan todos los perfiles contra el catálogo efectivo, incluidos reviewer/critic/advisor. Overrides y perfiles fijados deben existir y respetar exclusiones. Gemini Flash para cheap, Sonnet 5.5 para default y Opus 5.5 para deep son preferencias condicionadas a disponibilidad, no identificadores sintetizados. MAI se limita al perfil mecánico. Escritura atómica y conservación de configuración ante errores. |
 | Detección de suscripción | Se consultan metadatos de autenticación y cuota; sólo un campo explícito inequívoco determina el plan. Catálogo, multiplicadores y cantidad de cuota no se usan para inferirlo. `ORCHESTRATOR_COPILOT_PLAN` se registra como override del usuario, no como detección. Un runtime sin ese dato produce `unknown`. |
 | P0.1 Antigravity | Frontmatter único con `name: copilot-orchestrator`, `mainAgent: true`, `excludeDefaultComponents: true` y herramienta nativa `ask_question`. Preflight, comprobación de copia instalada, permisos MCP, launcher y `doctor --offline`. También se corrige el preámbulo de la skill de Codex. |
@@ -29,7 +30,7 @@ Se añaden **49 pruebas**: 31 de catálogo/Antigravity, nueve del núcleo y nuev
 
 La prueba histórica de reserva ahora toma el umbral del planning packet en lugar de asumir cuatro créditos. Mantiene la aserción de que las lecturas se deniegan al alcanzar ese umbral. El prompt comunica el abort-watch real del envelope.
 
-**No se declara completada toda la especificación extensa de V6.2.** Queda sin implementar la jerarquía completa de artefactos `PLAN_ROOT`/`PLAN_GROUP`; los grupos del checkpoint son progreso parcial declarado por el planner, no un sustituto de esa jerarquía ni una autorización para implementar. Tampoco se han medido aquí los objetivos de ROI, latencia o consumo en producción. La fachada facilita operaciones existentes, pero no constituye una prueba formal de todas sus combinaciones.
+**No se declara completada toda la especificación extensa de V6.2.** La persistencia y los gates de `PLAN_ROOT`/`PLAN_GROUP` no implementan todavía el ciclo progresivo completo: el Planner aún produce el detalle de slices en un probe, no existe expansión on-demand separada por grupo ni promoción de checkpoints a grupos READY, y no hay pipelining Planner/implementación. Tampoco se han medido objetivos de ROI, latencia o consumo en producción. La fachada facilita operaciones existentes, pero no constituye una prueba formal de todas sus combinaciones.
 
 Los abort-watch presupuestarios se revisan con telemetría: no son un límite monetario absoluto; una solicitud SDK puede exceder el umbral antes de ser observable. La ventana agregada adaptativa se aplica por tarea y versión de requisitos, y bloquea otra época si el consumo previo no es verificable.
 
