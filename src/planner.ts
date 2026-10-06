@@ -72,8 +72,9 @@ import { defineTool } from '@github/copilot-sdk';
 import * as z from 'zod/v4';
 import { listArtifacts, saveArtifact } from './artifacts.js';
 import { loadTask } from './state.js';
+import { persistProgressivePlanRoot } from './plan-hierarchy.js';
 export function makePlannerCheckpointTool(workspace:string|undefined,taskId:string,sessionId:string,requirementVersion:number) {
-  const checkpointSchema=z.object({groups:z.array(z.object({key:z.string().regex(/^[A-Za-z0-9_-]{1,60}$/),summary:z.string().min(1).max(800),criterionIndexes:z.array(z.number().int().min(1)).max(100)})).max(12),missing:z.array(z.string().min(1).max(300)).max(20)});
+  const checkpointSchema=z.object({groups:z.array(z.object({key:z.string().regex(/^[A-Za-z0-9_-]{1,60}$/),summary:z.string().min(1).max(800),criterionIndexes:z.array(z.number().int().min(1)).max(100),requirementIds:z.array(z.string().min(1).max(120)).default([]),dependencies:z.array(z.string().regex(/^[A-Za-z0-9_-]{1,60}$/)).default([])})).max(12),missing:z.array(z.string().min(1).max(300)).max(20)});
   return defineTool('planner_checkpoint',{
     description:'Persist bounded partial planning progress before yielding. This is NOT a validated PLAN or implementation authorization. Criterion indexes are 1-based current acceptance criteria. Re-submit all completed groups; unchanged groups are retained.',
     parameters:checkpointSchema,
@@ -86,7 +87,10 @@ export function makePlannerCheckpointTool(workspace:string|undefined,taskId:stri
       const groups=[...new Map([...(prior?.payload.groups??[]),...input.groups].map((g:any)=>[g.key,g])).values()];
       if(groups.length>40)throw new Error('PLANNER_CHECKPOINT_GROUP_LIMIT');
       const covered=[...new Set(groups.flatMap((g:any)=>g.criterionIndexes))] as number[];
-      return saveArtifact(workspace,'PLAN_CHECKPOINT',{role:'planner',implementationReady:false,complete:false,coverageBasis:'planner_self_report_not_validation',groups,coveredCriterionIndexes:covered.sort((a,b)=>a-b),remainingCriterionIndexes:Array.from({length:count},(_,i)=>i+1).filter(i=>!covered.includes(i)),missing:input.missing},{taskId,sessionId,requirementVersion});
+      const remainingCriterionIndexes=Array.from({length:count},(_,i)=>i+1).filter(i=>!covered.includes(i));
+      const checkpoint=await saveArtifact(workspace,'PLAN_CHECKPOINT',{role:'planner',implementationReady:false,complete:false,coverageBasis:'planner_self_report_not_validation',groups,coveredCriterionIndexes:covered.sort((a,b)=>a-b),remainingCriterionIndexes,missing:input.missing},{taskId,sessionId,requirementVersion});
+      const root=await persistProgressivePlanRoot(workspace,task,{artifactId:checkpoint.artifactId,requirementVersion,groups,coveredCriterionIndexes:covered,remainingCriterionIndexes,missing:input.missing},sessionId);
+      return {...checkpoint,progressiveRootArtifactId:root.artifactId,rootPlanningState:root.planningState};
     },
   });
 }
