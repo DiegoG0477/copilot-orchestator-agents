@@ -19,6 +19,20 @@ export function implementationHandoffState(taskWorkers:Array<{role?:string|null;
   const hasCompletedPreparation=taskWorkers.some(worker=>isPreparation(worker)&&worker.status==='completed');
   return {hasImplementation,hasRunningPreparation,hasCompletedPreparation,canSpawnFirstImplementation:!hasImplementation&&!hasRunningPreparation&&hasCompletedPreparation};
 }
+const STANDARD_AUTO_IMPLEMENTATION_PROFILES = new Set(['mechanical','cheap','agentic','default','deep']);
+export function selectFacadeImplementationProfile(input:{modelPreset?:string|null;evidenceProfile?:string|null;requestedProfile?:string|null;benchmarkReason?:string|null;existingProfile?:string|null}){
+  const requested=String(input.requestedProfile??'').trim()||null;
+  const existing=String(input.existingProfile??'').trim()||null;
+  if(existing){
+    if(requested&&requested!==existing)throw new Error(`WORK_PROFILE_CHANGE_REQUIRES_NEW_LANE: existing implementation lane uses '${existing}'. Continue/recover it; profile changes require the normal validated escalation/rollover path.`);
+    return {profile:existing,source:'existing_lane'};
+  }
+  const evidence=String(input.evidenceProfile??'unknown');
+  const standard=String(input.modelPreset??'').startsWith('standard_');
+  const profile=requested??(standard&&STANDARD_AUTO_IMPLEMENTATION_PROFILES.has(evidence)?evidence:'cheap');
+  if(profile==='coding_strong'&&!String(input.benchmarkReason??'').trim())throw new Error('WORK_CODING_STRONG_BENCHMARK_REASON_REQUIRED: coding_strong is experimental; provide benchmarkReason instead of making it an automatic escalation.');
+  return {profile,source:requested?'explicit':standard&&STANDARD_AUTO_IMPLEMENTATION_PROFILES.has(evidence)?'scout_evidence':'safe_default'};
+}
 export function unpack(result:any):any {
   const content=result?.content?.find((c:any)=>c.type==='text')?.text;
   if(result?.isError) throw new Error(content || 'Control operation failed');
@@ -137,13 +151,9 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const latest=workers.sort((a,b)=>String(a.updatedAt).localeCompare(String(b.updatedAt))).at(-1);
     const evidence=await latestCurrentPackForTask(input.workspace,'EVID',task!);
     const config=await loadModelProfiles().catch(()=>null);
-    const standardPreset=String(config?.modelPreset??'').startsWith('standard_');
-    const evidenceProfile=String(evidence?.implementationProfile??'unknown');
-    const autoProfile=standardPreset&&['mechanical','cheap','agentic','default','deep'].includes(evidenceProfile)?evidenceProfile:'cheap';
     const requestedProfile=input.profile??(typeof input.parameters?.profile==='string'?String(input.parameters.profile):undefined);
-    const selectedProfile=requestedProfile??autoProfile;
-    if(selectedProfile==='coding_strong'&&!input.benchmarkReason?.trim())throw new Error('WORK_CODING_STRONG_BENCHMARK_REASON_REQUIRED: coding_strong is experimental; provide benchmarkReason instead of making it an automatic escalation.');
-    if(latest&&requestedProfile&&requestedProfile!==latest.profile)throw new Error(`WORK_PROFILE_CHANGE_REQUIRES_NEW_LANE: existing implementation lane uses '${latest.profile}'. Continue/recover it; profile changes require the normal validated escalation/rollover path.`);
+    const profileSelection=selectFacadeImplementationProfile({modelPreset:config?.modelPreset,evidenceProfile:evidence?.implementationProfile,requestedProfile,benchmarkReason:input.benchmarkReason,existingProfile:latest?.profile});
+    const selectedProfile=profileSelection.profile;
     if(latest?.status==='running'){
       const status=unpack(await dispatch('worker_status',{workspace:input.workspace,taskId:input.taskId,sessionId:latest.sessionId},extra));
       if(status?.staleRunning===true){
