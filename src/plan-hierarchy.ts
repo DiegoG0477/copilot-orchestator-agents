@@ -115,7 +115,7 @@ export async function persistPlanHierarchy(workspace: string | undefined, task: 
     const crossGroupTargets = groupCoverage.filter((row: any) => row.disposition === "planned" && !spec.sliceKeys.includes(String(row.target)));
     const decisionsForGroup = (plan.openDecisions ?? []).filter((item: any) =>
       (spec.blockingDecisionKeys ?? []).includes(item.key) ||
-      (item.blockingSlices?.length ? item.blockingSlices.some((key: string) => spec.sliceKeys.includes(key) || key === spec.id) : openDecisionKeys.includes(item.key))
+      (item.blockingSlices?.length ? item.blockingSlices.some((key: string) => spec.sliceKeys.includes(key) || key === spec.id) : legacyMaterialized)
     ).map((item: any) => item.key);
     const evidenceForGroup = (plan.externalEvidence ?? []).filter((item: any) =>
       (spec.blockingEvidenceKeys ?? []).includes(item.key) ||
