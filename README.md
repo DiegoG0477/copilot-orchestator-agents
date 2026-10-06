@@ -674,9 +674,11 @@ The installer exposes three strategies:
 2) Standard
    Luna             → control/scout/validator/writer/critic
    MAI-Code         → mechanical / micro edits
-   Gemini 3.8 Flash → cheap / normal bounded implementation
-   Haiku 4.5        → structured_cheap
-   Grok 4.7         → agentic multistep
+   Gemini 3.8 Flash → cheap preferred
+   Gemini 3.7 Flash → temporary cheap fallback while SDK 3.8 availability is incomplete
+   MAI-Code         → final cheap fallback for normal bounded coding
+   Grok 4.7         → agentic / cheap+ multistep and recovery
+   GPT-5.3-Codex    → coding_strong experimental candidate (never automatic)
    Sonnet 5.5       → planner/default/advisor and deep on Pro
    Opus 5.5         → all deep roles on Pro+
    Terra            → emergency fallback
@@ -691,6 +693,10 @@ The installer exposes three strategies:
 ```
 
 Standard Pro+ intentionally does **not** auto-route through GPT-6.1 Sol before Opus. Historical preset IDs `pro` and `pro_plus` normalize to `cheap_pro` and `cheap_pro_plus`, so an existing reinstall does not silently change strategy. `standard_pro` / `standard_pro_plus` are the new specialized presets.
+
+Under Standard, Scout persists a separate `IMPLEMENTATION_PROFILE` classification. `work_implement` uses it only for the first lane: `mechanical` for surgical edits, `cheap` for normal bounded coding, `agentic` for tool-heavy/multistep/recovery work, and `default/deep` for the existing guarded semantic/deep paths. `coding_strong` is deliberately **not** selected automatically; invoking GPT-5.3-Codex requires an explicit benchmark reason and still obeys the premium routing gates.
+
+Haiku 4.5 is no longer part of Standard automatic routing. It remains only in the backward-compatible Legacy/Cheap strategies. Gemini 3.7 is a temporary fallback and is scheduled for GitHub Copilot deprecation on 2026-10-19; Gemini 3.8 remains the preferred cheap model whenever the worker SDK actually exposes it. GPT-5.4 and GPT-5.5 are likewise not introduced into the new routing because GitHub has announced their 2026-10-19 deprecation.
 
 Every preset is constrained by the authenticated SDK catalog. Pro/Pro+ in the installer are strategy variants, not subscription detection, availability guarantees, or cost guarantees. A missing preferred model falls back only to an explicit candidate in that profile and emits a reasoned warning.
 
