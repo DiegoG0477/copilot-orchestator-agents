@@ -3385,12 +3385,15 @@ COST TARGET: ${writerTargetAiCredits}; SDK cap: ${resolvedMaxAiCredits}.`;
         compact: JSON.stringify({ goal: durableTask.goal, criteria: durableTask.acceptanceCriteria, priorPlan: priorPlan?.plan, decisions: evidencePack?.decisionFallback }).length < 12000 });
       const plannerRuns=(await listRuns(workspace)).filter(r=>r.kind==='worker.premium_probe'&&r.taskId===taskId&&(r.requirementVersion==null||r.requirementVersion===(durableTask.requirementVersion||1)));
       if(plannerRuns.some(r=>r.telemetry?.usage?.creditsObserved===false||!Number.isFinite(r.aiCredits)))throw new Error('PLANNER_USAGE_UNKNOWN: reconcile observed credits before another planner epoch');
-      const envelope=process.env.ORCHESTRATOR_PLANNER_GOVERNOR==='legacy'?legacyEnvelope:adaptivePlannerEnvelope({requirements:Math.max(durableTask.requirementItems?.length??0,durableTask.acceptanceCriteria.length),slices:priorPlan?.plan?.slices?.length??0,ownedPaths:priorPlan?.plan?.defaultWork?.ownedPaths?.length??0,packetChars:JSON.stringify({task:durableTask,evidence:evidencePack,priorPlan}).length,externalEvidenceCount:evidencePack?.decisionFallback?.externalEvidence?.length??0,delta:mode==='delta',spentCredits:plannerRuns.reduce((sum,r)=>sum+Math.max(0,Number(r.aiCredits)||0),0)});
+      const progressiveScopeRuns=mode==='group'?plannerRuns.filter(r=>r.planningMode==='group'&&r.progressiveGroupId===groupId):mode==='root'?plannerRuns.filter(r=>r.planningMode==='root'):plannerRuns;
+      const totalPlannerCredits=plannerRuns.reduce((sum,r)=>sum+Math.max(0,Number(r.aiCredits)||0),0),progressiveTaskBudget=Math.max(24,Number(process.env.ORCHESTRATOR_PROGRESSIVE_PLANNER_TASK_ABORT_AI_CREDITS||48));
+      if(['root','group'].includes(mode)&&totalPlannerCredits>=progressiveTaskBudget)throw new Error(`PROGRESSIVE_PLANNER_TASK_BUDGET_EXHAUSTED: observed ${totalPlannerCredits} >= ${progressiveTaskBudget}; preserve expanded groups and gather exact missing evidence`);
+      const envelope=process.env.ORCHESTRATOR_PLANNER_GOVERNOR==='legacy'?legacyEnvelope:adaptivePlannerEnvelope({requirements:Math.max(durableTask.requirementItems?.length??0,durableTask.acceptanceCriteria.length),slices:mode==='group'?(progressiveRoot?.groups?.find((item:any)=>item.id===groupId)?.sliceKeys?.length??0):(priorPlan?.plan?.slices?.length??0),ownedPaths:priorPlan?.plan?.defaultWork?.ownedPaths?.length??0,packetChars:JSON.stringify({task:durableTask,evidence:evidencePack,priorPlan,progressiveRoot,groupId}).length,externalEvidenceCount:evidencePack?.decisionFallback?.externalEvidence?.length??0,delta:mode==='delta'||mode==='group',spentCredits:progressiveScopeRuns.reduce((sum,r)=>sum+Math.max(0,Number(r.aiCredits)||0),0)});
       const priorCheckpoint=(await listArtifacts(workspace,'PLAN_CHECKPOINT',taskId)).filter(a=>a.metadata.requirementVersion===(durableTask.requirementVersion||1)).at(-1);
       const checkpointProgress=(checkpoint:any)=>(checkpoint?.payload.coveredCriterionIndexes?.length??0)+(checkpoint?.payload.groups?.length??0);
-      const planningEpoch=plannerRuns.length+1;
-      if(planningEpoch>3)throw new Error('PLANNER_EPOCH_LIMIT: three planning epochs for this requirement version; no new paid session');
-      const lastAttempt=plannerRuns.filter(r=>r.sourcePackId===sourcePack.id&&r.planningMode===mode&&r.revisionOfPlanId===(priorPlanId||null)).at(-1);
+      const planningEpoch=progressiveScopeRuns.length+1;
+      if(planningEpoch>3)throw new Error('PLANNER_EPOCH_LIMIT: three planning epochs for this exact planning scope; no new paid session');
+      const lastAttempt=progressiveScopeRuns.filter(r=>r.sourcePackId===sourcePack.id&&r.planningMode===mode&&r.revisionOfPlanId===(priorPlanId||null)&&(mode!=='group'||r.progressiveGroupId===groupId)).at(-1);
       if(lastAttempt&&/PREMIUM_PROBE_BUDGET_GUARD/.test(String(lastAttempt.error))&&checkpointProgress(priorCheckpoint)<=(lastAttempt.checkpointStartProgress??0))throw new Error('PLANNER_SAME_ENVELOPE_RETRY_DENIED: no checkpoint progress; gather the exact missing evidence instead of repeating a paid attempt');
       let plannerDiscoveryTools = 0;
       const profile = await resolveModelProfile("premium_probe");
@@ -3413,7 +3416,7 @@ COST TARGET: ${writerTargetAiCredits}; SDK cap: ${resolvedMaxAiCredits}.`;
         availableTools: capability.availableTools,
         sessionLimits: { maxAiCredits },
         hooks: { onPreToolUse: async (input) => {
-          if(input.toolName==="planner_checkpoint")return capability.hooks.onPreToolUse(input);
+          if(input.toolName==="planner_checkpoint")return mode==="group"?{permissionDecision:"deny",permissionDecisionReason:"Group expansion must not rewrite the progressive root checkpoint; emit PLAN_GROUP_JSON only."}:capability.hooks.onPreToolUse(input);
           if (++plannerDiscoveryTools > envelope.maxDiscoveryTools || Math.max(0,(await safeUsageSnapshot(session)).totalNanoAiu-before.totalNanoAiu)/1e9 >= envelope.discoveryCeiling) return { permissionDecision: "deny", permissionDecisionReason: "Planner completion reserve: stop discovery and emit PREMIUM_PROBE_JSON from the current packet." };
           return capability.hooks.onPreToolUse(input);
         } },
@@ -3505,9 +3508,9 @@ CURRENT SOURCE PACK ID: ${sourcePack.id}
 
 MODE CONTRACT
 - root: produce ONLY the complete group DAG/coverage using planner_checkpoint. Every current criterion must be assigned exactly once; include group dependencies. After the checkpoint emit PROGRESSIVE_ROOT_DONE. Do not design slices yet.
-- group: expand ONLY the requested progressiveGroupId. Do not replan other groups. Emit exactly one PLAN_GROUP_JSON object with groupId, goal, slices, requirementCoverage, openDecisions and externalEvidence. Planning may run before dependencies validate; implementation may not.
+- group: expand ONLY the requested progressiveGroupId. Do not replan other groups and do NOT call planner_checkpoint. Emit exactly one PLAN_GROUP_JSON object with groupId, goal, slices, requirementCoverage, openDecisions and externalEvidence. Planning may run before dependencies validate; implementation may not.
 - preimplementation/escalation/delta: emit the existing full PREMIUM_PROBE_JSON contract.
-Call planner_checkpoint after completing root/group boundaries and before yielding. Reuse the checkpoint, do not repeat settled discovery. Checkpoints are partial self-reports, not implementation authorization.
+Use planner_checkpoint only for root/full planning boundaries and before yielding there. Reuse prior checkpoint progress; checkpoints are partial self-reports, not implementation authorization.
 COMPACT PLANNING PACKET
 ${JSON.stringify(planningPacket, null, 2)}
 
