@@ -69,6 +69,7 @@ test('Copilot CLI configuration merges safely and limits MCP tools to supervisor
   const server = config.mcpServers['copilot-workers'];
   assert.equal(server.type, 'local');
   assert.equal(server.command, path.join(dir, 'bin', 'copilot-workers-mcp'));
+  assert.equal(server.disableToolCache, true);
   assert.equal(server.env.ORCHESTRATOR_API_SURFACE, 'supervisor');
   assert.equal(server.env.ORCHESTRATOR_PLANNER_GOVERNOR, 'adaptive');
   assert.equal(server.env.ORCHESTRATOR_PREMIUM_PROBE_ABORT_AI_CREDITS, '6');
@@ -89,6 +90,7 @@ test('Copilot CLI configuration merges safely and limits MCP tools to supervisor
   assert.match(agent, /Scout says `writer`/);
   assert.match(agent, /staleRunning=true/);
   assert.match(agent, /Never call administrative\/internal names/);
+  assert.match(agent, /`project_context` is retired from the supervisor facade/);
   assert.match(agent, /`continue_worker`/);
   assert.match(agent, /`test\/test`/);
   assert.match(agent, /If .*work_begin.* fails, retry .*work_begin.* directly/s);
@@ -118,6 +120,11 @@ test('all supervisor client instructions treat requestId as server-owned', async
   assert.doesNotMatch(text,/work_begin\(client, requestId,/,`${file} must not require a fabricated requestId`);
   assert.match(text,/requestId|request ID/i,`${file} should explain server-issued request authority`);
  }
+  for(const file of ['integrations/copilot-cli/copilot-orchestrator.agent.md','integrations/codex/SKILL.md','integrations/antigravity/SKILL.md','integrations/antigravity/agent.md']){
+    const active=await readFile(path.join(root,file),'utf8');
+    assert.match(active,/work_begin/);
+    assert.doesNotMatch(active,/llama (?:primero )?a \x60project_context\x60|call \x60project_context\x60|project_context → begin_supervisor_turn/i);
+  }
 });
 
 test('Invalid Copilot CLI config is left untouched', () => fixture(async dir => {
