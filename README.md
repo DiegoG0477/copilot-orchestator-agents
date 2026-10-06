@@ -663,21 +663,36 @@ Stored globally at:
 ~/.config/copilot-orchestrator/models.json
 ```
 
-The supervisor selects only a logical profile. It never needs to know the provider/model slug.
+The supervisor selects logical profiles; the installer resolves them only against the authenticated Copilot **SDK** catalog. The Copilot CLI picker can expose a model that is not returned as usable by the SDK, so the generated config records per-candidate diagnostics such as `eligible`, `not_returned_by_sdk`, `disabled_by_sdk`, or `excluded`.
+
+The installer exposes three strategies:
 
 ```text
-Legacy / cheap
-          → Gemini 3.8 Flash for cheap; Sonnet 5.5 for planner/default/deep; Terra fallback
+1) Legacy
+   historical stable mapping
 
-Pro       → MAI cheap, Gemini recovery, Luna small planner, Sonnet 5.5 premium roles
+2) Standard
+   Luna             → control/scout/validator/writer/critic
+   MAI-Code         → mechanical / micro edits
+   Gemini 3.8 Flash → cheap / normal bounded implementation
+   Haiku 4.5        → structured_cheap
+   Grok 4.7         → agentic multistep
+   Sonnet 5.5       → planner/default/advisor and deep on Pro
+   Opus 5.5         → all deep roles on Pro+
+   Terra            → emergency fallback
 
-Pro+      → Pro plus GPT-6.1 Sol deep coding and Opus 5.5 architecture, when catalog-visible
-
-Every preset is constrained by the authenticated SDK catalog. Pro/Pro+ are model preferences,
-not subscription detection, availability guarantees, or cost guarantees.
+3) Cheap
+   preserves the former "Nueva — Pro/Pro+" behavior:
+   MAI-Code         → cheap principal
+   Gemini/Haiku     → recovery
+   Luna             → control/small planner
+   Sonnet 5.5       → premium/default
+   Pro+ may prefer Sol for deep coding and Opus for architecture
 ```
 
-The installer asks which preset to use and preserves the selection on subsequent configuration runs. Legacy migrates the cheap strategy while using Sonnet 5.5 for its planner/default/deep roles. A model's availability and actual credit consumption depend on the authenticated account and SDK catalog.
+Standard Pro+ intentionally does **not** auto-route through GPT-6.1 Sol before Opus. Historical preset IDs `pro` and `pro_plus` normalize to `cheap_pro` and `cheap_pro_plus`, so an existing reinstall does not silently change strategy. `standard_pro` / `standard_pro_plus` are the new specialized presets.
+
+Every preset is constrained by the authenticated SDK catalog. Pro/Pro+ in the installer are strategy variants, not subscription detection, availability guarantees, or cost guarantees. A missing preferred model falls back only to an explicit candidate in that profile and emits a reasoned warning.
 
 Each session starts with a 30-credit safety cap. This is a ceiling, not a fixed charge.
 
