@@ -1,5 +1,19 @@
 # Copilot Orchestrator V6.1
 
+## V6.3 gap closure — supervisor observability, Copilot CLI contract and progressive planning
+
+The current integration adds a self-describing supervisor facade, trace v5 supervisor/worker layers, a tested GitHub Copilot CLI runtime contract, and progressive planning on top of PLAN_ROOT/PLAN_GROUP. `work_begin` returns `workContext` plus a `next` contract; `work_decide` exposes typed request/resolve fields instead of requiring schema guessing. Supervisor facade calls are persisted and `/orch-trace` can report contract failures/retries separately from worker model/tool telemetry.
+
+Progressive planning adds `planner_root` (root-only group DAG) and `planner_group` (one group expansion). Groups can be planned ahead while another group is implementing, but execution remains gated until every declared dependency is `VALIDATED`. Group completion promotes the progressive root instead of trusting planner self-report.
+
+GitHub Copilot CLI support requires **>= 1.0.88** (tested stable 1.0.88 as of 2026-10-05). The configurator and doctor detect project-level `.mcp.json` / `.github/mcp.json` overrides of `copilot-workers`, check non-secret authentication hints and keep a paid live E2E opt-in:
+
+```bash
+ORCHESTRATOR_RUN_LIVE_COPILOT_CLI=1 npm run smoke:v63:copilot-cli:live
+```
+
+Default `npm test` remains model-free. Real-account/device ROI is not fabricated by fixtures: `orchestration_metrics` now records facade calls, task wall time, worker active time, credits by execution role and Planner↔implementation overlap so production runs can supply those measurements.
+
 
 A technology-agnostic MCP control plane for delegating coding work from a lightweight supervisor (Antigravity or Codex) to autonomous GitHub Copilot workers.
 
