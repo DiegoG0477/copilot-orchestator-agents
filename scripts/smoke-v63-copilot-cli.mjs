@@ -76,7 +76,7 @@ test('Copilot CLI configuration merges safely and limits MCP tools to supervisor
   assert.deepEqual(server.tools, ['work_begin', 'work_investigate', 'work_implement', 'work_wait', 'work_validate', 'work_publish', 'work_decide', 'work_git', 'work_status', 'work_usage']);
   const agent = await readFile(path.join(home, 'agents', 'copilot-orchestrator.agent.md'), 'utf8');
   assert.match(agent, /client(?::|=)"copilot-cli"/);
-  assert.match(agent, /Do not invent a requestId/);
+  assert.match(agent, /Never supply or reuse requestId in work_begin/);
   assert.match(agent, /server-issued workContext fields unchanged/);
   assert.match(agent, /workContext=\{workspace,client,requestId,taskId\}/);
   assert.match(agent, /SCOUT_DELTA_BUDGET_GUARD/);
@@ -92,6 +92,7 @@ test('Copilot CLI configuration merges safely and limits MCP tools to supervisor
   assert.match(agent, /`continue_worker`/);
   assert.match(agent, /`test\/test`/);
   assert.match(agent, /failed .*work_begin.*retry .*work_begin/s);
+  assert.match(agent, /work_usage\(kind="global"\|"trace"\).*boundary-free/s);
   assert.match(agent, /work_validate.*objectiveKey.*automatically/s);
   assert.match(agent, /IMPLEMENTATION_PROFILE/);
   assert.match(agent, /coding_strong/);
