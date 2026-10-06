@@ -6,7 +6,7 @@ export const PROFILE_CANDIDATES = Object.freeze({
   validator: ['gpt-6-luna', 'gpt-5.6-luna', 'claude-haiku-4.5'],
   writer: ['gpt-6-luna', 'gpt-5.6-luna', 'claude-haiku-4.5'],
   scout: ['gpt-6-luna', 'gpt-5.6-luna', 'claude-haiku-4.5'],
-  cheap: ['gemini-3.8-flash', 'claude-haiku-4.5', 'gpt-6-luna', 'gpt-5.6-luna'],
+  cheap: ['gemini-3.8-flash', 'gemini-3.7-flash', 'mai-code-1.1-flash', 'gpt-6-luna', 'gpt-5.6-luna'],
   premium_probe: ['claude-sonnet-5.5', 'claude-sonnet-5', 'gpt-5.6-terra', 'gpt-5.4'],
   advisor: ['claude-sonnet-5.5', 'claude-sonnet-5', 'gpt-5.6-terra', 'gpt-5.4'],
   default: ['claude-sonnet-5.5', 'claude-sonnet-5', 'gpt-5.6-terra', 'gpt-5.4'],
@@ -15,7 +15,7 @@ export const PROFILE_CANDIDATES = Object.freeze({
 });
 const excludedFamily = /(?:^|[-_/])(kimi|qwen|deepseek|glm|minimax|ernie|hunyuan|doubao)(?:[-_/]|$)/i;
 const mechanicalOnly = /^mai-/i;
-const targets = { auto_reviewer: 1, critic: 1.5, advisor: 3, validator: 8, writer: 6, scout: 12, cheap: 12, structured_cheap: 10, agentic: 14, premium_probe: 5, default: 14, deep: 18, fallback: 14, mechanical: 3 };
+const targets = { auto_reviewer: 1, critic: 1.5, advisor: 3, validator: 8, writer: 6, scout: 12, cheap: 12, agentic: 12, coding_strong: 12, premium_probe: 5, default: 14, deep: 18, fallback: 14, mechanical: 3 };
 const extensions = { cheap: 40, default: 45, deep: 50, fallback: 45 };
 const planNames = new Map([['free','free'],['copilot_free','free'],['pro','pro'],['copilot_pro','pro'],['pro+','pro_plus'],['pro_plus','pro_plus'],['copilot_pro_plus','pro_plus'],['business','business'],['copilot_business','business'],['enterprise','enterprise'],['copilot_enterprise','enterprise']]);
 const normalizePlan = value => typeof value === 'string' ? planNames.get(value.trim().toLowerCase().replace(/[ -]+/g, '_')) ?? null : null;
@@ -42,15 +42,14 @@ export function buildModelConfiguration({ models, previous = {}, env = {}, auth 
   const excluded = new Set([...(Array.isArray(previous.excludedModels) ? previous.excludedModels : []), ...(env.ORCHESTRATOR_EXCLUDED_MODELS || '').split(',')].map(x => String(x).trim()).filter(Boolean));
   const rawCatalog = new Map(models.filter(m => m && typeof m.id === 'string' && m.id.trim()).map(m => [m.id, m]));
   const available = new Map([...rawCatalog].filter(([,m]) => m.available !== false && m.isAvailable !== false && m.policy?.state !== 'disabled'));
-  const cheapStrategy = preset === 'cheap_pro' || preset === 'cheap_pro_plus';
-  const allowed = (id, name) => available.has(id) && !excluded.has(id) && !excludedFamily.test(id) && (!mechanicalOnly.test(id) || name === 'mechanical' || (cheapStrategy && name === 'cheap'));
+  const allowed = (id, name) => available.has(id) && !excluded.has(id) && !excludedFamily.test(id) && (!mechanicalOnly.test(id) || name === 'mechanical' || name === 'cheap');
   const candidateReason = (id, name) => {
     const raw=rawCatalog.get(id);
     if(!raw)return 'not_returned_by_sdk';
     if(raw.available===false||raw.isAvailable===false||raw.policy?.state==='disabled')return 'disabled_by_sdk';
     if(excluded.has(id))return 'excluded';
     if(excludedFamily.test(id))return 'excluded_family';
-    if(mechanicalOnly.test(id)&&!(name==='mechanical'||(cheapStrategy&&name==='cheap')))return 'mechanical_only_policy';
+    if(mechanicalOnly.test(id)&&!(name==='mechanical'||name==='cheap'))return 'mechanical_only_policy';
     return 'eligible';
   };
   const oldProfiles = previous.profiles ?? {};
@@ -81,8 +80,9 @@ export function buildModelConfiguration({ models, previous = {}, env = {}, auth 
     selections[name] = { model, selectedBy };
     if (model !== candidates[0]) warnings.push(`${name}: preferred ${candidates[0]} not selected (${candidateReason(candidates[0],name)}); selected ${model}`);
   }
+  const managedProfiles=new Set(['auto_reviewer','critic','advisor','validator','writer','scout','mechanical','cheap','cheap_recovery','structured_cheap','agentic','coding_strong','planner_small','premium_probe','default','deep','deep_coding','deep_architecture','fallback']);
   for (const [name, old] of Object.entries(oldProfiles)) if (!(name in profiles)) {
-    if(switching && ['cheap_recovery','structured_cheap','agentic','planner_small','deep_coding','deep_architecture'].includes(name) && old?.pinned!==true)continue;
+    if(old?.pinned!==true && managedProfiles.has(name))continue;
     if (!old || !allowed(old.model, name)) throw new Error(`Custom profile ${name} is unavailable or excluded; configuration unchanged`);
     profiles[name] = { ...old };
   }
