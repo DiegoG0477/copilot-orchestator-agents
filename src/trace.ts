@@ -180,6 +180,27 @@ export function buildSessionTrace(
     }
   }
 
+  const progressiveRoots=workerRuns.filter(run=>run.kind==='worker.premium_probe'&&run.planningMode==='root');
+  const groupExpansions=workerRuns.filter(run=>run.kind==='worker.premium_probe'&&run.planningMode==='group_expand');
+  const firstRoot=progressiveRoots.at(0)??null;
+  const firstReadyExpansion=groupExpansions.find(run=>run.implementationReady===true)??null;
+  const firstRootMs=firstRoot?isoMs(firstRoot.createdAt||firstRoot.finishedAt):0;
+  const firstReadyMs=firstReadyExpansion?isoMs(firstReadyExpansion.finishedAt||firstReadyExpansion.createdAt):0;
+  const plannerCreditsUntilFirstReadyGroup=firstRoot&&firstReadyExpansion
+    ? workerRuns.filter(run=>run.kind==='worker.premium_probe'&&isoMs(run.createdAt||run.finishedAt)>=firstRootMs&&isoMs(run.createdAt||run.finishedAt)<=firstReadyMs)
+      .reduce((sum,run)=>sum+n(run.telemetry?.usage?.aiCredits??run.aiCredits),0)
+    : null;
+  const timeToFirstReadyGroupMs=firstRoot&&firstReadyExpansion?Math.max(0,firstReadyMs-firstRootMs):null;
+  let plannerImplementationOverlapMs=0;
+  for(const plannerRun of groupExpansions){
+    const ps=isoMs(plannerRun.createdAt),pe=isoMs(plannerRun.finishedAt||plannerRun.createdAt);
+    for(const implementationRun of workerRuns.filter(run=>run.role==='implementation')){
+      const is=isoMs(implementationRun.createdAt),ie=isoMs(implementationRun.finishedAt||implementationRun.createdAt);
+      plannerImplementationOverlapMs+=Math.max(0,Math.min(pe,ie)-Math.max(ps,is));
+    }
+  }
+  const groupExpansionAiCredits=groupExpansions.reduce((sum,run)=>sum+n(run.telemetry?.usage?.aiCredits??run.aiCredits),0);
+
   for (const count of Object.values(failureFingerprints)) {
     if (count > 1) repeatedFailureFingerprints += count - 1;
   }
@@ -369,6 +390,13 @@ export function buildSessionTrace(
       creditsInRepairChains,
       acceptanceCriterionReworkCount,
       criterionOccurrences,
+      progressiveRootRuns: progressiveRoots.length,
+      groupExpansionRuns: groupExpansions.length,
+      groupExpansionAiCredits,
+      timeToFirstReadyGroupMs,
+      plannerCreditsUntilFirstReadyGroup,
+      plannerImplementationOverlapMs,
+      pipeliningObserved: plannerImplementationOverlapMs > 0,
       flags,
     },
     runs,
