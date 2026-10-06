@@ -93,6 +93,9 @@ if ! command -v copilot >/dev/null; then
 else
   ok "Copilot CLI found: $(command -v copilot)"
 fi
+ORCHESTRATOR_COPILOT_MCP_BIN="$MCP_BIN" ORCHESTRATOR_COPILOT_STRICT_AUTH=1 ORCHESTRATOR_SESSION_CWD="${ORCHESTRATOR_SESSION_CWD:-$PWD}" \
+  node "$INSTALL_DIR/scripts/copilot-cli-preflight.mjs" --project "${ORCHESTRATOR_SESSION_CWD:-$PWD}" || die "Copilot CLI preflight failed. Upgrade/authenticate Copilot CLI or remove a conflicting project-level copilot-workers MCP definition."
+ok "Copilot CLI version/auth/project MCP precedence verified"
 
 if command -v codegraph >/dev/null; then
   ok "CodeGraph found: $(command -v codegraph)"
@@ -105,9 +108,8 @@ backup "$MODELS_CONFIG"
 if ORCHESTRATOR_MODELS_CONFIG="$MODELS_CONFIG" node "$INSTALL_DIR/scripts/configure-models.mjs"; then
   ok "Model profiles configured"
 else
-  warn "Model profile auto-configuration failed. This can mean Copilot is not logged in, or the SDK catalog does not expose any compatible model for one of the logical profiles."
-  warn "No model IDs were synthesized. Any previous models configuration is preserved; configure-models must succeed before profile-based execution."
-  warn 'After copilot -> /login, run: copilot-orchestrator configure-models (your selection is preserved).'
+  warn "No model IDs were synthesized. Any previous models configuration is preserved."
+  die "Copilot SDK authentication/catalog validation failed. Authenticate Copilot CLI/GitHub first, then rerun the installer; profile-based execution must not be installed in an unverifiable state."
 fi
 
 log "5/10 Configuring Antigravity CLI"
@@ -302,16 +304,21 @@ COPILOT_HOME_DIR="$HOME/.copilot"
 COPILOT_MCP_CONFIG="$COPILOT_HOME_DIR/mcp-config.json"
 COPILOT_AGENT="$COPILOT_HOME_DIR/agents/copilot-orchestrator.agent.md"
 backup "$COPILOT_MCP_CONFIG"; backup "$COPILOT_AGENT"; backup "$COPILOT_CLI_BIN"
-cat > "$COPILOT_CLI_BIN" <<'EOM'
+cat > "$COPILOT_CLI_BIN" <<EOM
 #!/usr/bin/env bash
 set -Eeuo pipefail
-exec copilot --agent copilot-orchestrator "$@"
+export ORCHESTRATOR_SESSION_CWD="\${ORCHESTRATOR_SESSION_CWD:-\$PWD}"
+export ORCHESTRATOR_COPILOT_MCP_BIN="$MCP_BIN"
+ORCHESTRATOR_COPILOT_STRICT_AUTH=1 node "$INSTALL_DIR/scripts/copilot-cli-preflight.mjs" --project "\$ORCHESTRATOR_SESSION_CWD"
+exec copilot --agent copilot-orchestrator "\$@"
 EOM
 chmod +x "$COPILOT_CLI_BIN"
 ORCHESTRATOR_COPILOT_HOME="$COPILOT_HOME_DIR" \
 ORCHESTRATOR_COPILOT_MCP_BIN="$MCP_BIN" \
 ORCHESTRATOR_SPRINTS_ROOT="$SPRINTS_ROOT" \
 ORCHESTRATOR_MODELS_CONFIG="$MODELS_CONFIG" \
+ORCHESTRATOR_SESSION_CWD="${ORCHESTRATOR_SESSION_CWD:-$PWD}" \
+ORCHESTRATOR_COPILOT_STRICT_AUTH=1 \
   node "$INSTALL_DIR/scripts/configure-copilot-cli.mjs" || die "Copilot CLI configuration failed; existing MCP configuration was preserved."
 if command -v copilot >/dev/null; then
   ok "Copilot CLI MCP and copilot-orchestrator agent configured"
