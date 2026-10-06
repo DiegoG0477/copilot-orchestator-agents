@@ -32,6 +32,8 @@ test('Copilot CLI is an official client and reuses request IDs idempotently', ()
 test('Copilot CLI runtime contract pins a minimum version and detects project MCP precedence', () => fixture(async dir => {
   assert.equal(MIN_COPILOT_CLI_VERSION,'1.0.92');
   assert.equal(assertSupportedCopilotVersion('GitHub Copilot CLI 1.0.92'),'1.0.92');
+  assert.equal(assertSupportedCopilotVersion('GitHub Copilot CLI 1.0.92.\nRun \'copilot update\' to check for updates.'),'1.0.92');
+  assert.equal(assertSupportedCopilotVersion('GitHub Copilot CLI v1.0.92.'),'1.0.92');
   assert.equal(assertSupportedCopilotVersion('copilot version 1.2.0'),'1.2.0');
   assert.throws(()=>assertSupportedCopilotVersion('1.0.91'),/UNSUPPORTED/);
   const expected={command:path.join(dir,'copilot-workers-mcp'),tools:['work_begin','work_status']};
