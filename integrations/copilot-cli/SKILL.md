@@ -12,7 +12,7 @@ copilot-cli-orchestrator
 copilot --agent copilot-orchestrator
 ```
 
-Every engineering request starts with `work_begin(client="copilot-cli", requestId=...)`. The response returns `workContext` and a `next` contract. Copy all `workContext` fields unchanged and provide every operation-specific required field; do not issue invalid calls to discover schemas. `work_decide(action="request")` requires `parameters.category` and `parameters.question`; `action="resolve"` requires `parameters.decisionId` and `parameters.answer`.
+Every engineering request starts with `work_begin(client="copilot-cli", objectiveKey=..., title=..., goal=...)`. Do **not** fabricate a `requestId`; it is optional input and only appropriate when the host exposes a real stable message identifier. The MCP issues/rebases the authoritative requestId and returns it inside `workContext`. Copy all server-issued `workContext` fields unchanged and provide every operation-specific required field. If `work_begin` fails, retry `work_begin` directly rather than probing `work_status`, `work_wait`, or `work_usage` without context. Missing facade context/semantic arguments return structured `blocked/missing/next` repair payloads instead of transport validation failures.
 
 ## MCP precedence and trust
 
