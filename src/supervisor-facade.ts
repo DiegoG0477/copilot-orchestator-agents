@@ -213,13 +213,23 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       }
     }
     const parameters={...plannerParameters,...input.parameters,...(investigateKind==='scout'?{mode:scoutMode,...(input.refresh&&input.refreshReason?{newLaneReason:input.refreshReason}:{})}:{}),instruction,question:instruction,objectiveKey:task!.objectiveKey};
-    let result=await invoke(investigateKind==='planner'?'spawn_premium_probe':'spawn_scout',input,extra,parameters);
-    if(investigateKind==='planner'&&result.plannerState==='YIELD'&&result.canResume===true){
-      const checkpointId=result.checkpointId;
-      result=await invoke('spawn_premium_probe',input,extra,parameters);
-      result={...result,resumedFromCheckpoint:checkpointId};
+    try{
+      let result=await invoke(investigateKind==='planner'?'spawn_premium_probe':'spawn_scout',input,extra,parameters);
+      if(investigateKind==='planner'&&result.plannerState==='YIELD'&&result.canResume===true){
+        const checkpointId=result.checkpointId;
+        result=await invoke('spawn_premium_probe',input,extra,parameters);
+        result={...result,resumedFromCheckpoint:checkpointId};
+      }
+      return bounded(result,input);
+    }catch(error){
+      const message=String((error as any)?.message??error);
+      if(investigateKind==='planner'&&/root planner is reserved for high coordination risk/i.test(message)){
+        const validation=await latestCurrentPackForTask(input.workspace,'VALID',task!);
+        const stop=facadeValidationStopTransition(validation);
+        return bounded({blocked:true,reason:'planning_not_required',message:message.slice(0,1200),...(stop?{validationTransition:stop,next:stop.next}:{next:{tool:'work_implement',instruction:'Continue the current evidence-backed implementation path; Planner is not justified at this coordination risk.'}}),guidance:'Current coordination risk does not justify Planner. Follow the durable VALID transition when present; otherwise route directly from current evidence. Do not retry Planner or start another Scout.'},input);
+      }
+      throw error;
     }
-    return bounded(result,input);
   });
   register('work_implement',{description:'Spawn, continue, or recover the single implementation lane. REQUIRED: copy workspace/client/requestId/taskId from work_begin.workContext unchanged. Under Standard, the first lane auto-selects the current Scout implementationProfile (mechanical/cheap/agentic/default/deep). profile=coding_strong is experimental and requires benchmarkReason. Existing lanes always retain their persisted profile. If a persisted worker is stale after MCP restart, this facade reconciles and resumes/replaces that SAME lane internally.',inputSchema:z.object({...work,instruction:argumentRequired('instruction'),profile:z.enum(['mechanical','cheap','agentic','coding_strong','default','deep']).optional().catch('__WORK_ARGUMENT_INVALID_profile__' as any),benchmarkReason:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_benchmarkReason__' as any),parameters:z.record(z.string(),z.unknown()).default({}).catch('__WORK_ARGUMENT_INVALID_parameters__' as any)})},async(input,extra)=>{
     const {task}=await facadeAuthority(input);
@@ -230,6 +240,23 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const requestedProfile=input.profile??(typeof input.parameters?.profile==='string'?String(input.parameters.profile):undefined);
     const profileSelection=selectFacadeImplementationProfile({modelPreset:config?.modelPreset,evidenceProfile:evidence?.implementationProfile,requestedProfile,benchmarkReason:input.benchmarkReason,existingProfile:latest?.profile,availableProfiles:config?Object.keys(config.profiles):[]});
     const selectedProfile=profileSelection.profile;
+    const sprint=await loadSprint(input.workspace);
+    const explicitRoutingDecisionId=String(input.parameters?.resolvedRoutingDecisionId??input.parameters?.routingDecisionId??input.parameters?.routingDecision??'').trim()||null;
+    const freshDirectDecision=evidence?.recommendedAction==='user_decision'
+      ? selectFacadeFreshRoutingDecision((sprint?.pendingDecisions??[]).filter(d=>decisionIsCurrent(d,task!)))
+      : null;
+    const hydratedRoutingDecisionId=explicitRoutingDecisionId??freshDirectDecision?.id??null;
+    const implementationParameters={...input.parameters,...(hydratedRoutingDecisionId?{resolvedRoutingDecisionId:hydratedRoutingDecisionId}:{})};
+    if(!latest&&evidence?.recommendedAction==='user_decision'&&!hydratedRoutingDecisionId){
+      const fallbacks=Array.isArray(evidence?.decisionFallback?.decisions)?evidence.decisionFallback.decisions:[];
+      const pending=(sprint?.pendingDecisions??[]).filter(d=>d.taskId===input.taskId&&d.status==='pending'&&decisionIsCurrent(d,task!));
+      let pendingDecision=pending.length===1?pending[0]:null;
+      if(!pendingDecision&&fallbacks.length===1){
+        const item=fallbacks[0];
+        pendingDecision=await invoke('request_decision',input,extra,{category:item.category,question:item.question,options:item.options??[],recommendation:item.recommendation,context:`Scout decision ${item.key??'material'}: ${item.reason??''}`,sourceWorkerSessionId:evidence.sessionId,requiresFreshUserReply:true,persistHint:'decision'});
+      }
+      return bounded({blocked:true,reason:'user_decision_required',taskId:input.taskId,evidencePackId:evidence.id,openDecisions:fallbacks,pendingDecision,next:pendingDecision?{tool:'work_decide',action:'resolve',parameters:{decisionId:pendingDecision.id,answer:'<fresh user reply>',freshUserReply:true}}:{tool:'work_status'},guidance:pendingDecision?'Present the existing Scout material decision to the user. After a genuinely fresh reply, resolve that exact DEC. A later work_implement call auto-hydrates the resolved decision; do not guess resolvedRoutingDecisionId or create a model-tier token.':'Scout requires material user decisions. Use the durable openDecisions/pendingDecisions; do not synthesize an answer or probe implementation parameters.'},input);
+    }
     if(latest&&cheapGovernorValidationRequired(await listRuns(input.workspace),input.taskId)){
       return bounded({blocked:true,reason:'validation_required_after_cheap_governor',taskId:input.taskId,next:{tool:'work_validate',instruction:'Validate the preserved bounded slice produced by CHEAP_TURN_GOVERNOR_HANDOFF before continuing or rolling over implementation.',parameters:{}},guidance:'Cheap Governor preserved repository edits and requires one bounded Validator pass before another implementation turn. Do not run Scout or call rollover_worker.'},input);
     }
@@ -237,7 +264,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       const status=unpack(await dispatch('worker_status',{workspace:input.workspace,taskId:input.taskId,sessionId:latest.sessionId},extra));
       if(status?.staleRunning===true){
         const reconciliation=await invoke('state_reconcile',input,extra,{});
-        const recovered=await invoke('continue_worker',input,extra,{...input.parameters,sessionId:latest.sessionId,message:input.instruction});
+        const recovered=await invoke('continue_worker',input,extra,{...implementationParameters,sessionId:latest.sessionId,message:input.instruction});
         return bounded({recovered:true,recoveredFromSessionId:latest.sessionId,reconciliationArtifactId:reconciliation?.artifactId??null,result:recovered,guidance:'Recovered the stale implementation lane through the facade. Continue using work_implement/work_validate/work_status only; do not call internal continue_worker or spawn a replacement lane.'},input);
       }
       if(status?.worker?.status==='running'){
@@ -245,7 +272,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       }
     }
     try{
-      const implementationResult=await invoke(latest?'continue_worker':'spawn_worker',input,extra,{...input.parameters,...(latest?{sessionId:latest.sessionId,message:input.instruction}:{task:input.instruction,currentUserRequestedImplementation:true,profile:selectedProfile}),objectiveKey:task!.objectiveKey});
+      const implementationResult=await invoke(latest?'continue_worker':'spawn_worker',input,extra,{...implementationParameters,...(latest?{sessionId:latest.sessionId,message:input.instruction}:{task:input.instruction,currentUserRequestedImplementation:true,profile:selectedProfile}),objectiveKey:task!.objectiveKey});
       const rolloverRequest=facadeAuthorizedRollover(implementationResult,latest,input.instruction);
       if(rolloverRequest){
         const rollover=await invoke('rollover_worker',input,extra,rolloverRequest);
@@ -254,8 +281,12 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       return bounded(implementationResult,input);
     }catch(error){
       const message=error instanceof Error?error.message:String(error);
-      if(/EXECUTION_OWNERSHIP_GUARD/.test(message)){
-        return bounded({blocked:true,reason:'worker_output_invalid',failureClass:'execution_ownership',tool:'work_implement',message:message.slice(0,1200),next:{tool:'work_implement',instruction:'Continue the SAME implementation lane from preserved edits. Do not hand executable work to the user when the system has the capability. If human action is genuinely unavoidable, emit a valid USER_ACTION_REQUIRED_JSON with an allowed reason, concrete inability evidence, action, and resumeCondition. Do not run another Scout.'},guidance:'Worker output violated the execution-ownership contract. Repair in the same implementation lane; do not investigate orchestrator internals or spawn a replacement lane.'},input);
+      const ownershipRepair=facadeWorkerOutputRepair('work_implement',message,implementationParameters);
+      if(ownershipRepair)return bounded({...ownershipRepair,message:message.slice(0,1200)},input);
+      if(/VALID\s+VALID-[A-Za-z0-9_-]+\s+stops this scope/i.test(message)){
+        const validation=await latestCurrentPackForTask(input.workspace,'VALID',task!);
+        const transition=facadeValidationStopTransition(validation);
+        if(transition)return bounded({...transition,message:message.slice(0,1200)},input);
       }
       if(!latest&&/recommends 'stop'|PLAN .* says stop|no implementation .*justified/i.test(message)){
         const sprint=await loadSprint(input.workspace);
@@ -274,9 +305,24 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     if(status?.staleRunning===true)return bounded({...status,recoveryRequired:true,next:{tool:'work_implement',taskId:task.id},guidance:'The persisted worker belongs to an older MCP instance. Do not wait or call internal continue_worker; call work_implement with the focused continuation instruction and it will reconcile/recover the same lane.'},input);
     return bounded(unpack(await dispatch('wait_worker',{workspace:input.workspace,sessionId,timeoutSeconds:input.timeoutSeconds},extra)),input);
   });
-  register('work_validate',{description:'Validate the current candidate through the bounded Validator. REQUIRED: copy workspace/client/requestId/taskId from work_begin.workContext unchanged. The facade hydrates the durable objectiveKey automatically. Set parameters.finalValidation=true for completion-grade validation. A current Cheap Governor handoff is a control-plane validation requirement and may be validated even when older Scout routing recommended another implementation tier. Physical mode requires an explicitly authorized device profile.',inputSchema:z.object({...work,instruction:argumentRequired('instruction'),mode:z.enum(['source','physical']).default('source').catch('__WORK_ARGUMENT_INVALID_mode__' as any),parameters:z.record(z.string(),z.unknown()).default({}).catch('__WORK_ARGUMENT_INVALID_parameters__' as any)})},async(input,extra)=>{
+  register('work_validate',{description:'Validate the current candidate through the bounded Validator. REQUIRED: copy workspace/client/requestId/taskId from work_begin.workContext unchanged. The facade hydrates objectiveKey and a unique fresh resolved Scout user_decision automatically. Set parameters.finalValidation=true for completion-grade validation. A current Cheap Governor handoff or a facade-issued controlRecheckValidationId is a control-plane validation requirement even when older Scout routing recommended another tier. Physical mode requires an explicitly authorized device profile.',inputSchema:z.object({...work,instruction:argumentRequired('instruction'),mode:z.enum(['source','physical']).default('source').catch('__WORK_ARGUMENT_INVALID_mode__' as any),parameters:z.record(z.string(),z.unknown()).default({}).catch('__WORK_ARGUMENT_INVALID_parameters__' as any)})},async(input,extra)=>{
     const {task}=await facadeAuthority(input);
-    return bounded(await invoke(input.mode==='physical'?'physical_validate':'spawn_validator',input,extra,{...input.parameters,instruction:input.instruction,objectiveKey:task!.objectiveKey}),input);
+    const evidence=await latestCurrentPackForTask(input.workspace,'EVID',task!);
+    const sprint=await loadSprint(input.workspace);
+    const explicitRoutingDecisionId=String(input.parameters?.resolvedRoutingDecisionId??input.parameters?.routingDecisionId??'').trim()||null;
+    const freshDirectDecision=evidence?.recommendedAction==='user_decision'?selectFacadeFreshRoutingDecision((sprint?.pendingDecisions??[]).filter(d=>decisionIsCurrent(d,task!))):null;
+    const parameters={...input.parameters,...(!explicitRoutingDecisionId&&freshDirectDecision?{resolvedRoutingDecisionId:freshDirectDecision.id}:{})};
+    try{
+      return bounded(await invoke(input.mode==='physical'?'physical_validate':'spawn_validator',input,extra,{...parameters,instruction:input.instruction,objectiveKey:task!.objectiveKey}),input);
+    }catch(error){
+      const message=String((error as any)?.message??error);
+      const ownershipRepair=facadeWorkerOutputRepair('work_validate',message,parameters);
+      if(ownershipRepair)return bounded({...ownershipRepair,message:message.slice(0,1200)},input);
+      if(/Validator is not the automatic next route/i.test(message)){
+        return bounded({blocked:true,reason:'validation_route_not_authorized',message:message.slice(0,1200),next:{tool:'work_status'},guidance:'This Validator call is not a current control-plane requirement. Follow the latest EVID/VALID transition instead of manufacturing route_validator or asking the user about internal validation mechanics.'},input);
+      }
+      throw error;
+    }
   });
   register('work_publish',{description:'Resolve the latest exact candidate, FINAL Validator proof and PatchGraph internally, publish atomically, then finalize the durable task when final coverage permits. REQUIRED: copy workspace/client/requestId/taskId from work_begin.workContext unchanged. Does not commit, push or merge.',inputSchema:z.object(work)},async(input,extra)=>{
     const {task}=await facadeAuthority(input);
