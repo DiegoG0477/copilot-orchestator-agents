@@ -6,6 +6,7 @@ import { artifactRead, listArtifacts, saveArtifact } from './artifacts.js';
 import { loadShadow } from './shadow.js';
 import { buildPatchGraph } from './patchgraph.js';
 import { loadPlanHierarchy } from './plan-hierarchy.js';
+import { loadModelProfiles } from './models.js';
 export const SUPERVISOR_TOOLS = ['work_begin','work_investigate','work_implement','work_wait','work_validate','work_publish','work_decide','work_git','work_status','work_usage'] as const;
 type Dispatch=(name:string,input:any,extra:any)=>Promise<any>;
 type Register=(name:string,config:any,handler:(input:any,extra:any)=>Promise<any>)=>any;
@@ -17,6 +18,23 @@ export function implementationHandoffState(taskWorkers:Array<{role?:string|null;
   const hasRunningPreparation=taskWorkers.some(worker=>isPreparation(worker)&&worker.status==='running');
   const hasCompletedPreparation=taskWorkers.some(worker=>isPreparation(worker)&&worker.status==='completed');
   return {hasImplementation,hasRunningPreparation,hasCompletedPreparation,canSpawnFirstImplementation:!hasImplementation&&!hasRunningPreparation&&hasCompletedPreparation};
+}
+const STANDARD_AUTO_IMPLEMENTATION_PROFILES = new Set(['mechanical','cheap','agentic','default','deep']);
+export function selectFacadeImplementationProfile(input:{modelPreset?:string|null;evidenceProfile?:string|null;requestedProfile?:string|null;benchmarkReason?:string|null;existingProfile?:string|null;availableProfiles?:string[]|null}){
+  const requested=String(input.requestedProfile??'').trim()||null;
+  const existing=String(input.existingProfile??'').trim()||null;
+  const available=new Set(input.availableProfiles??[]);
+  if(existing){
+    if(requested&&requested!==existing)throw new Error(`WORK_PROFILE_CHANGE_REQUIRES_NEW_LANE: existing implementation lane uses '${existing}'. Continue/recover it; profile changes require the normal validated escalation/rollover path.`);
+    return {profile:existing,source:'existing_lane'};
+  }
+  if(requested&&available.size&&!available.has(requested))throw new Error(`WORK_PROFILE_UNAVAILABLE: profile '${requested}' is not configured by the current model strategy/catalog.`);
+  const evidence=String(input.evidenceProfile??'unknown');
+  const standard=String(input.modelPreset??'').startsWith('standard_');
+  const evidenceCandidate=standard&&STANDARD_AUTO_IMPLEMENTATION_PROFILES.has(evidence)?evidence:null;
+  const profile=requested??(evidenceCandidate&&(!available.size||available.has(evidenceCandidate))?evidenceCandidate:'cheap');
+  if(profile==='coding_strong'&&!String(input.benchmarkReason??'').trim())throw new Error('WORK_CODING_STRONG_BENCHMARK_REASON_REQUIRED: coding_strong is experimental; provide benchmarkReason instead of making it an automatic escalation.');
+  return {profile,source:requested?'explicit':profile===evidenceCandidate?'scout_evidence':'safe_default'};
 }
 export function unpack(result:any):any {
   const content=result?.content?.find((c:any)=>c.type==='text')?.text;
@@ -81,7 +99,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const bound={...input,workspace:boundary.workspace};
     await invoke('ensure_sprint',bound,extra,{title:input.title,goal:input.goal,supervisorClient:input.client});
     const result=await invoke('start_objective',bound,extra,{objectiveKey:input.objectiveKey,title:input.title,goal:input.goal,acceptanceCriteria:input.acceptanceCriteria,constraints:input.constraints});
-    return text({workspace:boundary.workspace,taskId:result.task.id,objectiveKey:result.task.objectiveKey,repo:result.task.repo,created:result.created,requirementVersion:result.task.requirementVersion||1,workContext:{workspace:boundary.workspace,client:input.client,requestId:input.requestId,taskId:result.task.id},next:{investigate:{tool:'work_investigate',required:['instruction'],optional:['mode','plannerPhase','targetGroupId','refresh','refreshReason','parameters'],instruction:'Summarize the current user investigation request. mode=scout|planner; legacy Scout aliases mode=auto|delta|full are accepted. One completed Scout per user message is reused by default; set refresh=true with a concrete refreshReason only when current evidence is materially insufficient.'},implement:{tool:'work_implement',required:['instruction'],optional:['parameters'],instruction:'State the exact implementation slice; reuse current evidence instead of rediscovering it.'},validate:{tool:'work_validate',required:['instruction'],optional:['mode','parameters']},decide:{tool:'work_decide',required:['action','parameters'],actions:{request:'parameters.category + parameters.question are required; options/recommendation/context are optional',resolve:'parameters.decisionId + parameters.answer are required; freshUserReply is true only for an actual new user reply'}}},guidance:'Copy every field from workContext unchanged into mutating work_* calls. Never probe schemas with intentionally invalid calls. Do not repeat Scout in the same user message merely because the first result was truncated or its routing recommendation surprised you; read the durable artifact/evidence and continue.'});
+    return text({workspace:boundary.workspace,taskId:result.task.id,objectiveKey:result.task.objectiveKey,repo:result.task.repo,created:result.created,requirementVersion:result.task.requirementVersion||1,workContext:{workspace:boundary.workspace,client:input.client,requestId:input.requestId,taskId:result.task.id},next:{investigate:{tool:'work_investigate',required:['instruction'],optional:['mode','plannerPhase','targetGroupId','refresh','refreshReason','parameters'],instruction:'Summarize the current user investigation request. mode=scout|planner; legacy Scout aliases mode=auto|delta|full are accepted. One completed Scout per user message is reused by default; set refresh=true with a concrete refreshReason only when current evidence is materially insufficient.'},implement:{tool:'work_implement',required:['instruction'],optional:['profile','benchmarkReason','parameters'],instruction:'State the exact implementation slice; reuse current evidence instead of rediscovering it. Standard strategy auto-selects mechanical/cheap/agentic/default/deep from current Scout EVID. coding_strong is experimental and requires an explicit benchmarkReason.'},validate:{tool:'work_validate',required:['instruction'],optional:['mode','parameters']},decide:{tool:'work_decide',required:['action','parameters'],actions:{request:'parameters.category + parameters.question are required; options/recommendation/context are optional',resolve:'parameters.decisionId + parameters.answer are required; freshUserReply is true only for an actual new user reply'}}},guidance:'Copy every field from workContext unchanged into mutating work_* calls. Never probe schemas with intentionally invalid calls. Do not repeat Scout in the same user message merely because the first result was truncated or its routing recommendation surprised you; read the durable artifact/evidence and continue.'});
   });
   register('work_investigate',{description:'Investigate or plan within the same objective. REQUIRED context: workspace/client/requestId/taskId from workContext. instruction SHOULD summarize the current request; if omitted, the durable task goal is reused. mode=scout|planner. Compatibility aliases mode=auto|delta|full mean Scout with that internal evidence mode. A completed Scout in the SAME requestId is reused by default; refresh=true plus refreshReason is required to spend another Scout. For planner, plannerPhase=auto creates/expands progressive groups. Never probe schemas with invalid calls.',inputSchema:z.object({...work,instruction:z.string().min(1).optional(),mode:z.enum(['scout','planner','auto','delta','full']).default('scout'),plannerPhase:z.enum(['auto','root','next_group']).default('auto'),targetGroupId:z.string().min(1).optional(),refresh:z.boolean().default(false),refreshReason:z.string().min(1).optional(),parameters:z.record(z.string(),z.unknown()).default({})})},async(input,extra)=>{
     const {task}=await facadeAuthority(input);
@@ -94,10 +112,10 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       const currentEvidence=await latestCurrentPackForTask(input.workspace,'EVID',task!);
       const implementationLane=(await listWorkers(input.workspace)).filter(w=>w.taskId===input.taskId&&w.role==='implementation').sort((a,b)=>String(a.updatedAt).localeCompare(String(b.updatedAt))).at(-1);
       if(implementationLane&&!input.refresh){
-        return bounded({reused:Boolean(currentEvidence),blocked:true,reason:'implementation_lane_exists',taskId:input.taskId,implementationSessionId:implementationLane.sessionId,implementationStatus:implementationLane.status,evidencePackId:currentEvidence?.id??null,recommendedAction:currentEvidence?.recommendedAction??null,summary:String(currentEvidence?.content??'').slice(0,1400),next:{tool:implementationLane.status==='running'?'work_status':'work_implement'},guidance:'An implementation lane already exists for this objective. Do not launch another Scout to inspect/recover implementation internals. Use work_status; if follow-up or recovery is needed, use work_implement on the same lane. Set refresh=true with refreshReason only for an intentional independent read-only review.'},input);
+        return bounded({reused:Boolean(currentEvidence),blocked:true,reason:'implementation_lane_exists',taskId:input.taskId,implementationSessionId:implementationLane.sessionId,implementationStatus:implementationLane.status,evidencePackId:currentEvidence?.id??null,recommendedAction:currentEvidence?.recommendedAction??null,implementationProfile:currentEvidence?.implementationProfile??'unknown',summary:String(currentEvidence?.content??'').slice(0,1400),next:{tool:implementationLane.status==='running'?'work_status':'work_implement'},guidance:'An implementation lane already exists for this objective. Do not launch another Scout to inspect/recover implementation internals. Use work_status; if follow-up or recovery is needed, use work_implement on the same lane. Set refresh=true with refreshReason only for an intentional independent read-only review.'},input);
       }
       if(priorSuccessfulScoutFacade&&currentEvidence&&!input.refresh){
-        return bounded({reused:true,reason:'same_message_scout_evidence_reused',taskId:input.taskId,evidencePackId:currentEvidence.id,recommendedAction:currentEvidence.recommendedAction??'unknown',coordinationRisk:currentEvidence.coordinationRisk??null,decisionFallback:currentEvidence.decisionFallback??null,summary:String(currentEvidence.content??'').slice(0,1400),guidance:'This user message already completed a Scout. Reuse EVID instead of paying for another pass. Read the earlier SUPERVISOR_RESULT/work_status artifact for detail, then implement/validate/plan as required. Set refresh=true with refreshReason only if evidence is materially insufficient or contradicted.'},input);
+        return bounded({reused:true,reason:'same_message_scout_evidence_reused',taskId:input.taskId,evidencePackId:currentEvidence.id,recommendedAction:currentEvidence.recommendedAction??'unknown',implementationProfile:currentEvidence.implementationProfile??'unknown',coordinationRisk:currentEvidence.coordinationRisk??null,decisionFallback:currentEvidence.decisionFallback??null,summary:String(currentEvidence.content??'').slice(0,1400),guidance:'This user message already completed a Scout. Reuse EVID instead of paying for another pass. Read the earlier SUPERVISOR_RESULT/work_status artifact for detail, then implement/validate/plan as required. Set refresh=true with refreshReason only if evidence is materially insufficient or contradicted.'},input);
       }
       if(input.refresh&&!input.refreshReason?.trim())throw new Error('WORK_INVESTIGATE_REFRESH_REASON_REQUIRED: refresh=true requires a concrete reason why current durable evidence is insufficient');
     }
@@ -130,10 +148,15 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     }
     return bounded(result,input);
   });
-  register('work_implement',{description:'Spawn, continue, or recover the single implementation lane. REQUIRED: copy workspace/client/requestId/taskId from work_begin.workContext unchanged. If a persisted worker is stale after MCP restart, this facade reconciles and resumes/replaces that SAME lane internally; never call internal continue_worker directly. Preserves evidence, PLAN, scope, budget and escalation gates.',inputSchema:z.object({...work,instruction:z.string().min(1),parameters:z.record(z.string(),z.unknown()).default({})})},async(input,extra)=>{
+  register('work_implement',{description:'Spawn, continue, or recover the single implementation lane. REQUIRED: copy workspace/client/requestId/taskId from work_begin.workContext unchanged. Under Standard, the first lane auto-selects the current Scout implementationProfile (mechanical/cheap/agentic/default/deep). profile=coding_strong is experimental and requires benchmarkReason. Existing lanes always retain their persisted profile. If a persisted worker is stale after MCP restart, this facade reconciles and resumes/replaces that SAME lane internally.',inputSchema:z.object({...work,instruction:z.string().min(1),profile:z.enum(['mechanical','cheap','agentic','coding_strong','default','deep']).optional(),benchmarkReason:z.string().min(1).optional(),parameters:z.record(z.string(),z.unknown()).default({})})},async(input,extra)=>{
     const {task}=await facadeAuthority(input);
     const workers=(await listWorkers(input.workspace)).filter(w=>w.taskId===input.taskId&&w.role==='implementation');
     const latest=workers.sort((a,b)=>String(a.updatedAt).localeCompare(String(b.updatedAt))).at(-1);
+    const evidence=await latestCurrentPackForTask(input.workspace,'EVID',task!);
+    const config=await loadModelProfiles().catch(()=>null);
+    const requestedProfile=input.profile??(typeof input.parameters?.profile==='string'?String(input.parameters.profile):undefined);
+    const profileSelection=selectFacadeImplementationProfile({modelPreset:config?.modelPreset,evidenceProfile:evidence?.implementationProfile,requestedProfile,benchmarkReason:input.benchmarkReason,existingProfile:latest?.profile,availableProfiles:config?Object.keys(config.profiles):[]});
+    const selectedProfile=profileSelection.profile;
     if(latest?.status==='running'){
       const status=unpack(await dispatch('worker_status',{workspace:input.workspace,taskId:input.taskId,sessionId:latest.sessionId},extra));
       if(status?.staleRunning===true){
@@ -146,7 +169,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       }
     }
     try{
-      return bounded(await invoke(latest?'continue_worker':'spawn_worker',input,extra,{...input.parameters,...(latest?{sessionId:latest.sessionId,message:input.instruction}:{task:input.instruction,currentUserRequestedImplementation:true}),objectiveKey:task!.objectiveKey}),input);
+      return bounded(await invoke(latest?'continue_worker':'spawn_worker',input,extra,{...input.parameters,...(latest?{sessionId:latest.sessionId,message:input.instruction}:{task:input.instruction,currentUserRequestedImplementation:true,profile:selectedProfile}),objectiveKey:task!.objectiveKey}),input);
     }catch(error){
       const message=error instanceof Error?error.message:String(error);
       if(!latest&&/recommends 'stop'|PLAN .* says stop|no implementation .*justified/i.test(message)){

@@ -62,7 +62,7 @@ import { snapshotRepo } from "./git.js";
 import { aggregateRunTelemetry, attachTurnTelemetry, recommendRollover, safeUsageSnapshot } from "./telemetry.js";
 import { ensureCodegraph, makeCodegraphTool } from "./codegraph.js";
 import { createScopedBranch } from "./gitops.js";
-import { makeReadonlyGitTool, parseScoutRoutingDecision, parseScoutCoordinationRisk, parseScoutDecisionFallback, SCOUT_POLICY } from "./scout.js";
+import { makeReadonlyGitTool, parseScoutRoutingDecision, parseScoutImplementationProfile, parseScoutCoordinationRisk, parseScoutDecisionFallback, SCOUT_POLICY } from "./scout.js";
 import { makeWriterFileTool, WRITER_POLICY } from "./writer.js";
 import { makeValidatorExecTool, parseFinalCoverage, parseValidationDecision, parseValidationFailure, parseValidationDecomposition, VALIDATOR_POLICY, type ValidatorCapability } from "./validator.js";
 import { authorizedHistoryOperation, commitScoped, prepareScopedCommit, pushScoped, releaseReceipt, tagAnnotated, createPullRequest } from "./gitops.js";
@@ -1046,7 +1046,7 @@ async function persistBudgetDecision(workspace: string | undefined, taskId: stri
 
   const expensiveImplementation =
     workerRole === "implementation" &&
-    ["default", "deep", "fallback", "explicit"].includes(worker?.profile || "explicit");
+    ["coding_strong", "default", "deep", "fallback", "explicit"].includes(worker?.profile || "explicit");
 
   return requestDecision({
     workspace,
@@ -1197,7 +1197,7 @@ export function buildServer(runtime: { getClient?: () => Promise<CopilotClient>;
   const server = new McpServer(
     { name: "copilot-workers", version: PACKAGE_VERSION },
     {
-      instructions: (runtime.surface ?? process.env.ORCHESTRATOR_API_SURFACE)==="supervisor" ? "Use ONLY the ten exposed work_* tools; never call internal/admin/non-listed names such as continue_worker, spawn_worker, spawn_validator, state_reconcile, test/test, or guessed schemas. FIRST call for each user work message must be fully populated: work_begin({client,requestId,repo?,objectiveKey,title,goal}); never call work_begin({}) to discover schema. Copy its returned workContext {workspace,client,requestId,taskId} unchanged into every later mutating work_* call AND provide every field listed by next.<operation>.required. work_investigate/work_implement use non-empty instruction. work_investigate top-level mode is scout|planner; auto|delta|full are accepted Scout aliases. A completed Scout in the SAME requestId is reused by default; do not spend a second Scout because a result is truncated or surprising. After implementation exists, do not Scout the orchestrator itself; use work_status/work_implement. If work_status says staleRunning, call work_implement and the facade will reconcile/resume/replace the SAME lane. If worker is live in the current MCP instance, use work_wait. work_validate hydrates durable objectiveKey automatically. Use refresh=true+refreshReason only for materially missing/contradictory independent evidence. If current user explicitly asked implementation and Scout recommends writer, proceed through work_implement (cheap-first); STOP/user_decision remain blocking. For work_decide, action=request requires parameters.category+question; action=resolve requires parameters.decisionId+answer. Reuse the same requestId only for retries. Investigate/implement/validate in the same objective. Do not inspect or edit the repository with native tools. Resolve fresh human scope/budget/Git/device decisions with work_decide; never synthesize authorization. work_status/work_wait/work_usage are read-only diagnostics. work_publish publishes only an exactly validated shadow; Git remains separate and exactly authorized. On timeout inspect status, do not duplicate lanes. Requirements and explicit user constraints outrank stale documentation. Read large results by artifact via work_status." : `
+      instructions: (runtime.surface ?? process.env.ORCHESTRATOR_API_SURFACE)==="supervisor" ? "Use ONLY the ten exposed work_* tools; never call internal/admin/non-listed names such as continue_worker, spawn_worker, spawn_validator, state_reconcile, test/test, or guessed schemas. FIRST call for each user work message must be fully populated: work_begin({client,requestId,repo?,objectiveKey,title,goal}); never call work_begin({}) to discover schema. Copy its returned workContext {workspace,client,requestId,taskId} unchanged into every later mutating work_* call AND provide every field listed by next.<operation>.required. work_investigate/work_implement use non-empty instruction. work_investigate top-level mode is scout|planner; auto|delta|full are accepted Scout aliases. A completed Scout in the SAME requestId is reused by default; do not spend a second Scout because a result is truncated or surprising. After implementation exists, do not Scout the orchestrator itself; use work_status/work_implement. If work_status says staleRunning, call work_implement and the facade will reconcile/resume/replace the SAME lane. If worker is live in the current MCP instance, use work_wait. work_validate hydrates durable objectiveKey automatically. Under Standard, Scout EVID carries IMPLEMENTATION_PROFILE and work_implement chooses the first implementation lane from that durable classification: mechanical for surgical edits, cheap for normal bounded coding, agentic for tool-heavy/multistep/recovery, and the existing guarded default/deep paths for semantic/deep work. Do not manually override normal routing. coding_strong is experimental only: request it explicitly with benchmarkReason and keep all premium escalation/contract gates. Use refresh=true+refreshReason only for materially missing/contradictory independent evidence. If current user explicitly asked implementation and Scout recommends writer, proceed through work_implement (cheap-first); STOP/user_decision remain blocking. For work_decide, action=request requires parameters.category+question; action=resolve requires parameters.decisionId+answer. Reuse the same requestId only for retries. Investigate/implement/validate in the same objective. Do not inspect or edit the repository with native tools. Resolve fresh human scope/budget/Git/device decisions with work_decide; never synthesize authorization. work_status/work_wait/work_usage are read-only diagnostics. work_publish publishes only an exactly validated shadow; Git remains separate and exactly authorized. On timeout inspect status, do not duplicate lanes. Requirements and explicit user constraints outrank stale documentation. Read large results by artifact via work_status." : `
 Technology-agnostic control plane. The supervisor manages sprint memory and delegates implementation to Copilot worker sessions.
 Do not inspect/implement the target repo from the supervisor when a worker can do it.
 STEP 0: classify execution eligibility locally or use execution_mode before project_context. Simple non-repo file operations use begin_supervisor_turn(executionMode="ADHOC_UTILITY",workspaceRoot=explicitRoot) then utility_run/utility_validate. No Git initialization, sprint, Scout or Planner. Explicit user negations are authoritative.
@@ -2565,6 +2565,7 @@ ${JSON.stringify(acceptanceCriteria)}`;
           content: String(response?.data?.content || ""),
           usage: compactTelemetry(telemetry),
           recommendedAction: parseScoutRoutingDecision(String(response?.data?.content || "")),
+          implementationProfile: parseScoutImplementationProfile(String(response?.data?.content || "")),
           coordinationRisk,
           decisionFallback,
         });
@@ -2629,6 +2630,7 @@ ${JSON.stringify(acceptanceCriteria)}`;
           usage: compactTelemetry(telemetry),
           evidencePackId: evidence.id,
           recommendedAction: evidence.recommendedAction,
+          implementationProfile: evidence.implementationProfile,
           coordinationRisk,
           decisionFallback,
           needsPreimplementationPlan: Boolean(coordinationRisk?.requiresPlanning && ["default", "deep"].includes(String(evidence.recommendedAction))),
@@ -3920,7 +3922,9 @@ BUDGET
         throw new Error(`Resolved maxAiCredits must be between 30 and 500; got ${resolvedMaxAiCredits}`);
       }
       const resolvedProfileName = modelMatchesProfile ? profile : "explicit";
-      const resolvedTargetAiCredits = Math.max(1, resolvedProfile?.targetAiCredits ?? (profile === "cheap" ? 12 : profile === "default" ? 14 : profile === "deep" ? 18 : 14));
+      const boundedImplementationProfile = ["mechanical","cheap","agentic"].includes(resolvedProfileName);
+      const expensiveImplementationProfile = ["coding_strong","default","deep","fallback","explicit"].includes(resolvedProfileName);
+      const resolvedTargetAiCredits = Math.max(1, resolvedProfile?.targetAiCredits ?? (boundedImplementationProfile ? 12 : profile === "default" ? 14 : profile === "deep" ? 18 : 14));
       if (!durableTask) {
         requireObjectiveForNewTask(hydratedObjectiveKey, "spawn_worker");
         durableTask = await createTask({ workspace, title: taskTitle || effectiveGoal.split("\n")[0].slice(0, 90), goal: effectiveGoal, objectiveKey: hydratedObjectiveKey, workKind: "implementation", repo: resolvedRepo, status: "active", acceptanceCriteria, supportingReadRoots: readRoots.map(resolveSupportPath) });
@@ -4041,7 +4045,7 @@ BUDGET
       if ((durableTask.planningRequired || (coordinationRisk?.requiresPlanning && !localizedValidatorFix)) && !currentPlan) {
         throw new Error("PLAN required for the durable coordination classification. Refresh current evidence with delta Scout and produce a bounded current/delta PLAN before implementation.");
       }
-      if ((currentPlanOpenDecisions.length || currentPlanDecision === "user_decision") && (assignedPlanGroup?.implementationReady !== true || resolvedProfileName !== "cheap")) {
+      if ((currentPlanOpenDecisions.length || currentPlanDecision === "user_decision") && (assignedPlanGroup?.implementationReady !== true || !boundedImplementationProfile)) {
         throw new Error(`PLAN ${currentPlan?.id} has unresolved material decisions. Call materialize_plan_decisions, resolve ALL DEC-* items from a fresh user reply, then run spawn_premium_probe(mode='delta', priorPlanId='${currentPlan?.id}') before implementation.`);
       }
 
@@ -4070,19 +4074,19 @@ BUDGET
       }
 
       const routeSource = validationPack ? `validation ${validationPack.id}` : scoutEvidence ? `scout evidence ${scoutEvidence.id}` : "no preparatory pack";
-      if(currentUserRequestedImplementation===true && routeAction==="writer" && resolvedProfileName!=="cheap"){
-        throw new Error(`${routeSource} recommends 'writer', while the current user explicitly requested implementation. Preserve that user authority with a bounded cheap lane first; do not jump to default/deep.`);
+      if(currentUserRequestedImplementation===true && routeAction==="writer" && !["mechanical","cheap"].includes(resolvedProfileName)){
+        throw new Error(`${routeSource} recommends 'writer', while the current user explicitly requested implementation. Preserve that user authority with a bounded mechanical/cheap lane first; do not jump to agentic/default/deep.`);
       }
       const localStopAllowsPlan = validationPack && routeAction === "stop" && !stopBlocks(validationPack, currentPlan?.id, planSliceKey);
       const groupPlanResolvesScopedDecision = groupSpecificImplementationReady && currentPlanDecision === "user_decision" && routeAction === "user_decision";
       const currentUserOverridesWriter =
         currentUserRequestedImplementation === true &&
-        resolvedProfileName === "cheap" &&
+        ["mechanical","cheap"].includes(resolvedProfileName) &&
         routeAction === "writer";
       const needsExplicitRoute =
         !currentUserOverridesWriter && !groupPlanResolvesScopedDecision && !localStopAllowsPlan && Boolean(validationPack || scoutEvidence) &&
         (routeAction === "writer" || routeAction === "stop" || routeAction === "user_decision" || routeAction === "unknown");
-      const expectedImplementationRoute = resolvedProfileName === "cheap"
+      const expectedImplementationRoute = boundedImplementationProfile
         ? "route_cheap"
         : resolvedProfileName === "deep"
           ? "route_deep"
@@ -4104,7 +4108,7 @@ BUDGET
         throw new Error(`PLAN ${currentPlan.id} says stop; no implementation lane is justified.`);
       }
       if (currentPlan && currentPlanDecision === "external_evidence_required") {
-        if (resolvedProfileName !== "cheap" || !currentPlanSlices.length) {
+        if (!boundedImplementationProfile || !currentPlanSlices.length) {
           throw new Error(`PLAN ${currentPlan.id} requires external evidence before premium/default implementation. Missing evidence: ${currentPlanExternalEvidence.map((x: any) => x.key).join(", ") || "unspecified"}. Gather it through official docs/source/bounded runtime evidence, then delta-plan. Only explicitly listed safe cheap prep slices may run meanwhile.`);
         }
       }
@@ -4112,12 +4116,12 @@ BUDGET
       if (currentPlan && (
         ["cheap_slices", "default_required", "external_evidence_required"].includes(currentPlanDecision) ||
         (currentPlanDecision === "user_decision" && groupSpecificImplementationReady)
-      ) && resolvedProfileName === "cheap" && !localizedValidatorFix) {
+      ) && boundedImplementationProfile && !localizedValidatorFix) {
         if (!currentPlanSlices.length) {
           throw new Error(`PLAN ${currentPlan.id} has no executable cheap slices. Do not start an unplanned cheap lane.`);
         }
         if (!planSliceKey) {
-          throw new Error(`PLAN ${currentPlan.id} contains executable cheap slices. spawn_worker(profile='cheap') requires planSliceKey so the worker cannot reinterpret the whole objective.`);
+          throw new Error(`PLAN ${currentPlan.id} contains executable bounded slices. mechanical/cheap/agentic implementation requires planSliceKey so the worker cannot reinterpret the whole objective.`);
         }
         const slice = currentPlanSlices.find((item: any) => item.key === planSliceKey);
         if (!slice) throw new Error(`Unknown planSliceKey '${planSliceKey}' for PLAN ${currentPlan.id}`);
@@ -4133,8 +4137,8 @@ BUDGET
         }
       }
 
-      if (currentPlan && currentPlanDecision === "cheap_slices" && resolvedProfileName !== "cheap") {
-        throw new Error(`PLAN ${currentPlan.id} routes the task into cheap slices. Use profile='cheap'; default/deep is not justified.`);
+      if (currentPlan && currentPlanDecision === "cheap_slices" && !boundedImplementationProfile) {
+        throw new Error(`PLAN ${currentPlan.id} routes the task into bounded slices. Use mechanical/cheap/agentic according to current EVID; coding_strong/default/deep is not justified.`);
       }
 
       if (currentPlan && currentPlanDecision === "default_required" && resolvedProfileName === "default") {
@@ -4149,7 +4153,7 @@ BUDGET
           throw new Error(`PLAN ${currentPlan.id} has ${remainingPrep.length} validated-prep slice(s) still pending before default remainder: ${remainingPrep.join(", ")}. Execute each with cheap + Validator + complete_plan_slice first.`);
         }
       }
-      if (routeAction === "decompose" && resolvedProfileName !== "cheap") {
+      if (routeAction === "decompose" && !boundedImplementationProfile) {
         throw new Error(`${routeSource} recommends 'decompose'. Broad known-cause work must be executed as bounded cheap slices from VALIDATION_DECOMPOSITION_JSON before any default/deep implementation.`);
       }
       if (routeAction === "premium_probe") {
@@ -4178,7 +4182,7 @@ BUDGET
       const implementationWorkers = (await listWorkers(workspace)).filter((w) =>
         w.taskId === durableTask!.id && w.role === "implementation"
       );
-      const hasCheapAttempt = implementationWorkers.some((w) => w.profile === "cheap");
+      const hasCheapAttempt = implementationWorkers.some((w) => ["mechanical","cheap","agentic"].includes(String(w.profile||"")));
       if (resolvedProfileName === "default") {
         const validationScopeShape = String(validationPack?.failure?.scopeShape || "");
         const repeatedFailureCount = Number(validationPack?.repeatedFailureCount || 0);
@@ -4206,7 +4210,7 @@ BUDGET
         }
       }
 
-      const expensiveProfile = ["default", "deep", "fallback", "explicit"].includes(resolvedProfileName);
+      const expensiveProfile = expensiveImplementationProfile;
       const premiumEnvelopeStatus = resolvedProfileName === "default" && currentPremiumPlan
         ? await premiumExecutionAuthorizationStatus(workspace, durableTask, currentPremiumPlan)
         : null;
@@ -4349,8 +4353,8 @@ ${JSON.stringify(acceptanceCriteria)}`;
         const response = await sendWorkerTurn(session, prompt, {
           workspace,
           telemetry: turnTelemetry,
-          expensiveImplementation: ["default", "deep", "fallback", "explicit"].includes(resolvedProfileName),
-          cheapImplementation: resolvedProfileName === "cheap",
+          expensiveImplementation: expensiveImplementationProfile,
+          cheapImplementation: boundedImplementationProfile,
           usageBaselineNanoAiu: usageBefore.totalNanoAiu,
           profile: resolvedProfileName,
         });
@@ -4417,7 +4421,7 @@ ${JSON.stringify(acceptanceCriteria)}`;
       if (!worker) throw new Error(`Worker ${sessionId} not found.`);
       const expensiveImplementation =
         (worker.role === "implementation" || worker.role === "reviewer") &&
-        ["default", "deep", "fallback", "explicit"].includes(worker.profile || "explicit");
+        ["coding_strong", "default", "deep", "fallback", "explicit"].includes(worker.profile || "explicit");
       if (expensiveImplementation) {
         if (decision.category !== "escalation" || decision.requiresFreshUserReply !== true || decision.freshUserReplyConfirmed !== true) {
           throw new Error("Increasing an expensive implementation session requires a fresh-user escalation decision. Do not self-authorize from an earlier/general instruction.");
@@ -4471,7 +4475,7 @@ ${JSON.stringify(acceptanceCriteria)}`;
       if (workerRole === "implementation") await enforceImplementationGovernor(workspace, task, prior.planId, prior.planSliceKey);
       const priorIsExpensiveImplementation =
         (workerRole === "implementation" || workerRole === "reviewer") &&
-        ["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit");
+        ["coding_strong", "default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit");
       const isCheapImplementation =
         (workerRole === "implementation" || workerRole === "reviewer") &&
         prior.profile === "cheap";
@@ -4667,8 +4671,8 @@ ${message}`;
           workspace,
           telemetry: telemetryCollector,
           expensiveImplementation: (workerRole === "implementation" || workerRole === "reviewer") &&
-            ["default", "deep", "fallback", "explicit"].includes(resolvedProfileName),
-          cheapImplementation: (workerRole === "implementation" || workerRole === "reviewer") && resolvedProfileName === "cheap",
+            ["coding_strong", "default", "deep", "fallback", "explicit"].includes(resolvedProfileName),
+          cheapImplementation: (workerRole === "implementation" || workerRole === "reviewer") && ["mechanical","cheap","agentic"].includes(resolvedProfileName),
           usageBaselineNanoAiu: usageBefore.totalNanoAiu,
           profile: resolvedProfileName,
         });
@@ -4689,6 +4693,7 @@ ${message}`;
               content: String(response?.data?.content || ""),
               usage: compactTelemetry(telemetry),
               recommendedAction: parseScoutRoutingDecision(String(response?.data?.content || "")),
+              implementationProfile: parseScoutImplementationProfile(String(response?.data?.content || "")),
               coordinationRisk: parseScoutCoordinationRisk(answer, COORDINATION_PLANNER_THRESHOLD),
             })
           : null;
@@ -5290,8 +5295,8 @@ ${recoveryHandoff}FOLLOW-UP
 ${message}`, {
         workspace,
         telemetry: turnTelemetry,
-        expensiveImplementation: (workerRole === "implementation" || workerRole === "reviewer") && ["default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"),
-        cheapImplementation: (workerRole === "implementation" || workerRole === "reviewer") && prior.profile === "cheap",
+        expensiveImplementation: (workerRole === "implementation" || workerRole === "reviewer") && ["coding_strong", "default", "deep", "fallback", "explicit"].includes(prior.profile || "explicit"),
+        cheapImplementation: (workerRole === "implementation" || workerRole === "reviewer") && ["mechanical","cheap","agentic"].includes(String(prior.profile||"")),
         usageBaselineNanoAiu: usageBefore.totalNanoAiu,
         profile: prior.profile || "explicit",
       });

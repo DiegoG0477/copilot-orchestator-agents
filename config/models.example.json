@@ -36,15 +36,15 @@
       "targetAiCredits": 12,
       "extensionAiCredits": 40
     },
-    "structured_cheap": {
-      "model": "claude-haiku-4.5",
-      "maxAiCredits": 30,
-      "targetAiCredits": 10
-    },
     "agentic": {
       "model": "grok-4.7",
       "maxAiCredits": 30,
-      "targetAiCredits": 14
+      "targetAiCredits": 12
+    },
+    "coding_strong": {
+      "model": "gpt-5.3-codex",
+      "maxAiCredits": 30,
+      "targetAiCredits": 12
     },
     "planner_small": {
       "model": "gpt-6-luna",

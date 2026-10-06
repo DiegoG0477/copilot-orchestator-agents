@@ -10,7 +10,7 @@ export async function selectModelPreset({requested,previous='current',interactiv
   const fixed=choosePreset({requested,previous,interactive});if(fixed)return fixed;
   log('Baraja de modelos (independiente de tu suscripción; no garantiza ahorro):');
   log('  1) Legacy: baraja histórica estable');
-  log('  2) Estándar: Gemini cheap + MAI mechanical + Haiku structured + Grok agentic + Sonnet/Opus');
+  log('  2) Estándar: Gemini 3.8→3.7→MAI cheap + MAI mechanical + Grok agentic + 5.3-Codex candidate + Sonnet/Opus');
   log('  3) Cheap: baraja anterior Nueva — MAI cheap + recovery Gemini/Haiku + premium Sonnet');
   log(`  Enter) Conservar: ${MODEL_PRESETS[normalizePreset(previous)]?.label??'baraja instalada actual'}`);
   let family;

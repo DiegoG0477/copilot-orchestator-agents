@@ -5,7 +5,8 @@ import { spawn, execFileSync } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { listRuns, loadTask, saveEvidencePack, listWorkers, requestDecision, resolveDecision } from '../dist/state.js';
-import { SUPERVISOR_TOOLS, facadeAuthority, implementationHandoffState } from '../dist/supervisor-facade.js';
+import { SUPERVISOR_TOOLS, facadeAuthority, implementationHandoffState, selectFacadeImplementationProfile } from '../dist/supervisor-facade.js';
+import { parseScoutImplementationProfile } from '../dist/scout.js';
 import { buildSessionTrace } from '../dist/trace.js';
 import { validateDeviceProfile, physicalCommand, executePhysical } from '../dist/physical-validator.js';
 const root=fileURLToPath(new URL('..',import.meta.url));
@@ -18,6 +19,22 @@ test('first implementation handoff ignores failed prep after valid completed evi
  assert.equal(implementationHandoffState([{role:'scout',status:'failed'}]).canSpawnFirstImplementation,false);
  assert.equal(implementationHandoffState([{role:'scout',status:'completed'},{role:'implementation',status:'failed'}]).canSpawnFirstImplementation,false);
  assert.equal(implementationHandoffState([{role:null,status:'completed'}]).canSpawnFirstImplementation,false);
+});
+test('Scout implementation profile is parsed independently from route',()=>{
+ assert.equal(parseScoutImplementationProfile('IMPLEMENTATION_PROFILE: mechanical\nROUTING_DECISION: default'),'mechanical');
+ assert.equal(parseScoutImplementationProfile('IMPLEMENTATION_PROFILE: agentic\nROUTING_DECISION: default'),'agentic');
+ assert.equal(parseScoutImplementationProfile('IMPLEMENTATION_PROFILE: deep\nROUTING_DECISION: deep'),'deep');
+ assert.equal(parseScoutImplementationProfile('ROUTING_DECISION: default'),'unknown');
+});
+test('Standard facade auto-routes bounded profiles but keeps coding_strong explicit',()=>{
+ assert.deepEqual(selectFacadeImplementationProfile({modelPreset:'standard_pro',evidenceProfile:'mechanical'}),{profile:'mechanical',source:'scout_evidence'});
+ assert.deepEqual(selectFacadeImplementationProfile({modelPreset:'standard_pro',evidenceProfile:'agentic'}),{profile:'agentic',source:'scout_evidence'});
+ assert.deepEqual(selectFacadeImplementationProfile({modelPreset:'standard_pro',evidenceProfile:'mechanical',availableProfiles:['cheap','agentic','default','deep']}),{profile:'cheap',source:'safe_default'});
+ assert.deepEqual(selectFacadeImplementationProfile({modelPreset:'cheap_pro',evidenceProfile:'agentic'}),{profile:'cheap',source:'safe_default'});
+ assert.throws(()=>selectFacadeImplementationProfile({modelPreset:'standard_pro',evidenceProfile:'cheap',requestedProfile:'coding_strong',benchmarkReason:'compare',availableProfiles:['cheap','agentic']}),/PROFILE_UNAVAILABLE/);
+ assert.throws(()=>selectFacadeImplementationProfile({modelPreset:'standard_pro',evidenceProfile:'cheap',requestedProfile:'coding_strong'}),/BENCHMARK_REASON_REQUIRED/);
+ assert.deepEqual(selectFacadeImplementationProfile({modelPreset:'standard_pro',evidenceProfile:'cheap',requestedProfile:'coding_strong',benchmarkReason:'Compare verified solution efficiency'}),{profile:'coding_strong',source:'explicit'});
+ assert.throws(()=>selectFacadeImplementationProfile({modelPreset:'standard_pro',evidenceProfile:'agentic',requestedProfile:'cheap',existingProfile:'agentic'}),/PROFILE_CHANGE_REQUIRES_NEW_LANE/);
 });
 test('device grants expire and do not infer unbounded access',()=>{
  assert.throws(()=>validateDeviceProfile({...profile(),expiresAt:new Date(0).toISOString()}),/EXPIRED/);

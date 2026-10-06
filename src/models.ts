@@ -13,6 +13,7 @@ export type ModelProfile = {
 };
 
 export type ModelProfilesFile = {
+  modelPreset?: string;
   profiles: Record<string, ModelProfile>;
 };
 

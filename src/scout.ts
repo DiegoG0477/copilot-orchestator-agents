@@ -124,7 +124,22 @@ Rules:
 - externalEvidence is for facts that require evidence, not opinions/architecture choices.
 - This line is a durable fallback if Premium Planner later aborts before producing PLAN.
 
-Before ROUTING_DECISION, when any implementation is justified, emit EXACTLY ONE minified coordination-risk line:
+Before ROUTING_DECISION, when any implementation is justified, emit EXACTLY ONE implementation-profile line:
+IMPLEMENTATION_PROFILE: mechanical
+IMPLEMENTATION_PROFILE: cheap
+IMPLEMENTATION_PROFILE: agentic
+IMPLEMENTATION_PROFILE: default
+IMPLEMENTATION_PROFILE: deep
+
+Choose the smallest profile that can finish correctly:
+- mechanical: surgical micro-edit with exact location/behavior already known; no broad exploration or iterative recovery expected.
+- cheap: normal bounded coding with clear architecture/requirements. This is the ordinary implementation route.
+- agentic: conceptually clear but tool-heavy, multi-step, or recovery-oriented work where repeated tool orchestration is the main difficulty.
+- default: semantic ambiguity, difficult debugging, or non-decomposable reasoning where Sonnet-class reasoning is justified.
+- deep: exceptional architecture/concurrency/protocol/debugging difficulty after cheaper routes are demonstrably insufficient.
+Do NOT select agentic merely because several files are touched, and do NOT select default/deep merely because a task is long.
+
+Then emit EXACTLY ONE minified coordination-risk line:
 COORDINATION_RISK_JSON: {"schemaOrEntityChange":false,"apiContractChange":false,"serviceRepositoryContractChange":false,"eventOutboxSemantics":false,"migrationOrDdl":false,"testRestructure":false,"externalReadRoots":false,"contradictorySources":false,"commitPartitions":0,"architectureDecision":false,"crossSubsystemCount":1,"reason":"brief evidence-grounded explanation"}
 
 Set fields from evidence, not task length:
@@ -160,6 +175,13 @@ Choose:
 Do not paste long raw source/logs. Quote only tiny fragments when essential.
 `.trim();
 
+
+export type ScoutImplementationProfile = "mechanical" | "cheap" | "agentic" | "default" | "deep" | "unknown";
+
+export function parseScoutImplementationProfile(content: string): ScoutImplementationProfile {
+  const matches=[...String(content).matchAll(/^IMPLEMENTATION_PROFILE:\s*(mechanical|cheap|agentic|default|deep)\s*$/gim)];
+  return matches.length ? matches.at(-1)![1].toLowerCase() as ScoutImplementationProfile : "unknown";
+}
 
 export type ScoutRoutingDecision = "stop" | "writer" | "validator" | "default" | "deep" | "user_decision" | "unknown";
 

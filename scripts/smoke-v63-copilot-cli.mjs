@@ -90,6 +90,10 @@ test('Copilot CLI configuration merges safely and limits MCP tools to supervisor
   assert.match(agent, /`continue_worker`/);
   assert.match(agent, /`test\/test`/);
   assert.match(agent, /work_validate.*objectiveKey.*automatically/s);
+  assert.match(agent, /IMPLEMENTATION_PROFILE/);
+  assert.match(agent, /coding_strong/);
+  assert.match(agent, /benchmarkReason/);
+  assert.match(agent, /never an automatic escalation/i);
   assert.match(agent, /copilot-workers\/work_begin/);
 }));
 
