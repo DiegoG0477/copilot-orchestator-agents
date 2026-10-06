@@ -7,6 +7,7 @@ import { loadShadow } from './shadow.js';
 import { buildPatchGraph } from './patchgraph.js';
 import { loadPlanHierarchy } from './plan-hierarchy.js';
 import { loadModelProfiles } from './models.js';
+import { cheapGovernorValidationRequired } from './intelligence.js';
 export const SUPERVISOR_TOOLS = ['work_begin','work_investigate','work_implement','work_wait','work_validate','work_publish','work_decide','work_git','work_status','work_usage'] as const;
 type Dispatch=(name:string,input:any,extra:any)=>Promise<any>;
 type Register=(name:string,config:any,handler:(input:any,extra:any)=>Promise<any>)=>any;
@@ -104,7 +105,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       const structuredFailureClass=parsed?.blocked===true
         ? repairReasons.has(String(parsed?.reason??''))?'contract'
           : parsed?.reason==='worker_output_invalid'?'worker_output'
-          : ['final_validation_required','finalization_required','current_evidence_stop'].includes(String(parsed?.reason??''))?'policy'
+          : ['final_validation_required','finalization_required','current_evidence_stop','validation_required_after_cheap_governor'].includes(String(parsed?.reason??''))?'policy'
           : null
         : null;
       if(workspace)await saveRun(workspace,{runId:`facade-${randomUUID()}`,kind:'supervisor.facade.call',tool:name,operationClass:facadeOperationClass(name,input),taskId:input?.taskId??parsed?.taskId??null,client:input?.client??null,requestId:effectiveRequestId,success:!structuredFailureClass,failureClass:structuredFailureClass,...(structuredFailureClass?{error:`${parsed.reason}:${JSON.stringify(parsed.missing??parsed.invalid??parsed.issues??parsed.message??[])}`.slice(0,1200)}:{}),durationMs:Date.now()-started,createdAt,finishedAt:new Date().toISOString()}).catch(()=>{});
@@ -206,6 +207,9 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const requestedProfile=input.profile??(typeof input.parameters?.profile==='string'?String(input.parameters.profile):undefined);
     const profileSelection=selectFacadeImplementationProfile({modelPreset:config?.modelPreset,evidenceProfile:evidence?.implementationProfile,requestedProfile,benchmarkReason:input.benchmarkReason,existingProfile:latest?.profile,availableProfiles:config?Object.keys(config.profiles):[]});
     const selectedProfile=profileSelection.profile;
+    if(latest&&cheapGovernorValidationRequired(await listRuns(input.workspace),input.taskId)){
+      return bounded({blocked:true,reason:'validation_required_after_cheap_governor',taskId:input.taskId,next:{tool:'work_validate',instruction:'Validate the preserved bounded slice produced by CHEAP_TURN_GOVERNOR_HANDOFF before continuing or rolling over implementation.',parameters:{}},guidance:'Cheap Governor preserved repository edits and requires one bounded Validator pass before another implementation turn. Do not run Scout or call rollover_worker.'},input);
+    }
     if(latest?.status==='running'){
       const status=unpack(await dispatch('worker_status',{workspace:input.workspace,taskId:input.taskId,sessionId:latest.sessionId},extra));
       if(status?.staleRunning===true){
@@ -267,7 +271,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
         return bounded({alreadyPublished:true,receipt:published.artifactId,finalized:true,finalization},input);
       }catch(error){
         const message=String((error as any)?.message??error);
-        return bounded({alreadyPublished:true,receipt:published.artifactId,finalized:false,reason:'finalization_required',message:message.slice(0,1600),next:{tool:'work_validate',instruction:'Run FINAL validation for the current published candidate with complete acceptance/requirement coverage.',parameters:{finalValidation:true}},guidance:'The candidate is already published, but durable completion is blocked by FINAL validation/coverage. Do not claim completion until work_publish returns finalized=true.'},input);
+        return bounded({blocked:true,alreadyPublished:true,receipt:published.artifactId,finalized:false,reason:'finalization_required',message:message.slice(0,1600),next:{tool:'work_validate',instruction:'Run FINAL validation for the current published candidate with complete acceptance/requirement coverage.',parameters:{finalValidation:true}},guidance:'The candidate is already published, but durable completion is blocked by FINAL validation/coverage. Do not claim completion until work_publish returns finalized=true.'},input);
       }
     }
     const proof=(await listArtifacts(input.workspace,'SHADOW_VALIDATION',input.taskId)).filter(a=>a.payload.candidateId===candidate.artifactId&&a.payload.status==='pass'&&a.metadata.requirementVersion===(task!.requirementVersion||1)).at(-1);
@@ -280,7 +284,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       return bounded({published:true,publication,finalized:true,finalization},input);
     }catch(error){
       const message=String((error as any)?.message??error);
-      return bounded({published:true,publication,finalized:false,reason:'finalization_required',message:message.slice(0,1600),next:{tool:'work_validate',instruction:'Run FINAL validation for the current published candidate with complete acceptance/requirement coverage.',parameters:{finalValidation:true}},guidance:'Publication succeeded, but durable completion is still blocked by final-validation/coverage requirements. Do not claim the engineering task is complete yet.'},input);
+      return bounded({blocked:true,published:true,publication,finalized:false,reason:'finalization_required',message:message.slice(0,1600),next:{tool:'work_validate',instruction:'Run FINAL validation for the current published candidate with complete acceptance/requirement coverage.',parameters:{finalValidation:true}},guidance:'Publication succeeded, but durable completion is still blocked by final-validation/coverage requirements. Do not claim the engineering task is complete yet.'},input);
     }
   });
   const decisions={request:'request_decision',resolve:'resolve_decision',revise:'revise_task_requirements',write_scope:'set_write_scope',execution:'set_execution_policy',validation:'set_validation_authorization',rollover:'set_rollover_authorization',reconcile:'state_reconcile',device:'register_device_profile',complete_slice:'complete_plan_slice',finalize:'finalize_task'} as const;
