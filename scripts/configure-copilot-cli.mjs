@@ -80,7 +80,7 @@ try {
   if(process.env.ORCHESTRATOR_COPILOT_SKIP_RUNTIME_CHECKS!=='1'){
     const preflight=runCopilotPreflight({
       projectDir:path.resolve(process.env.ORCHESTRATOR_SESSION_CWD||process.cwd()),
-      expectedServer:{command:mcpCommand,tools},
+      expectedServer:{command:mcpCommand,tools,disableToolCache:true},
       strictAuth:process.env.ORCHESTRATOR_COPILOT_STRICT_AUTH!=='0',
     });
     console.log(`Copilot CLI runtime verified: ${preflight.version}; auth=${preflight.auth.source}; projectOverride=${preflight.projectOverride.path??'none'}`);
@@ -101,6 +101,7 @@ try {
       type: 'local',
       command: mcpCommand,
       args: [],
+      disableToolCache: true,
       env,
       tools,
     },

@@ -32,6 +32,7 @@ function sameServer(actual,expected) {
   if(command!==expectedCommand)return false;
   if(actual.disabled===true)return false;
   if(actual.env?.ORCHESTRATOR_API_SURFACE && actual.env.ORCHESTRATOR_API_SURFACE!=='supervisor')return false;
+  if(expected.disableToolCache===true&&actual.disableToolCache!==true)return false;
   const tools=Array.isArray(actual.tools)?actual.tools:[];
   return !expected.tools?.length || expected.tools.every(tool=>tools.includes(tool));
 }
