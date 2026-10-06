@@ -1,6 +1,6 @@
 # V6.2 — Estado de integración y hardening
 
-Fecha de documentación: 5 de octubre de 2026. Hora original de los incidentes: no determinada. Versión del paquete: **1.7.1**. Rama de trabajo: `fix/v6.2-integration-hardening`. Base funcional preservada: `0fe2cae` de `feat/6.2-planner-rollover`. Esta entrega no fusiona ni modifica la PR #22.
+Fecha de documentación: 5 de octubre de 2026. Hora original de los incidentes: no determinada. Versión del paquete: **1.7.1**. Estado histórico: la rama `fix/v6.2-integration-hardening` partió de `0fe2cae`, pero PR #22 y PR #24 ya fueron fusionadas. La fuente de verdad actual es `master`; no use esta rama histórica para instalar o comparar el runtime actual.
 
 ## Cambios implementados
 
@@ -30,7 +30,7 @@ Se añaden **49 pruebas**: 31 de catálogo/Antigravity, nueve del núcleo y nuev
 
 La prueba histórica de reserva ahora toma el umbral del planning packet en lugar de asumir cuatro créditos. Mantiene la aserción de que las lecturas se deniegan al alcanzar ese umbral. El prompt comunica el abort-watch real del envelope.
 
-**No se declara completada toda la especificación extensa de V6.2.** La persistencia y los gates de `PLAN_ROOT`/`PLAN_GROUP` no implementan todavía el ciclo progresivo completo: el Planner aún produce el detalle de slices en un probe, no existe expansión on-demand separada por grupo ni promoción de checkpoints a grupos READY, y no hay pipelining Planner/implementación. Tampoco se han medido objetivos de ROI, latencia o consumo en producción. La fachada facilita operaciones existentes, pero no constituye una prueba formal de todas sus combinaciones.
+**Actualización V6.3:** el runtime posterior añade root-only planning, expansión on-demand por `PLAN_GROUP`, promoción durable desde `PLAN_CHECKPOINT` y pipelining de planificación con implementación; la ejecución de un grupo sigue bloqueada hasta que sus dependencias estén `VALIDATED`. También se instrumentan ROI/latencia reales (facade calls, wall-clock, worker active time, créditos por rol y overlap Planner/implementación). Esas métricas sólo son evidencia de producción cuando provienen de ejecuciones reales; los fixtures no se reportan como producción.
 
 Los abort-watch presupuestarios se revisan con telemetría: no son un límite monetario absoluto; una solicitud SDK puede exceder el umbral antes de ser observable. La ventana agregada adaptativa se aplica por tarea y versión de requisitos, y bloquea otra época si el consumo previo no es verificable.
 
@@ -42,8 +42,8 @@ Desde el clon del repositorio, sin descartar modificaciones locales:
 
 ```bash
 git fetch origin
-git switch fix/v6.2-integration-hardening
-git pull --ff-only origin fix/v6.2-integration-hardening
+git switch master
+git pull --ff-only origin master
 ./install.sh
 copilot-orchestrator version
 copilot-orchestrator doctor --offline
