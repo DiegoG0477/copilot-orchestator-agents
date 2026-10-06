@@ -1,6 +1,6 @@
 import * as z from 'zod/v4';
 import { randomUUID } from 'node:crypto';
-import { listRuns, listWorkers, loadTask, loadSprint, decisionIsCurrent, saveRun } from './state.js';
+import { listRuns, listWorkers, loadTask, loadSprint, latestCurrentPackForTask, decisionIsCurrent, saveRun } from './state.js';
 import { assertWorkTurn, type WorkTurn } from './turns.js';
 import { artifactRead, listArtifacts, saveArtifact } from './artifacts.js';
 import { loadShadow } from './shadow.js';
@@ -77,15 +77,25 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const bound={...input,workspace:boundary.workspace};
     await invoke('ensure_sprint',bound,extra,{title:input.title,goal:input.goal,supervisorClient:input.client});
     const result=await invoke('start_objective',bound,extra,{objectiveKey:input.objectiveKey,title:input.title,goal:input.goal,acceptanceCriteria:input.acceptanceCriteria,constraints:input.constraints});
-    return text({workspace:boundary.workspace,taskId:result.task.id,objectiveKey:result.task.objectiveKey,repo:result.task.repo,created:result.created,requirementVersion:result.task.requirementVersion||1,workContext:{workspace:boundary.workspace,client:input.client,requestId:input.requestId,taskId:result.task.id},next:{investigate:{tool:'work_investigate',required:['instruction'],optional:['mode','plannerPhase','targetGroupId','parameters'],instruction:'Summarize the current user investigation request in a non-empty string. For mode=planner the adaptive default creates a root first, then expands one PLANNING group on the next planner call.'},implement:{tool:'work_implement',required:['instruction'],optional:['parameters'],instruction:'State the exact implementation slice; reuse current evidence instead of rediscovering it.'},validate:{tool:'work_validate',required:['instruction'],optional:['mode','parameters']},decide:{tool:'work_decide',required:['action','parameters'],actions:{request:'parameters.category + parameters.question are required; options/recommendation/context are optional',resolve:'parameters.decisionId + parameters.answer are required; freshUserReply is true only for an actual new user reply'}}},guidance:'Copy every field from workContext unchanged into mutating work_* calls. Add the fields listed in next.<operation>.required; never probe schemas with intentionally invalid calls.'});
+    return text({workspace:boundary.workspace,taskId:result.task.id,objectiveKey:result.task.objectiveKey,repo:result.task.repo,created:result.created,requirementVersion:result.task.requirementVersion||1,workContext:{workspace:boundary.workspace,client:input.client,requestId:input.requestId,taskId:result.task.id},next:{investigate:{tool:'work_investigate',required:['instruction'],optional:['mode','plannerPhase','targetGroupId','refresh','refreshReason','parameters'],instruction:'Summarize the current user investigation request. mode=scout|planner; legacy Scout aliases mode=auto|delta|full are accepted. One completed Scout per user message is reused by default; set refresh=true with a concrete refreshReason only when current evidence is materially insufficient.'},implement:{tool:'work_implement',required:['instruction'],optional:['parameters'],instruction:'State the exact implementation slice; reuse current evidence instead of rediscovering it.'},validate:{tool:'work_validate',required:['instruction'],optional:['mode','parameters']},decide:{tool:'work_decide',required:['action','parameters'],actions:{request:'parameters.category + parameters.question are required; options/recommendation/context are optional',resolve:'parameters.decisionId + parameters.answer are required; freshUserReply is true only for an actual new user reply'}}},guidance:'Copy every field from workContext unchanged into mutating work_* calls. Never probe schemas with intentionally invalid calls. Do not repeat Scout in the same user message merely because the first result was truncated or its routing recommendation surprised you; read the durable artifact/evidence and continue.'});
   });
-  register('work_investigate',{description:'Investigate or plan within the same objective. REQUIRED context: workspace/client/requestId/taskId from workContext. instruction SHOULD be a non-empty summary of the current request; if omitted, the facade reuses the durable task goal instead of causing a transport/schema failure. mode=scout|planner. For planner, plannerPhase=auto creates a progressive root on first high-coordination planning and expands the next unblocked PLANNING group on later calls; plannerPhase=root|next_group can be explicit. Never probe schemas with invalid calls.',inputSchema:z.object({...work,instruction:z.string().min(1).optional(),mode:z.enum(['scout','planner']).default('scout'),plannerPhase:z.enum(['auto','root','next_group']).default('auto'),targetGroupId:z.string().min(1).optional(),parameters:z.record(z.string(),z.unknown()).default({})})},async(input,extra)=>{
+  register('work_investigate',{description:'Investigate or plan within the same objective. REQUIRED context: workspace/client/requestId/taskId from workContext. instruction SHOULD summarize the current request; if omitted, the durable task goal is reused. mode=scout|planner. Compatibility aliases mode=auto|delta|full mean Scout with that internal evidence mode. A completed Scout in the SAME requestId is reused by default; refresh=true plus refreshReason is required to spend another Scout. For planner, plannerPhase=auto creates/expands progressive groups. Never probe schemas with invalid calls.',inputSchema:z.object({...work,instruction:z.string().min(1).optional(),mode:z.enum(['scout','planner','auto','delta','full']).default('scout'),plannerPhase:z.enum(['auto','root','next_group']).default('auto'),targetGroupId:z.string().min(1).optional(),refresh:z.boolean().default(false),refreshReason:z.string().min(1).optional(),parameters:z.record(z.string(),z.unknown()).default({})})},async(input,extra)=>{
     const {task}=await facadeAuthority(input);
     const instruction=String(input.instruction??task?.goal??'').trim();
     if(!instruction)throw new Error('WORK_INSTRUCTION_REQUIRED: provide instruction or a durable task goal');
+    const investigateKind=input.mode==='planner'?'planner':'scout';
+    const scoutMode=['auto','delta','full'].includes(input.mode)?input.mode:(String(input.parameters?.mode??'auto'));
+    if(investigateKind==='scout'){
+      const priorSuccessfulScoutFacade=(await listRuns(input.workspace)).some(run=>run.kind==='supervisor.facade.call'&&run.tool==='work_investigate'&&run.requestId===input.requestId&&run.taskId===input.taskId&&run.success===true);
+      const currentEvidence=await latestCurrentPackForTask(input.workspace,'EVID',task!);
+      if(priorSuccessfulScoutFacade&&currentEvidence&&!input.refresh){
+        return bounded({reused:true,reason:'same_message_scout_evidence_reused',taskId:input.taskId,evidencePackId:currentEvidence.id,recommendedAction:currentEvidence.recommendedAction??'unknown',coordinationRisk:currentEvidence.coordinationRisk??null,decisionFallback:currentEvidence.decisionFallback??null,summary:String(currentEvidence.content??'').slice(0,1400),guidance:'This user message already completed a Scout. Reuse EVID instead of paying for another pass. Read the earlier SUPERVISOR_RESULT/work_status artifact for detail, then implement/validate/plan as required. Set refresh=true with refreshReason only if evidence is materially insufficient or contradicted.'},input);
+      }
+      if(input.refresh&&!input.refreshReason?.trim())throw new Error('WORK_INVESTIGATE_REFRESH_REASON_REQUIRED: refresh=true requires a concrete reason why current durable evidence is insufficient');
+    }
     const decisions=(await loadSprint(input.workspace))?.pendingDecisions?.filter(d=>decisionIsCurrent(d,task!)&&d.status==='resolved'&&d.resolutionCode==='route_premium_probe')??[];
     let plannerParameters:any={};
-    if(input.mode==='planner'){
+    if(investigateKind==='planner'){
       if(input.plannerPhase==='root')plannerParameters={mode:'root'};
       else if(input.plannerPhase==='next_group'){
         if(!task!.latestPremiumProbePackId)throw new Error('PLAN_ROOT_REQUIRED: next_group needs an existing progressive PLAN root.');
@@ -103,9 +113,9 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
         plannerParameters=candidate?{mode:'group_expand',priorPlanId:task!.latestPremiumProbePackId,targetGroupId:candidate.groupId}:{mode:'delta',priorPlanId:task!.latestPremiumProbePackId};
       }
     }
-    const parameters={...plannerParameters,...input.parameters,instruction,question:instruction,objectiveKey:task!.objectiveKey};
-    let result=await invoke(input.mode==='planner'?'spawn_premium_probe':'spawn_scout',input,extra,parameters);
-    if(input.mode==='planner'&&result.plannerState==='YIELD'&&result.canResume===true){
+    const parameters={...plannerParameters,...input.parameters,...(investigateKind==='scout'?{mode:scoutMode}:{}),instruction,question:instruction,objectiveKey:task!.objectiveKey};
+    let result=await invoke(investigateKind==='planner'?'spawn_premium_probe':'spawn_scout',input,extra,parameters);
+    if(investigateKind==='planner'&&result.plannerState==='YIELD'&&result.canResume===true){
       const checkpointId=result.checkpointId;
       result=await invoke('spawn_premium_probe',input,extra,parameters);
       result={...result,resumedFromCheckpoint:checkpointId};
@@ -118,7 +128,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const latest=workers.sort((a,b)=>String(a.updatedAt).localeCompare(String(b.updatedAt))).at(-1);
     if(latest?.status==='running') return bounded(await dispatch('worker_status',{workspace:input.workspace,taskId:input.taskId,sessionId:latest.sessionId},extra).then(unpack),input);
     try{
-      return bounded(await invoke(latest?'continue_worker':'spawn_worker',input,extra,{...input.parameters,...(latest?{sessionId:latest.sessionId,message:input.instruction}:{task:input.instruction}),objectiveKey:task!.objectiveKey}),input);
+      return bounded(await invoke(latest?'continue_worker':'spawn_worker',input,extra,{...input.parameters,...(latest?{sessionId:latest.sessionId,message:input.instruction}:{task:input.instruction,currentUserRequestedImplementation:true}),objectiveKey:task!.objectiveKey}),input);
     }catch(error){
       const message=error instanceof Error?error.message:String(error);
       if(!latest&&/recommends 'stop'|PLAN .* says stop|no implementation .*justified/i.test(message)){
