@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { beginSupervisorTurn } from '../dist/turns.js';
+import { MIN_COPILOT_CLI_VERSION, assertSupportedCopilotVersion, projectMcpOverrideStatus, authPreflight } from './copilot-cli-contract.mjs';
 
 const root = path.resolve('.');
 async function fixture(run) {
@@ -19,6 +20,19 @@ test('Copilot CLI is an official client and reuses request IDs idempotently', ()
   const retry = await beginSupervisorTurn(projectContext, { client: 'copilot-cli', requestId: 'message-1' });
   assert.equal(first.markerId, retry.markerId);
   assert.equal(retry.reused, true);
+}));
+
+test('Copilot CLI runtime contract pins a minimum version and detects project MCP precedence', () => fixture(async dir => {
+  assert.equal(MIN_COPILOT_CLI_VERSION,'1.0.92');
+  assert.equal(assertSupportedCopilotVersion('GitHub Copilot CLI 1.0.92'),'1.0.92');
+  assert.equal(assertSupportedCopilotVersion('copilot version 1.2.0'),'1.2.0');
+  assert.throws(()=>assertSupportedCopilotVersion('1.0.91'),/UNSUPPORTED/);
+  const expected={command:path.join(dir,'copilot-workers-mcp'),tools:['work_begin','work_status']};
+  await writeFile(path.join(dir,'.mcp.json'),JSON.stringify({mcpServers:{'copilot-workers':{type:'local',command:'/tmp/other',tools:['work_begin']}}}));
+  const conflict=projectMcpOverrideStatus(dir,expected);assert.equal(conflict.found,true);assert.equal(conflict.compatible,false);
+  await writeFile(path.join(dir,'.mcp.json'),JSON.stringify({mcpServers:{'copilot-workers':{type:'local',command:expected.command,env:{ORCHESTRATOR_API_SURFACE:'supervisor'},tools:expected.tools}}}));
+  assert.equal(projectMcpOverrideStatus(dir,expected).compatible,true);
+  assert.equal(authPreflight({env:{COPILOT_GITHUB_TOKEN:'redacted-fixture'},home:path.join(dir,'home')}).source,'env:COPILOT_GITHUB_TOKEN');
 }));
 
 test('Copilot CLI configuration merges safely and limits MCP tools to supervisor facade', () => fixture(async dir => {
@@ -36,6 +50,7 @@ test('Copilot CLI configuration merges safely and limits MCP tools to supervisor
       ORCHESTRATOR_COPILOT_MCP_BIN: path.join(dir, 'bin', 'copilot-workers-mcp'),
       ORCHESTRATOR_SPRINTS_ROOT: path.join(dir, 'sprints'),
       ORCHESTRATOR_MODELS_CONFIG: path.join(dir, 'models.json'),
+      ORCHESTRATOR_COPILOT_SKIP_RUNTIME_CHECKS: '1',
     },
   });
   assert.equal(result.status, 0, result.stderr);
@@ -55,6 +70,8 @@ test('Copilot CLI configuration merges safely and limits MCP tools to supervisor
   assert.match(agent, /workContext=\{workspace,client,requestId,taskId\}/);
   assert.match(agent, /all four workContext fields unchanged/);
   assert.match(agent, /SCOUT_DELTA_BUDGET_GUARD/);
+  assert.match(agent, /next.*contract/i);
+  assert.match(agent, /action="request"/);
   assert.match(agent, /copilot-workers\/work_begin/);
 }));
 
@@ -66,7 +83,7 @@ test('Invalid Copilot CLI config is left untouched', () => fixture(async dir => 
   const result = spawnSync(process.execPath, ['scripts/configure-copilot-cli.mjs'], {
     cwd: root,
     encoding: 'utf8',
-    env: { ...process.env, ORCHESTRATOR_COPILOT_HOME: home },
+    env: { ...process.env, ORCHESTRATOR_COPILOT_HOME: home, ORCHESTRATOR_COPILOT_SKIP_RUNTIME_CHECKS: '1' },
   });
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /not modified/);
