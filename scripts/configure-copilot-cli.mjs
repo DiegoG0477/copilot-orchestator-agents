@@ -101,6 +101,7 @@ try {
       type: 'local',
       command: mcpCommand,
       args: [],
+      disableToolCache: true,
       env,
       tools,
     },
