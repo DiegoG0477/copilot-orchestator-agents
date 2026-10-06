@@ -1,5 +1,10 @@
 {
   "profiles": {
+    "scout": {
+      "model": "gpt-6-luna",
+      "maxAiCredits": 30,
+      "targetAiCredits": 12
+    },
     "validator": {
       "model": "gpt-6-luna",
       "maxAiCredits": 30,
@@ -10,10 +15,20 @@
       "maxAiCredits": 30,
       "targetAiCredits": 6
     },
-    "scout": {
+    "critic": {
       "model": "gpt-6-luna",
       "maxAiCredits": 30,
-      "targetAiCredits": 12
+      "targetAiCredits": 1.5
+    },
+    "auto_reviewer": {
+      "model": "gpt-6-luna",
+      "maxAiCredits": 30,
+      "targetAiCredits": 1
+    },
+    "mechanical": {
+      "model": "mai-code-1.1-flash",
+      "maxAiCredits": 30,
+      "targetAiCredits": 3
     },
     "cheap": {
       "model": "gemini-3.8-flash",
@@ -21,10 +36,30 @@
       "targetAiCredits": 12,
       "extensionAiCredits": 40
     },
+    "structured_cheap": {
+      "model": "claude-haiku-4.5",
+      "maxAiCredits": 30,
+      "targetAiCredits": 10
+    },
+    "agentic": {
+      "model": "grok-4.7",
+      "maxAiCredits": 30,
+      "targetAiCredits": 14
+    },
+    "planner_small": {
+      "model": "gpt-6-luna",
+      "maxAiCredits": 30,
+      "targetAiCredits": 4
+    },
     "premium_probe": {
       "model": "claude-sonnet-5.5",
       "maxAiCredits": 30,
       "targetAiCredits": 5
+    },
+    "advisor": {
+      "model": "claude-sonnet-5.5",
+      "maxAiCredits": 30,
+      "targetAiCredits": 3
     },
     "default": {
       "model": "claude-sonnet-5.5",
@@ -38,26 +73,22 @@
       "targetAiCredits": 18,
       "extensionAiCredits": 50
     },
+    "deep_coding": {
+      "model": "claude-sonnet-5.5",
+      "maxAiCredits": 30,
+      "targetAiCredits": 18
+    },
+    "deep_architecture": {
+      "model": "claude-sonnet-5.5",
+      "maxAiCredits": 30,
+      "targetAiCredits": 18
+    },
     "fallback": {
       "model": "gpt-5.6-terra",
       "maxAiCredits": 30,
+      "targetAiCredits": 14,
       "extensionAiCredits": 45
-    },
-    "critic": {
-      "model": "gpt-6-luna",
-      "maxAiCredits": 30,
-      "targetAiCredits": 1.5
-    },
-    "advisor": {
-      "model": "claude-sonnet-5.5",
-      "maxAiCredits": 30,
-      "targetAiCredits": 3
-    },
-    "auto_reviewer": {
-      "model": "gpt-6-luna",
-      "maxAiCredits": 30,
-      "targetAiCredits": 1
     }
   },
-  "modelPreset": "legacy"
+  "modelPreset": "standard_pro"
 }
