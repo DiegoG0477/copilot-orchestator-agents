@@ -5,8 +5,9 @@ import { spawn, execFileSync } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { listRuns, loadTask, saveEvidencePack, listWorkers, requestDecision, resolveDecision } from '../dist/state.js';
-import { SUPERVISOR_TOOLS, facadeAuthority, implementationHandoffState, selectFacadeImplementationProfile } from '../dist/supervisor-facade.js';
+import { SUPERVISOR_TOOLS, facadeAuthority, facadeAuthorizedRollover, implementationHandoffState, selectFacadeImplementationProfile } from '../dist/supervisor-facade.js';
 import { parseScoutImplementationProfile } from '../dist/scout.js';
+import { cheapGovernorValidationRequired } from '../dist/intelligence.js';
 import { buildSessionTrace } from '../dist/trace.js';
 import { validateDeviceProfile, physicalCommand, executePhysical } from '../dist/physical-validator.js';
 const root=fileURLToPath(new URL('..',import.meta.url));
@@ -36,6 +37,26 @@ test('Standard facade auto-routes bounded profiles but keeps coding_strong expli
  assert.deepEqual(selectFacadeImplementationProfile({modelPreset:'standard_pro',evidenceProfile:'cheap',requestedProfile:'coding_strong',benchmarkReason:'Compare verified solution efficiency'}),{profile:'coding_strong',source:'explicit'});
  assert.throws(()=>selectFacadeImplementationProfile({modelPreset:'standard_pro',evidenceProfile:'agentic',requestedProfile:'cheap',existingProfile:'agentic'}),/PROFILE_CHANGE_REQUIRES_NEW_LANE/);
 });
+test('Facade absorbs only already-authorized same-lane rollovers',()=>{
+ assert.equal(facadeAuthorizedRollover({}, {sessionId:'worker-1',profile:'cheap'}, 'continue'),null);
+ assert.deepEqual(facadeAuthorizedRollover({needsAuthorizedRollover:true,sessionId:'worker-1'},{sessionId:'worker-1',profile:'cheap'},'exact remainder'),{
+  sourceSessionId:'worker-1',message:'exact remainder',profile:'cheap',reason:'Facade absorbed an already-authorized same-lane rollover after soft-target pressure'
+ });
+ assert.equal(facadeAuthorizedRollover({needsAuthorizedRollover:true},null,'continue'),null);
+});
+
+test('Cheap governor grants exactly one control-plane Validator pass',()=>{
+ const runs=[
+  {taskId:'T',kind:'worker.continue',role:'implementation',cheapGovernorTriggered:true,finishedAt:'2026-10-06T00:00:02.000Z'},
+ ];
+ assert.equal(cheapGovernorValidationRequired(runs,'T'),true);
+ const validated=[...runs,{taskId:'T',kind:'worker.validator',role:'validator',finishedAt:'2026-10-06T00:00:03.000Z'}];
+ assert.equal(cheapGovernorValidationRequired(validated,'T'),false);
+ const newGovernor=[...validated,{taskId:'T',kind:'worker.rollover',role:'implementation',cheapGovernorTriggered:true,finishedAt:'2026-10-06T00:00:04.000Z'}];
+ assert.equal(cheapGovernorValidationRequired(newGovernor,'T'),true);
+ assert.equal(cheapGovernorValidationRequired(newGovernor,'OTHER'),false);
+});
+
 test('device grants expire and do not infer unbounded access',()=>{
  assert.throws(()=>validateDeviceProfile({...profile(),expiresAt:new Date(0).toISOString()}),/EXPIRED/);
  assert.throws(()=>validateDeviceProfile({...profile(),serial:'x; rm -rf /'}));
@@ -44,15 +65,18 @@ test('device grants expire and do not infer unbounded access',()=>{
 test('session trace separates supervisor facade and worker telemetry',()=>{
  const runs=[
   {runId:'turn-1',kind:'supervisor.turn',boundarySource:'begin_supervisor_turn',client:'copilot-cli',requestId:'message-1',createdAt:'2026-10-06T00:00:00.000Z'},
-  {runId:'facade-1',kind:'supervisor.facade.call',tool:'work_decide',client:'copilot-cli',requestId:'message-1',taskId:'T',success:false,failureClass:'contract',createdAt:'2026-10-06T00:00:01.000Z'},
-  {runId:'facade-2',kind:'supervisor.facade.call',tool:'work_decide',client:'copilot-cli',requestId:'message-1',taskId:'T',success:true,createdAt:'2026-10-06T00:00:02.000Z'},
+  {runId:'facade-1',kind:'supervisor.facade.call',tool:'work_decide',operationClass:'operation',client:'copilot-cli',requestId:'message-1',taskId:'T',success:false,failureClass:'contract',createdAt:'2026-10-06T00:00:01.000Z'},
+  {runId:'facade-2',kind:'supervisor.facade.call',tool:'work_decide',operationClass:'operation',client:'copilot-cli',requestId:'message-1',taskId:'T',success:true,createdAt:'2026-10-06T00:00:02.000Z'},
+  {runId:'page-1',kind:'supervisor.facade.call',tool:'work_status',operationClass:'artifact_pagination',client:'copilot-cli',requestId:'message-1',taskId:'T',success:true,createdAt:'2026-10-06T00:00:02.100Z'},
+  {runId:'page-2',kind:'supervisor.facade.call',tool:'work_status',operationClass:'artifact_pagination',client:'copilot-cli',requestId:'message-1',taskId:'T',success:true,createdAt:'2026-10-06T00:00:02.200Z'},
+  {runId:'poll-1',kind:'supervisor.facade.call',tool:'work_wait',operationClass:'polling',client:'copilot-cli',requestId:'message-1',taskId:'T',success:true,createdAt:'2026-10-06T00:00:02.300Z'},
   {runId:'worker-1',kind:'worker.scout',role:'scout',profile:'scout',taskId:'T',createdAt:'2026-10-06T00:00:03.000Z',telemetry:{durationMs:10,usage:{creditsObserved:true,aiCredits:.4,modelCalls:4,inputTokens:10,outputTokens:2,reasoningTokens:1,cacheReadTokens:5,cacheWriteTokens:0},tools:{total:18,failures:0,validationCheckFailures:0,infrastructureFailures:0,contractFailures:0,editFailures:0,timeouts:0},context:{compactions:0}}},
  ];
  const report=buildSessionTrace(runs,1,'full',false,null);
  assert.equal(report.coverage.telemetryScope,'supervisor-facade+orchestrator-workers');
  assert.equal(report.coverage.supervisorNativeToolsObserved,true);
  assert.equal(report.coverage.supervisorTransportValidationObserved,false);
- assert.equal(report.supervisor.calls,2);assert.equal(report.supervisor.contractErrors,1);assert.equal(report.supervisor.retries,1);assert.equal(report.supervisor.schemaProbeLikeRetries,1);
+ assert.equal(report.supervisor.calls,5);assert.equal(report.supervisor.contractErrors,1);assert.equal(report.supervisor.retries,1);assert.equal(report.supervisor.schemaProbeLikeRetries,1);assert.equal(report.supervisor.artifactPaginationCalls,2);assert.equal(report.supervisor.pollingCalls,1);assert.equal(report.supervisor.sameToolRepairs,1);
  assert.equal(report.workflowTotals.workerModelCalls,4);assert.equal(report.workflowTotals.workerToolCalls,18);assert.equal(report.workflowTotals.aiCredits,.4);
  assert(!report.warnings.includes('supervisor_activity_not_observed'));assert(report.warnings.includes('supervisor_transport_validation_not_observed'));
 });
