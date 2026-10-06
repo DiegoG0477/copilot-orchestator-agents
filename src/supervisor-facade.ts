@@ -1,5 +1,6 @@
 import * as z from 'zod/v4';
-import { listRuns, listWorkers, loadTask, loadSprint, decisionIsCurrent } from './state.js';
+import { randomUUID } from 'node:crypto';
+import { listRuns, listWorkers, loadTask, loadSprint, decisionIsCurrent, saveRun } from './state.js';
 import { assertWorkTurn, type WorkTurn } from './turns.js';
 import { artifactRead, listArtifacts, saveArtifact } from './artifacts.js';
 import { loadShadow } from './shadow.js';
@@ -31,7 +32,31 @@ export async function facadeAuthority(input:{workspace:string;client:string;requ
   if(input.taskId&&(!task||task.repo!==authority.repo)) throw new Error('WORK_TASK_MISMATCH: select the task repository in work_begin');
   return {authority,task};
 }
-export function registerSupervisorFacade(register:Register,dispatch:Dispatch) {
+function resultObject(result:any){
+  const raw=result?.content?.find((item:any)=>item?.type==='text')?.text;
+  if(typeof raw!=='string')return null;
+  try{return JSON.parse(raw);}catch{return null;}
+}
+function facadeFailureClass(error:any){
+  const message=String(error?.message??error??'');
+  if(error?.name==='ZodError'||Array.isArray(error?.issues)||/Invalid arguments|Invalid input|expected (?:string|number|boolean|one of)|unrecognized key/i.test(message))return 'contract';
+  if(/(?:DENIED|REQUIRED|BLOCKED|STALE|MISMATCH|PLAN_|WORK_|AUTHORIZATION_|route_|evidence .* recommends)/i.test(message))return 'policy';
+  return 'infrastructure';
+}
+export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch) {
+  const register:Register=(name,config,handler)=>registerBase(name,config,async(input:any,extra:any)=>{
+    const started=Date.now(),createdAt=new Date().toISOString();
+    let workspace=typeof input?.workspace==='string'&&input.workspace?input.workspace:null;
+    try{
+      const result=await handler(input,extra);
+      if(!workspace&&name==='work_begin')workspace=resultObject(result)?.workspace??null;
+      if(workspace)await saveRun(workspace,{runId:`facade-${randomUUID()}`,kind:'supervisor.facade.call',tool:name,taskId:input?.taskId??resultObject(result)?.taskId??null,client:input?.client??null,requestId:input?.requestId??null,success:true,failureClass:null,durationMs:Date.now()-started,createdAt,finishedAt:new Date().toISOString()}).catch(()=>{});
+      return result;
+    }catch(error){
+      if(workspace)await saveRun(workspace,{runId:`facade-${randomUUID()}`,kind:'supervisor.facade.call',tool:name,taskId:input?.taskId??null,client:input?.client??null,requestId:input?.requestId??null,success:false,failureClass:facadeFailureClass(error),error:String((error as any)?.message??error).slice(0,1200),durationMs:Date.now()-started,createdAt,finishedAt:new Date().toISOString()}).catch(()=>{});
+      throw error;
+    }
+  });
   const work={workspace:z.string().min(1),client:z.string().min(1),requestId:z.string().min(1),taskId:z.string().min(1)};
   const read={workspace:z.string().min(1),taskId:z.string().min(1)};
   const bounded=async(value:any,input:any)=>{
@@ -51,9 +76,9 @@ export function registerSupervisorFacade(register:Register,dispatch:Dispatch) {
     const bound={...input,workspace:boundary.workspace};
     await invoke('ensure_sprint',bound,extra,{title:input.title,goal:input.goal,supervisorClient:input.client});
     const result=await invoke('start_objective',bound,extra,{objectiveKey:input.objectiveKey,title:input.title,goal:input.goal,acceptanceCriteria:input.acceptanceCriteria,constraints:input.constraints});
-    return text({workspace:boundary.workspace,taskId:result.task.id,objectiveKey:result.task.objectiveKey,repo:result.task.repo,created:result.created,requirementVersion:result.task.requirementVersion||1,workContext:{workspace:boundary.workspace,client:input.client,requestId:input.requestId,taskId:result.task.id},guidance:'For work_investigate/work_implement/work_validate/work_publish/work_decide/work_git, copy every field from workContext unchanged. Use work_status/work_wait for diagnostics. Existing task requirements are not overwritten; revise explicitly with work_decide.'});
+    return text({workspace:boundary.workspace,taskId:result.task.id,objectiveKey:result.task.objectiveKey,repo:result.task.repo,created:result.created,requirementVersion:result.task.requirementVersion||1,workContext:{workspace:boundary.workspace,client:input.client,requestId:input.requestId,taskId:result.task.id},next:{investigate:{tool:'work_investigate',required:['instruction'],optional:['mode','parameters'],instruction:'Summarize the current user investigation request in a non-empty string. Never call without instruction.'},implement:{tool:'work_implement',required:['instruction'],optional:['parameters'],instruction:'State the exact implementation slice; reuse current evidence instead of rediscovering it.'},validate:{tool:'work_validate',required:['instruction'],optional:['mode','parameters']},decide:{tool:'work_decide',required:['action','parameters'],actions:{request:'parameters.category + parameters.question are required; options/recommendation/context are optional',resolve:'parameters.decisionId + parameters.answer are required; freshUserReply is true only for an actual new user reply'}}},guidance:'Copy every field from workContext unchanged into mutating work_* calls. Add the fields listed in next.<operation>.required; never probe schemas with intentionally invalid calls.'});
   });
-  register('work_investigate',{description:'Investigate or plan within the same objective. REQUIRED: copy workspace/client/requestId/taskId from work_begin.workContext unchanged; never call with instruction alone. Existing Scout/Planner routing and scope checks remain enforced.',inputSchema:z.object({...work,instruction:z.string().min(1),mode:z.enum(['scout','planner']).default('scout'),parameters:z.record(z.string(),z.unknown()).default({})})},async(input,extra)=>{
+  register('work_investigate',{description:'Investigate or plan within the same objective. REQUIRED arguments: workspace/client/requestId/taskId copied unchanged from work_begin.workContext, plus instruction (a non-empty summary of the user\'s current investigation request). Optional: mode=scout|planner and parameters. NEVER call without instruction and never issue an invalid call to discover this schema. Existing Scout/Planner routing and scope checks remain enforced.',inputSchema:z.object({...work,instruction:z.string().min(1),mode:z.enum(['scout','planner']).default('scout'),parameters:z.record(z.string(),z.unknown()).default({})})},async(input,extra)=>{
     const {task}=await facadeAuthority(input);
     const decisions=(await loadSprint(input.workspace))?.pendingDecisions?.filter(d=>decisionIsCurrent(d,task!)&&d.status==='resolved'&&d.resolutionCode==='route_premium_probe')??[];
     const parameters={...(input.mode==='planner'?{mode:task!.latestPremiumProbePackId?'delta':decisions.length===1?'escalation':'preimplementation',priorPlanId:task!.latestPremiumProbePackId??undefined,...(decisions.length===1?{resolvedRoutingDecisionId:decisions[0].id}:{})}:{}),...input.parameters,instruction:input.instruction,question:input.instruction,objectiveKey:task!.objectiveKey};
@@ -91,7 +116,37 @@ export function registerSupervisorFacade(register:Register,dispatch:Dispatch) {
     return bounded(await invoke('shadow_publish',input,extra,{candidateId:candidate.artifactId,validationId:proof.artifactId,patchGraphId:graph.patchGraphId}),input);
   });
   const decisions={request:'request_decision',resolve:'resolve_decision',revise:'revise_task_requirements',write_scope:'set_write_scope',execution:'set_execution_policy',validation:'set_validation_authorization',rollover:'set_rollover_authorization',reconcile:'state_reconcile',device:'register_device_profile',complete_slice:'complete_plan_slice',finalize:'finalize_task'} as const;
-  register('work_decide',{description:'Persist a human decision or explicitly requested scope/policy change. Underlying fresh-reply and exact authorization checks are not bypassed.',inputSchema:z.object({...work,action:z.enum(Object.keys(decisions) as [keyof typeof decisions,...(keyof typeof decisions)[]]),parameters:z.record(z.string(),z.unknown()).default({})})},async(input,extra)=>bounded(await invoke(decisions[input.action as keyof typeof decisions],input,extra,input.parameters),input));
+  const requestParameters=z.object({
+    impact:z.enum(['product','scope','security','external_infrastructure','extraordinary_cost','privilege','publication','irreversible','routing_mechanic']).optional(),
+    category:z.enum(['scope','workflow','architecture','validation','git','deployment','budget','escalation','other']),
+    question:z.string().min(1),
+    options:z.array(z.string()).default([]),
+    recommendation:z.string().optional(),
+    context:z.string().optional(),
+    sourceWorkerSessionId:z.string().optional(),
+    requiresFreshUserReply:z.boolean().default(false),
+    persistHint:z.enum(['decision','constraint','preference','none']).default('none'),
+  });
+  const resolveParameters=z.object({
+    decisionId:z.string().min(1),answer:z.string().min(1),
+    persistAs:z.enum(['decision','constraint','preference','none']).optional(),
+    persistedText:z.string().optional(),resolutionCode:z.string().optional(),
+    freshUserReply:z.boolean().default(false),
+  });
+  const decisionInput=z.discriminatedUnion('action',[
+    z.object({...work,action:z.literal('request'),parameters:requestParameters}),
+    z.object({...work,action:z.literal('resolve'),parameters:resolveParameters}),
+    z.object({...work,action:z.literal('write_scope'),parameters:z.object({exactPaths:z.array(z.string()).default([]),allowedDirectories:z.array(z.string()).default([]),allowCreate:z.boolean().default(false),allowDelete:z.boolean().default(false)})}),
+    z.object({...work,action:z.literal('execution'),parameters:z.object({decisionId:z.string().optional(),editProduction:z.boolean(),editTests:z.boolean(),runTests:z.boolean(),runBuild:z.boolean(),commit:z.boolean(),outputDirs:z.array(z.string()).max(8).optional(),caches:z.array(z.enum(['maven','gradle','npm','go','cargo'])).max(5).default([]),networkPolicy:z.enum(['none','localhost','unrestricted']).default('none'),registryDownloads:z.boolean().optional(),networkDomains:z.array(z.string()).max(32).optional(),note:z.string().optional()})}),
+    z.object({...work,action:z.literal('validation'),parameters:z.object({decisionId:z.string().optional(),enabled:z.boolean().default(true),maxTaskAiCredits:z.number().min(1).max(100).default(15),capabilities:z.array(z.enum(['readonly','focused_tests','docker_readonly'])).min(1).default(['readonly','focused_tests']),note:z.string().min(1)})}),
+    z.object({...work,action:z.literal('rollover'),parameters:z.object({decisionId:z.string().min(1),maxRollovers:z.number().int().min(1).max(20).default(4),maxTaskAiCredits:z.number().min(1).max(300).default(60),until:z.string().min(1),note:z.string().min(1)})}),
+    z.object({...work,action:z.literal('reconcile'),parameters:z.object({}).default({})}),
+    z.object({...work,action:z.literal('complete_slice'),parameters:z.object({planId:z.string().min(1),sliceKey:z.string().min(1),validationPackId:z.string().min(1)})}),
+    z.object({...work,action:z.literal('finalize'),parameters:z.object({validationId:z.string().optional(),summary:z.string().optional()})}),
+    z.object({...work,action:z.literal('revise'),parameters:z.record(z.string(),z.unknown())}),
+    z.object({...work,action:z.literal('device'),parameters:z.record(z.string(),z.unknown())}),
+  ]);
+  register('work_decide',{description:'Persist a human decision or explicit scope/policy change. This tool is action-discriminated: action=request REQUIRES parameters.category and parameters.question; action=resolve REQUIRES parameters.decisionId and parameters.answer. Do not probe the schema with empty/test calls. Fresh-reply and exact authorization checks remain enforced.',inputSchema:decisionInput},async(input:any,extra)=>bounded(await invoke(decisions[input.action as keyof typeof decisions],input,extra,input.parameters),input));
   const git={branch:'git_create_branch',prepare:'git_prepare_commit',commit:'git_commit_scoped',tag:'git_tag_annotated',push:'git_push_scoped',pull_request:'git_create_pull_request',receipt:'git_release_receipt',bundle:'authorization_bundle',confirm:'confirm_authorization_bundle'} as const;
   register('work_git',{description:'Run exactly authorized deterministic Git operations. Retains existing fresh-user, expected-HEAD, scoped-path and bundle constraints; never force pushes.',inputSchema:z.object({...work,action:z.enum(Object.keys(git) as [keyof typeof git,...(keyof typeof git)[]]),parameters:z.record(z.string(),z.unknown()).default({})})},async(input,extra)=>bounded(await invoke(git[input.action as keyof typeof git],input,extra,input.parameters),input));
   register('work_status',{description:'Read task/worker/decision state or a bounded task artifact. Diagnostics never create a turn or model session.',inputSchema:z.object({...read,artifactId:z.string().optional(),offset:z.number().int().min(0).default(0),limit:z.number().int().min(1).max(2500).default(2000)})},async(input,extra)=>{
