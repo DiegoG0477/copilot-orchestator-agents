@@ -90,7 +90,17 @@ export function registerSupervisorFacade(register:Register,dispatch:Dispatch) {
     const workers=(await listWorkers(input.workspace)).filter(w=>w.taskId===input.taskId&&w.role==='implementation');
     const latest=workers.sort((a,b)=>String(a.updatedAt).localeCompare(String(b.updatedAt))).at(-1);
     if(latest?.status==='running') return bounded(await dispatch('worker_status',{workspace:input.workspace,taskId:input.taskId,sessionId:latest.sessionId},extra).then(unpack),input);
-    return bounded(await invoke(latest?'continue_worker':'spawn_worker',input,extra,{...input.parameters,...(latest?{sessionId:latest.sessionId,message:input.instruction}:{task:input.instruction}),objectiveKey:task!.objectiveKey}),input);
+    try{
+      return bounded(await invoke(latest?'continue_worker':'spawn_worker',input,extra,{...input.parameters,...(latest?{sessionId:latest.sessionId,message:input.instruction}:{task:input.instruction}),objectiveKey:task!.objectiveKey}),input);
+    }catch(error){
+      const message=error instanceof Error?error.message:String(error);
+      if(!latest&&/recommends 'stop'|PLAN .* says stop|no implementation .*justified/i.test(message)){
+        const existing=(await loadSprint(input.workspace))?.pendingDecisions?.find(d=>d.taskId===input.taskId&&d.status==='pending'&&d.category==='workflow'&&d.question.includes('current evidence recommends stopping'));
+        const decision=existing??await invoke('request_decision',input,extra,{category:'workflow',question:'The current evidence recommends stopping, but this user message requested implementation. Proceed with a bounded cheap implementation override for the current objective?',options:['Proceed with bounded cheap implementation','Keep STOP / no implementation'],recommendation:'Keep STOP unless the requested change is intentionally new or the evidence is stale.',context:message,requiresFreshUserReply:true,persistHint:'none'});
+        return bounded({blocked:true,reason:'current_evidence_stop',message,pendingDecision:decision,next:{tool:'work_decide',action:'resolve',required:['decisionId','answer'],decisionId:decision.id,guidance:'Present this exact choice to the user. Do not probe schemas or synthesize approval. After a fresh reply, resolve the decision; if proceeding, use the resulting route_cheap authorization only within the current objective.'}},input);
+      }
+      throw error;
+    }
   });
   facadeRegister('work_wait',{description:'Wait locally for the objective worker; no model, new lane or boundary.',inputSchema:z.object({...read,timeoutSeconds:z.number().int().min(1).max(300).default(60)})},async(input,extra)=>{
     const task=await loadTask(input.workspace,input.taskId);if(!task)throw new Error('Unknown task');
