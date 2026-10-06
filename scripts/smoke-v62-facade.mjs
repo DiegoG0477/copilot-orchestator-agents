@@ -62,7 +62,7 @@ test('actual MCP facade lists ten tools and preserves task, turn and Git gates w
   await rpc('initialize',{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'fixture',version:'1'}});child.stdin.write(JSON.stringify({jsonrpc:'2.0',method:'notifications/initialized'})+'\n');
   const names=(await rpc('tools/list',{})).result.tools.map(t=>t.name).sort();assert.deepEqual(names,[...SUPERVISOR_TOOLS].sort());
   const begin={client:'codex',requestId:'message-1',repo,objectiveKey:'fixture',title:'Fixture',goal:'Bounded change',acceptanceCriteria:['syntax']};
-  const opened=await call('work_begin',begin);assert(!opened.isError,opened.content?.[0]?.text);const work=decoded(opened);workspace=work.workspace;assert(work.taskId);assert.equal(work.turnToken,undefined);assert.deepEqual(work.workContext,{workspace,client:'codex',requestId:'message-1',taskId:work.taskId});
+  const opened=await call('work_begin',begin);assert(!opened.isError,opened.content?.[0]?.text);const work=decoded(opened);workspace=work.workspace;assert(work.taskId);assert.equal(work.turnToken,undefined);assert.deepEqual(work.workContext,{workspace,client:'codex',requestId:'message-1',taskId:work.taskId});assert.deepEqual(work.next.investigate.required,['instruction']);assert.deepEqual(work.next.decide.request.required,['category','question']);
   assert.equal(decoded(await call('work_begin',begin)).taskId,work.taskId);
   const input={workspace,taskId:work.taskId,client:'codex',requestId:'message-1'};
   assert.equal((await facadeAuthority(input)).task.id,work.taskId);
@@ -77,6 +77,8 @@ test('actual MCP facade lists ten tools and preserves task, turn and Git gates w
   assert.equal((await call('work_decide',{...input,action:'reconcile'})).isError,true);
   assert.equal((await call('work_begin',begin)).isError,true);
   const current={...input,requestId:'message-2'};assert(!(await call('work_decide',{...current,action:'reconcile'})).isError);
+  const requested=decoded(await call('work_decide',{...current,action:'request',category:'other',question:'Fixture decision?',options:['yes','no']}));assert(requested.id);
+  const resolved=await call('work_decide',{...current,action:'resolve',decisionId:requested.id,answer:'yes',persistAs:'none'});assert(!resolved.isError,resolved.content?.[0]?.text);
   const protectedParams=await call('work_decide',{...current,action:'reconcile',parameters:{workspace:'/tmp/forged',taskId:'other',client:'other',turnToken:'forged'}});assert(!protectedParams.isError,protectedParams.content[0].text);
   assert.equal((await loadTask(workspace,work.taskId)).repo,repo);
   const p=profile();const missingGrant=await call('work_decide',{...current,action:'device',parameters:{decisionId:'DEC-missing',profile:p}});assert.equal(missingGrant.isError,true);
@@ -87,6 +89,7 @@ test('actual MCP facade lists ten tools and preserves task, turn and Git gates w
   const planned=await call('work_investigate',{...current,mode:'planner',instruction:'PLANNER_FIXTURE complete the bounded plan'});assert(!planned.isError,planned.content[0].text);const yielded=decoded(planned);assert.equal(yielded.plannerState,'YIELD');assert(yielded.resumedFromCheckpoint);assert.equal(yielded.canResume,false);
   const attempts=(await listRuns(workspace)).filter(r=>r.kind==='worker.premium_probe');assert.equal(attempts.length,2);assert.deepEqual(attempts.map(r=>r.planningEpoch),[1,2]);assert.equal(attempts.reduce((n,r)=>n+r.aiCredits,0),14);assert((await listWorkers(workspace)).filter(w=>w.role==='planner').every(w=>w.status==='paused'));
   const stalled=await call('work_investigate',{...current,mode:'planner',instruction:'PLANNER_FIXTURE same stalled plan'});assert.equal(stalled.isError,true);assert.match(stalled.content[0].text,/SAME_ENVELOPE_RETRY_DENIED/);
+  const facadeRuns=(await listRuns(workspace)).filter(r=>r.kind==='supervisor.facade');assert(facadeRuns.some(r=>r.tool==='work_begin'&&r.status==='success'));assert(facadeRuns.some(r=>r.tool==='work_decide'&&r.status==='success'));
  } finally {child.kill('SIGTERM');await new Promise(resolve=>child.once('exit',resolve));await rm(temp,{recursive:true,force:true});}
 });
 test('adaptive planner separates target, abort watch and reserve within requirement-version budget',async()=>{
