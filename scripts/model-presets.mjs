@@ -5,9 +5,9 @@ const standardLuna = ['gpt-6-luna', 'gpt-5.6-luna'];
 const sonnet = ['claude-sonnet-5.5'];
 const opus = ['claude-opus-5.5', ...sonnet];
 const legacyFlash = ['gemini-3.8-flash', 'claude-haiku-4.5', 'gpt-6-luna'];
-const standardCheap = ['gemini-3.8-flash', 'gemini-3.7-flash', 'mai-code-1.1-flash', 'gpt-6-luna'];
+const standardCheap = ['gemini-3.8-flash', 'gemini-3.7-flash', 'mai-code-1.1-flash'];
 const agentic = ['grok-4.7', 'claude-sonnet-5.5', 'gpt-5.3-codex'];
-const codingStrong = ['gpt-5.3-codex', 'claude-sonnet-5.5', 'grok-4.7'];
+const codingStrong = ['gpt-5.3-codex'];
 const legacyControl = Object.fromEntries(['scout','validator','writer','critic','auto_reviewer'].map(role=>[role,legacyLuna]));
 const standardControl = Object.fromEntries(['scout','validator','writer','critic','auto_reviewer'].map(role=>[role,standardLuna]));
 
