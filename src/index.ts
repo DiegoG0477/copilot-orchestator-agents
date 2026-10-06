@@ -3339,7 +3339,7 @@ COST TARGET: ${writerTargetAiCredits}; SDK cap: ${resolvedMaxAiCredits}.`;
         const hierarchy=await loadPlanHierarchy(workspace,taskId,priorPlan.id,durableTask.requirementVersion||1);
         const group=hierarchy?.groups.find((item:any)=>item.groupId===targetGroupId);
         if(!group)throw new Error(`PLAN_GROUP_UNKNOWN:${targetGroupId}`);
-        if(group.status==="READY"&&group.implementationReady===true)return textResult({reused:true,premiumProbePackId:priorPlan.id,planningMode:mode,targetGroupId,planHierarchy:{rootArtifactId:hierarchy.rootArtifactId,groups:hierarchy.groups.map((item:any)=>({id:item.groupId,status:item.status}))},guidance:"Target group is already READY; implement it instead of paying the planner again."});
+        if(group.status==="READY"&&group.implementationReady===true)return textResult({reused:true,premiumProbePackId:priorPlan.id,planningMode:mode,targetGroupId,planHierarchy:{rootArtifactId:hierarchy!.rootArtifactId,groups:hierarchy!.groups.map((item:any)=>({id:item.groupId,status:item.status}))},guidance:"Target group is already READY; implement it instead of paying the planner again."});
         const hardBlockers=(group.blockers??[]).filter((value:string)=>value.startsWith("decision:")||value.startsWith("external_evidence:"));
         if(hardBlockers.length)throw new Error(`PLAN_GROUP_BLOCKED:${targetGroupId}:${hardBlockers.join(",")}; resolve exact blockers before paid expansion.`);
       } else {
