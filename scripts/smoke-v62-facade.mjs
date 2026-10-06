@@ -5,9 +5,9 @@ import { spawn, execFileSync } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { listRuns, loadTask, saveEvidencePack, listWorkers, requestDecision, resolveDecision } from '../dist/state.js';
-import { SUPERVISOR_TOOLS, facadeAuthority, facadeAuthorizedRollover, implementationHandoffState, selectFacadeImplementationProfile } from '../dist/supervisor-facade.js';
+import { SUPERVISOR_TOOLS, SUPERVISOR_ARTIFACT_PAGE_DEFAULT, SUPERVISOR_ARTIFACT_PAGE_MAX, facadeAuthority, facadeAuthorizedRollover, facadeValidationStopTransition, facadeWorkerOutputRepair, implementationHandoffState, selectFacadeFreshRoutingDecision, selectFacadeImplementationProfile } from '../dist/supervisor-facade.js';
 import { parseScoutImplementationProfile } from '../dist/scout.js';
-import { cheapGovernorValidationRequired } from '../dist/intelligence.js';
+import { cheapGovernorValidationRequired, facadeValidationRecheckEligibility } from '../dist/intelligence.js';
 import { buildSessionTrace } from '../dist/trace.js';
 import { validateDeviceProfile, physicalCommand, executePhysical } from '../dist/physical-validator.js';
 const root=fileURLToPath(new URL('..',import.meta.url));
@@ -57,6 +57,31 @@ test('Cheap governor grants exactly one control-plane Validator pass',()=>{
  const newGovernor=[...validated,{taskId:'T',kind:'worker.rollover',role:'implementation',cheapGovernorTriggered:true,finishedAt:'2026-10-06T00:00:04.000Z'}];
  assert.equal(cheapGovernorValidationRequired(newGovernor,'T'),true);
  assert.equal(cheapGovernorValidationRequired(newGovernor,'OTHER'),false);
+});
+
+test('Facade auto-hydrates exactly one fresh resolved material decision',()=>{
+ const eligible={id:'DEC-1',status:'resolved',freshUserReplyConfirmed:true,category:'scope'};
+ assert.equal(selectFacadeFreshRoutingDecision([eligible])?.id,'DEC-1');
+ assert.equal(selectFacadeFreshRoutingDecision([{...eligible,freshUserReplyConfirmed:false}]),null);
+ assert.equal(selectFacadeFreshRoutingDecision([eligible,{...eligible,id:'DEC-2',category:'architecture'}]),null);
+ assert.equal(selectFacadeFreshRoutingDecision([{...eligible,category:'budget'}]),null);
+});
+
+test('Facade converts execution ownership failures into same-tool repairs',()=>{
+ const msg='EXECUTION_OWNERSHIP_GUARD: valid structured reason required';
+ const implementation=facadeWorkerOutputRepair('work_implement',msg,{});assert.equal(implementation.reason,'worker_output_invalid');assert.equal(implementation.next.tool,'work_implement');
+ const validator=facadeWorkerOutputRepair('work_validate',msg,{finalValidation:true});assert.equal(validator.reason,'validator_output_invalid');assert.equal(validator.next.tool,'work_validate');assert.equal(validator.next.parameters.finalValidation,true);
+ assert.equal(facadeWorkerOutputRepair('work_validate','other error',{}),null);
+});
+
+test('VALID stop is translated into deterministic public transitions',()=>{
+ const infra={id:'VALID-infra',recommendedAction:'stop',failure:{classification:'infra'},repeatedFailureCount:0,finalCoverage:null};
+ assert.equal(facadeValidationRecheckEligibility(infra,infra.id).allowed,true);
+ const recheck=facadeValidationStopTransition(infra);assert.equal(recheck.reason,'validation_recheck_required');assert.equal(recheck.next.tool,'work_validate');assert.equal(recheck.next.parameters.controlRecheckValidationId,infra.id);
+ assert.equal(facadeValidationRecheckEligibility({...infra,repeatedFailureCount:1},infra.id).allowed,false);
+ const slice=facadeValidationStopTransition({id:'VALID-slice',recommendedAction:'stop',stopScope:{kind:'stop_repairing_current_slice',planId:'PLAN-1',sliceKey:'prep'}});assert.equal(slice.reason,'validation_slice_complete');assert.equal(slice.next.action,'complete_slice');
+ const final=facadeValidationStopTransition({id:'VALID-final',recommendedAction:'stop',finalCoverage:{requirementVersion:1,criteria:[]}});assert.equal(final.reason,'validation_ready_to_publish');assert.equal(final.next.tool,'work_publish');
+ const legacy=facadeValidationStopTransition({id:'VALID-stop',recommendedAction:'stop'});assert.equal(legacy.reason,'validation_stop_requires_final_check');assert.equal(legacy.next.parameters.finalValidation,true);
 });
 
 test('device grants expire and do not infer unbounded access',()=>{
@@ -119,7 +144,7 @@ test('actual MCP facade lists ten tools and preserves task, turn and Git gates w
  const decoded=r=>JSON.parse(r.content[0].text);
  try {
   await rpc('initialize',{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'fixture',version:'1'}});child.stdin.write(JSON.stringify({jsonrpc:'2.0',method:'notifications/initialized'})+'\n');
-  const listed=(await rpc('tools/list',{})).result.tools;const names=listed.map(t=>t.name).sort();assert.deepEqual(names,[...SUPERVISOR_TOOLS].sort());const investigateSchema=listed.find(t=>t.name==='work_investigate').inputSchema;assert(!investigateSchema.required?.includes('instruction'),'work_investigate transport schema must tolerate omitted instruction so durable goal fallback can run');const beginSchema=listed.find(t=>t.name==='work_begin').inputSchema;for(const key of ['client','objectiveKey','title','goal'])assert(beginSchema.required?.includes(key),`work_begin must advertise ${key} as required`);assert(!beginSchema.required?.includes('requestId'),'requestId is server-owned and must remain optional');
+  const listed=(await rpc('tools/list',{})).result.tools;const names=listed.map(t=>t.name).sort();assert.deepEqual(names,[...SUPERVISOR_TOOLS].sort());const investigateSchema=listed.find(t=>t.name==='work_investigate').inputSchema;assert(!investigateSchema.required?.includes('instruction'),'work_investigate transport schema must tolerate omitted instruction so durable goal fallback can run');const statusSchema=listed.find(t=>t.name==='work_status').inputSchema;assert.equal(SUPERVISOR_ARTIFACT_PAGE_DEFAULT,2000);assert.equal(SUPERVISOR_ARTIFACT_PAGE_MAX,2500);assert.equal(statusSchema.properties.limit.maximum,SUPERVISOR_ARTIFACT_PAGE_MAX);const beginSchema=listed.find(t=>t.name==='work_begin').inputSchema;for(const key of ['client','objectiveKey','title','goal'])assert(beginSchema.required?.includes(key),`work_begin must advertise ${key} as required`);assert(!beginSchema.required?.includes('requestId'),'requestId is server-owned and must remain optional');
   const emptyBegin=await call('work_begin',{});assert(!emptyBegin.isError,emptyBegin.content?.[0]?.text);const repairedBegin=decoded(emptyBegin);assert.equal(repairedBegin.blocked,true);assert.equal(repairedBegin.reason,'work_begin_arguments_required');assert.deepEqual(repairedBegin.missing,['client','objectiveKey','title','goal']);assert(!repairedBegin.next.required.includes('requestId'));
   for(const name of ['work_status','work_wait']){const missing=await call(name,{});assert(!missing.isError,missing.content?.[0]?.text);const repair=decoded(missing);assert.equal(repair.blocked,true);assert.equal(repair.reason,'work_context_required');assert.equal(repair.next.tool,'work_begin');assert.deepEqual(repair.missing,['workspace','taskId']);}
   const missingUsage=await call('work_usage',{});assert(!missingUsage.isError,missingUsage.content?.[0]?.text);assert.equal(decoded(missingUsage).reason,'work_context_required');
@@ -159,6 +184,11 @@ test('actual MCP facade lists ten tools and preserves task, turn and Git gates w
   const wrong=await call('work_decide',{...input,client:'other',action:'reconcile',parameters:{}});assert(!wrong.isError,wrong.content?.[0]?.text);const wrongRepair=decoded(wrong);assert.equal(wrongRepair.reason,'work_context_invalid');assert.equal(wrongRepair.next.tool,'work_begin');
   const requested=await call('work_decide',{...input,action:'request',parameters:{impact:'scope',category:'scope',question:'Choose fixture behavior',options:['A','B']}});assert(!requested.isError,requested.content?.[0]?.text);const requestDecisionResult=decoded(requested);assert(requestDecisionResult.id);
   const resolved=await call('work_decide',{...input,action:'resolve',parameters:{decisionId:requestDecisionResult.id,answer:'A',resolutionCode:'fixture',freshUserReply:true}});assert(!resolved.isError,resolved.content?.[0]?.text);
+  const freshRequested=await call('work_decide',{...input,action:'request',parameters:{category:'scope',question:'Choose fresh fixture behavior',options:['A','B'],requiresFreshUserReply:true}});assert(!freshRequested.isError,freshRequested.content?.[0]?.text);const freshDecision=decoded(freshRequested);assert(freshDecision.id);
+  const sameTurnFresh=decoded(await call('work_decide',{...input,action:'resolve',parameters:{decisionId:freshDecision.id,answer:'A',freshUserReply:true}}));assert.equal(sameTurnFresh.blocked,true);assert.equal(sameTurnFresh.reason,'fresh_user_reply_required');assert.equal(sameTurnFresh.next.awaitUser,true);
+  const nextUserTurn=decoded(await call('work_begin',{...begin}));assert.equal(nextUserTurn.taskId,work.taskId);assert.notEqual(nextUserTurn.workContext.requestId,input.requestId);
+  const freshResolved=await call('work_decide',{...nextUserTurn.workContext,action:'resolve',parameters:{decisionId:freshDecision.id,answer:'A',freshUserReply:true}});assert(!freshResolved.isError,freshResolved.content?.[0]?.text);
+  const inputAfterFresh={...nextUserTurn.workContext};
   const before=(await listRuns(workspace)).filter(r=>r.kind==='supervisor.turn').length;
   assert(!(await call('work_status',{workspace,taskId:work.taskId})).isError);
   assert(!(await call('work_wait',{workspace,taskId:work.taskId,timeoutSeconds:1})).isError);

@@ -116,6 +116,17 @@ export function automaticCheapRollover(task: any, prior: any, runs: any[], curre
   return prior.profile === "cheap" && (!requestedProfile || requestedProfile === "cheap") && prior.taskId === task.id && prior.rolloverAuthority === currentAuthority && automatic.length < 2 && sameSlice.length < 1;
 }
 
+export function facadeValidationRecheckEligibility(validation:any,requestedId?:string|null){
+  if(!validation)return {allowed:false,reason:'missing_validation'};
+  if(requestedId&&validation.id!==requestedId)return {allowed:false,reason:'not_current_validation'};
+  const classification=String(validation.failure?.classification??'');
+  if(validation.recommendedAction!=='stop')return {allowed:false,reason:'validation_not_stop'};
+  if(validation.finalCoverage)return {allowed:false,reason:'final_coverage_present'};
+  if(!['infra','stale_expectation','fixture','unknown'].includes(classification))return {allowed:false,reason:'classification_not_recheckable'};
+  if(Number(validation.repeatedFailureCount??0)>=1)return {allowed:false,reason:'recheck_already_consumed'};
+  return {allowed:true,reason:'bounded_facade_recheck',classification};
+}
+
 export function cheapGovernorValidationRequired(runs:any[],taskId:string){
   const scoped=runs.filter(r=>r.taskId===taskId);
   const at=(r:any)=>Date.parse(String(r?.finishedAt||r?.createdAt||''))||0;
