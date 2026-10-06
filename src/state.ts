@@ -947,7 +947,7 @@ export async function savePremiumProbePack(workspace: string | undefined, input:
   usage?: Record<string, unknown> | null;
   sourcePackId: string;
   plan: Record<string, unknown>;
-  planningMode?: "preimplementation" | "escalation" | "delta";
+  planningMode?: "root" | "group_expand" | "preimplementation" | "escalation" | "delta";
   revisionOfPlanId?: string | null;
   requirementVersion?: number | null;
 }) {
