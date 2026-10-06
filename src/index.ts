@@ -2707,11 +2707,12 @@ ${JSON.stringify(acceptanceCriteria)}`;
         allowWithoutEvidenceReason: z.string().optional().describe("Required only when deliberately validating a precisely known target without a prior scout pack."),
         resolvedRoutingDecisionId: z.string().optional().describe("Resolved user decision with resolutionCode='route_validator' when overriding a scout route that did not recommend validator."),
         routingDecisionId: z.string().optional().describe("Compatibility alias for resolvedRoutingDecisionId."),
+        controlRecheckValidationId: z.string().optional().describe("Facade-only exact prior VALID id for one bounded recheck after an infrastructure/fixture/stale-evidence Validator stop. Does not grant general Validator routing authority."),
         finalValidation: z.boolean().default(false).describe("When true, Validator must cover every current durable task acceptance criterion in FINAL_COVERAGE_JSON. Required before finalize_task for non-documentation work."),
         readRoots: z.array(z.string()).default([]).describe("Optional explicit READ-ONLY supporting files/directories/sibling repos available through context_read."),
       }),
     },
-    lockedWorkerHandler(async ({ workspace, repo, taskId, taskTitle, objectiveKey, instruction, capabilities, acceptanceCriteria, allowWithoutEvidenceReason, resolvedRoutingDecisionId, routingDecisionId, finalValidation, readRoots }) => {
+    lockedWorkerHandler(async ({ workspace, repo, taskId, taskTitle, objectiveKey, instruction, capabilities, acceptanceCriteria, allowWithoutEvidenceReason, resolvedRoutingDecisionId, routingDecisionId, controlRecheckValidationId, finalValidation, readRoots }) => {
       const effectiveRoutingDecisionId = resolvedRoutingDecisionId ?? routingDecisionId;
       const resolvedRepo = resolveRepoPath(repo);
       const validatorProfile = await resolveModelProfile("validator");
@@ -2756,7 +2757,15 @@ ${JSON.stringify(acceptanceCriteria)}`;
       const pendingGitPrepareReview=gitOperations.some(op=>op.kind==="prepare_commit" && !gitOperations.some(commit=>commit.kind==="commit" && commit.data.prepareId===op.id));
       const taskRunsForValidation=await listRuns(workspace);
       const governorRequiresValidation=cheapGovernorValidationRequired(taskRunsForValidation,durableTask.id);
-      const controlRequiresValidation=governorRequiresValidation||validatorRequiredByControlPlane({pendingPlanSliceValidation:planRequiresSliceValidation,finalValidation,pendingGitPrepareReview,activeValidationEnvelope:validationAuthorization.allowed});
+      let facadeRecheckRequiresValidation=false;
+      if(controlRecheckValidationId){
+        if(priorValidation?.id!==controlRecheckValidationId)throw new Error(`VALIDATION_RECHECK_INVALID: requested ${controlRecheckValidationId} is not the current VALID pack`);
+        const classification=String(priorValidation.failure?.classification??'');
+        const safeRecheck=['infra','stale_expectation','fixture','unknown'].includes(classification)&&priorValidation.recommendedAction==='stop'&&!priorValidation.finalCoverage&&Number(priorValidation.repeatedFailureCount??0)<1;
+        if(!safeRecheck)throw new Error(`VALIDATION_RECHECK_INVALID: VALID ${priorValidation.id} is not eligible for a bounded facade recheck (classification=${classification||'none'}, repeats=${Number(priorValidation.repeatedFailureCount??0)})`);
+        facadeRecheckRequiresValidation=true;
+      }
+      const controlRequiresValidation=governorRequiresValidation||facadeRecheckRequiresValidation||validatorRequiredByControlPlane({pendingPlanSliceValidation:planRequiresSliceValidation,finalValidation,pendingGitPrepareReview,activeValidationEnvelope:validationAuthorization.allowed});
       if (validationAuthorization.auth?.enabled && !validationAuthorization.allowed && validationAuthorization.reason === "task_validation_budget_exhausted") {
         throw new Error(`Task-level validation authorization is exhausted (${validationAuthorization.spent.toFixed(2)} / ${validationAuthorization.auth.maxTaskAiCredits.toFixed(2)} AI credits). Ask the user whether to renew/increase the validation authorization before spawning another Validator.`);
       }
