@@ -5,6 +5,7 @@ import { assertWorkTurn, type WorkTurn } from './turns.js';
 import { artifactRead, listArtifacts, saveArtifact } from './artifacts.js';
 import { loadShadow } from './shadow.js';
 import { buildPatchGraph } from './patchgraph.js';
+import { loadPlanHierarchy } from './plan-hierarchy.js';
 export const SUPERVISOR_TOOLS = ['work_begin','work_investigate','work_implement','work_wait','work_validate','work_publish','work_decide','work_git','work_status','work_usage'] as const;
 type Dispatch=(name:string,input:any,extra:any)=>Promise<any>;
 type Register=(name:string,config:any,handler:(input:any,extra:any)=>Promise<any>)=>any;
@@ -76,12 +77,31 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const bound={...input,workspace:boundary.workspace};
     await invoke('ensure_sprint',bound,extra,{title:input.title,goal:input.goal,supervisorClient:input.client});
     const result=await invoke('start_objective',bound,extra,{objectiveKey:input.objectiveKey,title:input.title,goal:input.goal,acceptanceCriteria:input.acceptanceCriteria,constraints:input.constraints});
-    return text({workspace:boundary.workspace,taskId:result.task.id,objectiveKey:result.task.objectiveKey,repo:result.task.repo,created:result.created,requirementVersion:result.task.requirementVersion||1,workContext:{workspace:boundary.workspace,client:input.client,requestId:input.requestId,taskId:result.task.id},next:{investigate:{tool:'work_investigate',required:['instruction'],optional:['mode','parameters'],instruction:'Summarize the current user investigation request in a non-empty string. Never call without instruction.'},implement:{tool:'work_implement',required:['instruction'],optional:['parameters'],instruction:'State the exact implementation slice; reuse current evidence instead of rediscovering it.'},validate:{tool:'work_validate',required:['instruction'],optional:['mode','parameters']},decide:{tool:'work_decide',required:['action','parameters'],actions:{request:'parameters.category + parameters.question are required; options/recommendation/context are optional',resolve:'parameters.decisionId + parameters.answer are required; freshUserReply is true only for an actual new user reply'}}},guidance:'Copy every field from workContext unchanged into mutating work_* calls. Add the fields listed in next.<operation>.required; never probe schemas with intentionally invalid calls.'});
+    return text({workspace:boundary.workspace,taskId:result.task.id,objectiveKey:result.task.objectiveKey,repo:result.task.repo,created:result.created,requirementVersion:result.task.requirementVersion||1,workContext:{workspace:boundary.workspace,client:input.client,requestId:input.requestId,taskId:result.task.id},next:{investigate:{tool:'work_investigate',required:['instruction'],optional:['mode','plannerPhase','targetGroupId','parameters'],instruction:'Summarize the current user investigation request in a non-empty string. For mode=planner the adaptive default creates a root first, then expands one PLANNING group on the next planner call.'},implement:{tool:'work_implement',required:['instruction'],optional:['parameters'],instruction:'State the exact implementation slice; reuse current evidence instead of rediscovering it.'},validate:{tool:'work_validate',required:['instruction'],optional:['mode','parameters']},decide:{tool:'work_decide',required:['action','parameters'],actions:{request:'parameters.category + parameters.question are required; options/recommendation/context are optional',resolve:'parameters.decisionId + parameters.answer are required; freshUserReply is true only for an actual new user reply'}}},guidance:'Copy every field from workContext unchanged into mutating work_* calls. Add the fields listed in next.<operation>.required; never probe schemas with intentionally invalid calls.'});
   });
-  register('work_investigate',{description:'Investigate or plan within the same objective. REQUIRED arguments: workspace/client/requestId/taskId copied unchanged from work_begin.workContext, plus instruction (a non-empty summary of the user\'s current investigation request). Optional: mode=scout|planner and parameters. NEVER call without instruction and never issue an invalid call to discover this schema. Existing Scout/Planner routing and scope checks remain enforced.',inputSchema:z.object({...work,instruction:z.string().min(1),mode:z.enum(['scout','planner']).default('scout'),parameters:z.record(z.string(),z.unknown()).default({})})},async(input,extra)=>{
+  register('work_investigate',{description:'Investigate or plan within the same objective. REQUIRED: workspace/client/requestId/taskId from workContext plus non-empty instruction. mode=scout|planner. For planner, plannerPhase=auto creates a progressive root on first high-coordination planning and expands the next unblocked PLANNING group on later calls; plannerPhase=root|next_group can be explicit, with targetGroupId optional for auto selection. Never probe schemas with invalid calls.',inputSchema:z.object({...work,instruction:z.string().min(1),mode:z.enum(['scout','planner']).default('scout'),plannerPhase:z.enum(['auto','root','next_group']).default('auto'),targetGroupId:z.string().min(1).optional(),parameters:z.record(z.string(),z.unknown()).default({})})},async(input,extra)=>{
     const {task}=await facadeAuthority(input);
     const decisions=(await loadSprint(input.workspace))?.pendingDecisions?.filter(d=>decisionIsCurrent(d,task!)&&d.status==='resolved'&&d.resolutionCode==='route_premium_probe')??[];
-    const parameters={...(input.mode==='planner'?{mode:task!.latestPremiumProbePackId?'delta':decisions.length===1?'escalation':'preimplementation',priorPlanId:task!.latestPremiumProbePackId??undefined,...(decisions.length===1?{resolvedRoutingDecisionId:decisions[0].id}:{})}:{}),...input.parameters,instruction:input.instruction,question:input.instruction,objectiveKey:task!.objectiveKey};
+    let plannerParameters:any={};
+    if(input.mode==='planner'){
+      if(input.plannerPhase==='root')plannerParameters={mode:'root'};
+      else if(input.plannerPhase==='next_group'){
+        if(!task!.latestPremiumProbePackId)throw new Error('PLAN_ROOT_REQUIRED: next_group needs an existing progressive PLAN root.');
+        const hierarchy=await loadPlanHierarchy(input.workspace,input.taskId,task!.latestPremiumProbePackId,task!.requirementVersion||1);
+        const candidate=input.targetGroupId
+          ? hierarchy?.groups.find((group:any)=>group.groupId===input.targetGroupId)
+          : hierarchy?.groups.find((group:any)=>group.status==='PLANNING'&&!(group.blockers??[]).some((b:string)=>b.startsWith('decision:')||b.startsWith('external_evidence:')));
+        if(!candidate)throw new Error('PLAN_GROUP_EXPANSION_TARGET_REQUIRED: no unblocked PLANNING group is available; resolve blockers or provide targetGroupId.');
+        plannerParameters={mode:'group_expand',priorPlanId:task!.latestPremiumProbePackId,targetGroupId:candidate.groupId};
+      }else if(!task!.latestPremiumProbePackId){
+        plannerParameters=decisions.length===1?{mode:'escalation',resolvedRoutingDecisionId:decisions[0].id}:{mode:'root'};
+      }else{
+        const hierarchy=await loadPlanHierarchy(input.workspace,input.taskId,task!.latestPremiumProbePackId,task!.requirementVersion||1);
+        const candidate=hierarchy?.groups.find((group:any)=>group.status==='PLANNING'&&!(group.blockers??[]).some((b:string)=>b.startsWith('decision:')||b.startsWith('external_evidence:')));
+        plannerParameters=candidate?{mode:'group_expand',priorPlanId:task!.latestPremiumProbePackId,targetGroupId:candidate.groupId}:{mode:'delta',priorPlanId:task!.latestPremiumProbePackId};
+      }
+    }
+    const parameters={...plannerParameters,...input.parameters,instruction:input.instruction,question:input.instruction,objectiveKey:task!.objectiveKey};
     let result=await invoke(input.mode==='planner'?'spawn_premium_probe':'spawn_scout',input,extra,parameters);
     if(input.mode==='planner'&&result.plannerState==='YIELD'&&result.canResume===true){
       const checkpointId=result.checkpointId;
