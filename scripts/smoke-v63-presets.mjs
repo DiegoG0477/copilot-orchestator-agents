@@ -55,10 +55,11 @@ test('standard Pro+ uses Opus for all deep roles and excludes Sol from auto-rout
  assert.equal(c.profiles.coding_strong.model,'gpt-5.3-codex');
 });
 
-test('coding_strong degrades to Sonnet when GPT-5.3-Codex is not SDK-visible',()=>{
+test('coding_strong is omitted rather than disguised when GPT-5.3-Codex is not SDK-visible',()=>{
  const c=build('standard_pro',{}, {models:models.filter(m=>m.id!=='gpt-5.3-codex')});
- assert.equal(c.profiles.coding_strong.model,'claude-sonnet-5.5');
+ assert(!('coding_strong' in c.profiles));
  assert.equal(c.discovery.candidateDiagnostics.coding_strong[0].status,'not_returned_by_sdk');
+ assert(c.discovery.warnings.some(w=>w.includes('coding_strong: optional profile unavailable')));
 });
 
 test('agentic stays Grok-first and degrades to Sonnet',()=>{
