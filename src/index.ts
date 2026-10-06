@@ -4070,14 +4070,13 @@ BUDGET
       }
 
       const routeSource = validationPack ? `validation ${validationPack.id}` : scoutEvidence ? `scout evidence ${scoutEvidence.id}` : "no preparatory pack";
-      if(currentUserRequestedImplementation===true && routeAction==="writer" && durableTask.workKind!=="documentation" && resolvedProfileName!=="cheap"){
+      if(currentUserRequestedImplementation===true && routeAction==="writer" && resolvedProfileName!=="cheap"){
         throw new Error(`${routeSource} recommends 'writer', while the current user explicitly requested implementation. Preserve that user authority with a bounded cheap lane first; do not jump to default/deep.`);
       }
       const localStopAllowsPlan = validationPack && routeAction === "stop" && !stopBlocks(validationPack, currentPlan?.id, planSliceKey);
       const groupPlanResolvesScopedDecision = groupSpecificImplementationReady && currentPlanDecision === "user_decision" && routeAction === "user_decision";
       const currentUserOverridesWriter =
         currentUserRequestedImplementation === true &&
-        durableTask.workKind !== "documentation" &&
         resolvedProfileName === "cheap" &&
         routeAction === "writer";
       const needsExplicitRoute =
