@@ -235,6 +235,24 @@ export function materializeLegacyPlanView(planPack: any, hierarchy: any) {
 }
 
 
+function validateProgressiveRootGraph(groups:any[],task:any) {
+  const ids=new Set<string>();
+  for(const group of groups){
+    if(!group.id||!group.goal||ids.has(group.id))throw new Error("PROGRESSIVE_ROOT_INVALID_GROUP");
+    ids.add(group.id);
+    if((group.dependencies??[]).includes(group.id))throw new Error(`PROGRESSIVE_ROOT_SELF_DEPENDENCY:${group.id}`);
+  }
+  for(const group of groups)for(const dependency of group.dependencies??[])if(!ids.has(dependency))throw new Error(`PROGRESSIVE_ROOT_UNKNOWN_DEPENDENCY:${group.id}:${dependency}`);
+  const visiting=new Set<string>(),visited=new Set<string>();
+  const byId=new Map(groups.map(group=>[group.id,group]));
+  const visit=(id:string)=>{if(visited.has(id))return;if(visiting.has(id))throw new Error("PROGRESSIVE_ROOT_CYCLE");visiting.add(id);for(const dep of byId.get(id)?.dependencies??[])visit(dep);visiting.delete(id);visited.add(id);};
+  for(const id of ids)visit(id);
+  const criteria=groups.flatMap(group=>group.criterionIndexes??[]),seenCriteria=new Set<number>();
+  for(const index of criteria){if(seenCriteria.has(index))throw new Error(`PROGRESSIVE_ROOT_DUPLICATE_CRITERION:${index}`);seenCriteria.add(index);}
+  const activeRequirements=(task.requirementItems??[]).filter((item:any)=>item.status==="active").map((item:any)=>String(item.id));
+  if(activeRequirements.length){const assigned=groups.flatMap(group=>group.requirementIds??[]),seen=new Set<string>();for(const id of assigned){if(seen.has(id))throw new Error(`PROGRESSIVE_ROOT_DUPLICATE_REQUIREMENT:${id}`);seen.add(id);}for(const id of activeRequirements)if(!seen.has(id))throw new Error(`PROGRESSIVE_ROOT_MISSING_REQUIREMENT:${id}`);for(const id of seen)if(!activeRequirements.includes(id))throw new Error(`PROGRESSIVE_ROOT_UNKNOWN_REQUIREMENT:${id}`);}
+}
+
 export type ProgressiveGroupExpansion = {
   groupId:string;
   goal:string;
@@ -249,8 +267,8 @@ export async function persistProgressivePlanRoot(workspace:string|undefined,task
     id:String(group.key),goal:String(group.summary),criterionIndexes:(group.criterionIndexes??[]).map(Number),requirementIds:unique(group.requirementIds??[]),
     dependencies:unique(group.dependencies??[]),sliceKeys:[],status:"PLANNING",implementationReady:false,
   }));
-  validateGroupGraph(groups.map((group:any)=>({id:group.id,goal:group.goal,criterionIndexes:group.criterionIndexes,requirementIds:group.requirementIds,sliceKeys:[],dependencies:group.dependencies})));
-  const count=task.acceptanceCriteria?.length||task.requirementItems?.length||0;
+  validateProgressiveRootGraph(groups,task);
+  const count=task.acceptanceCriteria?.length||0;
   const covered=[...new Set(groups.flatMap((group:any)=>group.criterionIndexes))].sort((a:any,b:any)=>a-b);
   if(covered.some((index:any)=>!Number.isInteger(index)||index<1||index>count))throw new Error("PROGRESSIVE_ROOT_INVALID_COVERAGE");
   const remaining=Array.from({length:count},(_,i)=>i+1).filter(index=>!covered.includes(index));
