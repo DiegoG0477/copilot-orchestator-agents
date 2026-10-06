@@ -1197,7 +1197,7 @@ export function buildServer(runtime: { getClient?: () => Promise<CopilotClient>;
   const server = new McpServer(
     { name: "copilot-workers", version: PACKAGE_VERSION },
     {
-      instructions: (runtime.surface ?? process.env.ORCHESTRATOR_API_SURFACE)==="supervisor" ? "Use only the ten work_* tools. Start each user work message with work_begin(client,requestId,repo,objectiveKey,title,goal); copy its returned workContext {workspace,client,requestId,taskId} unchanged into every later mutating work_* call AND provide every field listed by next.<operation>.required. work_investigate/work_implement require non-empty instruction. Never issue invalid/test calls to discover schemas. For work_decide, action=request requires parameters.category+question; action=resolve requires parameters.decisionId+answer. Reuse the same requestId only for retries. Investigate/implement/validate in the same objective. Do not inspect or edit the repository with native tools. Resolve fresh human scope/budget/Git/device decisions with work_decide; never synthesize authorization. work_status/work_wait/work_usage are read-only diagnostics. work_publish publishes only an exactly validated shadow; Git remains separate and exactly authorized. On timeout inspect status, do not duplicate lanes. Requirements and explicit user constraints outrank stale documentation. Read large results by artifact via work_status." : `
+      instructions: (runtime.surface ?? process.env.ORCHESTRATOR_API_SURFACE)==="supervisor" ? "Use only the ten work_* tools. FIRST call for each user work message must be fully populated: work_begin({client,requestId,repo?,objectiveKey,title,goal}); never call work_begin({}) to discover schema. Copy its returned workContext {workspace,client,requestId,taskId} unchanged into every later mutating work_* call AND provide every field listed by next.<operation>.required. work_investigate/work_implement use non-empty instruction. work_investigate top-level mode is scout|planner; auto|delta|full are accepted Scout aliases. A completed Scout in the SAME requestId is reused by default; do not spend a second Scout because a result is truncated or surprising. Use refresh=true+refreshReason only for materially missing/contradictory evidence. If current user explicitly asked implementation and Scout recommends writer, proceed through work_implement (cheap-first); STOP/user_decision remain blocking. Never issue invalid/test calls to discover schemas. For work_decide, action=request requires parameters.category+question; action=resolve requires parameters.decisionId+answer. Reuse the same requestId only for retries. Investigate/implement/validate in the same objective. Do not inspect or edit the repository with native tools. Resolve fresh human scope/budget/Git/device decisions with work_decide; never synthesize authorization. work_status/work_wait/work_usage are read-only diagnostics. work_publish publishes only an exactly validated shadow; Git remains separate and exactly authorized. On timeout inspect status, do not duplicate lanes. Requirements and explicit user constraints outrank stale documentation. Read large results by artifact via work_status." : `
 Technology-agnostic control plane. The supervisor manages sprint memory and delegates implementation to Copilot worker sessions.
 Do not inspect/implement the target repo from the supervisor when a worker can do it.
 STEP 0: classify execution eligibility locally or use execution_mode before project_context. Simple non-repo file operations use begin_supervisor_turn(executionMode="ADHOC_UTILITY",workspaceRoot=explicitRoot) then utility_run/utility_validate. No Git initialization, sprint, Scout or Planner. Explicit user negations are authoritative.
@@ -3893,9 +3893,10 @@ BUDGET
         capabilityMode:z.enum(["auto","manual","off"]).optional(),
         readRoots: z.array(z.string()).default([]).describe("Explicit extra READ-ONLY supporting files/directories/sibling repos. These can be consulted through context_read but never edited by this worker."),
         planSliceKey: z.string().optional().describe("Exact PLAN slice key for a planned cheap implementation. Required when a current PLAN has executable cheap slices, except for a localized Validator FIX_PACK."),
+        currentUserRequestedImplementation: z.boolean().default(false).describe("Facade-only authority hint: the current user message explicitly invoked work_implement. May override a Scout 'writer' recommendation for cheap engineering work, but never STOP/user_decision/PLAN gates."),
       }),
     },
-    lockedWorkerHandler(async ({ workspace, repo, taskId, taskTitle, objectiveKey, task, acceptanceCriteria, profile, model, maxAiCredits, newLaneReason, resolvedRoutingDecisionId, routingDecisionId, routingDecision, escalationContract, allowShell, allowShellReason, plugins, capabilities, capabilityMode, readRoots, planSliceKey }) => {
+    lockedWorkerHandler(async ({ workspace, repo, taskId, taskTitle, objectiveKey, task, acceptanceCriteria, profile, model, maxAiCredits, newLaneReason, resolvedRoutingDecisionId, routingDecisionId, routingDecision, escalationContract, allowShell, allowShellReason, plugins, capabilities, capabilityMode, readRoots, planSliceKey, currentUserRequestedImplementation }) => {
       let durableTask = taskId ? await loadTask(workspace, taskId) : null;
       if (taskId && !durableTask) throw new Error(`Unknown task ${taskId}`);
       const hydratedRepo = repo?.trim() || durableTask?.repo || undefined;
@@ -4069,10 +4070,17 @@ BUDGET
       }
 
       const routeSource = validationPack ? `validation ${validationPack.id}` : scoutEvidence ? `scout evidence ${scoutEvidence.id}` : "no preparatory pack";
+      if(currentUserRequestedImplementation===true && routeAction==="writer" && resolvedProfileName!=="cheap"){
+        throw new Error(`${routeSource} recommends 'writer', while the current user explicitly requested implementation. Preserve that user authority with a bounded cheap lane first; do not jump to default/deep.`);
+      }
       const localStopAllowsPlan = validationPack && routeAction === "stop" && !stopBlocks(validationPack, currentPlan?.id, planSliceKey);
       const groupPlanResolvesScopedDecision = groupSpecificImplementationReady && currentPlanDecision === "user_decision" && routeAction === "user_decision";
+      const currentUserOverridesWriter =
+        currentUserRequestedImplementation === true &&
+        resolvedProfileName === "cheap" &&
+        routeAction === "writer";
       const needsExplicitRoute =
-        !groupPlanResolvesScopedDecision && !localStopAllowsPlan && Boolean(validationPack || scoutEvidence) &&
+        !currentUserOverridesWriter && !groupPlanResolvesScopedDecision && !localStopAllowsPlan && Boolean(validationPack || scoutEvidence) &&
         (routeAction === "writer" || routeAction === "stop" || routeAction === "user_decision" || routeAction === "unknown");
       const expectedImplementationRoute = resolvedProfileName === "cheap"
         ? "route_cheap"

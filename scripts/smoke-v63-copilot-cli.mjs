@@ -75,12 +75,16 @@ test('Copilot CLI configuration merges safely and limits MCP tools to supervisor
   assert.equal(server.env.ORCHESTRATOR_CHEAP_TURN_ABORT_TOOL_CALLS, '60');
   assert.deepEqual(server.tools, ['work_begin', 'work_investigate', 'work_implement', 'work_wait', 'work_validate', 'work_publish', 'work_decide', 'work_git', 'work_status', 'work_usage']);
   const agent = await readFile(path.join(home, 'agents', 'copilot-orchestrator.agent.md'), 'utf8');
-  assert.match(agent, /client="copilot-cli"/);
+  assert.match(agent, /client(?::|=)"copilot-cli"/);
   assert.match(agent, /workContext=\{workspace,client,requestId,taskId\}/);
   assert.match(agent, /all four workContext fields unchanged/);
   assert.match(agent, /SCOUT_DELTA_BUDGET_GUARD/);
   assert.match(agent, /next.*contract/i);
   assert.match(agent, /action="request"/);
+  assert.match(agent, /work_begin\(\{client:"copilot-cli"/);
+  assert.match(agent, /SAME user message/);
+  assert.match(agent, /refresh=true/);
+  assert.match(agent, /Scout says `writer`/);
   assert.match(agent, /copilot-workers\/work_begin/);
 }));
 
