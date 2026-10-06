@@ -30,7 +30,9 @@ const trace = buildSessionTrace([
   { runId:"turn-b", kind:"supervisor.turn", createdAt:"2026-09-30T10:01:00Z", accountQuota:{premiumInteractions:{usedRequests:906,resetDate:"2026-10-01"}} },
 ], 2, "full", false, null);
 assert.equal(trace.found, true);
-assert.equal(trace.formatVersion, 4);
+assert.equal(trace.formatVersion, 5);
+assert.equal(trace.coverage.telemetryScope, "orchestrator-supervisor-workers");
+assert.equal(trace.coverage.supervisorFacadeCalls, 0);
 assert.equal(trace.quotaReconciliation.reconciliationStatus, "stale_counter_or_different_unit");
 assert.equal("unattributedUnits" in trace.quotaReconciliation, false);
 
