@@ -60,6 +60,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
   });
   const work={workspace:z.string().min(1),client:z.string().min(1),requestId:z.string().min(1),taskId:z.string().min(1)};
   const read={workspace:z.string().min(1),taskId:z.string().min(1)};
+  const beginRequired=(field:string)=>z.string().min(1).catch(`__WORK_BEGIN_MISSING_${field}__`).describe(`REQUIRED work_begin string: ${field}`);
   const bounded=async(value:any,input:any)=>{
     if(JSON.stringify(value).length<=3200)return text(value);
     const task=input.taskId?await loadTask(input.workspace,input.taskId):null;
@@ -70,7 +71,10 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const {authority,task}=await facadeAuthority(input);
     return unpack(await dispatch(name,{...parameters,workspace:authority.workspace,taskId:input.taskId,repo:task?.repo??authority.repo,turnToken:authority.turnToken,client:authority.client},extra));
   };
-  register('work_begin',{description:'Start/reuse one objective for this user message. Resolves repository, boundary and durable task. Call once per new message; retry with the same requestId. Returns workContext; copy all of its fields unchanged into later mutating work_* calls. No model.',inputSchema:z.object({client:work.client,requestId:work.requestId,repo:z.string().optional(),objectiveKey:z.string().min(1),title:z.string().min(1),goal:z.string().min(1),acceptanceCriteria:z.array(z.string()).default([]),constraints:z.array(z.string()).default([])})},async(input,extra)=>{
+  register('work_begin',{description:'Start/reuse one objective for this user message. FIRST CALL must include client, requestId, objectiveKey, title and goal; repo is optional. Never use an empty call to discover schema. Defensive parsing returns a structured repair response instead of throwing if a client nevertheless omits required strings. Returns workContext on success. No model.',inputSchema:z.object({client:beginRequired('client'),requestId:beginRequired('requestId'),repo:z.string().optional(),objectiveKey:beginRequired('objectiveKey'),title:beginRequired('title'),goal:beginRequired('goal'),acceptanceCriteria:z.array(z.string()).default([]),constraints:z.array(z.string()).default([])})},async(input,extra)=>{
+    const requiredFields=['client','requestId','objectiveKey','title','goal'] as const;
+    const missing=requiredFields.filter(field=>String(input[field]??'').startsWith('__WORK_BEGIN_MISSING_'));
+    if(missing.length)return text({blocked:true,reason:'work_begin_arguments_required',missing,next:{tool:'work_begin',required:['client','requestId','objectiveKey','title','goal'],optional:['repo','acceptanceCriteria','constraints'],template:{client:'copilot-cli',requestId:'msg-<stable-unique-id>',repo:'<current-repo-if-known>',objectiveKey:'<stable-objective-slug>',title:'<short title>',goal:'<current user requested outcome>'}},guidance:'Retry work_begin once with all missing strings populated. Do not start Scout/implementation and do not create a new requestId for this same user message.'});
     const boundary=unpack(await dispatch('begin_supervisor_turn',{client:input.client,requestId:input.requestId,repoHint:input.repo,label:input.title,detail:'compact'},extra));
     if(!boundary.workspace||!boundary.turnToken) return text({requiresRepoSelection:true,guidance:'Provide the exact repository path to work_begin.'});
     if(boundary.active===false)throw new Error('WORK_MESSAGE_SUPERSEDED: use the current user message requestId');
