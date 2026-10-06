@@ -7,7 +7,7 @@ import { loadShadow } from './shadow.js';
 import { buildPatchGraph } from './patchgraph.js';
 import { loadPlanHierarchy } from './plan-hierarchy.js';
 import { loadModelProfiles } from './models.js';
-import { cheapGovernorValidationRequired } from './intelligence.js';
+import { cheapGovernorValidationRequired, facadeValidationRecheckEligibility } from './intelligence.js';
 export const SUPERVISOR_TOOLS = ['work_begin','work_investigate','work_implement','work_wait','work_validate','work_publish','work_decide','work_git','work_status','work_usage'] as const;
 type Dispatch=(name:string,input:any,extra:any)=>Promise<any>;
 type Register=(name:string,config:any,handler:(input:any,extra:any)=>Promise<any>)=>any;
@@ -61,9 +61,8 @@ export function facadeWorkerOutputRepair(tool:'work_implement'|'work_validate',m
 export function facadeValidationStopTransition(validation:any){
   if(!validation||validation.recommendedAction!=='stop')return null;
   const scope=validation.stopScope??null;
-  const failureClass=String(validation.failure?.classification??'');
-  const safeRecheck=['infra','stale_expectation','fixture','unknown'].includes(failureClass)&&!validation.finalCoverage&&Number(validation.repeatedFailureCount??0)<1;
-  if(safeRecheck)return {blocked:true,reason:'validation_recheck_required',validationPackId:validation.id,next:{tool:'work_validate',instruction:'Re-run bounded validation against the CURRENT staged candidate because the previous Validator stop was caused by validation infrastructure/fixture/stale-evidence conditions, not a product implementation route.',parameters:{controlRecheckValidationId:validation.id}},guidance:'Do not continue implementation or start Scout/Planner. Re-bind Validator once to the current candidate; the internal control plane verifies this exact VALID id and caps repeated rechecks.'};
+  const recheck=facadeValidationRecheckEligibility(validation,validation.id);
+  if(recheck.allowed)return {blocked:true,reason:'validation_recheck_required',validationPackId:validation.id,next:{tool:'work_validate',instruction:'Re-run bounded validation against the CURRENT staged candidate because the previous Validator stop was caused by validation infrastructure/fixture/stale-evidence conditions, not a product implementation route.',parameters:{controlRecheckValidationId:validation.id}},guidance:'Do not continue implementation or start Scout/Planner. Re-bind Validator once to the current candidate; the internal control plane verifies this exact VALID id and caps repeated rechecks.'};
   if(scope?.kind==='stop_repairing_current_slice'&&scope.planId&&scope.sliceKey)return {blocked:true,reason:'validation_slice_complete',validationPackId:validation.id,next:{tool:'work_decide',action:'complete_slice',parameters:{planId:scope.planId,sliceKey:scope.sliceKey,validationPackId:validation.id}},guidance:'Validator closed this PLAN slice. Mark that exact slice complete through the facade, then follow the current PLAN for the next group/slice; do not repair the closed slice again.'};
   if(scope?.kind==='stop_pending_user_decision')return {blocked:true,reason:'validation_user_decision_required',validationPackId:validation.id,next:{tool:'work_status'},guidance:'Validator stopped pending a material user decision. Read current task status/pendingDecisions and present the existing decision to the user; do not create a routing workaround.'};
   if(validation.finalCoverage)return {blocked:true,reason:'validation_ready_to_publish',validationPackId:validation.id,next:{tool:'work_publish'},guidance:'Current FINAL validation already covers the durable contract and recommends stop. Publish/finalize through work_publish; no further implementation is justified.'};
