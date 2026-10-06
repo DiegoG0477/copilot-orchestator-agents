@@ -408,6 +408,7 @@ async function workerSessionTools(
   taskId?: string,
   sessionId?: string,
   requirementVersion?: number,
+  plannerMode?: string,
 ) {
   const realRepo=repo;
   let shadow = taskId&&sessionId ? await loadShadow(workspace,sessionId) : null;
@@ -454,7 +455,7 @@ async function workerSessionTools(
     return ["debug_record","source_edit"].includes(tool.name) ? result : manager.observation(workspace,{taskId,sessionId,requirementVersion},tool.name,result);
   } }, {workspace, taskId, sessionId, requirementVersion,recoverable:true,repo,originalRepo:realRepo});
   const readTools = [makeRepoReadTool(repo), makeArtifactReadTool(workspace, taskId), makeCodeSearchTool(repo,workspace,source,readRoots), ...(taskId ? [makeDebugTool(workspace,taskId),makeCapabilityResourceTool(workspace,taskId,role)] : []), ...(readRoots.length ? [makeContextReadTool(readRoots)] : [])];
-  if(role==="planner"&&taskId&&sessionId)readTools.push(makePlannerCheckpointTool(workspace,taskId,sessionId,requirementVersion||1) as any);
+  if(role==="planner"&&taskId&&sessionId)readTools.push(makePlannerCheckpointTool(workspace,taskId,sessionId,requirementVersion||1,plannerMode==="root") as any);
   const boundedReadTools = readTools.map(guarded);
   const readNames = [...(role==="planner"?["planner_checkpoint"]:[]),"repo_read", "artifact_read", "code_search", ...(taskId ? ["debug_record","capability_resource"] : []), ...(readRoots.length ? ["context_read"] : [])];
   const hooks = workerSafetyHooks(repo, source);
@@ -3406,7 +3407,7 @@ COST TARGET: ${writerTargetAiCredits}; SDK cap: ${resolvedMaxAiCredits}.`;
       const createdAt = new Date().toISOString();
 
       const copilot = await getClient();
-      const capability = await workerSessionTools("planner", resolvedRepo, [], [], false, attachedReadRoots, workspace, durableTask.id, sessionId, durableTask.requirementVersion || 1);
+      const capability = await workerSessionTools("planner", resolvedRepo, [], [], false, attachedReadRoots, workspace, durableTask.id, sessionId, durableTask.requirementVersion || 1, mode);
       const session = await copilot.createSession({
         sessionId,
         model: profile.model,
