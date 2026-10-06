@@ -653,7 +653,7 @@ copilot-orchestrator doctor
 
 The installer does not need your model IDs hard-coded. It asks the Copilot SDK for the model IDs actually exposed to your account.
 
-For GitHub Copilot CLI, use `copilot-cli-orchestrator` or run `copilot --agent copilot-orchestrator` from the target repository. The installer merges the `copilot-workers` server into `~/.copilot/mcp-config.json` and installs a user-level agent restricted to the ten `work_*` tools. The CLI must trust the active repository; project-level MCP configuration can override the user-level server. See [integrations/copilot-cli/SKILL.md](integrations/copilot-cli/SKILL.md).
+For GitHub Copilot CLI, use `copilot-cli-orchestrator` or run `copilot --agent copilot-orchestrator` from the target repository. Supported CLI contract is **>= 1.0.92**. The installer uses `COPILOT_HOME` when set (otherwise `~/.copilot`), installs a user-level agent restricted to the ten `work_*` tools, and fails closed when version/authentication cannot be verified or a project-level `.mcp.json` / `.github/mcp.json` shadows `copilot-workers` incompatibly. `copilot mcp get copilot-workers --json` can inspect the effective server. A real authenticated end-to-end fixture is available with `ORCHESTRATOR_LIVE_COPILOT_E2E=1 npm run smoke:v63:copilot-cli:live`; it is intentionally excluded from default CI because it performs real model calls. See [integrations/copilot-cli/SKILL.md](integrations/copilot-cli/SKILL.md).
 
 ## Model profiles
 
@@ -683,9 +683,11 @@ Each session starts with a 30-credit safety cap. This is a ceiling, not a fixed 
 
 ## Hierarchical planner artifacts
 
-Current successful plans persist a `PLAN_ROOT` and one `PLAN_GROUP` artifact per group. The existing `PLAN-*` object remains the compatibility view; before a planned cheap slice starts, the runtime requires its group to be READY and its group dependencies to have validated completion. Legacy plans are materialized as a single compatibility group.
+Current plans persist a stable `PLAN_ROOT` and one append-only `PLAN_GROUP` lineage per group. Legacy plans are still materialized as a compatibility group. Under the adaptive planner, high-coordination work starts with `decision=progressive_root`: the Planner emits only the complete group DAG, blockers, coverage and fixed non-executable placeholder slice keys. Those groups remain `PLANNING` rather than pretending implementation detail is known.
 
-This is the artifact and execution-gate layer, not the full progressive-planning design: the planner still creates the current detailed slices in one probe. Separate root-only planning, on-demand group expansion, checkpoint-to-group promotion, concurrent planner/implementation pipelining, and production ROI measurements remain unimplemented/unverified.
+A later `group_expand` planner call expands exactly one unblocked group. It must preserve the hierarchy and every non-target group, fill only that group's fixed placeholder slices with paths/symbols/invariants/criteria, and make that group `READY`. Expansion writes new `PLAN_GROUP`/`PLAN_ROOT` revisions under the **same PLAN id**, so a group already being implemented does not become stale when another group is planned. Group dependencies gate implementation/validated completion, not advance planning; the Planner lane has a separate serialization key so independent future groups are concurrency-capable when the supervisor issues parallel calls. Durable checkpoint group keys are promoted into PLAN_GROUP lineage when retained by the root plan.
+
+`orch-trace` now reports `progressiveRootRuns`, `groupExpansionRuns`, `groupExpansionAiCredits`, `timeToFirstReadyGroupMs`, `plannerCreditsUntilFirstReadyGroup`, `plannerImplementationOverlapMs` and `pipeliningObserved`. These fields make production ROI measurable; the repository does not invent production values when no real run has observed them.
 
 ## Antigravity
 
