@@ -1179,6 +1179,12 @@ function lockedWorkerHandler<T extends Record<string, any>>(handler: (input: T) 
     return serialized(`worker-tool:${resolveWorkspace(input.workspace)}:${key}`, async () => { if (currentWorkTurn()) await assertWorkTurn(currentWorkTurn()!); return handler(input); });
   };
 }
+function lockedPlannerHandler<T extends Record<string, any>>(handler:(input:T)=>Promise<any>){
+  return async(input:T)=>{
+    const key=input.taskId||input.objectiveKey||input.repo||"new-objective";
+    return serialized(`planner-tool:${resolveWorkspace(input.workspace)}:${key}`,async()=>{if(currentWorkTurn())await assertWorkTurn(currentWorkTurn()!);return handler(input);});
+  };
+}
 
 const workflowConstraintsSchema=z.object({repoRequired:z.boolean().optional(),buildRequired:z.boolean().optional(),testsRequired:z.boolean().optional(),commitRequired:z.boolean().optional(),networkRequired:z.boolean().optional()});
 const deferralAuthoritySchema=z.discriminatedUnion("type",[z.object({type:z.literal("USER_DECISION"),decisionId:z.string()}),z.object({type:z.literal("EXTERNAL_BLOCKER"),evidenceId:z.string()}),z.object({type:z.literal("TASK_SPLIT"),successorTaskId:z.string()})]);
@@ -3290,7 +3296,7 @@ COST TARGET: ${writerTargetAiCredits}; SDK cap: ${resolvedMaxAiCredits}.`;
         readRoots: z.array(z.string()).default([]),
       }),
     },
-    lockedWorkerHandler(async ({ workspace, repo, taskId, objectiveKey, instruction, mode, targetGroupId, resolvedRoutingDecisionId, routingDecisionId, priorPlanId, readRoots }) => {
+    lockedPlannerHandler(async ({ workspace, repo, taskId, objectiveKey, instruction, mode, targetGroupId, resolvedRoutingDecisionId, routingDecisionId, priorPlanId, readRoots }) => {
       const effectiveRoutingDecisionId = resolvedRoutingDecisionId ?? routingDecisionId;
       const resolvedRepo = resolveRepoPath(repo);
       const durableTask = await loadTask(workspace, taskId);
@@ -3337,6 +3343,7 @@ COST TARGET: ${writerTargetAiCredits}; SDK cap: ${resolvedMaxAiCredits}.`;
         priorPlan=await loadPremiumProbePack(workspace,priorPlanId);
         if(!priorPlan||priorPlan.taskId!==taskId)throw new Error(`Prior plan ${priorPlanId} is missing or belongs to another task.`);
         const hierarchy=await loadPlanHierarchy(workspace,taskId,priorPlan.id,durableTask.requirementVersion||1);
+        if(hierarchy)priorPlan={...priorPlan,plan:materializeLegacyPlanView(priorPlan,hierarchy)};
         const group=hierarchy?.groups.find((item:any)=>item.groupId===targetGroupId);
         if(!group)throw new Error(`PLAN_GROUP_UNKNOWN:${targetGroupId}`);
         if(group.status==="READY"&&group.implementationReady===true)return textResult({reused:true,premiumProbePackId:priorPlan.id,planningMode:mode,targetGroupId,planHierarchy:{rootArtifactId:hierarchy!.rootArtifactId,groups:hierarchy!.groups.map((item:any)=>({id:item.groupId,status:item.status}))},guidance:"Target group is already READY; implement it instead of paying the planner again."});
@@ -3547,30 +3554,30 @@ BUDGET
           if(!target||!target.sliceKeys.length)throw new Error(`GROUP_EXPANSION_TARGET_MISSING:${targetGroupId}`);
           const targetSlices=plan.slices.filter(slice=>target.sliceKeys.includes(slice.key));
           if(targetSlices.length!==target.sliceKeys.length||targetSlices.some(slice=>!slice.allowedPaths.length||!slice.targetSymbols.length||!slice.doNotChange.length||!slice.acceptanceCriteria.length))throw new Error(`GROUP_EXPANSION_NOT_EXECUTABLE:${targetGroupId}`);
+          if(JSON.stringify(plan.hierarchy)!==JSON.stringify(priorPlan.plan.hierarchy))throw new Error("GROUP_EXPANSION_HIERARCHY_SCOPE_VIOLATION: group DAG and fixed placeholder slice keys must remain stable.");
           const priorGroups=new Map(priorPlan.plan.hierarchy.groups.map((group:any)=>[group.id,group]));
-          const nextGroups=new Map(plan.hierarchy.groups.map((group:any)=>[group.id,group]));
           for(const [id,priorGroup] of priorGroups){
             if(id===targetGroupId)continue;
-            const nextGroup=nextGroups.get(id);
-            if(JSON.stringify(nextGroup)!==JSON.stringify(priorGroup))throw new Error(`GROUP_EXPANSION_SCOPE_VIOLATION:${id}`);
             const priorSlices=(priorPlan.plan.slices??[]).filter((slice:any)=>(priorGroup as any).sliceKeys.includes(slice.key));
-            const nextSlices=plan.slices.filter((slice:any)=>(nextGroup as any).sliceKeys.includes(slice.key));
+            const nextSlices=plan.slices.filter((slice:any)=>(priorGroup as any).sliceKeys.includes(slice.key));
             if(JSON.stringify(nextSlices)!==JSON.stringify(priorSlices))throw new Error(`GROUP_EXPANSION_SLICE_SCOPE_VIOLATION:${id}`);
           }
         }
 
-        const saved = await savePremiumProbePack(workspace, {
-          taskId,
-          sessionId,
-          model: profile.model,
-          content: String(response?.data?.content || ""),
-          usage: compactTelemetry(telemetry),
-          sourcePackId: sourcePack.id,
-          plan: plan as unknown as Record<string, unknown>,
-          planningMode: mode,
-          revisionOfPlanId: plan.revisionOfPlanId,
-          requirementVersion: durableTask.requirementVersion || 1,
-        });
+        const saved = mode==="group_expand"
+          ? {...priorPlan,sessionId,model:profile.model,content:String(response?.data?.content||""),usage:compactTelemetry(telemetry),plan:plan as unknown as Record<string,unknown>,planningMode:mode,revisionOfPlanId:plan.revisionOfPlanId,requirementVersion:durableTask.requirementVersion||1}
+          : await savePremiumProbePack(workspace, {
+              taskId,
+              sessionId,
+              model: profile.model,
+              content: String(response?.data?.content || ""),
+              usage: compactTelemetry(telemetry),
+              sourcePackId: sourcePack.id,
+              plan: plan as unknown as Record<string, unknown>,
+              planningMode: mode,
+              revisionOfPlanId: plan.revisionOfPlanId,
+              requirementVersion: durableTask.requirementVersion || 1,
+            });
         const planHierarchy = await persistPlanHierarchy(workspace, durableTask, saved);
         if(mode==="root"&&planHierarchy.groups.some(group=>group.status==="READY"))throw new Error("PROGRESSIVE_ROOT_PREMATURE_READY: root-only planning must leave groups PLANNING/BLOCKED until expanded.");
         if(mode==="group_expand"){
@@ -4003,10 +4010,10 @@ BUDGET
         )
       );
       const currentPlan = planIsCurrent ? premiumProbePack : null;
-      const currentPlanDecision = String(currentPlan?.plan?.decision || "");
+      let currentPlanDecision = String(currentPlan?.plan?.decision || "");
       const currentPlanOpenDecisions = Array.isArray(currentPlan?.plan?.openDecisions) ? currentPlan.plan.openDecisions : [];
       const currentPlanExternalEvidence = Array.isArray(currentPlan?.plan?.externalEvidence) ? currentPlan.plan.externalEvidence : [];
-      const currentPlanSlices = Array.isArray(currentPlan?.plan?.slices) ? currentPlan.plan.slices : [];
+      let currentPlanSlices = Array.isArray(currentPlan?.plan?.slices) ? currentPlan.plan.slices : [];
       const completedSliceKeys = currentPlan ? completedPlanSliceKeys(durableTask, currentPlan.id) : new Set<string>();
       let currentPlanHierarchy = currentPlan
         ? await loadPlanHierarchy(workspace, durableTask.id, currentPlan.id, durableTask.requirementVersion || 1)
@@ -4016,6 +4023,10 @@ BUDGET
       }
       if (currentPlan?.hierarchySchemaVersion === 1 && !currentPlanHierarchy) {
         throw new Error(`PLAN_HIERARCHY_MISSING:${currentPlan.id}; do not implement until its current PLAN_ROOT/PLAN_GROUP artifacts are restored.`);
+      }
+      if(currentPlanHierarchy&&currentPlan){
+        currentPlanSlices=materializeLegacyPlanView(currentPlan,currentPlanHierarchy)?.slices??currentPlanSlices;
+        if(currentPlanDecision==="progressive_root"&&currentPlanHierarchy.groups.some((group:any)=>group.status==="READY"&&group.implementationReady===true))currentPlanDecision="cheap_slices";
       }
       const assignedPlanGroup = planSliceKey && currentPlanHierarchy
         ? currentPlanHierarchy.groups.find((group: any) => group.sliceKeys.includes(planSliceKey))
