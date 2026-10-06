@@ -9,18 +9,27 @@ import { MODEL_PRESETS, choosePreset, normalizePreset } from './model-presets.mj
 export async function selectModelPreset({requested,previous='current',interactive=false,question,log=()=>{}}={}) {
   const fixed=choosePreset({requested,previous,interactive});if(fixed)return fixed;
   log('Baraja de modelos (independiente de tu suscripción; no garantiza ahorro):');
-  log('  1) Legacy / cheap: Gemini Flash + Luna + Sonnet 5.5 + Terra');
-  log('  2) Nueva: MAI + recuperación Gemini + roles especializados Pro/Pro+');
-  log(`  Enter) Conservar: ${MODEL_PRESETS[previous]?.label??'baraja v1.7.1 actual'}`);
+  log('  1) Legacy: baraja histórica estable');
+  log('  2) Estándar: Gemini cheap + MAI mechanical + Haiku structured + Grok agentic + Sonnet/Opus');
+  log('  3) Cheap: baraja anterior Nueva — MAI cheap + recovery Gemini/Haiku + premium Sonnet');
+  log(`  Enter) Conservar: ${MODEL_PRESETS[normalizePreset(previous)]?.label??'baraja instalada actual'}`);
+  let family;
   while(true){
-    const answer=(await question('Selecciona [1/2/Enter]: ')).trim();
+    const answer=(await question('Selecciona [1/2/3/Enter]: ')).trim();
     if(!answer)return normalizePreset(previous);
     if(answer==='1')return 'legacy';
-    if(answer==='2')break;
+    if(answer==='2'){family='standard';break;}
+    if(answer==='3'){family='cheap';break;}
     log('Opción inválida.');
   }
-  log('Variante nueva: 1) Pro — deep Sonnet 5.5; 2) Pro+ — deep coding Sol, arquitectura Opus.');
-  while(true){const answer=(await question('Selecciona [1/2]: ')).trim();if(answer==='1')return 'pro';if(answer==='2')return 'pro_plus';log('Elige 1 o 2. No se infiere la suscripción.');}
+  if(family==='standard')log('Variante Estándar: 1) Pro — deep Sonnet 5.5; 2) Pro+ — deep Opus 5.5 (sin Sol en auto-route).');
+  else log('Variante Cheap: 1) Pro — MAI cheap + Sonnet deep; 2) Pro+ — Sol deep coding + Opus arquitectura (comportamiento anterior).');
+  while(true){
+    const answer=(await question('Selecciona [1/2]: ')).trim();
+    if(answer==='1')return family==='standard'?'standard_pro':'cheap_pro';
+    if(answer==='2')return family==='standard'?'standard_pro_plus':'cheap_pro_plus';
+    log('Elige 1 o 2. No se infiere la suscripción.');
+  }
 }
 export async function readSelection(configPath) {
   for(const p of [configPath+'.selection.json',configPath]) {
