@@ -100,6 +100,25 @@ test('Copilot CLI configuration merges safely and limits MCP tools to supervisor
   assert.match(agent, /copilot-workers\/work_begin/);
 }));
 
+test('all supervisor client instructions treat requestId as server-owned', async()=>{
+ const files=[
+  'integrations/copilot-cli/copilot-orchestrator.agent.md',
+  'integrations/copilot-cli/SKILL.md',
+  'integrations/codex/SKILL.md',
+  'integrations/codex/usage/SKILL.md',
+  'integrations/codex/trace/SKILL.md',
+  'integrations/antigravity/SKILL.md',
+  'integrations/antigravity/usage/SKILL.md',
+  'integrations/antigravity/trace/SKILL.md',
+  'integrations/antigravity/agent.md',
+ ];
+ for(const file of files){
+  const text=await readFile(path.join(root,file),'utf8');
+  assert.doesNotMatch(text,/work_begin\(client, requestId,/,`${file} must not require a fabricated requestId`);
+  assert.match(text,/requestId|request ID/i,`${file} should explain server-issued request authority`);
+ }
+});
+
 test('Invalid Copilot CLI config is left untouched', () => fixture(async dir => {
   const home = path.join(dir, '.copilot');
   const configPath = path.join(home, 'mcp-config.json');
