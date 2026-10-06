@@ -255,6 +255,11 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const candidate=(await listArtifacts(input.workspace,'SHADOW_PATCH',input.taskId)).filter(a=>a.metadata.requirementVersion===(task!.requirementVersion||1)).at(-1);
     if(!candidate)throw new Error('WORK_CANDIDATE_REQUIRED: no current shadow candidate');
     const published=(await listArtifacts(input.workspace,'SHADOW_PUBLICATION',input.taskId)).find(a=>a.payload.candidateId===candidate.artifactId);
+    const finalValidation=await latestCurrentPackForTask(input.workspace,'VALID',task!);
+    const finalValidationReady=Boolean(finalValidation&&finalValidation.recommendedAction==='stop'&&finalValidation.finalCoverage&&finalValidation.requirementVersion===(task!.requirementVersion||1));
+    if(!published&&!finalValidationReady){
+      return bounded({blocked:true,reason:'final_validation_required',taskId:input.taskId,next:{tool:'work_validate',instruction:'Run FINAL validation for the current candidate with complete acceptance/requirement coverage before publication.',parameters:{finalValidation:true}},guidance:'work_publish requires a current FINAL_VALIDATION_PACK before changing the real repository. Do not claim implementation complete yet.'},input);
+    }
     if(published){
       try{
         const finalization=await invoke('finalize_task',input,extra,{summary:'Already published; finalized through work_publish.'});
