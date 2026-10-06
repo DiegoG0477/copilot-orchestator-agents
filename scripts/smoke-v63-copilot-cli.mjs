@@ -36,10 +36,12 @@ test('Copilot CLI runtime contract pins a minimum version and detects project MC
   assert.equal(assertSupportedCopilotVersion('GitHub Copilot CLI v1.0.92.'),'1.0.92');
   assert.equal(assertSupportedCopilotVersion('copilot version 1.2.0'),'1.2.0');
   assert.throws(()=>assertSupportedCopilotVersion('1.0.91'),/UNSUPPORTED/);
-  const expected={command:path.join(dir,'copilot-workers-mcp'),tools:['work_begin','work_status']};
+  const expected={command:path.join(dir,'copilot-workers-mcp'),tools:['work_begin','work_status'],disableToolCache:true};
   await writeFile(path.join(dir,'.mcp.json'),JSON.stringify({mcpServers:{'copilot-workers':{type:'local',command:'/tmp/other',tools:['work_begin']}}}));
   const conflict=projectMcpOverrideStatus(dir,expected);assert.equal(conflict.found,true);assert.equal(conflict.compatible,false);
   await writeFile(path.join(dir,'.mcp.json'),JSON.stringify({mcpServers:{'copilot-workers':{type:'local',command:expected.command,env:{ORCHESTRATOR_API_SURFACE:'supervisor'},tools:expected.tools}}}));
+  assert.equal(projectMcpOverrideStatus(dir,expected).compatible,false);
+  await writeFile(path.join(dir,'.mcp.json'),JSON.stringify({mcpServers:{'copilot-workers':{type:'local',command:expected.command,env:{ORCHESTRATOR_API_SURFACE:'supervisor'},tools:expected.tools,disableToolCache:true}}}));
   assert.equal(projectMcpOverrideStatus(dir,expected).compatible,true);
   assert.equal(authPreflight({env:{COPILOT_GITHUB_TOKEN:'redacted-fixture'},home:path.join(dir,'home')}).source,'env:COPILOT_GITHUB_TOKEN');
 }));
