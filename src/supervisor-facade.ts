@@ -269,7 +269,13 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     return bounded(await invoke(decisions[input.action as keyof typeof decisions],input,extra,parsed.data),input);
   });
   const git={branch:'git_create_branch',prepare:'git_prepare_commit',commit:'git_commit_scoped',tag:'git_tag_annotated',push:'git_push_scoped',pull_request:'git_create_pull_request',receipt:'git_release_receipt',bundle:'authorization_bundle',confirm:'confirm_authorization_bundle'} as const;
-  register('work_git',{description:'Run exactly authorized deterministic Git operations. Retains existing fresh-user, expected-HEAD, scoped-path and bundle constraints; never force pushes. Missing action is repaired by the facade instead of transport validation.',inputSchema:z.object({...work,action:z.enum(Object.keys(git) as [keyof typeof git,...(keyof typeof git)[]]).catch('__WORK_ARGUMENT_MISSING_action__' as any),parameters:z.record(z.string(),z.unknown()).default({})})},async(input,extra)=>bounded(await invoke(git[input.action as keyof typeof git],input,extra,input.parameters),input));
+  register('work_git',{description:'Run exactly authorized deterministic Git operations. Retains existing fresh-user, expected-HEAD, scoped-path and bundle constraints; never force pushes. Missing/invalid operation parameters are repaired by the facade instead of surfacing raw internal schema errors.',inputSchema:z.object({...work,action:z.enum(Object.keys(git) as [keyof typeof git,...(keyof typeof git)[]]).catch('__WORK_ARGUMENT_MISSING_action__' as any),parameters:z.record(z.string(),z.unknown()).default({})})},async(input,extra)=>{
+    try{return bounded(await invoke(git[input.action as keyof typeof git],input,extra,input.parameters),input);}
+    catch(error){
+      if(facadeFailureClass(error)==='contract')return text({blocked:true,reason:'work_arguments_required',tool:'work_git',action:input.action,message:String((error as any)?.message??error).slice(0,1200),next:{tool:'work_git',action:input.action},guidance:'Retry the same work_git action with its exact deterministic Git bounds. Do not switch actions or probe internal Git tools.'});
+      throw error;
+    }
+  });
   register('work_status',{description:'Read task/worker/decision state or a bounded task artifact. Diagnostics never create a turn or model session. Returns an explicit facade next action for live vs stale implementation workers.',inputSchema:z.object({...read,artifactId:z.string().optional(),offset:z.number().int().min(0).default(0),limit:z.number().int().min(1).max(2500).default(2000)})},async(input,extra)=>{
     const task=await loadTask(input.workspace,input.taskId);if(!task)throw new Error('Unknown task');
     if(input.artifactId)return text(await artifactRead(input.workspace,input.artifactId,{taskId:input.taskId,offset:input.offset,limit:input.limit}));
@@ -282,8 +288,12 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
         : null;
     return bounded({taskId:task.id,status:task.status,requirementVersion:task.requirementVersion||1,pendingDecisions,worker,next,guidance:worker?.staleRunning===true?'Call work_implement to recover the same implementation lane. Do not call internal continue_worker/test tools.':worker?.worker?.status==='running'?'Use work_wait/work_status while the current MCP instance owns the running worker.':null},input);
   });
-  register('work_usage',{description:'Read usage or traces without creating boundaries, workers or paid calls. For task/trace usage copy workspace from workContext; task usage also needs taskId. Missing context returns a structured work_begin repair instead of a transport validation error.',inputSchema:z.object({workspace:contextRequired('workspace'),taskId:z.string().min(1).optional(),kind:z.enum(['task','global','trace']).default('task'),parameters:z.record(z.string(),z.unknown()).default({})})},async(input,extra)=>{
+  register('work_usage',{description:'Read usage or traces without creating boundaries, workers or paid calls. For task/trace usage copy workspace from workContext; task usage also needs taskId. Missing/invalid context or report parameters return structured repair instead of transport/internal schema errors.',inputSchema:z.object({workspace:contextRequired('workspace'),taskId:z.string().min(1).optional(),kind:z.enum(['task','global','trace']).default('task'),parameters:z.record(z.string(),z.unknown()).default({})})},async(input,extra)=>{
     if(input.kind==='task'&&!input.taskId)return text({blocked:true,reason:'work_context_required',tool:'work_usage',missing:['taskId'],next:{tool:'work_begin'},guidance:'Task usage requires the taskId returned by work_begin. Do not guess it.'});
-    return bounded(unpack(await dispatch(input.kind==='trace'?'session_trace':input.kind==='global'?'global_usage':'task_usage',{...input.parameters,workspace:input.workspace,taskId:input.taskId},extra)),input);
+    try{return bounded(unpack(await dispatch(input.kind==='trace'?'session_trace':input.kind==='global'?'global_usage':'task_usage',{...input.parameters,workspace:input.workspace,taskId:input.taskId},extra)),input);}
+    catch(error){
+      if(facadeFailureClass(error)==='contract')return text({blocked:true,reason:'work_arguments_required',tool:'work_usage',kind:input.kind,message:String((error as any)?.message??error).slice(0,1200),next:{tool:'work_usage',kind:input.kind},guidance:'Retry the same usage query with valid report parameters; do not create a work boundary or probe internal usage tools.'});
+      throw error;
+    }
   });
 }
