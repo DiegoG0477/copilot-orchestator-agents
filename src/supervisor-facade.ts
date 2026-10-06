@@ -73,8 +73,9 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       return text(payload);
     };
     const missingContext=Object.entries(input??{}).filter(([,value])=>typeof value==='string'&&value.startsWith(missingContextPrefix)).map(([key])=>key);
+    if(name==='work_status'&&!input?.artifactId&&!input?.taskId&&!missingContext.includes('taskId'))missingContext.push('taskId');
     if(missingContext.length){
-      return persistRepair({blocked:true,reason:'work_context_required',tool:name,missing:missingContext,next:{tool:'work_begin'},guidance:'This call has no valid workContext yet. Call work_begin once for the current user request, then copy the server-issued workspace/client/requestId/taskId unchanged. Do not probe work_status/work_usage/work_wait before work_begin succeeds.'});
+      return persistRepair({blocked:true,reason:'work_context_required',tool:name,missing:missingContext,next:{tool:'work_begin'},guidance:'This call has no valid workContext yet. Call work_begin once for the current user request, then copy the server-issued workspace/client/requestId/taskId unchanged. For a taskless global/trace SUPERVISOR_RESULT, work_status needs only workspace+artifactId. Do not probe internal tools.'});
     }
     const missingArguments=Object.entries(input??{}).filter(([,value])=>typeof value==='string'&&value.startsWith('__WORK_ARGUMENT_MISSING_')).map(([key])=>key);
     if(missingArguments.length){
