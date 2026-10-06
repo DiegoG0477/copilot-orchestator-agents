@@ -776,6 +776,7 @@ export async function saveEvidencePack(workspace: string | undefined, input: {
   content: string;
   usage?: Record<string, unknown> | null;
   recommendedAction?: "stop" | "writer" | "validator" | "default" | "deep" | "user_decision" | "unknown";
+  implementationProfile?: "mechanical" | "cheap" | "agentic" | "default" | "deep" | "unknown";
   coordinationRisk?: Record<string, unknown> | null;
   decisionFallback?: Record<string, unknown> | null;
 }) {
@@ -807,6 +808,7 @@ export async function saveEvidencePack(workspace: string | undefined, input: {
     content: input.content,
     usage: input.usage ?? null,
     recommendedAction: input.recommendedAction || "unknown",
+    implementationProfile: input.implementationProfile || "unknown",
     coordinationRisk: input.coordinationRisk ?? null,
     decisionFallback: input.decisionFallback ?? null,
     claims: parseEvidenceClaims(input.content),
