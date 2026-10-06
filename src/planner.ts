@@ -81,7 +81,7 @@ export function makePlannerCheckpointTool(workspace:string|undefined,taskId:stri
     handler:async(raw)=>{
       const input=checkpointSchema.parse(raw);
       const task=await loadTask(workspace,taskId);if(!task||task.requirementVersion!==requirementVersion)throw new Error('PLANNER_CHECKPOINT_STALE');
-      const count=task.acceptanceCriteria.length||task.requirementItems?.length||0;
+      const count=task.acceptanceCriteria.length;
       if(new Set(input.groups.map(g=>g.key)).size!==input.groups.length||input.groups.some(g=>g.criterionIndexes.some(i=>i>count)))throw new Error('PLANNER_CHECKPOINT_INVALID_COVERAGE');
       const prior=(await listArtifacts(workspace,'PLAN_CHECKPOINT',taskId)).filter(a=>a.metadata.requirementVersion===requirementVersion).at(-1);
       const groups=[...new Map([...(prior?.payload.groups??[]),...input.groups].map((g:any)=>[g.key,g])).values()];
