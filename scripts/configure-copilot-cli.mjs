@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { inspectCopilotBinary, projectMcpOverrides, credentialHints, COPILOT_CLI_MIN_VERSION, COPILOT_CLI_TESTED_VERSION } from './copilot-cli-contract.mjs';
 
 const scriptRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const home = path.resolve(process.env.ORCHESTRATOR_COPILOT_HOME || path.join(os.homedir(), '.copilot'));
@@ -76,6 +77,16 @@ async function atomicWrite(file, content) {
 
 try {
   if (!path.isAbsolute(mcpCommand)) throw new Error('Copilot MCP command must be absolute');
+  const runtime=inspectCopilotBinary(process.env.ORCHESTRATOR_COPILOT_BIN||'copilot');
+  if(!runtime.installed)throw new Error(`GitHub Copilot CLI is required; install @github/copilot >= ${COPILOT_CLI_MIN_VERSION}. ${runtime.error||''}`);
+  if(!runtime.ok)throw new Error(`Unsupported GitHub Copilot CLI ${runtime.version||'unknown'}; this integration requires >= ${COPILOT_CLI_MIN_VERSION} (tested stable ${COPILOT_CLI_TESTED_VERSION}).`);
+  if(runtime.futureMajor)console.warn(`WARN: Copilot CLI ${runtime.version} is newer than the tested major version; verify with the live E2E smoke before relying on it.`);
+  const overrides=projectMcpOverrides(process.env.ORCHESTRATOR_COPILOT_REPO||process.cwd());
+  const invalidOverride=overrides.find(item=>item.invalid);
+  if(invalidOverride)throw new Error(`Invalid project MCP config ${invalidOverride.path}: ${invalidOverride.error}`);
+  if(overrides.length && process.env.ORCHESTRATOR_ALLOW_PROJECT_MCP_OVERRIDE!=='1')throw new Error(`Project MCP config overrides user-level copilot-workers: ${overrides.map(item=>item.path).join(', ')}. Remove/rename the conflicting server or set ORCHESTRATOR_ALLOW_PROJECT_MCP_OVERRIDE=1 only after verifying it is equivalent.`);
+  const auth=credentialHints(process.env,os.homedir());
+  if(!auth.credentialHintPresent)console.warn('WARN: no Copilot authentication hint detected (token env, ~/.copilot/config.json, or gh auth). Configuration will be written, but run doctor/live E2E before use.');
   const config = await readConfig();
   const mcpServers = config.mcpServers ?? {};
   if (!mcpServers || typeof mcpServers !== 'object' || Array.isArray(mcpServers)) {
@@ -99,7 +110,7 @@ try {
   const agent = await readFile(agentSource, 'utf8');
   await atomicWrite(configPath, `${JSON.stringify(config, null, 2)}\n`);
   await atomicWrite(agentPath, agent);
-  console.log(`Configured Copilot CLI MCP and supervisor agent in ${home}`);
+  console.log(`Configured Copilot CLI MCP and supervisor agent in ${home} (CLI ${runtime.version}; contract >=${COPILOT_CLI_MIN_VERSION}; tested ${COPILOT_CLI_TESTED_VERSION})`);
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;
