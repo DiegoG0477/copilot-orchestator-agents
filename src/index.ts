@@ -2120,6 +2120,11 @@ When the user changes to a materially different technical objective (for example
       const allKeys = new Set<string>((plan.plan?.slices || []).map((item: any) => String(item.key)));
       const completed = completedPlanSliceKeys(updated, planId);
       const remaining = [...allKeys].filter((key) => !completed.has(key));
+      let progressiveRoot:any=null;
+      if(remaining.length===0&&plan.plan?.progressiveGroupId){
+        const latestRoot=await loadProgressivePlanRoot(workspace,taskId,null,task.requirementVersion||1);if(!latestRoot)throw new Error("PROGRESSIVE_ROOT_MISSING");
+        progressiveRoot=await markProgressiveGroupValidated(workspace,updated,latestRoot.artifactId,String(plan.plan.progressiveGroupId),validationPackId);
+      }
       return textResult({
         taskId,
         planId,
@@ -2128,6 +2133,9 @@ When the user changes to a materially different technical objective (for example
         completed: [...completed],
         remaining,
         defaultRemainderUnlocked: plan.plan?.decision === "default_required" && remaining.length === 0,
+        progressiveRootArtifactId: progressiveRoot?.artifactId??null,
+        progressiveGroupValidated: progressiveRoot?String(plan.plan?.progressiveGroupId):null,
+        nextExpandableGroups: progressiveRoot?progressiveRoot.groups.filter((item:any)=>item.status==="PLANNING"||item.status==="BLOCKED").map((item:any)=>item.id):[],
       });
     },
   );
@@ -4101,6 +4109,12 @@ BUDGET
         const slice = currentPlanSlices.find((item: any) => item.key === planSliceKey);
         if (!slice) throw new Error(`Unknown planSliceKey '${planSliceKey}' for PLAN ${currentPlan.id}`);
         if (completedSliceKeys.has(planSliceKey)) throw new Error(`PLAN ${currentPlan.id} slice '${planSliceKey}' is already validated/completed.`);
+        if (currentPlan?.plan?.progressiveGroupId) {
+          const progressiveRoot=await loadProgressivePlanRoot(workspace,durableTask.id,null,durableTask.requirementVersion||1);
+          if(!progressiveRoot)throw new Error("PROGRESSIVE_ROOT_MISSING");
+          const progressiveGroup=assertProgressiveGroupImplementable(progressiveRoot,String(currentPlan.plan.progressiveGroupId));
+          if(!progressiveGroup.sliceKeys.includes(planSliceKey))throw new Error(`PROGRESSIVE_GROUP_SLICE_MISMATCH:${progressiveGroup.id}:${planSliceKey}`);
+        }
         if (currentPlanHierarchy) {
           const group = assertPlanGroupImplementable(currentPlanHierarchy, planSliceKey, completedSliceKeys);
           const legacyPlanView = materializeLegacyPlanView(currentPlan, currentPlanHierarchy);
