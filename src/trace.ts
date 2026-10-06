@@ -97,7 +97,13 @@ export function buildSessionTrace(
     .sort((a, b) => isoMs(a.createdAt || a.finishedAt) - isoMs(b.createdAt || b.finishedAt));
 
   const workerRuns = selected.filter(workerLike);
+  const supervisorRuns = selected.filter(run => run.kind === 'supervisor.facade');
   const aggregate = aggregateRunTelemetry(workerRuns);
+  const supervisorErrors = supervisorRuns.filter(run => run.status === 'error' || run.error);
+  const supervisorContractErrors = supervisorErrors.filter(run => run.classification === 'contract');
+  const supervisorSuccesses = supervisorRuns.filter(run => run.status === 'success');
+  const supervisorRetries = supervisorErrors.filter((run, index) => supervisorRuns.slice(index + 1).some(later => later.tool === run.tool && (later.taskId ?? null) === (run.taskId ?? null) && later.status === 'success')).length;
+  const schemaProbeLikeRetries = supervisorErrors.filter((run, index) => run.schemaProbeLike === true && supervisorRuns.slice(index + 1).some(later => later.tool === run.tool && (later.taskId ?? null) === (run.taskId ?? null))).length;
   const creditsByRole: Record<string, number> = {};
   const creditsByProfile: Record<string, number> = {};
   let validatorImplementationRoutes = 0;
@@ -276,7 +282,7 @@ export function buildSessionTrace(
 
   return {
     found: true,
-    formatVersion: 4,
+    formatVersion: 5,
     selection: {
       messagesBack: depth,
       markerId: startMarker.runId,
@@ -290,7 +296,7 @@ export function buildSessionTrace(
       boundaryConfidence: startMarker.boundarySource === "begin_supervisor_turn" ? "known" : "legacy-marker",
     },
     coverage: {
-      telemetryScope: "orchestrator-workers",
+      telemetryScope: "orchestrator-supervisor-workers",
       fieldCoverage: Object.fromEntries([
         ["modelCalls", (r: any) => typeof r.telemetry?.usage?.modelCalls === "number"],
         ["toolCalls", (r: any) => typeof r.telemetry?.tools?.total === "number"],
@@ -304,13 +310,32 @@ export function buildSessionTrace(
       workerModelCalls: workerRuns.length && !workerRuns.some(r => typeof r.telemetry?.usage?.modelCalls === "number") ? null : aggregate.totals.modelCalls,
       workerToolCalls: workerRuns.length && !workerRuns.some(r => typeof r.telemetry?.tools?.total === "number") ? null : aggregate.totals.toolCalls,
       workerAiCredits: workerRuns.length && !workerRuns.some(r => r.telemetry?.usage?.creditsObserved !== false && (typeof r.aiCredits === "number" || typeof r.telemetry?.usage?.aiCredits === "number")) ? null : aggregate.totals.aiCredits,
+      supervisorFacadeObserved: supervisorRuns.length > 0,
+      supervisorFacadeCalls: supervisorRuns.length,
+      supervisorFacadeSuccesses: supervisorSuccesses.length,
+      supervisorFacadeFailures: supervisorErrors.length,
+      supervisorContractErrors: supervisorContractErrors.length,
+      supervisorRetries,
+      schemaProbeLikeRetries,
       supervisorNativeToolsObserved: false,
       telemetryCompleteness: workerRuns.length > 0 && workerRuns.every(r => typeof r.telemetry?.usage?.inputTokens === "number" && typeof r.telemetry?.usage?.modelCalls === "number" && typeof r.telemetry?.tools?.total === "number" && r.telemetry?.usage?.creditsObserved !== false && (typeof r.aiCredits === "number" || typeof r.telemetry?.usage?.aiCredits === "number")) ? "complete" : workerRuns.some(r => !!r.telemetry) ? "partial" : "absent",
     },
-    warnings: ["supervisor_activity_not_observed", ...(!nextMarker ? ["open_window", "stale_marker_possible"] : []),
+    warnings: [...(supervisorRuns.length ? ["supervisor_facade_observed_native_tools_unobserved"] : ["supervisor_activity_not_observed"]), ...(!nextMarker ? ["open_window", "stale_marker_possible"] : []),
       ...(startMarker.boundarySource !== "begin_supervisor_turn" ? ["legacy_boundary"] : []),
       ...(workerRuns.some(r => !r.telemetry || r.telemetry?.usage?.creditsObserved === false) ? ["missing_worker_telemetry"] : [])],
     totals: aggregate.totals,
+    supervisor: {
+      calls: supervisorRuns.length,
+      successful: supervisorSuccesses.length,
+      failures: supervisorErrors.length,
+      contractErrors: supervisorContractErrors.length,
+      retries: supervisorRetries,
+      schemaProbeLikeRetries,
+      callsByTool: Object.fromEntries([...new Set(supervisorRuns.map(run=>String(run.tool||'unknown')))].map(tool=>[tool,supervisorRuns.filter(run=>String(run.tool||'unknown')===tool).length])),
+      failuresByTool: Object.fromEntries([...new Set(supervisorErrors.map(run=>String(run.tool||'unknown')))].map(tool=>[tool,supervisorErrors.filter(run=>String(run.tool||'unknown')===tool).length])),
+    },
+    workers: {runs:workerRuns.length,modelCalls:aggregate.totals.modelCalls,toolCalls:aggregate.totals.toolCalls,toolFailures:aggregate.totals.toolFailures,aiCredits:aggregate.totals.aiCredits},
+    workflow: {supervisorCalls:supervisorRuns.length,workerModelCalls:aggregate.totals.modelCalls,workerToolCalls:aggregate.totals.toolCalls,supervisorFailures:supervisorErrors.length,workerFailures:failedRuns,aiCredits:aggregate.totals.aiCredits},
     models: aggregate.models,
     creditsByRole,
     creditsByProfile,
@@ -335,8 +360,8 @@ export function buildSessionTrace(
     },
     runs,
     note: detail === "compact"
-      ? "Compact V4.5.3 trace omits raw worker answers and high-cardinality tool/model detail. Validation-check failures are separated from infrastructure/edit/timeouts. Re-run with detail=full or includeResults=true only when diagnosis needs it."
-      : "Full V4.5.3 trace includes token/cache/tool breakdown but still avoids full raw worker transcripts unless includeResults=true.",
+      ? "Compact trace includes separate supervisor-facade and worker layers. Raw worker answers and high-cardinality tool/model detail are omitted. Re-run with detail=full or includeResults=true only when diagnosis needs it."
+      : "Full trace includes supervisor facade call/error/retry counts plus worker token/cache/tool breakdown; raw worker transcripts remain opt-in via includeResults=true.",
   };
 }
 
