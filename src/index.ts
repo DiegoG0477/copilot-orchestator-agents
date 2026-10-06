@@ -1,5 +1,5 @@
 import { registerPhysicalTools } from './physical-validator.js';
-import { registerSupervisorFacade } from './supervisor-facade.js';
+import { registerSupervisorFacade, implementationHandoffState } from './supervisor-facade.js';
 import { ensureShadow, loadShadow, stageShadow, certifyShadow, publishShadow, shadowFingerprint, detectMandatoryChecks } from './shadow.js';
 import { makeBoundaryTool, type AmberReviewer } from './boundary.js';
 import {PACKAGE_VERSION} from './version.js';
@@ -3877,13 +3877,15 @@ BUDGET
           const taskWorkers = durableTask.workerSessions
             .map((id) => existingWorkers.find((w) => w.sessionId === id))
             .filter(Boolean) as Array<any>;
-          const hasImplementation = taskWorkers.some((w) => !["scout", "validator", "writer"].includes(w.role || ""));
-          const allPrepCompleted = taskWorkers.length > 0 && taskWorkers.every((w) =>
-            ["scout", "validator", "writer"].includes(w.role || "") && w.status === "completed"
-          );
-          if (hasImplementation || !allPrepCompleted) {
+          const handoff = implementationHandoffState(taskWorkers);
+          if (!handoff.canSpawnFirstImplementation) {
             const previous = durableTask.workerSessions[durableTask.workerSessions.length - 1];
-            throw new Error(`Task ${durableTask.id} already has worker session ${previous}. Use continue_worker for an existing implementation lane. Completed scout/writer preparation may hand off once to the first implementation worker automatically; otherwise pass newLaneReason only for a genuine escalation/review lane.`);
+            const reason = handoff.hasImplementation
+              ? "an implementation/review lane already exists; use continue_worker"
+              : handoff.hasRunningPreparation
+                ? "preparation is still running; use work_wait/work_status instead of spawning a competing lane"
+                : "no completed preparation lane exists; recover or rerun the bounded investigation before implementation";
+            throw new Error(`Task ${durableTask.id} already has worker session ${previous}: ${reason}. A failed/paused follow-up Scout does not invalidate an earlier completed Scout/Validator/Planner/Writer handoff.`);
           }
         }
         await updateTask({ workspace, id: durableTask.id, status: "active" });
