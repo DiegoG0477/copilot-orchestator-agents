@@ -231,7 +231,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     if(status?.staleRunning===true)return bounded({...status,recoveryRequired:true,next:{tool:'work_implement',taskId:task.id},guidance:'The persisted worker belongs to an older MCP instance. Do not wait or call internal continue_worker; call work_implement with the focused continuation instruction and it will reconcile/recover the same lane.'},input);
     return bounded(unpack(await dispatch('wait_worker',{workspace:input.workspace,sessionId,timeoutSeconds:input.timeoutSeconds},extra)),input);
   });
-  register('work_validate',{description:'Validate the current candidate through the bounded Validator. REQUIRED: copy workspace/client/requestId/taskId from work_begin.workContext unchanged. The facade hydrates the durable objectiveKey automatically. A current Cheap Governor handoff is a control-plane validation requirement and may be validated even when older Scout routing recommended another implementation tier. Physical mode requires an explicitly authorized device profile.',inputSchema:z.object({...work,instruction:argumentRequired('instruction'),mode:z.enum(['source','physical']).default('source').catch('__WORK_ARGUMENT_INVALID_mode__' as any),parameters:z.record(z.string(),z.unknown()).default({}).catch('__WORK_ARGUMENT_INVALID_parameters__' as any)})},async(input,extra)=>{
+  register('work_validate',{description:'Validate the current candidate through the bounded Validator. REQUIRED: copy workspace/client/requestId/taskId from work_begin.workContext unchanged. The facade hydrates the durable objectiveKey automatically. Set parameters.finalValidation=true for completion-grade validation. A current Cheap Governor handoff is a control-plane validation requirement and may be validated even when older Scout routing recommended another implementation tier. Physical mode requires an explicitly authorized device profile.',inputSchema:z.object({...work,instruction:argumentRequired('instruction'),mode:z.enum(['source','physical']).default('source').catch('__WORK_ARGUMENT_INVALID_mode__' as any),parameters:z.record(z.string(),z.unknown()).default({}).catch('__WORK_ARGUMENT_INVALID_parameters__' as any)})},async(input,extra)=>{
     const {task}=await facadeAuthority(input);
     return bounded(await invoke(input.mode==='physical'?'physical_validate':'spawn_validator',input,extra,{...input.parameters,instruction:input.instruction,objectiveKey:task!.objectiveKey}),input);
   });
@@ -240,18 +240,26 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const candidate=(await listArtifacts(input.workspace,'SHADOW_PATCH',input.taskId)).filter(a=>a.metadata.requirementVersion===(task!.requirementVersion||1)).at(-1);
     if(!candidate)throw new Error('WORK_CANDIDATE_REQUIRED: no current shadow candidate');
     const published=(await listArtifacts(input.workspace,'SHADOW_PUBLICATION',input.taskId)).find(a=>a.payload.candidateId===candidate.artifactId);
-    if(published)return bounded({alreadyPublished:true,receipt:published.artifactId},input);
+    if(published){
+      try{
+        const finalization=await invoke('finalize_task',input,extra,{summary:'Already published; finalized through work_publish.'});
+        return bounded({alreadyPublished:true,receipt:published.artifactId,finalized:true,finalization},input);
+      }catch(error){
+        const message=String((error as any)?.message??error);
+        return bounded({alreadyPublished:true,receipt:published.artifactId,finalized:false,reason:'finalization_required',message:message.slice(0,1600),next:{tool:'work_validate',instruction:'Run FINAL validation for the current published candidate with complete acceptance/requirement coverage.',parameters:{finalValidation:true}},guidance:'The candidate is already published, but durable completion is blocked by FINAL validation/coverage. Do not claim completion until work_publish returns finalized=true.'},input);
+      }
+    }
     const proof=(await listArtifacts(input.workspace,'SHADOW_VALIDATION',input.taskId)).filter(a=>a.payload.candidateId===candidate.artifactId&&a.payload.status==='pass'&&a.metadata.requirementVersion===(task!.requirementVersion||1)).at(-1);
     if(!proof)throw new Error('WORK_VALIDATION_REQUIRED: validate the current candidate first');
     const shadow=await loadShadow(input.workspace,candidate.payload.sessionId);if(!shadow)throw new Error('Missing candidate shadow');
     const graph=await buildPatchGraph(input.workspace,input.taskId,{repo:shadow.root,baselineCommit:shadow.baselineCommit,shadowPatchId:candidate.artifactId,queryGraph:false});
     const publication=await invoke('shadow_publish',input,extra,{candidateId:candidate.artifactId,validationId:proof.artifactId,patchGraphId:graph.patchGraphId});
     try{
-      const finalization=await invoke('finalize_task',input,extra,{validationId:proof.payload?.validationId??undefined,summary:'Published and finalized through work_publish.'});
+      const finalization=await invoke('finalize_task',input,extra,{summary:'Published and finalized through work_publish.'});
       return bounded({published:true,publication,finalized:true,finalization},input);
     }catch(error){
       const message=String((error as any)?.message??error);
-      return bounded({published:true,publication,finalized:false,reason:'finalization_required',message:message.slice(0,1600),next:{tool:'work_validate',instruction:'Run FINAL validation for the current published candidate with complete acceptance/requirement coverage, then call work_publish again.'},guidance:'Publication succeeded, but durable completion is still blocked by final-validation/coverage requirements. Do not claim the engineering task is complete yet.'},input);
+      return bounded({published:true,publication,finalized:false,reason:'finalization_required',message:message.slice(0,1600),next:{tool:'work_validate',instruction:'Run FINAL validation for the current published candidate with complete acceptance/requirement coverage.',parameters:{finalValidation:true}},guidance:'Publication succeeded, but durable completion is still blocked by final-validation/coverage requirements. Do not claim the engineering task is complete yet.'},input);
     }
   });
   const decisions={request:'request_decision',resolve:'resolve_decision',revise:'revise_task_requirements',write_scope:'set_write_scope',execution:'set_execution_policy',validation:'set_validation_authorization',rollover:'set_rollover_authorization',reconcile:'state_reconcile',device:'register_device_profile',complete_slice:'complete_plan_slice',finalize:'finalize_task'} as const;
