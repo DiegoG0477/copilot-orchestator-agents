@@ -1,8 +1,28 @@
+export const PLANNER_COMPLEXITY_ENVELOPES = {
+  DELTA_SMALL: { min: 5.5, target: 8.0, max: 2.5 },
+  STANDARD: { min: 9.5, target: 13.5, max: 3.0 },
+  HIGH_COORDINATION: { min: 13.0, target: 17.5, max: 4.0 },
+  LARGE_SPEC: { min: 15.0, target: 20.0, max: 4.5 },
+} as const;
+
+export function calculatePlannerComplexityScore(input: {
+  target: number;
+  ceiling: number;
+  externalEvidenceCount: number;
+  openDecisionsKnown: boolean;
+  deltaScopeSmall: boolean;
+  compact: boolean;
+}) {
+  const base = input.target + (input.externalEvidenceCount * 0.5) + (input.openDecisionsKnown ? 1.5 : 0) + (input.deltaScopeSmall ? 0.5 : 0) + (input.compact ? 0.5 : 0);
+  return Math.min(input.ceiling, Math.max(0, base));
+}
+
 export function plannerEnvelope(input: { target: number; ceiling: number; externalEvidenceCount: number; openDecisionsKnown: boolean; deltaScopeSmall: boolean; compact: boolean }) {
-  const reserve = 2;
+  const reserve = Math.min(5.0, Math.max(2.0, Number(input.target) * 0.15 || 2.0));
   const relaxed = input.externalEvidenceCount === 0 && input.openDecisionsKnown && input.deltaScopeSmall && input.compact;
   const ceiling = input.ceiling;
-  return { ceiling, plannerAbortWatchCredits: ceiling, reserve, discoveryCeiling: Math.max(0.5, Math.min(input.target, ceiling - reserve)), maxDiscoveryCalls: relaxed ? 4 : 3, maxDiscoveryTools: relaxed ? 8 : 6, relaxed };
+  const score = calculatePlannerComplexityScore(input);
+  return { ceiling, plannerAbortWatchCredits: ceiling, reserve, discoveryCeiling: Math.max(0.5, Math.min(score, ceiling - reserve)), maxDiscoveryCalls: relaxed ? 4 : 3, maxDiscoveryTools: relaxed ? 8 : 6, relaxed, score };
 }
 export function plannerFallback(sourcePackId: string, requirementVersion: number, error: string, evidence: any, priorPlan: any) {
   return { kind: "PLANNER_FALLBACK", sourcePackId, requirementVersion, implementationReady: false,

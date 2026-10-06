@@ -75,3 +75,53 @@ export function outputRepoMounts(root: string, dirs: string[], mount:(s:string,d
   };
   walk("");return out;
 }
+
+export function validatorToolchainCaches(workspace: string | undefined, repo: string, taskId: string | undefined, explicitCaches: string[] = []): Array<{ source: string; destination: string; readonly?: boolean }> {
+  const explicit = taskId ? taskCaches(workspace, repo, taskId, explicitCaches) : [];
+  const mounts: Array<{ source: string; destination: string; readonly?: boolean }> = [...explicit];
+
+  // Toolchain discovery:
+  // 1. Go: go.mod detected -> host GOMODCACHE mounted readonly
+  const isGo = existsSync(path.join(repo, "go.mod")) || explicitCaches.includes("go");
+  if (isGo) {
+    const hostGoMod = process.env.GOMODCACHE || (process.env.HOME ? path.join(process.env.HOME, "go", "pkg", "mod") : null);
+    if (hostGoMod && existsSync(hostGoMod)) {
+      try {
+        const real = realpathSync(hostGoMod);
+        if (!mounts.some(m => m.destination === "/home/worker/go/pkg/mod")) {
+          mounts.push({ source: real, destination: "/home/worker/go/pkg/mod", readonly: true });
+        }
+      } catch {}
+    }
+  }
+
+  // 2. Maven: pom.xml detected -> host ~/.m2/repository mounted readonly
+  const isMaven = existsSync(path.join(repo, "pom.xml")) || explicitCaches.includes("maven");
+  if (isMaven) {
+    const hostM2Repo = process.env.HOME ? path.join(process.env.HOME, ".m2", "repository") : null;
+    if (hostM2Repo && existsSync(hostM2Repo)) {
+      try {
+        const real = realpathSync(hostM2Repo);
+        if (!mounts.some(m => m.destination === "/home/worker/.m2/repository" || m.destination === "/home/worker/.m2")) {
+          mounts.push({ source: real, destination: "/home/worker/.m2/repository", readonly: true });
+        }
+      } catch {}
+    }
+  }
+
+  // 3. Gradle: build.gradle/build.gradle.kts detected -> host ~/.gradle/caches mounted readonly
+  const isGradle = existsSync(path.join(repo, "build.gradle")) || existsSync(path.join(repo, "build.gradle.kts")) || explicitCaches.includes("gradle");
+  if (isGradle) {
+    const hostGradleCaches = process.env.HOME ? path.join(process.env.HOME, ".gradle", "caches") : null;
+    if (hostGradleCaches && existsSync(hostGradleCaches)) {
+      try {
+        const real = realpathSync(hostGradleCaches);
+        if (!mounts.some(m => m.destination === "/home/worker/.gradle/caches" || m.destination === "/home/worker/.gradle")) {
+          mounts.push({ source: real, destination: "/home/worker/.gradle/caches", readonly: true });
+        }
+      } catch {}
+    }
+  }
+
+  return mounts;
+}

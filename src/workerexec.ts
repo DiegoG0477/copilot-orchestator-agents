@@ -53,7 +53,7 @@ export function sandboxEnvironment(): NodeJS.ProcessEnv {
   // Debian npm splits dependencies into public system module directories. An
   // upstream Node binary does not search those automatically. Use only these
   // readonly system paths, never a NODE_PATH inherited from the host.
-  return {PATH:"/usr/local/bin:/usr/bin:/bin",NODE_PATH:"/usr/share/nodejs:/usr/lib/nodejs",HOME:"/home/worker",TMPDIR:"/tmp",LANG:"C.UTF-8",LC_ALL:"C.UTF-8",TERM:"dumb",NO_COLOR:"1",GIT_OPTIONAL_LOCKS:"0",GIT_CONFIG_NOSYSTEM:"1",PYTHONDONTWRITEBYTECODE:"1",GOCACHE:"/home/worker/.cache/go-build",GOPATH:"/tmp/go",CARGO_HOME:"/home/worker/.cargo",npm_config_cache:"/home/worker/.npm",GRADLE_USER_HOME:"/home/worker/.gradle"};
+  return {PATH:"/usr/local/bin:/usr/bin:/bin",NODE_PATH:"/usr/share/nodejs:/usr/lib/nodejs",HOME:"/home/worker",TMPDIR:"/tmp",LANG:"C.UTF-8",LC_ALL:"C.UTF-8",TERM:"dumb",NO_COLOR:"1",GIT_OPTIONAL_LOCKS:"0",GIT_CONFIG_NOSYSTEM:"1",PYTHONDONTWRITEBYTECODE:"1",GOCACHE:"/home/worker/.cache/go-build",GOPATH:"/tmp/go",GOMODCACHE:"/home/worker/go/pkg/mod",CARGO_HOME:"/home/worker/.cargo",npm_config_cache:"/home/worker/.npm",GRADLE_USER_HOME:"/home/worker/.gradle"};
 }
 export function sandboxArgs(repo: string, cwd: string, protectedPaths: string[], program: string, args: string[], caps: WorkerCapabilities = {}, bind?: (source:string,dest:string,readonly:boolean)=>string[]) {
   const root=realpathSync(repo),target=realpathSync(path.resolve(root,cwd));
@@ -80,7 +80,18 @@ export function sandboxArgs(repo: string, cwd: string, protectedPaths: string[],
   // Implementation gets one fully writable shadow mount; host source is absent.
   invocation.push(...(caps.sandboxMode ? mount(root,root,caps.sandboxMode==="readonly") : outputRepoMounts(root,outputs,mount)));
   for(const file of caps.readonlySourcePaths??[]){const p=safeRepoPath(root,file);invocation.push(...mount(p,p,true));}
-  for(const cache of caps.cacheMounts??[]) { assertUnaliasedTree(cache.source); invocation.push(...mount(cache.source,cache.destination,false)); }
+  for(const cache of caps.cacheMounts??[]) {
+    assertUnaliasedTree(cache.source);
+    const parts = cache.destination.split("/").filter(Boolean);
+    let cur = "";
+    for (const part of parts) {
+      cur += "/" + part;
+      if (cur.startsWith("/home/worker") && cur !== "/home/worker") {
+        invocation.push("--dir", cur);
+      }
+    }
+    invocation.push(...mount(cache.source, cache.destination, Boolean(cache.readonly)));
+  }
   for(const p of protectedPaths)invocation.push(...mount(p,p,true));
   // Explicit supporting repositories may still contain credential files. Mask them
   // inside the namespace as well as denying them through context_read.

@@ -138,8 +138,7 @@ export async function artifactRead(workspace: string | undefined, id: string, op
   const a = await loadArtifact(workspace, id);
   const allowedGlobalKinds = new Set(["CODE_PROFILE", "TOOL_FAILURE_ARTIFACT", "SHADOW_PATCH", "PATCH_GRAPH", ...(options.allowGlobalKinds ?? [])]);
   const taskMismatch = Boolean(options.taskId && a.metadata.taskId !== options.taskId);
-  const isUnassignedArtifact = a.metadata.taskId == null;
-  if (taskMismatch && !(isUnassignedArtifact || allowedGlobalKinds.has(a.kind))) throw new Error("Artifact belongs to a different task");
+  if (taskMismatch && !(a.metadata.taskId == null && allowedGlobalKinds.has(a.kind))) throw new Error("Artifact belongs to a different task");
   let payload = a.payload;
   if (options.section) {
     if (!payload || typeof payload !== "object" || !Object.hasOwn(payload, options.section)) throw new Error("Unknown artifact section");

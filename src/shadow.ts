@@ -27,7 +27,13 @@ export async function detectMandatoryChecks(workspace:string|undefined,s:Shadow,
   const files=Object.keys(candidate.payload.current ?? {});
   const codeFiles=files.filter(file => /\.(?:[jt]s|tsx|jsx|java|go)$/i.test(file));
   if(!codeFiles.length)return [];
-  return [{id:'shadow:code-validation',kind:'compile',files:codeFiles,command:'node',args:['./node_modules/typescript/bin/tsc','--noEmit'],reason:'Modified code files require a passing validation command before shadow publication.'}];
+  const checks: MandatoryCheck[] = [];
+  const byType = { ts: codeFiles.some(file => /\.(?:ts|tsx)$/i.test(file)), go: codeFiles.some(file => /\.go$/i.test(file)), java: codeFiles.some(file => /\.java$/i.test(file)), py: codeFiles.some(file => /\.py$/i.test(file)) };
+  if (byType.ts) checks.push({id:'shadow:ts-compile',kind:'compile',files:codeFiles.filter(file => /\.(?:ts|tsx)$/i.test(file)),command:'node',args:['./node_modules/typescript/bin/tsc','--noEmit'],reason:'TypeScript sources require a clean no-emit compile.'});
+  if (byType.go) checks.push({id:'shadow:go-test',kind:'test',files:codeFiles.filter(file => /\.go$/i.test(file)),command:'go',args:['test','./...'],reason:'Go sources require the project test suite to pass.'});
+  if (byType.java) checks.push({id:'shadow:java-test-compile',kind:'compile',files:codeFiles.filter(file => /\.java$/i.test(file)),command:'mvn',args:['test-compile'],reason:'Java sources require test compilation.'});
+  if (byType.py) checks.push({id:'shadow:py-compile',kind:'compile',files:codeFiles.filter(file => /\.py$/i.test(file)),command:'python',args:['-m','py_compile'],reason:'Python sources require successful compilation.'});
+  return checks;
 }
 function location(workspace:string|undefined, sessionId:string) { return path.join(statePaths(workspace).root,'shadows',createHash('sha256').update(sessionId).digest('hex')); }
 export async function loadShadow(workspace:string|undefined,sessionId:string):Promise<Shadow|null> {
@@ -36,6 +42,37 @@ export async function loadShadow(workspace:string|undefined,sessionId:string):Pr
 }
 async function persist(workspace:string|undefined,s:Shadow){const dest=path.join(location(workspace,s.sessionId),'authority.json'),tmp=dest+'.'+randomUUID();await writeFile(tmp,JSON.stringify(s),{mode:0o600});await rename(tmp,dest);}
 async function copyTree(source:string,dest:string){
+  const gitEnv={PATH:'/usr/bin:/bin',HOME:process.env.HOME ?? '/tmp',GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:'/dev/null'};
+  const isGitRepo = async () => {
+    try {
+      await exec('git',['-C',source,'rev-parse','--show-toplevel'],{env:gitEnv,maxBuffer:32*1024*1024});
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  if (await isGitRepo()) {
+    const { stdout } = await exec('git',['-C',source,'ls-files','--cached','--others','--exclude-standard','--full-name','-z'],{env:gitEnv,maxBuffer:32*1024*1024});
+    await mkdir(dest,{recursive:true,mode:0o755});
+    for (const file of stdout.split('\0').filter(Boolean)) {
+      const rel=file.split(path.sep).join('/');
+      if (metadata.test(rel) || secretPath(rel)) continue;
+      const srcFile=path.join(source,file);
+      const targetFile=path.join(dest,file);
+      const st=await lstat(srcFile);
+      if (st.isSymbolicLink()) {
+        const linkTarget=await readlink(srcFile);
+        await mkdir(path.dirname(targetFile),{recursive:true,mode:0o755});
+        await symlink(linkTarget,targetFile);
+        continue;
+      }
+      if (!st.isFile()) continue;
+      if (st.nlink!==1) throw new Error('SHADOW_COPY_DENIED: hardlink in input tree');
+      await mkdir(path.dirname(targetFile),{recursive:true,mode:0o755});
+      await cp(srcFile,targetFile,{dereference:false,force:true,recursive:false});
+    }
+    return;
+  }
   await cp(source,dest,{recursive:true,dereference:false,filter:async file=>{
     const rel=path.relative(source,file).split(path.sep).join('/');if(metadata.test(rel)||secretPath(rel))return false;
     const st=await lstat(file);if(st.isSymbolicLink()) { const target=await realpath(file).catch(()=>null);return !!target&&(target===source||target.startsWith(source+path.sep))&&!secretPath(path.relative(source,target))&&!metadata.test(path.relative(source,target)); }
