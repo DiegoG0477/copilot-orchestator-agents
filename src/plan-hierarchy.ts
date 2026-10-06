@@ -204,6 +204,7 @@ export async function loadPlanHierarchy(workspace: string | undefined, taskId: s
   const groupMetadata = await listArtifactMetadata(workspace, "PLAN_GROUP", taskId);
   const groups = await Promise.all(groupMetadata
     .filter(item => item.metadata.planId === planId && Number(item.metadata.requirementVersion) === requirementVersion)
+    .sort((a:any,b:any)=>Date.parse(a.createdAt||'')-Date.parse(b.createdAt||''))
     .map(item => loadArtifact(workspace, item.artifactId)));
   const byId = new Map(groups.map(group => [group.payload.groupId, group]));
   return { rootArtifactId: root.artifactId, root: root.payload, groups: root.payload.groupIds.map((id: string) => byId.get(id)?.payload).filter(Boolean) };
