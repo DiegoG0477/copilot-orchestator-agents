@@ -1,6 +1,6 @@
 # V6.2 — Estado de integración y hardening
 
-Fecha de documentación: 5 de octubre de 2026. Hora original de los incidentes: no determinada. Versión del paquete: **1.7.1**. Rama de trabajo: `fix/v6.2-integration-hardening`. Base funcional preservada: `0fe2cae` de `feat/6.2-planner-rollover`. Esta entrega no fusiona ni modifica la PR #22.
+Fecha original de documentación: 5 de octubre de 2026. Actualizado tras el cierre de integración del 6 de octubre de 2026. Versión del paquete: **1.7.1**. La base V6.2 de `feat/6.2-planner-rollover` fue integrada por PR #22 y el hardening de `fix/v6.2-integration-hardening` por PR #24. La fuente de verdad actual es `master`; las ramas de entrega originales fueron eliminadas tras merge.
 
 ## Cambios implementados
 
@@ -30,11 +30,11 @@ Se añaden **49 pruebas**: 31 de catálogo/Antigravity, nueve del núcleo y nuev
 
 La prueba histórica de reserva ahora toma el umbral del planning packet en lugar de asumir cuatro créditos. Mantiene la aserción de que las lecturas se deniegan al alcanzar ese umbral. El prompt comunica el abort-watch real del envelope.
 
-**No se declara completada toda la especificación extensa de V6.2.** La persistencia y los gates de `PLAN_ROOT`/`PLAN_GROUP` no implementan todavía el ciclo progresivo completo: el Planner aún produce el detalle de slices en un probe, no existe expansión on-demand separada por grupo ni promoción de checkpoints a grupos READY, y no hay pipelining Planner/implementación. Tampoco se han medido objetivos de ROI, latencia o consumo en producción. La fachada facilita operaciones existentes, pero no constituye una prueba formal de todas sus combinaciones.
+El cierre posterior añade el ciclo progresivo: `progressive_root` persiste el DAG y placeholders no ejecutables; `group_expand` expande un único grupo bajo el mismo PLAN estable; los grupos de checkpoint conservados quedan ligados por metadata de promoción; y Planner/worker usan locks separados para permitir pipelining cuando el supervisor emite llamadas concurrentes. `orch-trace` expone métricas de root/expansión, créditos hasta el primer grupo READY, latencia y solapamiento Planner/implementación. Estas métricas permiten medir ROI en producción, pero **no se inventan valores reales**: hasta ejecutar workloads reales, los objetivos de ROI/latencia/consumo siguen sin evidencia empírica.
 
 Los abort-watch presupuestarios se revisan con telemetría: no son un límite monetario absoluto; una solicitud SDK puede exceder el umbral antes de ser observable. La ventana agregada adaptativa se aplica por tarea y versión de requisitos, y bloquea otra época si el consumo previo no es verificable.
 
-Quedan para comprobación en el entorno real: autenticación y catálogo de la cuenta Copilot, disponibilidad de metadatos explícitos del plan, descubrimiento/selección del agente en la TUI de Antigravity y pruebas autorizadas en los dispositivos. No se inventa el subcomando `agy agents`: sólo se usa si `agy --help` lo anuncia como listado; de otro modo se informa de la verificación TUI pendiente. Submódulos/repositorios anidados del snapshot deben seleccionarse explícitamente; no se copian automáticamente ampliando el alcance.
+Quedan para evidencia externa real: disponibilidad concreta del catálogo/plan de la cuenta, selección del agente en la TUI de Antigravity y pruebas físicas autorizadas en dispositivos. Copilot CLI ahora tiene preflight de versión/auth/MCP efectivo y un E2E autenticado opt-in que recorre binario → custom agent → MCP → work_begin → worker → Validator → publish; no se ejecuta en CI por defecto porque consume llamadas reales. Submódulos/repositorios anidados del snapshot deben seleccionarse explícitamente; no se copian automáticamente ampliando el alcance.
 
 ## Actualización local
 
@@ -42,8 +42,8 @@ Desde el clon del repositorio, sin descartar modificaciones locales:
 
 ```bash
 git fetch origin
-git switch fix/v6.2-integration-hardening
-git pull --ff-only origin fix/v6.2-integration-hardening
+git switch master
+git pull --ff-only origin master
 ./install.sh
 copilot-orchestrator version
 copilot-orchestrator doctor --offline
