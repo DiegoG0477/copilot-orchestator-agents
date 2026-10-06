@@ -127,7 +127,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       const structuredFailureClass=parsed?.blocked===true
         ? repairReasons.has(String(parsed?.reason??''))?'contract'
           : ['worker_output_invalid','validator_output_invalid'].includes(String(parsed?.reason??''))?'worker_output'
-          : ['final_validation_required','finalization_required','current_evidence_stop','validation_required_after_cheap_governor','validation_recheck_required','validation_slice_complete','validation_user_decision_required','validation_ready_to_publish','validation_stop_requires_final_check','planning_not_required','user_decision_required'].includes(String(parsed?.reason??''))?'policy'
+          : ['final_validation_required','finalization_required','current_evidence_stop','validation_required_after_cheap_governor','validation_recheck_required','validation_slice_complete','validation_user_decision_required','validation_ready_to_publish','validation_stop_requires_final_check','planning_not_required','user_decision_required','validation_route_not_authorized'].includes(String(parsed?.reason??''))?'policy'
           : null
         : null;
       if(workspace)await saveRun(workspace,{runId:`facade-${randomUUID()}`,kind:'supervisor.facade.call',tool:name,operationClass:facadeOperationClass(name,input),taskId:input?.taskId??parsed?.taskId??null,client:input?.client??null,requestId:effectiveRequestId,success:!structuredFailureClass,failureClass:structuredFailureClass,...(structuredFailureClass?{error:`${parsed.reason}:${JSON.stringify(parsed.missing??parsed.invalid??parsed.issues??parsed.message??[])}`.slice(0,1200)}:{}),durationMs:Date.now()-started,createdAt,finishedAt:new Date().toISOString()}).catch(()=>{});
