@@ -3922,7 +3922,9 @@ BUDGET
         throw new Error(`Resolved maxAiCredits must be between 30 and 500; got ${resolvedMaxAiCredits}`);
       }
       const resolvedProfileName = modelMatchesProfile ? profile : "explicit";
-      const resolvedTargetAiCredits = Math.max(1, resolvedProfile?.targetAiCredits ?? (profile === "cheap" ? 12 : profile === "default" ? 14 : profile === "deep" ? 18 : 14));
+      const boundedImplementationProfile = ["mechanical","cheap","agentic"].includes(resolvedProfileName);
+      const expensiveImplementationProfile = ["coding_strong","default","deep","fallback","explicit"].includes(resolvedProfileName);
+      const resolvedTargetAiCredits = Math.max(1, resolvedProfile?.targetAiCredits ?? (boundedImplementationProfile ? 12 : profile === "default" ? 14 : profile === "deep" ? 18 : 14));
       if (!durableTask) {
         requireObjectiveForNewTask(hydratedObjectiveKey, "spawn_worker");
         durableTask = await createTask({ workspace, title: taskTitle || effectiveGoal.split("\n")[0].slice(0, 90), goal: effectiveGoal, objectiveKey: hydratedObjectiveKey, workKind: "implementation", repo: resolvedRepo, status: "active", acceptanceCriteria, supportingReadRoots: readRoots.map(resolveSupportPath) });
@@ -4043,7 +4045,7 @@ BUDGET
       if ((durableTask.planningRequired || (coordinationRisk?.requiresPlanning && !localizedValidatorFix)) && !currentPlan) {
         throw new Error("PLAN required for the durable coordination classification. Refresh current evidence with delta Scout and produce a bounded current/delta PLAN before implementation.");
       }
-      if ((currentPlanOpenDecisions.length || currentPlanDecision === "user_decision") && (assignedPlanGroup?.implementationReady !== true || resolvedProfileName !== "cheap")) {
+      if ((currentPlanOpenDecisions.length || currentPlanDecision === "user_decision") && (assignedPlanGroup?.implementationReady !== true || !boundedImplementationProfile)) {
         throw new Error(`PLAN ${currentPlan?.id} has unresolved material decisions. Call materialize_plan_decisions, resolve ALL DEC-* items from a fresh user reply, then run spawn_premium_probe(mode='delta', priorPlanId='${currentPlan?.id}') before implementation.`);
       }
 
@@ -4072,19 +4074,19 @@ BUDGET
       }
 
       const routeSource = validationPack ? `validation ${validationPack.id}` : scoutEvidence ? `scout evidence ${scoutEvidence.id}` : "no preparatory pack";
-      if(currentUserRequestedImplementation===true && routeAction==="writer" && resolvedProfileName!=="cheap"){
-        throw new Error(`${routeSource} recommends 'writer', while the current user explicitly requested implementation. Preserve that user authority with a bounded cheap lane first; do not jump to default/deep.`);
+      if(currentUserRequestedImplementation===true && routeAction==="writer" && !["mechanical","cheap"].includes(resolvedProfileName)){
+        throw new Error(`${routeSource} recommends 'writer', while the current user explicitly requested implementation. Preserve that user authority with a bounded mechanical/cheap lane first; do not jump to agentic/default/deep.`);
       }
       const localStopAllowsPlan = validationPack && routeAction === "stop" && !stopBlocks(validationPack, currentPlan?.id, planSliceKey);
       const groupPlanResolvesScopedDecision = groupSpecificImplementationReady && currentPlanDecision === "user_decision" && routeAction === "user_decision";
       const currentUserOverridesWriter =
         currentUserRequestedImplementation === true &&
-        resolvedProfileName === "cheap" &&
+        ["mechanical","cheap"].includes(resolvedProfileName) &&
         routeAction === "writer";
       const needsExplicitRoute =
         !currentUserOverridesWriter && !groupPlanResolvesScopedDecision && !localStopAllowsPlan && Boolean(validationPack || scoutEvidence) &&
         (routeAction === "writer" || routeAction === "stop" || routeAction === "user_decision" || routeAction === "unknown");
-      const expectedImplementationRoute = resolvedProfileName === "cheap"
+      const expectedImplementationRoute = boundedImplementationProfile
         ? "route_cheap"
         : resolvedProfileName === "deep"
           ? "route_deep"
@@ -4106,7 +4108,7 @@ BUDGET
         throw new Error(`PLAN ${currentPlan.id} says stop; no implementation lane is justified.`);
       }
       if (currentPlan && currentPlanDecision === "external_evidence_required") {
-        if (resolvedProfileName !== "cheap" || !currentPlanSlices.length) {
+        if (!boundedImplementationProfile || !currentPlanSlices.length) {
           throw new Error(`PLAN ${currentPlan.id} requires external evidence before premium/default implementation. Missing evidence: ${currentPlanExternalEvidence.map((x: any) => x.key).join(", ") || "unspecified"}. Gather it through official docs/source/bounded runtime evidence, then delta-plan. Only explicitly listed safe cheap prep slices may run meanwhile.`);
         }
       }
@@ -4114,12 +4116,12 @@ BUDGET
       if (currentPlan && (
         ["cheap_slices", "default_required", "external_evidence_required"].includes(currentPlanDecision) ||
         (currentPlanDecision === "user_decision" && groupSpecificImplementationReady)
-      ) && resolvedProfileName === "cheap" && !localizedValidatorFix) {
+      ) && boundedImplementationProfile && !localizedValidatorFix) {
         if (!currentPlanSlices.length) {
           throw new Error(`PLAN ${currentPlan.id} has no executable cheap slices. Do not start an unplanned cheap lane.`);
         }
         if (!planSliceKey) {
-          throw new Error(`PLAN ${currentPlan.id} contains executable cheap slices. spawn_worker(profile='cheap') requires planSliceKey so the worker cannot reinterpret the whole objective.`);
+          throw new Error(`PLAN ${currentPlan.id} contains executable bounded slices. mechanical/cheap/agentic implementation requires planSliceKey so the worker cannot reinterpret the whole objective.`);
         }
         const slice = currentPlanSlices.find((item: any) => item.key === planSliceKey);
         if (!slice) throw new Error(`Unknown planSliceKey '${planSliceKey}' for PLAN ${currentPlan.id}`);
@@ -4135,8 +4137,8 @@ BUDGET
         }
       }
 
-      if (currentPlan && currentPlanDecision === "cheap_slices" && resolvedProfileName !== "cheap") {
-        throw new Error(`PLAN ${currentPlan.id} routes the task into cheap slices. Use profile='cheap'; default/deep is not justified.`);
+      if (currentPlan && currentPlanDecision === "cheap_slices" && !boundedImplementationProfile) {
+        throw new Error(`PLAN ${currentPlan.id} routes the task into bounded slices. Use mechanical/cheap/agentic according to current EVID; coding_strong/default/deep is not justified.`);
       }
 
       if (currentPlan && currentPlanDecision === "default_required" && resolvedProfileName === "default") {
@@ -4151,7 +4153,7 @@ BUDGET
           throw new Error(`PLAN ${currentPlan.id} has ${remainingPrep.length} validated-prep slice(s) still pending before default remainder: ${remainingPrep.join(", ")}. Execute each with cheap + Validator + complete_plan_slice first.`);
         }
       }
-      if (routeAction === "decompose" && resolvedProfileName !== "cheap") {
+      if (routeAction === "decompose" && !boundedImplementationProfile) {
         throw new Error(`${routeSource} recommends 'decompose'. Broad known-cause work must be executed as bounded cheap slices from VALIDATION_DECOMPOSITION_JSON before any default/deep implementation.`);
       }
       if (routeAction === "premium_probe") {
@@ -4180,7 +4182,7 @@ BUDGET
       const implementationWorkers = (await listWorkers(workspace)).filter((w) =>
         w.taskId === durableTask!.id && w.role === "implementation"
       );
-      const hasCheapAttempt = implementationWorkers.some((w) => w.profile === "cheap");
+      const hasCheapAttempt = implementationWorkers.some((w) => ["mechanical","cheap","agentic"].includes(String(w.profile||"")));
       if (resolvedProfileName === "default") {
         const validationScopeShape = String(validationPack?.failure?.scopeShape || "");
         const repeatedFailureCount = Number(validationPack?.repeatedFailureCount || 0);
@@ -4208,7 +4210,7 @@ BUDGET
         }
       }
 
-      const expensiveProfile = ["default", "deep", "fallback", "explicit"].includes(resolvedProfileName);
+      const expensiveProfile = expensiveImplementationProfile;
       const premiumEnvelopeStatus = resolvedProfileName === "default" && currentPremiumPlan
         ? await premiumExecutionAuthorizationStatus(workspace, durableTask, currentPremiumPlan)
         : null;
@@ -4351,8 +4353,8 @@ ${JSON.stringify(acceptanceCriteria)}`;
         const response = await sendWorkerTurn(session, prompt, {
           workspace,
           telemetry: turnTelemetry,
-          expensiveImplementation: ["default", "deep", "fallback", "explicit"].includes(resolvedProfileName),
-          cheapImplementation: resolvedProfileName === "cheap",
+          expensiveImplementation: expensiveImplementationProfile,
+          cheapImplementation: boundedImplementationProfile,
           usageBaselineNanoAiu: usageBefore.totalNanoAiu,
           profile: resolvedProfileName,
         });
