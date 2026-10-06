@@ -47,6 +47,29 @@ export function facadeAuthorizedRollover(result:any,latest:any,instruction:strin
   };
 }
 
+export function selectFacadeFreshRoutingDecision(decisions:any[]){
+  const eligible=(decisions??[]).filter(d=>d?.status==='resolved'&&d?.freshUserReplyConfirmed===true&&['scope','architecture','workflow'].includes(String(d?.category||'')));
+  return eligible.length===1?eligible[0]:null;
+}
+
+export function facadeWorkerOutputRepair(tool:'work_implement'|'work_validate',message:string,parameters:any={}){
+  if(!/EXECUTION_OWNERSHIP_GUARD/.test(String(message||'')))return null;
+  if(tool==='work_validate')return {blocked:true,reason:'validator_output_invalid',failureClass:'execution_ownership',tool,next:{tool:'work_validate',instruction:'Re-run the SAME bounded validation. Execute every available validation action with granted tools. Only emit USER_ACTION_REQUIRED_JSON when a supported human-only reason truly applies; otherwise return validation evidence and a machine-readable VALIDATION_DECISION.',parameters},guidance:'Validator output violated the execution-ownership contract. Retry the same bounded Validator through work_validate; do not run Scout, Planner, or implementation to diagnose the orchestrator.'};
+  return {blocked:true,reason:'worker_output_invalid',failureClass:'execution_ownership',tool,next:{tool:'work_implement',instruction:'Continue the SAME implementation lane from preserved edits. Do not hand executable work to the user when the system has the capability. If human action is genuinely unavoidable, emit a valid USER_ACTION_REQUIRED_JSON with an allowed reason, concrete inability evidence, action, and resumeCondition. Do not run another Scout.'},guidance:'Worker output violated the execution-ownership contract. Repair in the same implementation lane; do not investigate orchestrator internals or spawn a replacement lane.'};
+}
+
+export function facadeValidationStopTransition(validation:any){
+  if(!validation||validation.recommendedAction!=='stop')return null;
+  const scope=validation.stopScope??null;
+  const failureClass=String(validation.failure?.classification??'');
+  const safeRecheck=['infra','stale_expectation','fixture','unknown'].includes(failureClass)&&!validation.finalCoverage&&Number(validation.repeatedFailureCount??0)<1;
+  if(safeRecheck)return {blocked:true,reason:'validation_recheck_required',validationPackId:validation.id,next:{tool:'work_validate',instruction:'Re-run bounded validation against the CURRENT staged candidate because the previous Validator stop was caused by validation infrastructure/fixture/stale-evidence conditions, not a product implementation route.',parameters:{controlRecheckValidationId:validation.id}},guidance:'Do not continue implementation or start Scout/Planner. Re-bind Validator once to the current candidate; the internal control plane verifies this exact VALID id and caps repeated rechecks.'};
+  if(scope?.kind==='stop_repairing_current_slice'&&scope.planId&&scope.sliceKey)return {blocked:true,reason:'validation_slice_complete',validationPackId:validation.id,next:{tool:'work_decide',action:'complete_slice',parameters:{planId:scope.planId,sliceKey:scope.sliceKey,validationPackId:validation.id}},guidance:'Validator closed this PLAN slice. Mark that exact slice complete through the facade, then follow the current PLAN for the next group/slice; do not repair the closed slice again.'};
+  if(scope?.kind==='stop_pending_user_decision')return {blocked:true,reason:'validation_user_decision_required',validationPackId:validation.id,next:{tool:'work_status'},guidance:'Validator stopped pending a material user decision. Read current task status/pendingDecisions and present the existing decision to the user; do not create a routing workaround.'};
+  if(validation.finalCoverage)return {blocked:true,reason:'validation_ready_to_publish',validationPackId:validation.id,next:{tool:'work_publish'},guidance:'Current FINAL validation already covers the durable contract and recommends stop. Publish/finalize through work_publish; no further implementation is justified.'};
+  return {blocked:true,reason:'validation_stop_requires_final_check',validationPackId:validation.id,next:{tool:'work_validate',instruction:'Run FINAL validation on the current candidate with complete durable acceptance/requirement coverage.',parameters:{finalValidation:true}},guidance:'Validator says no further implementation is justified, but completion-grade coverage is not yet present. Run FINAL validation; do not start another implementation/Scout lane.'};
+}
+
 export function unpack(result:any):any {
   const content=result?.content?.find((c:any)=>c.type==='text')?.text;
   if(result?.isError) throw new Error(content || 'Control operation failed');
@@ -104,8 +127,8 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       const effectiveRequestId=name==='work_begin'?(parsed?.workContext?.requestId??input?.requestId??null):(input?.requestId??null);
       const structuredFailureClass=parsed?.blocked===true
         ? repairReasons.has(String(parsed?.reason??''))?'contract'
-          : parsed?.reason==='worker_output_invalid'?'worker_output'
-          : ['final_validation_required','finalization_required','current_evidence_stop','validation_required_after_cheap_governor'].includes(String(parsed?.reason??''))?'policy'
+          : ['worker_output_invalid','validator_output_invalid'].includes(String(parsed?.reason??''))?'worker_output'
+          : ['final_validation_required','finalization_required','current_evidence_stop','validation_required_after_cheap_governor','validation_recheck_required','validation_slice_complete','validation_user_decision_required','validation_ready_to_publish','validation_stop_requires_final_check','planning_not_required','user_decision_required'].includes(String(parsed?.reason??''))?'policy'
           : null
         : null;
       if(workspace)await saveRun(workspace,{runId:`facade-${randomUUID()}`,kind:'supervisor.facade.call',tool:name,operationClass:facadeOperationClass(name,input),taskId:input?.taskId??parsed?.taskId??null,client:input?.client??null,requestId:effectiveRequestId,success:!structuredFailureClass,failureClass:structuredFailureClass,...(structuredFailureClass?{error:`${parsed.reason}:${JSON.stringify(parsed.missing??parsed.invalid??parsed.issues??parsed.message??[])}`.slice(0,1200)}:{}),durationMs:Date.now()-started,createdAt,finishedAt:new Date().toISOString()}).catch(()=>{});
@@ -337,7 +360,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       throw error;
     }
   });
-  register('work_status',{description:'Read task/worker/decision state or a bounded artifact. For task state, taskId is required. A taskless SUPERVISOR_RESULT returned by work_usage(kind=global|trace) may be paged with workspace+artifactId only, without opening a work boundary. Cross-task artifacts are rejected with structured repair.',inputSchema:z.object({workspace:contextRequired('workspace'),taskId:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_taskId__' as any),artifactId:z.string().optional().catch('__WORK_ARGUMENT_INVALID_artifactId__' as any),offset:z.number().int().min(0).default(0).catch('__WORK_ARGUMENT_INVALID_offset__' as any),limit:z.number().int().min(1).max(12000).default(8000).catch('__WORK_ARGUMENT_INVALID_limit__' as any)})},async(input,extra)=>{
+  register('work_status',{description:'Read task/worker/decision state or a bounded artifact. For task state, taskId is required. A taskless SUPERVISOR_RESULT returned by work_usage(kind=global|trace) may be paged with workspace+artifactId only, without opening a work boundary. Cross-task artifacts are rejected with structured repair.',inputSchema:z.object({workspace:contextRequired('workspace'),taskId:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_taskId__' as any),artifactId:z.string().optional().catch('__WORK_ARGUMENT_INVALID_artifactId__' as any),offset:z.number().int().min(0).default(0).catch('__WORK_ARGUMENT_INVALID_offset__' as any),limit:z.number().int().min(1).max(2500).default(2000).catch('__WORK_ARGUMENT_INVALID_limit__' as any)})},async(input,extra)=>{
     if(input.artifactId){
       try{
         const artifact=await loadArtifact(input.workspace,input.artifactId);
