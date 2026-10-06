@@ -36,7 +36,8 @@
     "smoke:v62:core": "node --test scripts/smoke-v62-core.mjs",
     "smoke:v62:facade": "node --test scripts/smoke-v62-facade.mjs",
     "smoke:v63:presets": "node --test scripts/smoke-v63-presets.mjs",
-    "smoke:v63:copilot-cli": "node --test scripts/smoke-v63-copilot-cli.mjs"
+    "smoke:v63:copilot-cli": "node --test scripts/smoke-v63-copilot-cli.mjs",
+    "smoke:v63:copilot-cli:live": "node scripts/smoke-v63-copilot-cli-live.mjs"
   },
   "dependencies": {
     "@ast-grep/lang-java": "0.0.7",
