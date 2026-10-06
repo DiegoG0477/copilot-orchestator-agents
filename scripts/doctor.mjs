@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 import { CopilotClient } from "@github/copilot-sdk";
 
 import { checkAntigravity } from './antigravity-check.mjs';
+import { inspectCopilotBinary, projectMcpOverrides, credentialHints, COPILOT_CLI_MIN_VERSION, COPILOT_CLI_TESTED_VERSION } from './copilot-cli-contract.mjs';
 const execFileAsync = promisify(execFile);
 const integrationChecks = await checkAntigravity({ discover: !process.argv.includes('--offline') });
 for (const check of integrationChecks) {
@@ -20,6 +21,9 @@ const checks = [
   ["models config", modelsPath],
   ["codex-orchestrator launcher", path.join(home, ".local", "bin", "codex-orchestrator")],
   ["agy-orchestrator launcher", path.join(home, ".local", "bin", "agy-orchestrator")],
+  ["copilot-cli-orchestrator launcher", path.join(home, ".local", "bin", "copilot-cli-orchestrator")],
+  ["Copilot CLI MCP config", path.join(home, ".copilot", "mcp-config.json")],
+  ["Copilot CLI agent", path.join(home, ".copilot", "agents", "copilot-orchestrator.agent.md")],
   ["Antigravity MCP config", path.join(home, ".gemini", "config", "mcp_config.json")],
   ["Antigravity agent", path.join(home, ".gemini", "config", "agents", "copilot-orchestrator", "agent.md")],
   ["Antigravity skill", path.join(home, ".gemini", "antigravity-cli", "skills", "orchestrate", "SKILL.md")],
@@ -29,6 +33,11 @@ const checks = [
 const {version} = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
 console.log(`Copilot Orchestrator: ${version}`);
 console.log(`Node: ${process.version}`);
+const copilotRuntime=inspectCopilotBinary(process.env.ORCHESTRATOR_COPILOT_BIN||'copilot');
+if(!copilotRuntime.installed||!copilotRuntime.ok){console.log(`[BAD] Copilot CLI: ${JSON.stringify(copilotRuntime)}; required >=${COPILOT_CLI_MIN_VERSION}, tested ${COPILOT_CLI_TESTED_VERSION}`);process.exitCode=1;}else console.log(`[OK] Copilot CLI: ${copilotRuntime.version} (required >=${COPILOT_CLI_MIN_VERSION}; tested ${COPILOT_CLI_TESTED_VERSION})${copilotRuntime.futureMajor?' [future major: run live E2E]':''}`);
+const projectOverrides=projectMcpOverrides(process.env.ORCHESTRATOR_COPILOT_REPO||process.cwd());
+if(projectOverrides.length){console.log(`[BAD] project MCP overrides copilot-workers: ${JSON.stringify(projectOverrides.map(item=>({path:item.path,invalid:item.invalid})))}`);process.exitCode=1;}else console.log('[OK] No project-level copilot-workers override detected from current repo to Git root');
+const authHints=credentialHints(process.env,home);console.log(`[${authHints.credentialHintPresent?'OK':'WARN'}] Copilot auth hint: ${JSON.stringify({environmentToken:authHints.environmentToken,copilotConfigExists:authHints.copilotConfigExists,githubCliAuthenticated:authHints.githubCliAuthenticated})}`);
 try{const {vendorStatus}=await import('../dist/capability-registry.js');const {rgPath}=await import('@vscode/ripgrep');console.log(`[OK] V6 pinned search binary: ${rgPath}`);for(const entry of vendorStatus())console.log(`[${entry.status==='verified'?'OK':'INVALID'}] Capability ${entry.id}: ${entry.source.commit}`);}catch(error){console.log(`[MISSING] V6 adaptive build/dependency: ${String(error)}`);}
 try {
   const { stdout, stderr } = await execFileAsync("codegraph", ["--version"], { encoding: "utf8", timeout: 10000 });
