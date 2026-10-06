@@ -9,6 +9,8 @@ import { loadPlanHierarchy } from './plan-hierarchy.js';
 import { loadModelProfiles } from './models.js';
 import { cheapGovernorValidationRequired, facadeValidationRecheckEligibility } from './intelligence.js';
 export const SUPERVISOR_TOOLS = ['work_begin','work_investigate','work_implement','work_wait','work_validate','work_publish','work_decide','work_git','work_status','work_usage'] as const;
+export const SUPERVISOR_ARTIFACT_PAGE_DEFAULT=2000;
+export const SUPERVISOR_ARTIFACT_PAGE_MAX=2500;
 type Dispatch=(name:string,input:any,extra:any)=>Promise<any>;
 type Register=(name:string,config:any,handler:(input:any,extra:any)=>Promise<any>)=>any;
 const text=(value:any)=>({content:[{type:'text' as const,text:JSON.stringify(value)}]});
@@ -418,7 +420,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       throw error;
     }
   });
-  register('work_status',{description:'Read task/worker/decision state or a bounded artifact. For task state, taskId is required. A taskless SUPERVISOR_RESULT returned by work_usage(kind=global|trace) may be paged with workspace+artifactId only, without opening a work boundary. Cross-task artifacts are rejected with structured repair.',inputSchema:z.object({workspace:contextRequired('workspace'),taskId:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_taskId__' as any),artifactId:z.string().optional().catch('__WORK_ARGUMENT_INVALID_artifactId__' as any),offset:z.number().int().min(0).default(0).catch('__WORK_ARGUMENT_INVALID_offset__' as any),limit:z.number().int().min(1).max(2500).default(2000).catch('__WORK_ARGUMENT_INVALID_limit__' as any)})},async(input,extra)=>{
+  register('work_status',{description:'Read task/worker/decision state or a bounded artifact. For task state, taskId is required. A taskless SUPERVISOR_RESULT returned by work_usage(kind=global|trace) may be paged with workspace+artifactId only, without opening a work boundary. Cross-task artifacts are rejected with structured repair.',inputSchema:z.object({workspace:contextRequired('workspace'),taskId:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_taskId__' as any),artifactId:z.string().optional().catch('__WORK_ARGUMENT_INVALID_artifactId__' as any),offset:z.number().int().min(0).default(0).catch('__WORK_ARGUMENT_INVALID_offset__' as any),limit:z.number().int().min(1).max(SUPERVISOR_ARTIFACT_PAGE_MAX).default(SUPERVISOR_ARTIFACT_PAGE_DEFAULT).catch('__WORK_ARGUMENT_INVALID_limit__' as any)})},async(input,extra)=>{
     if(input.artifactId){
       try{
         const artifact=await loadArtifact(input.workspace,input.artifactId);
