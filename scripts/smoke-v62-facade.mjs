@@ -85,8 +85,8 @@ test('actual MCP facade lists ten tools and preserves task, turn and Git gates w
   assert.equal((await call('work_publish',input)).isError,true);
   const push=await call('work_git',{...input,action:'push',parameters:{remote:'origin',branch:'master',expectedCommit:'abcd'}});assert.equal(push.isError,true);assert(!push.content[0].text.includes('NO_SDK_ALLOWED'));
   const wrong=await call('work_decide',{...input,client:'other',action:'reconcile',parameters:{}});assert.equal(wrong.isError,true);
-  const requested=await call('work_decide',{...input,action:'request',parameters:{category:'other',question:'Choose fixture behavior',options:['A','B']}});assert(!requested.isError,requested.content?.[0]?.text);const requestDecisionResult=decoded(requested);assert(requestDecisionResult.id);
-  const resolved=await call('work_decide',{...input,action:'resolve',parameters:{decisionId:requestDecisionResult.id,answer:'A',resolutionCode:'fixture'}});assert(!resolved.isError,resolved.content?.[0]?.text);
+  const requested=await call('work_decide',{...input,action:'request',parameters:{impact:'scope',category:'scope',question:'Choose fixture behavior',options:['A','B']}});assert(!requested.isError,requested.content?.[0]?.text);const requestDecisionResult=decoded(requested);assert(requestDecisionResult.id);
+  const resolved=await call('work_decide',{...input,action:'resolve',parameters:{decisionId:requestDecisionResult.id,answer:'A',resolutionCode:'fixture',freshUserReply:true}});assert(!resolved.isError,resolved.content?.[0]?.text);
   const before=(await listRuns(workspace)).filter(r=>r.kind==='supervisor.turn').length;
   assert(!(await call('work_status',{workspace,taskId:work.taskId})).isError);
   assert(!(await call('work_wait',{workspace,taskId:work.taskId,timeoutSeconds:1})).isError);
