@@ -62,7 +62,7 @@ import { snapshotRepo } from "./git.js";
 import { aggregateRunTelemetry, attachTurnTelemetry, recommendRollover, safeUsageSnapshot } from "./telemetry.js";
 import { ensureCodegraph, makeCodegraphTool } from "./codegraph.js";
 import { createScopedBranch } from "./gitops.js";
-import { makeReadonlyGitTool, parseScoutRoutingDecision, parseScoutCoordinationRisk, parseScoutDecisionFallback, SCOUT_POLICY } from "./scout.js";
+import { makeReadonlyGitTool, parseScoutRoutingDecision, parseScoutImplementationProfile, parseScoutCoordinationRisk, parseScoutDecisionFallback, SCOUT_POLICY } from "./scout.js";
 import { makeWriterFileTool, WRITER_POLICY } from "./writer.js";
 import { makeValidatorExecTool, parseFinalCoverage, parseValidationDecision, parseValidationFailure, parseValidationDecomposition, VALIDATOR_POLICY, type ValidatorCapability } from "./validator.js";
 import { authorizedHistoryOperation, commitScoped, prepareScopedCommit, pushScoped, releaseReceipt, tagAnnotated, createPullRequest } from "./gitops.js";
@@ -2565,6 +2565,7 @@ ${JSON.stringify(acceptanceCriteria)}`;
           content: String(response?.data?.content || ""),
           usage: compactTelemetry(telemetry),
           recommendedAction: parseScoutRoutingDecision(String(response?.data?.content || "")),
+          implementationProfile: parseScoutImplementationProfile(String(response?.data?.content || "")),
           coordinationRisk,
           decisionFallback,
         });
@@ -2629,6 +2630,7 @@ ${JSON.stringify(acceptanceCriteria)}`;
           usage: compactTelemetry(telemetry),
           evidencePackId: evidence.id,
           recommendedAction: evidence.recommendedAction,
+          implementationProfile: evidence.implementationProfile,
           coordinationRisk,
           decisionFallback,
           needsPreimplementationPlan: Boolean(coordinationRisk?.requiresPlanning && ["default", "deep"].includes(String(evidence.recommendedAction))),
