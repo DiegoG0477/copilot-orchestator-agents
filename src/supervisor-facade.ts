@@ -127,7 +127,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       const structuredFailureClass=parsed?.blocked===true
         ? repairReasons.has(String(parsed?.reason??''))?'contract'
           : ['worker_output_invalid','validator_output_invalid'].includes(String(parsed?.reason??''))?'worker_output'
-          : ['final_validation_required','finalization_required','current_evidence_stop','validation_required_after_cheap_governor','validation_recheck_required','validation_slice_complete','validation_user_decision_required','validation_ready_to_publish','validation_stop_requires_final_check','planning_not_required','user_decision_required','validation_route_not_authorized'].includes(String(parsed?.reason??''))?'policy'
+          : ['final_validation_required','finalization_required','current_evidence_stop','validation_required_after_cheap_governor','validation_recheck_required','validation_slice_complete','validation_user_decision_required','validation_ready_to_publish','validation_stop_requires_final_check','planning_not_required','user_decision_required','validation_route_not_authorized','fresh_user_reply_required'].includes(String(parsed?.reason??''))?'policy'
           : null
         : null;
       if(workspace)await saveRun(workspace,{runId:`facade-${randomUUID()}`,kind:'supervisor.facade.call',tool:name,operationClass:facadeOperationClass(name,input),taskId:input?.taskId??parsed?.taskId??null,client:input?.client??null,requestId:effectiveRequestId,success:!structuredFailureClass,failureClass:structuredFailureClass,...(structuredFailureClass?{error:`${parsed.reason}:${JSON.stringify(parsed.missing??parsed.invalid??parsed.issues??parsed.message??[])}`.slice(0,1200)}:{}),durationMs:Date.now()-started,createdAt,finishedAt:new Date().toISOString()}).catch(()=>{});
@@ -395,7 +395,20 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       const missing=[...new Set(parsed.error.issues.map((issue:any)=>String(issue.path?.[0]??'parameters')))];
       return text({blocked:true,reason:'work_arguments_required',tool:'work_decide',action:input.action,missing,issues:parsed.error.issues.map((issue:any)=>({path:issue.path,message:issue.message})).slice(0,8),next:{tool:'work_decide',action:input.action},guidance:'Retry work_decide once with the required parameters for this exact action. Do not probe alternate actions or internal tools.'});
     }
-    return bounded(await invoke(decisions[input.action as keyof typeof decisions],input,extra,parsed.data),input);
+    let parameters:any=parsed.data;
+    if(input.action==='request'&&parameters.requiresFreshUserReply===true){
+      const boundaryMarker=`FACADE_DECISION_REQUEST_ID:${input.requestId}`;
+      parameters={...parameters,context:[String(parameters.context??'').trim(),boundaryMarker].filter(Boolean).join('\n')};
+    }
+    if(input.action==='resolve'){
+      const sprint=await loadSprint(input.workspace);
+      const decision=sprint?.pendingDecisions?.find(d=>d.id===parameters.decisionId&&d.taskId===input.taskId);
+      const sourceRequestId=String(decision?.context??'').match(/(?:^|\n)FACADE_DECISION_REQUEST_ID:([^\n]+)/)?.[1]?.trim()??null;
+      if(decision?.requiresFreshUserReply===true&&sourceRequestId===input.requestId){
+        return bounded({blocked:true,reason:'fresh_user_reply_required',pendingDecision:decision,next:{awaitUser:true},guidance:'This decision explicitly requires a genuinely new human reply. Do not resolve it from the same user message or reuse the original instruction as fresh approval. Present the question and stop. After the user replies, start/reuse the same objective with work_begin for that NEW message, then resolve this exact DEC using the new workContext and freshUserReply=true.'},input);
+      }
+    }
+    return bounded(await invoke(decisions[input.action as keyof typeof decisions],input,extra,parameters),input);
   });
   const git={branch:'git_create_branch',prepare:'git_prepare_commit',commit:'git_commit_scoped',tag:'git_tag_annotated',push:'git_push_scoped',pull_request:'git_create_pull_request',receipt:'git_release_receipt',bundle:'authorization_bundle',confirm:'confirm_authorization_bundle'} as const;
   register('work_git',{description:'Run exactly authorized deterministic Git mutations/release operations. This is NOT git status/diff/log inspection and requires a concrete action (branch|prepare|commit|tag|push|pull_request|receipt|bundle|confirm). Retains fresh-user, expected-HEAD, scoped-path and bundle constraints; never force pushes. Missing/invalid operation parameters are repaired by the facade instead of surfacing raw internal schema errors.',inputSchema:z.object({...work,action:z.enum(Object.keys(git) as [keyof typeof git,...(keyof typeof git)[]]).catch('__WORK_ARGUMENT_MISSING_action__' as any),parameters:z.record(z.string(),z.unknown()).default({}).catch('__WORK_ARGUMENT_INVALID_parameters__' as any)})},async(input,extra)=>{
