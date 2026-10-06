@@ -3485,6 +3485,8 @@ COST TARGET: ${writerTargetAiCredits}; SDK cap: ${resolvedMaxAiCredits}.`;
             requirementVersion: priorPlan.requirementVersion,
             plan: priorPlan.plan,
           } : null,
+          progressiveRoot: progressiveRoot ? {artifactId:progressiveRoot.artifactId,progressivePlanId:progressiveRoot.progressivePlanId,groups:progressiveRoot.groups,validatedGroupIds:progressiveRoot.validatedGroupIds??[]} : null,
+          progressiveGroupId: mode==="group"?groupId??null:null,
           planningQuestion: instruction,
         };
 
@@ -3493,7 +3495,11 @@ COST TARGET: ${writerTargetAiCredits}; SDK cap: ${resolvedMaxAiCredits}.`;
 PLANNING MODE: ${mode}
 CURRENT SOURCE PACK ID: ${sourcePack.id}
 
-Call planner_checkpoint after completing a requirement group and before yielding. Reuse the checkpoint, do not repeat settled discovery. Checkpoints are partial self-reports, not valid PLAN coverage.
+MODE CONTRACT
+- root: produce ONLY the complete group DAG/coverage using planner_checkpoint. Every current criterion must be assigned exactly once; include group dependencies. After the checkpoint emit PROGRESSIVE_ROOT_DONE. Do not design slices yet.
+- group: expand ONLY the requested progressiveGroupId. Do not replan other groups. Emit exactly one PLAN_GROUP_JSON object with groupId, goal, slices, requirementCoverage, openDecisions and externalEvidence. Planning may run before dependencies validate; implementation may not.
+- preimplementation/escalation/delta: emit the existing full PREMIUM_PROBE_JSON contract.
+Call planner_checkpoint after completing root/group boundaries and before yielding. Reuse the checkpoint, do not repeat settled discovery. Checkpoints are partial self-reports, not implementation authorization.
 COMPACT PLANNING PACKET
 ${JSON.stringify(planningPacket, null, 2)}
 
@@ -3521,6 +3527,34 @@ BUDGET
         const telemetry = collector.finish(before, after);
         const answer = clip(response?.data?.content ?? null, 18000);
         emittedPlannerFallback=parsePlannerFallback(String(response?.data?.content || ""));
+        if(mode==="root"){
+          const roots=(await listArtifacts(workspace,"PLAN_ROOT",taskId)).filter(item=>item.metadata.progressive===true&&item.metadata.sessionId===sessionId&&Number(item.metadata.requirementVersion)===Number(durableTask.requirementVersion||1));
+          const rootArtifact=roots.at(-1);if(!rootArtifact)throw new Error("PROGRESSIVE_ROOT_REQUIRED: root mode must call planner_checkpoint");
+          const root={artifactId:rootArtifact.artifactId,...rootArtifact.payload};
+          if(root.remainingCriterionIndexes?.length||!root.groups?.length)throw new Error("PROGRESSIVE_ROOT_INCOMPLETE: every current criterion must be assigned to the root group DAG before group expansion");
+          await upsertWorker(workspace,{sessionId,taskId,repo:resolvedRepo,role:"planner",profile:"premium_probe",model:profile.model,maxAiCredits,targetAiCredits,readRoots:attachedReadRoots.map((r)=>r.path),allowShell:false,status:"completed",createdAt,updatedAt:new Date().toISOString(),lastCredits:telemetry.usage.aiCredits,lastRunId:runId,ownerInstanceId:MCP_INSTANCE_ID});
+          await updateTask({workspace,id:taskId,planningRequired:true,status:"active",blockedReason:null,latestResult:`Progressive root ${root.artifactId} ready with ${root.groups.length} groups; expand groups on demand.`,latestCredits:telemetry.usage.aiCredits});
+          await saveRun(workspace,{runId,kind:"worker.premium_probe",requirementVersion:durableTask.requirementVersion||1,plannerEnvelope:envelope,planningEpoch,checkpointStartProgress:checkpointProgress(priorCheckpoint),plannerAbortWatchCredits:envelope.plannerAbortWatchCredits,plannerOvershootCredits:Math.max(0,telemetry.usage.aiCredits-envelope.plannerAbortWatchCredits),taskId,sessionId,repo:resolvedRepo,role:"planner",profile:"premium_probe",model:profile.model,aiCredits:telemetry.usage.aiCredits,telemetry,sourcePackId:sourcePack.id,planRootArtifactId:root.artifactId,planningMode:"root",implementationReady:false,answer,createdAt,finishedAt:new Date().toISOString()});
+          return textResult({taskId,sessionId,runId,role:"planner",profile:"premium_probe",model:profile.model,planningMode:"root",aiCredits:telemetry.usage.aiCredits,sourcePackId:sourcePack.id,planRootArtifactId:root.artifactId,progressivePlanId:root.progressivePlanId,groups:root.groups.map((item:any)=>({id:item.id,status:item.status,dependencies:item.dependencies,criterionIndexes:item.criterionIndexes})),guidance:"Expand only the next useful group with mode=group. Independent group expansion may pipeline with implementation; execution remains blocked until dependencies are VALIDATED."});
+        }
+        if(mode==="group"){
+          const raw=String(response?.data?.content||"");const match=raw.match(/PLAN_GROUP_JSON:\\s*(\\{[\\s\\S]*\\})\\s*$/m);if(!match)throw new Error("PROGRESSIVE_GROUP_JSON_REQUIRED");
+          let parsed:any;try{parsed=JSON.parse(match[1]);}catch{throw new Error("PROGRESSIVE_GROUP_JSON_INVALID");}
+          const sliceSchema=z.object({key:z.string().min(1),goal:z.string().min(1),dependencies:z.array(z.string()).default([]),allowedPaths:z.array(z.string()).min(1),targetSymbols:z.array(z.string()).min(1),acceptanceCriteria:z.array(z.string()).min(1),doNotChange:z.array(z.string()).min(1)});
+          const expansionSchema=z.object({groupId:z.string().min(1),goal:z.string().min(1),slices:z.array(sliceSchema).min(1),requirementCoverage:z.array(z.object({criterionIndex:z.number().int().min(1).optional(),requirementId:z.string().optional(),disposition:z.literal("planned"),target:z.string().min(1),reason:z.string().default("")})).min(1),openDecisions:z.array(z.record(z.string(),z.unknown())).default([]),externalEvidence:z.array(z.record(z.string(),z.unknown())).default([])});
+          const expansion=expansionSchema.parse(parsed);if(expansion.groupId!==groupId)throw new Error(`PROGRESSIVE_GROUP_ID_MISMATCH:${expansion.groupId}:${groupId}`);
+          const rootGroup=progressiveRoot.groups.find((item:any)=>item.id===groupId);const targetKeys=new Set(expansion.slices.map((item:any)=>item.key));
+          const coveredCriteria=new Set(expansion.requirementCoverage.map((row:any)=>row.criterionIndex).filter(Boolean));for(const index of rootGroup.criterionIndexes??[])if(!coveredCriteria.has(index))throw new Error(`PROGRESSIVE_GROUP_COVERAGE_MISSING:${index}`);
+          if(expansion.requirementCoverage.some((row:any)=>!targetKeys.has(row.target)))throw new Error("PROGRESSIVE_GROUP_COVERAGE_TARGET_INVALID");
+          const expanded=await expandProgressivePlanGroup(workspace,durableTask,progressiveRoot.artifactId,{groupId:expansion.groupId,goal:expansion.goal,slices:expansion.slices,blockingDecisionKeys:expansion.openDecisions.map((item:any)=>String(item.key??"")).filter(Boolean),blockingEvidenceKeys:expansion.externalEvidence.map((item:any)=>String(item.key??"")).filter(Boolean)},sessionId);
+          const blocked=expanded.group.status!=="READY";const decision=expansion.openDecisions.length?"user_decision":expansion.externalEvidence.length?"external_evidence_required":"cheap_slices";
+          const miniPlan:any={decision,reason:`Progressive expansion for ${groupId}`,sourcePackId:sourcePack.id,revisionOfPlanId:null,implementationReady:!blocked,openDecisions:expansion.openDecisions,externalEvidence:expansion.externalEvidence,slices:expansion.slices,requirementCoverage:expansion.requirementCoverage,invalidatedSlices:[],unchangedSlices:[],defaultWork:null,progressiveRootArtifactId:expanded.root.artifactId,progressivePlanId:expanded.root.progressivePlanId,progressiveGroupId:groupId,hierarchy:{objective:durableTask.goal,implementationStrategy:"progressive_group",groups:[{id:groupId,goal:expansion.goal,requirementIds:rootGroup.requirementIds??[],criterionIndexes:rootGroup.criterionIndexes??[],sliceKeys:expansion.slices.map((item:any)=>item.key),dependencies:[],blockingDecisionKeys:expansion.openDecisions.map((item:any)=>String(item.key??"")).filter(Boolean),blockingEvidenceKeys:expansion.externalEvidence.map((item:any)=>String(item.key??"")).filter(Boolean)}]}};
+          const saved=await savePremiumProbePack(workspace,{taskId,sessionId,model:profile.model,content:raw,usage:compactTelemetry(telemetry),sourcePackId:sourcePack.id,plan:miniPlan,planningMode:"group",requirementVersion:durableTask.requirementVersion||1});const hierarchy=await persistPlanHierarchy(workspace,durableTask,saved);
+          await upsertWorker(workspace,{sessionId,taskId,repo:resolvedRepo,role:"planner",profile:"premium_probe",model:profile.model,maxAiCredits,targetAiCredits,readRoots:attachedReadRoots.map((r)=>r.path),allowShell:false,status:"completed",createdAt,updatedAt:new Date().toISOString(),lastCredits:telemetry.usage.aiCredits,lastRunId:runId,ownerInstanceId:MCP_INSTANCE_ID});
+          await updateTask({workspace,id:taskId,status:blocked?"blocked":"active",blockedReason:blocked?`Progressive group ${groupId} has scoped blockers`:null,latestResult:`Progressive group ${groupId} expanded as ${saved.id}; status=${expanded.group.status}.`,latestCredits:telemetry.usage.aiCredits});
+          await saveRun(workspace,{runId,kind:"worker.premium_probe",requirementVersion:durableTask.requirementVersion||1,plannerEnvelope:envelope,planningEpoch,taskId,sessionId,repo:resolvedRepo,role:"planner",profile:"premium_probe",model:profile.model,aiCredits:telemetry.usage.aiCredits,telemetry,sourcePackId:sourcePack.id,premiumProbePackId:saved.id,planRootArtifactId:expanded.root.artifactId,progressiveGroupId:groupId,premiumProbeDecision:decision,planningMode:"group",implementationReady:!blocked,answer,createdAt,finishedAt:new Date().toISOString()});
+          return textResult({taskId,sessionId,runId,planningMode:"group",premiumProbePackId:saved.id,planRootArtifactId:expanded.root.artifactId,planHierarchy:{rootArtifactId:hierarchy.rootArtifactId},group:expanded.group,guidance:blocked?"Resolve only this group's scoped blockers before implementation.":"This group is planned. work_implement may use its exact planSliceKey only after progressive root dependencies are VALIDATED; other groups may be expanded concurrently."});
+        }
         const plan = parsePremiumProbePlan(String(response?.data?.content || ""));
         if (!plan) throw new Error("Planner did not emit a valid PREMIUM_PROBE_JSON. Do not infer a plan/default escalation from prose.");
         const coverageIssues = validatePlanRequirementCoverage(plan, durableTask.acceptanceCriteria || [], durableTask.requirementItems || []);
