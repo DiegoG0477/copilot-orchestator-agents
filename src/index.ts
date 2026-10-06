@@ -83,7 +83,7 @@ import { compileHandoff, compileTaskCapsule, type HandoffRole } from "./context.
 import { saveArtifact, loadArtifact, makeArtifactReadTool, artifactRead, listArtifacts } from "./artifacts.js";
 import { saveInsight, validInsights } from "./insights.js";
 import { makePlannerCheckpointTool, adaptivePlannerEnvelope, plannerEnvelope, plannerFallback, parsePlannerFallback, pendingPlanSliceValidation } from "./planner.js";
-import { assertPlanGroupImplementable, loadPlanHierarchy, materializeLegacyPlanView, persistPlanHierarchy } from "./plan-hierarchy.js";
+import { assertPlanGroupImplementable, loadPlanHierarchy, materializeLegacyPlanView, persistPlanHierarchy, loadProgressivePlanRoot, expandProgressivePlanGroup, assertProgressiveGroupImplementable, markProgressiveGroupValidated } from "./plan-hierarchy.js";
 import { beginSupervisorTurn } from "./turns.js";
 import { stopBlocks, failureHistory, repairGovernor } from "./failures.js";
 import { taskCapabilitySource, normalizedScope } from "./capabilities.js";
@@ -3282,14 +3282,16 @@ COST TARGET: ${writerTargetAiCredits}; SDK cap: ${resolvedMaxAiCredits}.`;
         taskId: z.string().min(1),
         objectiveKey: z.string().min(1),
         instruction: z.string().min(1).describe("Focused planning question/correction only; no implementation request."),
-        mode: z.enum(["preimplementation", "escalation", "delta"]).default("escalation"),
+        mode: z.enum(["preimplementation", "escalation", "delta", "root", "group"]).default("escalation"),
         resolvedRoutingDecisionId: z.string().min(1).optional().describe("Required only for mode=escalation: fresh resolved escalation decision with resolutionCode='route_premium_probe'."),
         routingDecisionId: z.string().min(1).optional().describe("Compatibility alias for resolvedRoutingDecisionId."),
         priorPlanId: z.string().min(1).optional().describe("Required for mode=delta. Existing PLAN-* to revise; unaffected slices should be preserved."),
+        rootArtifactId: z.string().min(1).optional().describe("Required for mode=group. Current progressive PLAN_ROOT to expand."),
+        groupId: z.string().min(1).optional().describe("Required for mode=group. Exact root group to expand."),
         readRoots: z.array(z.string()).default([]),
       }),
     },
-    lockedWorkerHandler(async ({ workspace, repo, taskId, objectiveKey, instruction, mode, resolvedRoutingDecisionId, routingDecisionId, priorPlanId, readRoots }) => {
+    lockedWorkerHandler(async ({ workspace, repo, taskId, objectiveKey, instruction, mode, resolvedRoutingDecisionId, routingDecisionId, priorPlanId, rootArtifactId, groupId, readRoots }) => {
       const effectiveRoutingDecisionId = resolvedRoutingDecisionId ?? routingDecisionId;
       const resolvedRepo = resolveRepoPath(repo);
       const durableTask = await loadTask(workspace, taskId);
@@ -3305,7 +3307,18 @@ COST TARGET: ${writerTargetAiCredits}; SDK cap: ${resolvedMaxAiCredits}.`;
       }
 
       let priorPlan: any = null;
-      if (mode === "preimplementation") {
+      let progressiveRoot:any = null;
+      if (mode === "root") {
+        const risk=evidencePack?.coordinationRisk;
+        if(!durableTask.planningRequired&&!risk?.requiresPlanning)throw new Error("progressive root planning requires durable/high coordination planning classification");
+      } else if(mode === "group") {
+        if(!rootArtifactId||!groupId)throw new Error("mode=group requires rootArtifactId and groupId");
+        progressiveRoot=await loadProgressivePlanRoot(workspace,taskId,rootArtifactId,durableTask.requirementVersion||1);
+        if(!progressiveRoot)throw new Error("PROGRESSIVE_ROOT_MISSING");
+        const requested=progressiveRoot.groups.find((item:any)=>item.id===groupId);if(!requested)throw new Error(`PROGRESSIVE_GROUP_UNKNOWN:${groupId}`);
+        if(requested.status==="VALIDATED")return textResult({reused:true,planningMode:"group",rootArtifactId:progressiveRoot.artifactId,group:requested,guidance:"Group already validated; expand/implement another dependency-ready group."});
+        if(requested.status==="READY")return textResult({reused:true,planningMode:"group",rootArtifactId:progressiveRoot.artifactId,group:requested,guidance:"Group already expanded and READY; implementation may start only when progressive root dependencies are VALIDATED."});
+      } else if (mode === "preimplementation") {
         const risk = evidencePack?.coordinationRisk;
         if (!durableTask.planningRequired && !risk?.requiresPlanning) {
           throw new Error(`preimplementation planner is reserved for high coordination risk. Current Scout risk is ${risk?.score ?? "unknown"} / threshold ${risk?.threshold ?? COORDINATION_PLANNER_THRESHOLD}. Route directly from evidence instead.`);
@@ -3342,7 +3355,7 @@ COST TARGET: ${writerTargetAiCredits}; SDK cap: ${resolvedMaxAiCredits}.`;
       if(/(?:implementa?|implement|specification|especificaci[oó]n).*(?:ref\/|docs\/|\.md\b)/i.test(durableTask.goal) && !(durableTask.requirementItems ?? []).some(r=>r.authority==="USER_PROVIDED_SPEC")) throw new Error("REQUIREMENT_ITEMS_REQUIRED: materialize the user's source specification requirements with Scout before PLAN");
       const latestPlan = await latestCurrentPackForTask(workspace, "PLAN", taskId);
       if (
-        mode !== "delta" &&
+        !["delta","root","group"].includes(mode) &&
         latestPlan &&
         latestPlan.sourcePackId === sourcePack.id &&
         Number(latestPlan.requirementVersion || 0) === Number(durableTask.requirementVersion || 1) &&
