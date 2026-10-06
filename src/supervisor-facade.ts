@@ -93,7 +93,11 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       if(workspace)await saveRun(workspace,{runId:`facade-${randomUUID()}`,kind:'supervisor.facade.call',tool:name,taskId:input?.taskId??parsed?.taskId??null,client:input?.client??null,requestId:effectiveRequestId,success:!structuredContractFailure,failureClass:structuredContractFailure?'contract':null,...(structuredContractFailure?{error:`${parsed.reason}:${JSON.stringify(parsed.missing??parsed.invalid??parsed.issues??[])}`.slice(0,1200)}:{}),durationMs:Date.now()-started,createdAt,finishedAt:new Date().toISOString()}).catch(()=>{});
       return result;
     }catch(error){
-      if(workspace)await saveRun(workspace,{runId:`facade-${randomUUID()}`,kind:'supervisor.facade.call',tool:name,taskId:input?.taskId??null,client:input?.client??null,requestId:input?.requestId??null,success:false,failureClass:facadeFailureClass(error),error:String((error as any)?.message??error).slice(0,1200),durationMs:Date.now()-started,createdAt,finishedAt:new Date().toISOString()}).catch(()=>{});
+      const message=String((error as any)?.message??error);
+      const contextInvalid=/(?:WORK_BEGIN_REQUIRED|TURN_TOKEN_INVALID|WORK_TASK_MISMATCH|WORK_BOUNDARY_RECOVERY_FAILED|WORK_MESSAGE_SUPERSEDED)/.test(message);
+      const failureClass=contextInvalid?'contract':facadeFailureClass(error);
+      if(workspace)await saveRun(workspace,{runId:`facade-${randomUUID()}`,kind:'supervisor.facade.call',tool:name,taskId:input?.taskId??null,client:input?.client??null,requestId:input?.requestId??null,success:false,failureClass,error:message.slice(0,1200),durationMs:Date.now()-started,createdAt,finishedAt:new Date().toISOString()}).catch(()=>{});
+      if(contextInvalid)return text({blocked:true,reason:'work_context_invalid',tool:name,message:message.slice(0,1200),next:{tool:'work_begin'},guidance:'The supplied workContext is stale, cross-client, cross-workspace, or no longer authoritative. Call work_begin for the current user request and copy the newly returned workContext unchanged. Do not probe internal tools.'});
       throw error;
     }
   });
@@ -208,7 +212,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     }
   });
   register('work_wait',{description:'Wait locally for the objective worker; no model, new lane or boundary. If persisted state is stale after restart, return a structured work_implement recovery route instead of polling forever.',inputSchema:z.object({...read,timeoutSeconds:z.number().int().min(1).max(300).default(60).catch('__WORK_ARGUMENT_INVALID_timeoutSeconds__' as any)})},async(input,extra)=>{
-    const task=await loadTask(input.workspace,input.taskId);if(!task)throw new Error('Unknown task');
+    const task=await loadTask(input.workspace,input.taskId);if(!task)return text({blocked:true,reason:'work_context_invalid',tool:'work_wait',invalid:['taskId'],next:{tool:'work_begin'},guidance:'Task not found in this workspace. Reacquire the current workContext with work_begin; do not guess another taskId.'});
     const sessionId=task.workerSessions?.at(-1);
     if(!sessionId)return text({taskId:task.id,status:task.status,worker:null});
     const status=unpack(await dispatch('worker_status',{workspace:input.workspace,taskId:task.id,sessionId},extra));
@@ -282,7 +286,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     }
   });
   register('work_status',{description:'Read task/worker/decision state or a bounded task artifact. Diagnostics never create a turn or model session. Returns an explicit facade next action for live vs stale implementation workers.',inputSchema:z.object({...read,artifactId:z.string().optional().catch('__WORK_ARGUMENT_INVALID_artifactId__' as any),offset:z.number().int().min(0).default(0).catch('__WORK_ARGUMENT_INVALID_offset__' as any),limit:z.number().int().min(1).max(2500).default(2000).catch('__WORK_ARGUMENT_INVALID_limit__' as any)})},async(input,extra)=>{
-    const task=await loadTask(input.workspace,input.taskId);if(!task)throw new Error('Unknown task');
+    const task=await loadTask(input.workspace,input.taskId);if(!task)return text({blocked:true,reason:'work_context_invalid',tool:'work_status',invalid:['taskId'],next:{tool:'work_begin'},guidance:'Task not found in this workspace. Reacquire the current workContext with work_begin; do not guess another taskId.'});
     if(input.artifactId)return text(await artifactRead(input.workspace,input.artifactId,{taskId:input.taskId,offset:input.offset,limit:input.limit}));
     const pendingDecisions=(await loadSprint(input.workspace))?.pendingDecisions?.filter(d=>d.taskId===task.id&&d.status!=='resolved')??[];
     const worker=unpack(await dispatch('worker_status',{workspace:input.workspace,taskId:task.id},extra));
@@ -297,6 +301,9 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     if(input.kind==='task'&&(!input.workspace||!input.taskId)){
       const missing=[...(!input.workspace?['workspace']:[]),...(!input.taskId?['taskId']:[])];
       return text({blocked:true,reason:'work_context_required',tool:'work_usage',missing,next:{tool:'work_begin'},guidance:'Task usage requires workspace and taskId returned by work_begin. Global/trace diagnostics do not require a work boundary.'});
+    }
+    if(input.kind==='task'&&input.workspace&&input.taskId&&!(await loadTask(input.workspace,input.taskId))){
+      return text({blocked:true,reason:'work_context_invalid',tool:'work_usage',invalid:['taskId'],next:{tool:'work_begin'},guidance:'Task usage received a taskId that does not exist in this workspace. Reacquire workContext with work_begin.'});
     }
     try{return bounded(unpack(await dispatch(input.kind==='trace'?'session_trace':input.kind==='global'?'global_usage':'task_usage',{...input.parameters,...(input.workspace?{workspace:input.workspace}:{}),...(input.taskId?{taskId:input.taskId}:{})},extra)),input);}
     catch(error){
