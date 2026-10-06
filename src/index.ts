@@ -11,7 +11,7 @@ import { assertVisualClaim } from './visual-spec.js';
 import { ContextBudgetManager, sessionContextBudgets, sessionPromptFrames, contextHealth } from './context-budget.js';
 import { promptFrame } from './prompt-frame.js';
 import { commandFamily } from './commandpolicy.js';
-import { classifyExecution, EVIDENCE_DISCIPLINE, assertBlocker, assertOwnership, requiresUserDecision, validatorRequiredByControlPlane, automaticCheapRollover, rolloverAuthority, parseEvidenceClaims, repairEvidenceClaims, claimRepairSessions, untrustedScoutOutput } from "./intelligence.js";
+import { classifyExecution, EVIDENCE_DISCIPLINE, assertBlocker, assertOwnership, requiresUserDecision, validatorRequiredByControlPlane, automaticCheapRollover, cheapGovernorValidationRequired, rolloverAuthority, parseEvidenceClaims, repairEvidenceClaims, claimRepairSessions, untrustedScoutOutput } from "./intelligence.js";
 import { assertCoverageDeferrals, assertDeferralAuthority } from "./requirements.js";
 import { captureToolExceptions, redact } from "./toolhealth.js";
 import { registerUtilityTools } from "./utility.js";
@@ -2754,11 +2754,9 @@ ${JSON.stringify(acceptanceCriteria)}`;
       const planRequiresSliceValidation = Boolean(pendingPlanSliceValidation(durableTask, activePlan, planSliceWorkers));
       const gitOperations=await listGitOperations(workspace,durableTask.id);
       const pendingGitPrepareReview=gitOperations.some(op=>op.kind==="prepare_commit" && !gitOperations.some(commit=>commit.kind==="commit" && commit.data.prepareId===op.id));
-      const taskRunsForValidation=(await listRuns(workspace)).filter(run=>run.taskId===durableTask.id);
-      const latestImplementationRun=[...taskRunsForValidation].filter(run=>run.role==='implementation'||String(run.kind||'').startsWith('worker.spawn')||String(run.kind||'').includes('implementation')||String(run.kind||'')==='worker.continue'||String(run.kind||'')==='worker.rollover').sort((a,b)=>Date.parse(String(b.finishedAt||b.createdAt||''))-Date.parse(String(a.finishedAt||a.createdAt||'')))[0];
-      const latestValidatorRun=[...taskRunsForValidation].filter(run=>String(run.kind||'').startsWith('worker.validator')).sort((a,b)=>Date.parse(String(b.finishedAt||b.createdAt||''))-Date.parse(String(a.finishedAt||a.createdAt||'')))[0];
-      const cheapGovernorValidationRequired=Boolean(latestImplementationRun?.cheapGovernorTriggered)&&(!latestValidatorRun||Date.parse(String(latestValidatorRun.finishedAt||latestValidatorRun.createdAt||''))<Date.parse(String(latestImplementationRun.finishedAt||latestImplementationRun.createdAt||'')));
-      const controlRequiresValidation=cheapGovernorValidationRequired||validatorRequiredByControlPlane({pendingPlanSliceValidation:planRequiresSliceValidation,finalValidation,pendingGitPrepareReview,activeValidationEnvelope:validationAuthorization.allowed});
+      const taskRunsForValidation=await listRuns(workspace);
+      const governorRequiresValidation=cheapGovernorValidationRequired(taskRunsForValidation,durableTask.id);
+      const controlRequiresValidation=governorRequiresValidation||validatorRequiredByControlPlane({pendingPlanSliceValidation:planRequiresSliceValidation,finalValidation,pendingGitPrepareReview,activeValidationEnvelope:validationAuthorization.allowed});
       if (validationAuthorization.auth?.enabled && !validationAuthorization.allowed && validationAuthorization.reason === "task_validation_budget_exhausted") {
         throw new Error(`Task-level validation authorization is exhausted (${validationAuthorization.spent.toFixed(2)} / ${validationAuthorization.auth.maxTaskAiCredits.toFixed(2)} AI credits). Ask the user whether to renew/increase the validation authorization before spawning another Validator.`);
       }
