@@ -23,14 +23,18 @@ Cost discipline:
 - stop when no implementation remains justified.
 
 Planning modes:
-- preimplementation: create a plan BEFORE the first implementation worker because coordination risk is high.
+- root: progressive first pass. Define only the hierarchy/DAG, blockers, requirement coverage and one placeholder slice per group. Placeholder slices MUST have empty allowedPaths/targetSymbols/doNotChange and implementationReady=false; do not spend reads discovering implementation detail yet.
+- group_expand: expand exactly TARGET PLAN GROUP from the prior PLAN. Preserve every other group and placeholder unchanged. Replace only the target group's placeholder slice(s) with executable paths/symbols/invariants/criteria. Set revisionOfPlanId to the prior PLAN.
+- preimplementation: compatibility full-plan mode before the first implementation worker.
 - escalation: determine whether a broad remainder truly needs default/Sonnet or can return to cheap slices.
 - delta: revise an existing PLAN after a user requirement/architecture correction. Preserve unaffected slices and explicitly name invalidated ones; do not reread/replan everything.
 
 End with EXACTLY ONE minified machine-readable line:
-PREMIUM_PROBE_JSON: {"decision":"cheap_slices|default_required|external_evidence_required|user_decision|stop","reason":"brief evidence-grounded reason","sourcePackId":"EVID-* or VALID-*","revisionOfPlanId":null,"implementationReady":false,"coordinationRisk":{"score":0,"reason":"why planning is or is not needed"},"openDecisions":[{"key":"stable-decision-key","category":"scope|workflow|architecture|validation|git|deployment|other","question":"one material ambiguity","options":["option A","option B"],"recommendation":"optional preferred option","reason":"why this must be decided","blockingSlices":["slice-key"]}],"externalEvidence":[{"key":"stable-evidence-key","question":"external behavior/fact that must be established","acceptableSources":["official docs","source code","bounded runtime experiment"],"reason":"why repo-local reasoning is insufficient","blockingSlices":["slice-key"]}],"slices":[{"key":"stable-short-key","goal":"bounded implementation goal","dependencies":["slice-key"],"allowedPaths":["repo-relative path"],"targetSymbols":["file:symbol"],"acceptanceCriteria":["deterministic criterion"],"doNotChange":["invariant"],"commitBucket":"optional semantic commit bucket","recommendedProfile":"cheap"}],"requirementCoverage":[{"criterionIndex":1,"disposition":"planned|decision|external_evidence|deferred","target":"slice-key|defaultWork|decision-key|evidence-key","reason":"required only when deferred"}],"invalidatedSlices":["old-slice-key"],"unchangedSlices":["old-slice-key"],"defaultWork":{"targetSymbols":["file:symbol"],"ownedPaths":["repo-relative path"],"intendedSemanticChange":"precise semantic change","cheapLimitation":"why bounded cheap slices cannot safely implement it"}}
+PREMIUM_PROBE_JSON: {"decision":"progressive_root|cheap_slices|default_required|external_evidence_required|user_decision|stop","reason":"brief evidence-grounded reason","sourcePackId":"EVID-* or VALID-*","revisionOfPlanId":null,"implementationReady":false,"coordinationRisk":{"score":0,"reason":"why planning is or is not needed"},"openDecisions":[{"key":"stable-decision-key","category":"scope|workflow|architecture|validation|git|deployment|other","question":"one material ambiguity","options":["option A","option B"],"recommendation":"optional preferred option","reason":"why this must be decided","blockingSlices":["slice-key"]}],"externalEvidence":[{"key":"stable-evidence-key","question":"external behavior/fact that must be established","acceptableSources":["official docs","source code","bounded runtime experiment"],"reason":"why repo-local reasoning is insufficient","blockingSlices":["slice-key"]}],"slices":[{"key":"stable-short-key","goal":"bounded implementation goal","dependencies":["slice-key"],"allowedPaths":["repo-relative path"],"targetSymbols":["file:symbol"],"acceptanceCriteria":["deterministic criterion"],"doNotChange":["invariant"],"commitBucket":"optional semantic commit bucket","recommendedProfile":"cheap"}],"requirementCoverage":[{"criterionIndex":1,"disposition":"planned|decision|external_evidence|deferred","target":"slice-key|defaultWork|decision-key|evidence-key","reason":"required only when deferred"}],"invalidatedSlices":["old-slice-key"],"unchangedSlices":["old-slice-key"],"defaultWork":{"targetSymbols":["file:symbol"],"ownedPaths":["repo-relative path"],"intendedSemanticChange":"precise semantic change","cheapLimitation":"why bounded cheap slices cannot safely implement it"}}
 
 Rules:
+- progressive_root is valid only in root mode. It requires hierarchy, at least one placeholder slice assigned to every group, implementationReady=false and defaultWork=null. Placeholder slices describe bounded group intent/criteria but MUST leave allowedPaths, targetSymbols and doNotChange empty so the runtime marks groups PLANNING rather than pretending they are executable.
+- group_expand must preserve every non-target group from the prior PLAN. The target group must become executable/READY unless it is explicitly blocked by a current user decision or external evidence; never broaden discovery into other groups.
 - openDecisions is an ARRAY and may contain zero, one, or many independent decisions.
 - Without a hierarchy, unresolved openDecisions require decision=user_decision. A hierarchy may retain blockers on specific groups while allowing independently READY groups to proceed; map every decision/evidence blocker to the affected group or slice.
 - user_decision requires at least one openDecisions item.
@@ -47,7 +51,7 @@ Rules:
 - For coordination plans, include a hierarchy object with objective, implementationStrategy, and groups[] (id, goal, requirementIds, criterionIndexes, sliceKeys, dependencies, blockingDecisionKeys, blockingEvidenceKeys). Assign every slice to exactly one group; dependencies must be an acyclic group DAG. Do not self-assert group readiness: the runtime computes READY/BLOCKED/PLANNING from coverage and blockers. Omit hierarchy only for legacy-compatible plans with no independent groups.
 `.trim();
 
-export type PremiumProbeDecision = "cheap_slices" | "default_required" | "external_evidence_required" | "user_decision" | "stop" | "unknown";
+export type PremiumProbeDecision = "progressive_root" | "cheap_slices" | "default_required" | "external_evidence_required" | "user_decision" | "stop" | "unknown";
 
 export type PremiumOpenDecision = {
   key: string;
@@ -177,7 +181,7 @@ export function parsePremiumProbePlan(content: string): PremiumProbePlan | null 
       (Array.isArray(raw?.hierarchy?.groups) && raw.hierarchy.groups.length > 20)
     ) return null;
     const decision = String(raw?.decision || "").toLowerCase() as PremiumProbeDecision;
-    if (!["cheap_slices", "default_required", "external_evidence_required", "user_decision", "stop"].includes(decision)) return null;
+    if (!["progressive_root", "cheap_slices", "default_required", "external_evidence_required", "user_decision", "stop"].includes(decision)) return null;
     const reason = String(raw?.reason || "").trim();
     const sourcePackId = String(raw?.sourcePackId || "").trim();
     if (!reason || !/^(EVID|VALID)-[A-Za-z0-9_-]+$/.test(sourcePackId)) return null;
@@ -325,7 +329,9 @@ export function parsePremiumProbePlan(content: string): PremiumProbePlan | null 
       if (!hierarchy.objective || !hierarchy.implementationStrategy) return null;
     }
 
-    if (openDecisions.length && decision !== "user_decision" && !hierarchy) return null;
+    if (decision === "progressive_root" && (!hierarchy || implementationReady || !slices.length || defaultWork)) return null;
+    if (decision === "progressive_root" && slices.some(slice => slice.allowedPaths.length || slice.targetSymbols.length || slice.doNotChange.length)) return null;
+    if (openDecisions.length && decision !== "user_decision" && decision !== "progressive_root" && !hierarchy) return null;
     if (decision === "user_decision" && !openDecisions.length) return null;
     if (hierarchy) {
       const mappedDecisions = new Set(hierarchy.groups.flatMap(group => [
