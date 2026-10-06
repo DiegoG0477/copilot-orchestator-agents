@@ -597,6 +597,7 @@ The control-plane MCP now exposes 22 tools; CodeGraph is exposed separately as a
 - `copilot-orchestrator configure-models`, `doctor`, and `models` commands.
 - Antigravity global MCP, supervisor agent, `/orchestrate` skill, and scoped MCP permission rule.
 - Codex `orchestrator` profile, `$orchestrate` skill, and `codex-orchestrator` launcher.
+- GitHub Copilot CLI global MCP configuration and restricted `copilot-orchestrator` agent.
 - Persistent sprint state and worker sessions from V2.1 remain intact.
 
 ## Requirements
@@ -609,6 +610,7 @@ The control-plane MCP now exposes 22 tools; CodeGraph is exposed separately as a
 - Optional supervisors:
   - Antigravity CLI (`agy`)
   - Codex CLI (`codex`)
+  - GitHub Copilot CLI (`copilot`)
 
 ## Install on a fresh laptop
 
@@ -633,6 +635,7 @@ and creates:
 ~/.local/bin/copilot-orchestrator
 ~/.local/bin/codex-orchestrator
 ~/.local/bin/agy-orchestrator
+~/.local/bin/copilot-cli-orchestrator
 ```
 
 If GitHub Copilot is not authenticated yet:
@@ -650,6 +653,8 @@ copilot-orchestrator doctor
 
 The installer does not need your model IDs hard-coded. It asks the Copilot SDK for the model IDs actually exposed to your account.
 
+For GitHub Copilot CLI, use `copilot-cli-orchestrator` or run `copilot --agent copilot-orchestrator` from the target repository. The installer merges the `copilot-workers` server into `~/.copilot/mcp-config.json` and installs a user-level agent restricted to the ten `work_*` tools. The CLI must trust the active repository; project-level MCP configuration can override the user-level server. See [integrations/copilot-cli/SKILL.md](integrations/copilot-cli/SKILL.md).
+
 ## Model profiles
 
 Stored globally at:
@@ -661,20 +666,26 @@ Stored globally at:
 The supervisor selects only a logical profile. It never needs to know the provider/model slug.
 
 ```text
-cheap     trivial/mechanical work
-          → Gemini 3.8 Flash when SDK-visible; otherwise a fast SDK-visible fallback
+Legacy / cheap
+          → Gemini 3.8 Flash for cheap; Sonnet 5.5 for planner/default/deep; Terra fallback
 
-default   ordinary implementation
-          → Claude Sonnet 5
+Pro       → MAI cheap, Gemini recovery, Luna small planner, Sonnet 5.5 premium roles
 
-deep      protocols, concurrency, hard debugging, delicate architecture
-          → Claude Sonnet 5.5
+Pro+      → Pro plus GPT-6.1 Sol deep coding and Opus 5.5 architecture, when catalog-visible
 
-fallback  independent second model family
-          → GPT-5.6 Terra
+Every preset is constrained by the authenticated SDK catalog. Pro/Pro+ are model preferences,
+not subscription detection, availability guarantees, or cost guarantees.
 ```
 
+The installer asks which preset to use and preserves the selection on subsequent configuration runs. Legacy migrates the cheap strategy while using Sonnet 5.5 for its planner/default/deep roles. A model's availability and actual credit consumption depend on the authenticated account and SDK catalog.
+
 Each session starts with a 30-credit safety cap. This is a ceiling, not a fixed charge.
+
+## Hierarchical planner artifacts
+
+Current successful plans persist a `PLAN_ROOT` and one `PLAN_GROUP` artifact per group. The existing `PLAN-*` object remains the compatibility view; before a planned cheap slice starts, the runtime requires its group to be READY and its group dependencies to have validated completion. Legacy plans are materialized as a single compatibility group.
+
+This is the artifact and execution-gate layer, not the full progressive-planning design: the planner still creates the current detailed slices in one probe. Separate root-only planning, on-demand group expansion, checkpoint-to-group promotion, concurrent planner/implementation pipelining, and production ROI measurements remain unimplemented/unverified.
 
 ## Antigravity
 

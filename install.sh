@@ -10,6 +10,7 @@ MCP_BIN="$BIN_DIR/copilot-workers-mcp"
 ORCH_BIN="$BIN_DIR/copilot-orchestrator"
 CODEX_BIN="$BIN_DIR/codex-orchestrator"
 AGY_BIN="$BIN_DIR/agy-orchestrator"
+COPILOT_CLI_BIN="$BIN_DIR/copilot-cli-orchestrator"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 BACKUP_ROOT="$HOME/.config/copilot-orchestrator/backups/$STAMP"
 SOURCE_GIT_SHA="$(git -C "$SRC_DIR" rev-parse HEAD 2>/dev/null || printf unknown)"
@@ -32,7 +33,7 @@ ORCHESTRATOR_MODEL_PRESET="$(node "$SRC_DIR/scripts/select-model-preset.mjs" "$@
 export ORCHESTRATOR_MODEL_PRESET
 mkdir -p "$BACKUP_ROOT" "$BIN_DIR" "$SPRINTS_ROOT" "$(dirname "$MODELS_CONFIG")"
 
-log "1/9 Installing Copilot Orchestrator V6 ($VERSION)"
+log "1/10 Installing Copilot Orchestrator V6 ($VERSION)"
 if [[ "$SRC_DIR" != "$INSTALL_DIR" ]]; then
   mkdir -p "$INSTALL_DIR"
   tar -C "$SRC_DIR" --exclude='./node_modules' --exclude='./dist' --exclude='./.git' -cf - . | tar -C "$INSTALL_DIR" -xf -
@@ -52,8 +53,8 @@ EOM
 ok "Installed and compiled at $INSTALL_DIR"
 ok "Build fingerprint: $VERSION @ $SOURCE_GIT_SHA"
 
-log "2/9 Installing stable launchers"
-backup "$MCP_BIN"; backup "$ORCH_BIN"; backup "$CODEX_BIN"; backup "$AGY_BIN"
+log "2/10 Installing stable launchers"
+backup "$MCP_BIN"; backup "$ORCH_BIN"; backup "$CODEX_BIN"; backup "$AGY_BIN"; backup "$COPILOT_CLI_BIN"
 cat > "$MCP_BIN" <<EOM
 #!/usr/bin/env bash
 set -Eeuo pipefail
@@ -82,10 +83,10 @@ printf '%s\n' 'Copilot Orchestrator: agent=copilot-orchestrator permissions=skip
 exec agy --agent copilot-orchestrator --dangerously-skip-permissions "\$@"
 EOM
 chmod +x "$MCP_BIN" "$ORCH_BIN" "$CODEX_BIN" "$AGY_BIN"
-ok "Launchers: copilot-workers-mcp, copilot-orchestrator, codex-orchestrator (Full Access), agy-orchestrator (copilot-orchestrator agent + skip permissions)"
+ok "Launchers: copilot-workers-mcp, copilot-orchestrator, codex-orchestrator (Full Access), agy-orchestrator, copilot-cli-orchestrator"
 warn "codex-orchestrator and agy-orchestrator intentionally disable normal permission prompts. Use them only in repositories/environments you trust."
 
-log "3/9 Copilot CLI prerequisite"
+log "3/10 Copilot CLI prerequisite"
 if ! command -v copilot >/dev/null; then
   warn "GitHub Copilot CLI is not installed. Trying npm install -g @github/copilot@latest ..."
   if npm install -g @github/copilot@latest; then ok "Copilot CLI installed"; else warn "Could not install it globally. Install manually, authenticate, then run: copilot-orchestrator configure-models"; fi
@@ -99,7 +100,7 @@ else
   warn "CodeGraph is optional but recommended for lower-token structural discovery. Install with: npm i -g @colbymchenry/codegraph"
 fi
 
-log "4/9 Discovering Copilot worker model IDs"
+log "4/10 Discovering Copilot worker model IDs"
 backup "$MODELS_CONFIG"
 if ORCHESTRATOR_MODELS_CONFIG="$MODELS_CONFIG" node "$INSTALL_DIR/scripts/configure-models.mjs"; then
   ok "Model profiles configured"
@@ -109,7 +110,7 @@ else
   warn 'After copilot -> /login, run: copilot-orchestrator configure-models (your selection is preserved).'
 fi
 
-log "5/9 Configuring Antigravity CLI"
+log "5/10 Configuring Antigravity CLI"
 AG_MCP="$HOME/.gemini/config/mcp_config.json"
 AG_AGENT="$HOME/.gemini/config/agents/copilot-orchestrator/agent.md"
 AG_SKILL="$HOME/.gemini/antigravity-cli/skills/orchestrate/SKILL.md"
@@ -197,7 +198,7 @@ rm -rf "$HOME/.gemini/antigravity-cli/mcp/copilot-workers" 2>/dev/null || true
 BIN_DIR="$BIN_DIR" node "$INSTALL_DIR/scripts/antigravity-check.mjs" --installed --discover || die "Antigravity verification failed; do not use the supervisor until doctor passes."
 ok "Antigravity files and control-plane configuration verified; TUI active-agent selection is checked in /agents."
 
-log "6/9 Configuring Codex profile-only mode"
+log "6/10 Configuring Codex profile-only mode"
 CODEX_HOME_DIR="${CODEX_HOME:-$HOME/.codex}"
 CODEX_MAIN="$CODEX_HOME_DIR/config.toml"
 CODEX_PROFILE="$CODEX_HOME_DIR/orchestrator.config.toml"
@@ -296,7 +297,29 @@ cp "$INSTALL_DIR/integrations/codex/trace/SKILL.md" "$CODEX_TRACE_SKILL"
 cp "$INSTALL_DIR/integrations/codex/usage/SKILL.md" "$CODEX_USAGE_SKILL"
 ok "Codex profile + \$orchestrate + \$orch-trace + \$orch-usage skills configured"
 
-log "7/9 Cleaning old live MCP workers"
+log "7/10 Configuring GitHub Copilot CLI"
+COPILOT_HOME_DIR="$HOME/.copilot"
+COPILOT_MCP_CONFIG="$COPILOT_HOME_DIR/mcp-config.json"
+COPILOT_AGENT="$COPILOT_HOME_DIR/agents/copilot-orchestrator.agent.md"
+backup "$COPILOT_MCP_CONFIG"; backup "$COPILOT_AGENT"; backup "$COPILOT_CLI_BIN"
+cat > "$COPILOT_CLI_BIN" <<'EOM'
+#!/usr/bin/env bash
+set -Eeuo pipefail
+exec copilot --agent copilot-orchestrator "$@"
+EOM
+chmod +x "$COPILOT_CLI_BIN"
+ORCHESTRATOR_COPILOT_HOME="$COPILOT_HOME_DIR" \
+ORCHESTRATOR_COPILOT_MCP_BIN="$MCP_BIN" \
+ORCHESTRATOR_SPRINTS_ROOT="$SPRINTS_ROOT" \
+ORCHESTRATOR_MODELS_CONFIG="$MODELS_CONFIG" \
+  node "$INSTALL_DIR/scripts/configure-copilot-cli.mjs" || die "Copilot CLI configuration failed; existing MCP configuration was preserved."
+if command -v copilot >/dev/null; then
+  ok "Copilot CLI MCP and copilot-orchestrator agent configured"
+else
+  warn "Copilot CLI is not installed. Install/authenticate it before running copilot-cli-orchestrator."
+fi
+
+log "8/10 Cleaning old live MCP workers"
 # Do not kill Antigravity/Codex themselves; only old orchestrator children.
 pkill -KILL -f 'copilot-orchestrator-demo-v2.*src/index\.ts' 2>/dev/null || true
 pkill -KILL -f 'copilot-orchestrator-v3.*bin/mcp-launcher\.mjs' 2>/dev/null || true
@@ -306,7 +329,7 @@ pkill -KILL -f 'copilot-orchestrator-v4.*dist/index\.js' 2>/dev/null || true
 rm -rf "$HOME/.gemini/antigravity-cli/mcp/copilot-workers" 2>/dev/null || true
 ok "Killed stale orchestrator MCP processes and cleared only the copilot-workers Antigravity schema cache"
 
-log "8/9 Local smoke checks"
+log "9/10 Local smoke checks"
 python3 -m json.tool "$AG_MCP" >/dev/null
 python3 -m json.tool "$AG_SETTINGS" >/dev/null
 (
@@ -319,7 +342,7 @@ python3 -m json.tool "$AG_SETTINGS" >/dev/null
 )
 ok "JSON/TOML configs and installation regression smokes are valid"
 
-log "9/9 Finished"
+log "10/10 Finished"
 printf '\nCopilot Orchestrator V6 (%s) installed.\n' "$VERSION"
 printf '  Code:           %s\n' "$INSTALL_DIR"
 printf '  MCP:            %s\n' "$MCP_BIN"
@@ -331,7 +354,8 @@ printf '\nNext steps on a NEW laptop:\n'
 printf '  1) If Copilot is not logged in: run `copilot`, then `/login`.\n'
 printf '  2) Run: copilot-orchestrator configure-models\n'
 printf '  3) Run: copilot-orchestrator doctor\n'
-printf '  4) Fully restart `agy` and Codex sessions.\n'
+printf '  4) Fully restart `agy`, Codex, and Copilot CLI sessions.\n'
 printf '\nAntigravity: launch `agy-orchestrator` for copilot-orchestrator + auto-approved permissions, or use normal agy + /agents.\n'
 printf 'Codex:       launch `codex-orchestrator` (Full Access), verify /mcp, then use $orchestrate for explicit delegation.\n'
+printf 'Copilot CLI: launch `copilot-cli-orchestrator` or run `copilot --agent copilot-orchestrator`; verify /mcp.\n'
 printf '\nIf Antigravity hits the old exit-status-143 reload bug, the current release uses the signal-aware launcher and clears only the copilot-workers MCP schema cache.\n'

@@ -83,6 +83,7 @@ import { compileHandoff, compileTaskCapsule, type HandoffRole } from "./context.
 import { saveArtifact, loadArtifact, makeArtifactReadTool, artifactRead, listArtifacts } from "./artifacts.js";
 import { saveInsight, validInsights } from "./insights.js";
 import { makePlannerCheckpointTool, adaptivePlannerEnvelope, plannerEnvelope, plannerFallback, parsePlannerFallback, pendingPlanSliceValidation } from "./planner.js";
+import { assertPlanGroupImplementable, loadPlanHierarchy, materializeLegacyPlanView, persistPlanHierarchy } from "./plan-hierarchy.js";
 import { beginSupervisorTurn } from "./turns.js";
 import { stopBlocks, failureHistory, repairGovernor } from "./failures.js";
 import { taskCapabilitySource, normalizedScope } from "./capabilities.js";
@@ -301,8 +302,8 @@ async function cheapRolloverAuthorizationStatus(workspace: string | undefined, t
   };
 }
 
-function completedPlanSliceKeys(task: any, planId: string) {
-  return new Set(
+function completedPlanSliceKeys(task: any, planId: string): Set<string> {
+  return new Set<string>(
     (task?.completedPlanSlices || [])
       .filter((item: any) => item.planId === planId)
       .map((item: any) => String(item.sliceKey || "").trim())
@@ -1474,7 +1475,7 @@ When the user changes to a materially different technical objective (for example
         title: z.string().optional(),
         projectKey: z.string().optional().describe("Short task prefix, e.g. ZB, AUTH, ING. If omitted, TASK is used."),
         goal: z.string().optional(),
-        supervisorClient: z.string().optional().describe("antigravity, codex, or another MCP client"),
+        supervisorClient: z.string().optional().describe("antigravity, codex, copilot-cli, or another MCP client"),
         externalSessionId: z.string().optional().describe("Optional client conversation/session id when the client exposes one. Sprint continuity does not depend on it."),
       }),
     },
@@ -2116,7 +2117,7 @@ When the user changes to a materially different technical objective (for example
         completedAt: new Date().toISOString(),
       });
       const updated = await updateTask({ workspace, id: taskId, completedPlanSlices: completions });
-      const allKeys = new Set((plan.plan?.slices || []).map((item: any) => String(item.key)));
+      const allKeys = new Set<string>((plan.plan?.slices || []).map((item: any) => String(item.key)));
       const completed = completedPlanSliceKeys(updated, planId);
       const remaining = [...allKeys].filter((key) => !completed.has(key));
       return textResult({
@@ -3532,6 +3533,7 @@ BUDGET
           revisionOfPlanId: plan.revisionOfPlanId,
           requirementVersion: durableTask.requirementVersion || 1,
         });
+        const planHierarchy = await persistPlanHierarchy(workspace, durableTask, saved);
 
         await upsertWorker(workspace, {
           sessionId,
@@ -3552,17 +3554,21 @@ BUDGET
           ownerInstanceId: MCP_INSTANCE_ID,
         });
         const externalEvidenceCount = plan.externalEvidence?.length || 0;
-        const blockOnExternalEvidence = plan.decision === "external_evidence_required" && !plan.slices.length;
+        const readyPlanGroupCount = planHierarchy.groups.filter(group => group.status === "READY").length;
+        const blockOnExternalEvidence = plan.decision === "external_evidence_required" && !readyPlanGroupCount;
+        const blockOnNoReadyGroups = plan.slices.length > 0 && !readyPlanGroupCount;
         await updateTask({
           workspace,
           id: taskId,
-          latestResult: `Planner ${saved.id} (${mode}): ${plan.decision}; implementationReady=${plan.implementationReady}; open decisions=${plan.openDecisions.length}; external evidence=${externalEvidenceCount}.`,
+          latestResult: `Planner ${saved.id} (${mode}): ${plan.decision}; implementationReady=${plan.implementationReady}; hierarchy=${planHierarchy.rootArtifactId}; ready groups=${planHierarchy.groups.filter(group => group.status === "READY").length}; open decisions=${plan.openDecisions.length}; external evidence=${externalEvidenceCount}.`,
           latestCredits: telemetry.usage.aiCredits,
-          status: plan.openDecisions.length || blockOnExternalEvidence ? "blocked" : "active",
-          blockedReason: plan.openDecisions.length
+          status: (plan.openDecisions.length && !readyPlanGroupCount) || blockOnExternalEvidence || blockOnNoReadyGroups ? "blocked" : "active",
+          blockedReason: plan.openDecisions.length && !readyPlanGroupCount
             ? `Plan ${saved.id} has ${plan.openDecisions.length} unresolved material decision(s). Materialize and resolve them before implementation.`
             : blockOnExternalEvidence
               ? `Plan ${saved.id} requires ${externalEvidenceCount} external evidence item(s) before implementation can continue.`
+              : blockOnNoReadyGroups
+                ? `Plan ${saved.id} has no READY group; resolve missing coverage/detail before implementation.`
               : null,
         });
         await saveRun(workspace, {
@@ -3579,6 +3585,7 @@ BUDGET
           telemetry,
           sourcePackId: sourcePack.id,
           premiumProbePackId: saved.id,
+          planRootArtifactId: planHierarchy.rootArtifactId,
           premiumProbeDecision: plan.decision,
           planningMode: mode,
           revisionOfPlanId: plan.revisionOfPlanId,
@@ -3591,11 +3598,15 @@ BUDGET
         });
 
         const guidance = plan.openDecisions.length
-          ? `Plan has ${plan.openDecisions.length} open decision(s). Call materialize_plan_decisions(planId='${saved.id}'), present ALL decisions to the user (batch when sensible), resolve each, then run spawn_premium_probe(mode='delta', priorPlanId='${saved.id}') before implementation.`
+          ? readyPlanGroupCount
+            ? `Plan has ${plan.openDecisions.length} scoped open decision(s). Only the ${readyPlanGroupCount} READY PLAN_GROUP(s) may start, using their exact planSliceKey and dependency gates. Materialize/present decisions for blocked groups; resolve them and delta-plan before those groups.`
+            : `Plan has ${plan.openDecisions.length} open decision(s). Call materialize_plan_decisions(planId='${saved.id}'), present ALL decisions to the user (batch when sensible), resolve each, then run spawn_premium_probe(mode='delta', priorPlanId='${saved.id}') before implementation.`
           : plan.decision === "external_evidence_required"
             ? `Do NOT start default/Sonnet implementation. Gather the ${plan.externalEvidence.length} external evidence item(s) from an acceptable source (official docs/source/bounded runtime experiment). Safe listed cheap prep slices may run first; after evidence is attached to the task/readRoots, run a delta planner.`
             : plan.decision === "cheap_slices"
-              ? "Execute PLAN slices in dependency order with profile=cheap. Use planSliceKey and complete_plan_slice after Validator confirms each material slice."
+              ? readyPlanGroupCount
+                ? "Execute only READY PLAN_GROUP slices in dependency order with profile=cheap. Use planSliceKey and complete_plan_slice after Validator confirms each material slice."
+                : "No PLAN_GROUP is READY yet. Resolve blockers or re-plan missing group detail; do not start implementation."
               : plan.decision === "default_required"
                 ? plan.slices.length
                   ? `Execute and validate all ${plan.slices.length} preparatory cheap slice(s) first. Only after complete_plan_slice marks every slice done may the implementation-ready default remainder start.`
@@ -3616,6 +3627,10 @@ BUDGET
           plannerOvershootCredits: Math.max(0,telemetry.usage.aiCredits-envelope.plannerAbortWatchCredits),
           sourcePackId: sourcePack.id,
           premiumProbePackId: saved.id,
+          planHierarchy: {
+            rootArtifactId: planHierarchy.rootArtifactId,
+            groups: planHierarchy.groups.map(group => ({ id: group.groupId, artifactId: group.artifactId, status: group.status })),
+          },
           plan,
           guidance,
         });
@@ -3945,6 +3960,19 @@ BUDGET
       const currentPlanExternalEvidence = Array.isArray(currentPlan?.plan?.externalEvidence) ? currentPlan.plan.externalEvidence : [];
       const currentPlanSlices = Array.isArray(currentPlan?.plan?.slices) ? currentPlan.plan.slices : [];
       const completedSliceKeys = currentPlan ? completedPlanSliceKeys(durableTask, currentPlan.id) : new Set<string>();
+      let currentPlanHierarchy = currentPlan
+        ? await loadPlanHierarchy(workspace, durableTask.id, currentPlan.id, durableTask.requirementVersion || 1)
+        : null;
+      if (currentPlan?.hierarchySchemaVersion === 1 && !currentPlanHierarchy) {
+        currentPlanHierarchy = await persistPlanHierarchy(workspace, durableTask, currentPlan);
+      }
+      if (currentPlan?.hierarchySchemaVersion === 1 && !currentPlanHierarchy) {
+        throw new Error(`PLAN_HIERARCHY_MISSING:${currentPlan.id}; do not implement until its current PLAN_ROOT/PLAN_GROUP artifacts are restored.`);
+      }
+      const assignedPlanGroup = planSliceKey && currentPlanHierarchy
+        ? currentPlanHierarchy.groups.find((group: any) => group.sliceKeys.includes(planSliceKey))
+        : null;
+      const groupSpecificImplementationReady = assignedPlanGroup?.implementationReady === true;
 
       if (premiumProbePack && durableTask.planRevisionRequired) {
         throw new Error(`V4.5.3 plan-staleness gate: structural requirement changes invalidated PLAN ${premiumProbePack.id}. Run spawn_premium_probe(mode='delta', priorPlanId='${premiumProbePack.id}') before further implementation.`);
@@ -3953,7 +3981,7 @@ BUDGET
       if ((durableTask.planningRequired || (coordinationRisk?.requiresPlanning && !localizedValidatorFix)) && !currentPlan) {
         throw new Error("PLAN required for the durable coordination classification. Refresh current evidence with delta Scout and produce a bounded current/delta PLAN before implementation.");
       }
-      if (currentPlanOpenDecisions.length || currentPlanDecision === "user_decision") {
+      if ((currentPlanOpenDecisions.length || currentPlanDecision === "user_decision") && (assignedPlanGroup?.implementationReady !== true || resolvedProfileName !== "cheap")) {
         throw new Error(`PLAN ${currentPlan?.id} has unresolved material decisions. Call materialize_plan_decisions, resolve ALL DEC-* items from a fresh user reply, then run spawn_premium_probe(mode='delta', priorPlanId='${currentPlan?.id}') before implementation.`);
       }
 
@@ -3983,8 +4011,9 @@ BUDGET
 
       const routeSource = validationPack ? `validation ${validationPack.id}` : scoutEvidence ? `scout evidence ${scoutEvidence.id}` : "no preparatory pack";
       const localStopAllowsPlan = validationPack && routeAction === "stop" && !stopBlocks(validationPack, currentPlan?.id, planSliceKey);
+      const groupPlanResolvesScopedDecision = groupSpecificImplementationReady && currentPlanDecision === "user_decision" && routeAction === "user_decision";
       const needsExplicitRoute =
-        !localStopAllowsPlan && Boolean(validationPack || scoutEvidence) &&
+        !groupPlanResolvesScopedDecision && !localStopAllowsPlan && Boolean(validationPack || scoutEvidence) &&
         (routeAction === "writer" || routeAction === "stop" || routeAction === "user_decision" || routeAction === "unknown");
       const expectedImplementationRoute = resolvedProfileName === "cheap"
         ? "route_cheap"
@@ -4010,7 +4039,10 @@ BUDGET
         }
       }
 
-      if (currentPlan && ["cheap_slices", "default_required", "external_evidence_required"].includes(currentPlanDecision) && resolvedProfileName === "cheap" && !localizedValidatorFix) {
+      if (currentPlan && (
+        ["cheap_slices", "default_required", "external_evidence_required"].includes(currentPlanDecision) ||
+        (currentPlanDecision === "user_decision" && groupSpecificImplementationReady)
+      ) && resolvedProfileName === "cheap" && !localizedValidatorFix) {
         if (!currentPlanSlices.length) {
           throw new Error(`PLAN ${currentPlan.id} has no executable cheap slices. Do not start an unplanned cheap lane.`);
         }
@@ -4020,6 +4052,11 @@ BUDGET
         const slice = currentPlanSlices.find((item: any) => item.key === planSliceKey);
         if (!slice) throw new Error(`Unknown planSliceKey '${planSliceKey}' for PLAN ${currentPlan.id}`);
         if (completedSliceKeys.has(planSliceKey)) throw new Error(`PLAN ${currentPlan.id} slice '${planSliceKey}' is already validated/completed.`);
+        if (currentPlanHierarchy) {
+          const group = assertPlanGroupImplementable(currentPlanHierarchy, planSliceKey, completedSliceKeys);
+          const legacyPlanView = materializeLegacyPlanView(currentPlan, currentPlanHierarchy);
+          if (!legacyPlanView.slices.some((item: any) => item.key === slice.key)) throw new Error(`PLAN_GROUP_LEGACY_VIEW_MISSING_SLICE:${group.groupId}:${slice.key}`);
+        }
         const missingDeps = (slice.dependencies || []).filter((key: string) => !completedSliceKeys.has(key));
         if (missingDeps.length) {
           throw new Error(`PLAN ${currentPlan.id} slice '${planSliceKey}' has incomplete dependencies: ${missingDeps.join(", ")}`);

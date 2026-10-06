@@ -7,7 +7,7 @@ import type { ExecutionMode } from "./intelligence.js";
 // The marker contains the resolved project, so boundary and context cannot disagree.
 // requestId provides explicit retry idempotency; equal labels are distinct turns.
 export async function beginSupervisorTurn(projectContext: Record<string, any>, input: { client: string; label?: string; requestId?: string; detail?: "compact" | "full" }) {
-  if (["codex", "antigravity"].includes(input.client.toLowerCase()) && !input.requestId?.trim()) throw new Error("Official clients require requestId for each user work message");
+  if (["codex", "antigravity", "copilot-cli"].includes(input.client.toLowerCase()) && !input.requestId?.trim()) throw new Error("Official clients require requestId for each user work message");
   if (projectContext.requiresRepoSelection || (!projectContext.repo && projectContext.executionMode !== "ADHOC_UTILITY" && projectContext.executionMode !== "ARTIFACT_TRANSFORM")) return { workspace: null, projectContext, markerId: null, markerCreated: false, requiresRepoSelection: true, reused: false };
   const workspace = resolveWorkspace(projectContext.workspace);
   const detail = input.detail ?? "compact";

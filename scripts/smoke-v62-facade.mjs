@@ -95,3 +95,78 @@ test('planner checkpoints are durable partial progress, version-bound and never 
  await updateTask({workspace,id:task.id,acceptanceCriteriaReplace:['new'],requirementRevisionSummary:'New requirements'});await assert.rejects(tool.handler({groups:[],missing:[]}),/STALE/);
  }finally{await rm(workspace,{recursive:true,force:true});}
 });
+test('PLAN_ROOT and PLAN_GROUP artifacts enforce blockers, dependencies and legacy view compatibility',async()=>{
+ const {persistPlanHierarchy,assertPlanGroupImplementable,loadPlanHierarchy,materializeLegacyPlanView}=await import('../dist/plan-hierarchy.js');
+ const {loadArtifact}=await import('../dist/artifacts.js');
+ const workspace=await mkdtemp('/tmp/planner-hierarchy-');
+ try {
+  const task={id:'TASK-hierarchy',requirementVersion:2,goal:'Plan two coordinated groups'};
+  const planPack={id:'PLAN-hierarchy',taskId:task.id,sessionId:'planner-fixture',requirementVersion:2,plan:{
+   decision:'cheap_slices',implementationReady:true,openDecisions:[{key:'decision-b',blockingSlices:['slice-b']}],externalEvidence:[],
+   slices:[
+    {key:'slice-a',goal:'Implement group A',dependencies:[],allowedPaths:['src/a.ts'],targetSymbols:['src/a.ts:runA'],acceptanceCriteria:['A passes'],doNotChange:['public API']},
+    {key:'slice-b',goal:'Implement group B',dependencies:[],allowedPaths:['src/b.ts'],targetSymbols:['src/b.ts:runB'],acceptanceCriteria:['B passes'],doNotChange:['public API']},
+   ],
+   requirementCoverage:[
+    {criterionIndex:1,requirementId:'REQ-A',disposition:'planned',target:'slice-a',reason:''},
+    {criterionIndex:2,requirementId:'REQ-B',disposition:'planned',target:'slice-b',reason:''},
+   ],
+   hierarchy:{objective:'Implement both groups',implementationStrategy:'progressive',groups:[
+    {id:'G1',goal:'First independent slice',requirementIds:['REQ-A'],criterionIndexes:[1],sliceKeys:['slice-a'],dependencies:[],blockingDecisionKeys:[],blockingEvidenceKeys:[]},
+    {id:'G2',goal:'Second dependent slice',requirementIds:['REQ-B'],criterionIndexes:[2],sliceKeys:['slice-b'],dependencies:['G1'],blockingDecisionKeys:['decision-b'],blockingEvidenceKeys:[]},
+   ]},
+  }};
+  const persisted=await persistPlanHierarchy(workspace,task,planPack);
+  const rootArtifact=await loadArtifact(workspace,persisted.rootArtifactId);
+  assert.equal(rootArtifact.kind,'PLAN_ROOT');assert.equal(rootArtifact.payload.status,'READY');
+  const hierarchy=await loadPlanHierarchy(workspace,task.id,planPack.id,2);
+  assert.equal(hierarchy.groups.find(group=>group.groupId==='G1').status,'READY');
+  assert.equal(hierarchy.groups.find(group=>group.groupId==='G2').status,'BLOCKED');
+  assert.equal(assertPlanGroupImplementable(hierarchy,'slice-a',new Set()).groupId,'G1');
+  assert.throws(()=>assertPlanGroupImplementable(hierarchy,'slice-b',new Set()),/NOT_READY/);
+  const legacy=materializeLegacyPlanView(planPack,hierarchy);assert.deepEqual(legacy.slices.map(slice=>slice.key),['slice-a','slice-b']);
+  await assert.rejects(persistPlanHierarchy(workspace,{...task,requirementVersion:3},planPack),/STALE_REQUIREMENTS/);
+ } finally {await rm(workspace,{recursive:true,force:true});}
+});
+test('PLAN_GROUP dependencies require validated completion before downstream work',async()=>{
+ const {persistPlanHierarchy,assertPlanGroupImplementable}=await import('../dist/plan-hierarchy.js');
+ const workspace=await mkdtemp('/tmp/planner-group-deps-');
+ try {
+  const task={id:'TASK-deps',requirementVersion:1,goal:'Run groups in order'};
+  const planPack={id:'PLAN-deps',taskId:task.id,sessionId:'planner-fixture',requirementVersion:1,plan:{
+   decision:'cheap_slices',slices:[
+    {key:'first',goal:'First',dependencies:[],allowedPaths:['src/first.ts'],targetSymbols:['src/first.ts:run'],doNotChange:['API'],acceptanceCriteria:['first']},
+    {key:'second',goal:'Second',dependencies:[],allowedPaths:['src/second.ts'],targetSymbols:['src/second.ts:run'],doNotChange:['API'],acceptanceCriteria:['second']},
+   ],openDecisions:[],externalEvidence:[],
+   requirementCoverage:[{criterionIndex:1,disposition:'planned',target:'first',reason:''},{criterionIndex:2,disposition:'planned',target:'second',reason:''}],
+   hierarchy:{objective:'Sequence',implementationStrategy:'validate before dependent work',groups:[
+    {id:'A',goal:'First group',sliceKeys:['first'],criterionIndexes:[1],dependencies:[]},
+    {id:'B',goal:'Second group',sliceKeys:['second'],criterionIndexes:[2],dependencies:['A']},
+   ]},
+  }};
+  const hierarchy=await persistPlanHierarchy(workspace,task,planPack);
+  assert.throws(()=>assertPlanGroupImplementable(hierarchy,'second',new Set()),/DEPENDENCY_INCOMPLETE/);
+  assert.equal(assertPlanGroupImplementable(hierarchy,'second',new Set(['first'])).groupId,'B');
+ } finally {await rm(workspace,{recursive:true,force:true});}
+});
+test('premium planner accepts complete hierarchical grouping and rejects cyclic or incomplete group graphs',async()=>{
+ const {parsePremiumProbePlan}=await import('../dist/premium.js');
+ const base={decision:'cheap_slices',reason:'independent plan units',sourcePackId:'EVID-fixture',revisionOfPlanId:null,implementationReady:true,
+  openDecisions:[],externalEvidence:[],slices:[{key:'one',goal:'First',dependencies:[],allowedPaths:['src/one.ts'],targetSymbols:['src/one.ts:run'],acceptanceCriteria:['first criterion'],doNotChange:['API']}],
+  requirementCoverage:[{criterionIndex:1,disposition:'planned',target:'one',reason:''}],invalidatedSlices:[],unchangedSlices:[],defaultWork:null,
+  hierarchy:{objective:'Fixture objective',implementationStrategy:'ordered groups',groups:[{id:'G1',goal:'First group',requirementIds:[],criterionIndexes:[1],sliceKeys:['one'],dependencies:[],blockingDecisionKeys:[],blockingEvidenceKeys:[]}]}};
+ const parsed=parsePremiumProbePlan(`PREMIUM_PROBE_JSON: ${JSON.stringify(base)}`);
+ assert.equal(parsed?.hierarchy?.groups[0].id,'G1');
+ assert.equal(parsePremiumProbePlan(`PREMIUM_PROBE_JSON: ${JSON.stringify({...base,hierarchy:{...base.hierarchy,groups:[{...base.hierarchy.groups[0],dependencies:['G1']}]}})}`),null);
+ assert.equal(parsePremiumProbePlan(`PREMIUM_PROBE_JSON: ${JSON.stringify({...base,hierarchy:{...base.hierarchy,groups:[]}})}`),null);
+ const progressive={...base,
+  slices:[...base.slices,{key:'blocked',goal:'Blocked group',dependencies:[],allowedPaths:['src/two.ts'],targetSymbols:['src/two.ts:run'],acceptanceCriteria:['second criterion'],doNotChange:['API']}],
+  openDecisions:[{key:'decision-two',category:'architecture',question:'Resolve group two',options:['A','B'],recommendation:'A',reason:'Needed for group two',blockingSlices:['blocked']}],
+  requirementCoverage:[{criterionIndex:1,disposition:'planned',target:'one',reason:''},{criterionIndex:2,disposition:'planned',target:'blocked',reason:''}],
+  hierarchy:{...base.hierarchy,groups:[
+   {id:'G1',goal:'Independent group',requirementIds:[],criterionIndexes:[1],sliceKeys:['one'],dependencies:[],blockingDecisionKeys:[],blockingEvidenceKeys:[]},
+   {id:'G2',goal:'Decision-bound group',requirementIds:[],criterionIndexes:[2],sliceKeys:['blocked'],dependencies:[],blockingDecisionKeys:['decision-two'],blockingEvidenceKeys:[]},
+  ]}};
+ assert.equal(parsePremiumProbePlan(`PREMIUM_PROBE_JSON: ${JSON.stringify(progressive)}`)?.decision,'cheap_slices');
+ assert.equal(parsePremiumProbePlan(`PREMIUM_PROBE_JSON: ${JSON.stringify({...progressive,openDecisions:[{...progressive.openDecisions[0],blockingSlices:['unknown']}]})}`),null);
+});
