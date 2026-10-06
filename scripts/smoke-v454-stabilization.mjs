@@ -40,7 +40,7 @@ try {
     {runId:'facade-1',kind:'supervisor.facade',tool:'work_investigate',taskId:'T',status:'error',classification:'contract',schemaProbeLike:true,createdAt:at+'00:10Z'},
     {runId:'facade-2',kind:'supervisor.facade',tool:'work_investigate',taskId:'T',status:'success',createdAt:at+'00:11Z'},
     markers[1],
-  ],2);
+  ],1);
   assert.equal(facadeTrace.coverage.telemetryScope,'orchestrator-supervisor-workers');
   assert.equal(facadeTrace.coverage.supervisorFacadeCalls,2);assert.equal(facadeTrace.coverage.supervisorContractErrors,1);
   assert.equal(facadeTrace.supervisor.retries,1);assert.equal(facadeTrace.supervisor.schemaProbeLikeRetries,1);assert.equal(facadeTrace.workflow.supervisorFailures,1);
