@@ -4346,6 +4346,10 @@ BUDGET
         durableTask = (await loadTask(workspace, durableTask.id)) || durableTask;
       }
 
+      // Validate policy BEFORE persisting a running worker or reserving
+      // premium lane usage. A rejected old VALID STOP must never leave an
+      // orphan running record that work_wait can poll forever.
+      await enforceImplementationGovernor(workspace, durableTask, currentPremiumPlan?.id, planSliceKey, Boolean(rebaseFixPack));
       const sessionId = `worker-${randomUUID()}`;
       const runId = `run-${randomUUID()}`;
       const createdAt = new Date().toISOString();
@@ -4368,7 +4372,6 @@ BUDGET
       await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", allowedPaths:effectiveRepairOwnedPaths, profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, targetAiCredits: resolvedTargetAiCredits, plugins: pluginBundle.ids, readRoots: attachedReadRoots.map((r) => r.path), allowShell: resolvedAllowShell, planId: currentPremiumPlan?.id || null, planSliceKey: planSliceKey || null, escalationContract: verifiedEscalationContract, status: "running", createdAt, updatedAt: createdAt, lastCredits: 0, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
       await updateTask({ workspace, id: durableTask.id, workerSessionId: sessionId, status: "active" });
 
-      await enforceImplementationGovernor(workspace, durableTask, currentPremiumPlan?.id, planSliceKey);
       const copilot = await getClient();
       const capability = await workerSessionTools("implementation", resolvedRepo, effectiveRepairOwnedPaths, [], resolvedAllowShell, attachedReadRoots, workspace, durableTask.id, sessionId, durableTask.requirementVersion || 1);
       const session = await copilot.createSession({
