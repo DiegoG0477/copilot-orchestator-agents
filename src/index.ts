@@ -952,6 +952,16 @@ Do not restart broad discovery. Run Validator/read-only diff inspection on the c
     sessionPromptFrames.delete(sessionId);
     await options.telemetry?.flushFailures?.();
     const message = error instanceof Error ? error.message : String(error);
+    // Worker output guards may reject the final prose after the validator already
+    // produced deterministic command evidence. Preserve that toolchain blocker
+    // even on this exception path instead of spending another Validator turn.
+    if(activeWorker?.role==='validator'&&activeWorker.taskId){
+      const validationShadow=await loadShadow(options.workspace,sessionId);
+      if(validationShadow?.candidateId){
+        const blocker=await validationInfrastructureBlocker(options.workspace,activeWorker.taskId,sessionId,validationShadow.candidateId);
+        if(blocker)await saveArtifact(options.workspace,'SHADOW_VALIDATION_REJECTED',{candidateId:validationShadow.candidateId,error:message,blocker},{taskId:activeWorker.taskId,sessionId,requirementVersion:validationShadow.requirementVersion});
+      }
+    }
     const toolHealth = options.telemetry?.liveSnapshot?.();
     if (toolHealth?.circuitBreakerTriggered && !message.startsWith("TOOL_HEALTH_CIRCUIT_BREAKER:")) {
       throw new Error(`TOOL_HEALTH_CIRCUIT_BREAKER: ${JSON.stringify(toolHealth.circuit)}; failureArtifactIds=${JSON.stringify(toolHealth.failureArtifactIds)}. Preserve the current slice and inspect tool_failure_artifacts. Underlying SDK abort: ${message}`);
