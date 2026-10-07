@@ -71,6 +71,7 @@ test('Facade wait/status prefer the active implementation lane over a newer Vali
 
 test('Facade materialization conflicts report precise files, never policy retry guessing',()=>{
  assert.deepEqual(parseShadowConflictFiles('SHADOW_CONFLICT_FILES: local target files diverged: ["src/supervisor-facade.ts","install.sh"]'),['src/supervisor-facade.ts','install.sh']);
+ assert.deepEqual(parseShadowConflictFiles('SHADOW_REBASE_CONFLICT_FILES: overlapping paths: ["src/supervisor-facade.ts"]'),['src/supervisor-facade.ts']);
  assert.deepEqual(parseShadowConflictFiles('SHADOW_CONFLICT: legacy error with no exact file list'),[]);
  assert.deepEqual(parseShadowConflictFiles('SHADOW_CONFLICT_FILES: [invalid]'),[]);
 });
