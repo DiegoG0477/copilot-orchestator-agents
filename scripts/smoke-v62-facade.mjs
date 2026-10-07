@@ -59,6 +59,16 @@ test('Cheap governor grants exactly one control-plane Validator pass',()=>{
  assert.equal(cheapGovernorValidationRequired(newGovernor,'OTHER'),false);
 });
 
+test('Facade wait/status prefer the active implementation lane over a newer Validator record',()=>{
+ const workers=[
+  {sessionId:'impl-running',role:'implementation',status:'running',updatedAt:'2026-10-06T00:00:02Z'},
+  {sessionId:'validator-newer',role:'validator',status:'completed',updatedAt:'2026-10-06T00:00:03Z'},
+ ];
+ assert.equal(selectFacadeWorkerSession(workers)?.sessionId,'impl-running');
+ assert.equal(selectFacadeWorkerSession([{...workers[0],status:'completed'},workers[1]])?.sessionId,'impl-running');
+ assert.equal(selectFacadeWorkerSession([{sessionId:'validator-running',role:'validator',status:'running',updatedAt:'2026-10-06T00:00:04Z'}])?.sessionId,'validator-running');
+});
+
 test('Facade auto-hydrates exactly one fresh resolved material decision',()=>{
  const eligible={id:'DEC-1',status:'resolved',freshUserReplyConfirmed:true,category:'scope'};
  assert.equal(selectFacadeFreshRoutingDecision([eligible])?.id,'DEC-1');
@@ -80,7 +90,8 @@ test('VALID stop is translated into deterministic public transitions',()=>{
  const recheck=facadeValidationStopTransition(infra);assert.equal(recheck.reason,'validation_recheck_required');assert.equal(recheck.next.tool,'work_validate');assert.equal(recheck.next.parameters.controlRecheckValidationId,infra.id);
  assert.equal(facadeValidationRecheckEligibility({...infra,repeatedFailureCount:1},infra.id).allowed,false);
  const slice=facadeValidationStopTransition({id:'VALID-slice',recommendedAction:'stop',stopScope:{kind:'stop_repairing_current_slice',planId:'PLAN-1',sliceKey:'prep'}});assert.equal(slice.reason,'validation_slice_complete');assert.equal(slice.next.action,'complete_slice');
- const final=facadeValidationStopTransition({id:'VALID-final',recommendedAction:'stop',finalCoverage:{requirementVersion:1,criteria:[]}});assert.equal(final.reason,'validation_ready_to_publish');assert.equal(final.next.tool,'work_publish');
+ const uncovered=facadeValidationStopTransition({id:'VALID-final',recommendedAction:'stop',finalCoverage:{requirementVersion:1,criteria:[]}});assert.equal(uncovered.reason,'candidate_proof_required');assert.equal(uncovered.next.tool,'work_validate');
+ const final=facadeValidationStopTransition({id:'VALID-final',recommendedAction:'stop',finalCoverage:{requirementVersion:1,criteria:[]}},{publicationProofReady:true});assert.equal(final.reason,'validation_ready_to_publish');assert.equal(final.next.tool,'work_publish');
  const legacy=facadeValidationStopTransition({id:'VALID-stop',recommendedAction:'stop'});assert.equal(legacy.reason,'validation_stop_requires_final_check');assert.equal(legacy.next.parameters.finalValidation,true);
 });
 
