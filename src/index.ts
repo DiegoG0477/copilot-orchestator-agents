@@ -669,6 +669,18 @@ function currentProjectContext(repoOverride?: string | null) {
   return deriveProjectContext(repoOverride);
 }
 
+async function validationInfrastructureBlocker(workspace:string|undefined,taskId:string,sessionId:string,candidateId:string){
+  const outputs=(await listArtifacts(workspace,'VALIDATOR_OUTPUT',taskId)).filter(a=>a.metadata.sessionId===sessionId&&(a.payload?.ok===false||Number(a.payload?.exitCode??0)!==0||a.payload?.timedOut||a.payload?.outputIncomplete));
+  const last=outputs.at(-1);if(!last)return null;
+  const raw=String(last.payload?.stderr??'')+'\n'+String(last.payload?.stdout??'');
+  const infrastructure=/(?:m2\.conf|classworlds|maven-wrapper|could not transfer artifact|unknown host|temporary failure in name resolution|network is unreachable|unable to download|download (?:failed|error)|command not found|ENOENT|no such file or directory.*(?:mvn|gradle|java|node|npm|python)|protected worker execution unavailable)/i.test(raw);
+  if(!infrastructure)return null;
+  const normalized=raw.replace(/\/[^\s:'\"]+/g,'<path>').replace(/\b\d+(?:\.\d+){1,3}\b/g,'<version>').replace(/\s+/g,' ').trim().slice(0,1200);
+  const fingerprint=createHash('sha256').update(JSON.stringify({program:last.payload?.program,args:last.payload?.args,cwd:last.payload?.cwd,error:normalized})).digest('hex').slice(0,16);
+  const prior=(await listArtifacts(workspace,'SHADOW_VALIDATION_REJECTED',taskId)).filter(a=>a.payload?.candidateId===candidateId&&a.payload?.blocker?.fingerprint===fingerprint).length;
+  return {classification:'infrastructure',fingerprint,program:last.payload?.program??null,args:last.payload?.args??[],cwd:last.payload?.cwd??null,exitCode:last.payload?.exitCode??null,timedOut:Boolean(last.payload?.timedOut),message:normalized,retriable:false,occurrence:prior+1,orchestratorVersion:PACKAGE_VERSION,outputArtifactId:last.artifactId};
+}
+
 async function sendWorkerTurn(
   session: any,
   prompt: string,
@@ -924,7 +936,7 @@ Do not restart broad discovery. Run Validator/read-only diff inspection on the c
       if(worker?.taskId){const shadow=await loadShadow(options.workspace,sessionId);
         if(shadow?.role==='validator'&&shadow.candidateId){
           const evidence=(await listArtifacts(options.workspace,'PROCESS_RESULT',worker.taskId)).filter(a=>a.metadata.sessionId===sessionId&&a.payload.result?.exitCode===0&&!a.payload.result?.timedOut).map(a=>a.artifactId);
-          try{await certifyShadow(options.workspace,shadow,shadow.candidateId,parseValidationDecision(content)==='stop',evidence);}catch(error){await saveArtifact(options.workspace,'SHADOW_VALIDATION_REJECTED',{candidateId:shadow.candidateId,error:String(error)},{taskId:worker.taskId,sessionId,requirementVersion:shadow.requirementVersion});}
+          try{await certifyShadow(options.workspace,shadow,shadow.candidateId,parseValidationDecision(content)==='stop',evidence);}catch(error){const blocker=await validationInfrastructureBlocker(options.workspace,worker.taskId,sessionId,shadow.candidateId);await saveArtifact(options.workspace,'SHADOW_VALIDATION_REJECTED',{candidateId:shadow.candidateId,error:String(error),blocker},{taskId:worker.taskId,sessionId,requirementVersion:shadow.requirementVersion});}
         }
       }
       await saveRun(options.workspace, { runId: `result-${randomUUID()}`, kind: "artifact.worker_result", taskId: worker?.taskId ?? null, sessionId, artifactId: artifact.artifactId, createdAt: new Date().toISOString() });
