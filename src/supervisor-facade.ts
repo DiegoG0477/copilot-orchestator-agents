@@ -179,7 +179,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       const structuredFailureClass=parsed?.blocked===true
         ? repairReasons.has(String(parsed?.reason??''))?'contract'
           : ['worker_output_invalid','validator_output_invalid','worker_output_invalid_but_candidate_preserved','validator_output_invalid_but_evidence_preserved','implementation_interrupted_candidate_preserved'].includes(String(parsed?.reason??''))?'worker_output'
-          : ['final_validation_required','finalization_required','current_evidence_stop','validation_required_after_cheap_governor','validation_recheck_required','validation_slice_complete','validation_user_decision_required','validation_ready_to_publish','validation_stop_requires_final_check','candidate_proof_required','planning_not_required','user_decision_required','validation_route_not_authorized','fresh_user_reply_required','git_authorization_required','work_resume_task_closed','prior_stop_override_not_consumed','validation_infrastructure_blocked'].includes(String(parsed?.reason??''))?'policy'
+          : ['final_validation_required','finalization_required','current_evidence_stop','validation_required_after_cheap_governor','validation_recheck_required','validation_slice_complete','validation_user_decision_required','validation_ready_to_publish','validation_stop_requires_final_check','candidate_proof_required','planning_not_required','user_decision_required','validation_route_not_authorized','fresh_user_reply_required','git_authorization_required','work_resume_task_closed','prior_stop_override_not_consumed','validation_infrastructure_blocked','local_materialization_conflict'].includes(String(parsed?.reason??''))?'policy'
           : null
         : null;
       if(workspace)await saveRun(workspace,{runId:`facade-${randomUUID()}`,kind:'supervisor.facade.call',tool:name,operationClass:facadeOperationClass(name,input),taskId:input?.taskId??parsed?.taskId??null,client:input?.client??null,requestId:effectiveRequestId,success:!structuredFailureClass,failureClass:structuredFailureClass,...(structuredFailureClass?{error:`${parsed.reason}:${JSON.stringify(parsed.missing??parsed.invalid??parsed.issues??parsed.message??[])}`.slice(0,1200)}:{}),durationMs:Date.now()-started,createdAt,finishedAt:new Date().toISOString()}).catch(()=>{});
@@ -447,6 +447,13 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const {task}=await facadeAuthority(input);
     const candidate=(await listArtifacts(input.workspace,'SHADOW_PATCH',input.taskId)).filter(a=>a.metadata.requirementVersion===(task!.requirementVersion||1)).at(-1);
     if(!candidate)throw new Error('WORK_CANDIDATE_REQUIRED: no current shadow candidate');
+    // Recover existing pre-upgrade shadow candidates into the LOCAL working tree
+    // without pretending they are validated/finalized. This never commits/pushes.
+    const before=await facadeCandidateState(input.workspace,task!);
+    if(!before?.localApplied&&Array.isArray(candidate.payload.changedFiles)&&candidate.payload.changedFiles.length){
+      try{await invoke('shadow_materialize',input,extra,{candidateId:candidate.artifactId});}
+      catch(error){return bounded({blocked:true,reason:'local_materialization_conflict',taskId:input.taskId,candidateId:candidate.artifactId,message:String(error).slice(0,1600),next:{tool:'work_status'},guidance:'Existing shadow edits could not be applied safely to the LOCAL working tree (baseline/CAS/write-scope conflict). No overwrite, commit or push occurred. Preserve both trees and resolve the exact conflict.'},input);}
+    }
     const published=(await listArtifacts(input.workspace,'SHADOW_PUBLICATION',input.taskId)).find(a=>a.payload.candidateId===candidate.artifactId);
     const finalValidation=await latestCurrentPackForTask(input.workspace,'VALID',task!);
     const finalValidationReady=Boolean(finalValidation&&finalValidation.recommendedAction==='stop'&&finalValidation.finalCoverage&&finalValidation.requirementVersion===(task!.requirementVersion||1));
@@ -583,7 +590,9 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       ? {tool:'work_implement',reason:'recover_stale_lane'}
       : worker?.worker?.status==='running'
         ? {tool:'work_wait',reason:'worker_live'}
-        : candidate?.validationBlocker?.classification==='infrastructure'&&candidate.validationBlocker.retriable===false
+        : candidate&&!candidate.localApplied&&candidate.changedFiles?.length
+          ? {tool:'work_publish',reason:'apply_existing_shadow_locally'}
+          : candidate?.validationBlocker?.classification==='infrastructure'&&candidate.validationBlocker.retriable===false
           ? {tool:'work_status',reason:'validation_infrastructure_blocked'}
           : candidate&&!candidate.publishReady
           ? {tool:'work_validate',reason:candidate.candidateProofReady?'final_coverage_required':'candidate_proof_required',parameters:{finalValidation:true}}
