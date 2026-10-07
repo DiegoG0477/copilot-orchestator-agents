@@ -37,7 +37,7 @@ if (!process.argv.includes("--offline")) {
   try {
     const preflight=runCopilotPreflight({
       projectDir:process.env.ORCHESTRATOR_SESSION_CWD || process.cwd(),
-      expectedServer:{command:path.join(home,'.local','bin','copilot-workers-mcp'),tools:['work_begin','work_investigate','work_implement','work_wait','work_validate','work_publish','work_decide','work_git','work_status','work_usage'],disableToolCache:true},
+      expectedServer:{command:path.join(home,'.local','bin','copilot-workers-mcp'),tools:['work_begin','work_investigate','work_implement','work_wait','work_validate','work_publish','work_decide','work_git','work_exec','work_status','work_usage'],disableToolCache:true},
       strictAuth:true,
     });
     console.log(`[OK] Copilot CLI: ${preflight.version} (contract >=${MIN_COPILOT_CLI_VERSION}), auth=${preflight.auth.source}, projectOverride=${preflight.projectOverride.path??'none'}`);
