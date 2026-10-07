@@ -3906,10 +3906,11 @@ BUDGET
         capabilityMode:z.enum(["auto","manual","off"]).optional(),
         readRoots: z.array(z.string()).default([]).describe("Explicit extra READ-ONLY supporting files/directories/sibling repos. These can be consulted through context_read but never edited by this worker."),
         planSliceKey: z.string().optional().describe("Exact PLAN slice key for a planned cheap implementation. Required when a current PLAN has executable cheap slices, except for a localized Validator FIX_PACK."),
-        currentUserRequestedImplementation: z.boolean().default(false).describe("Facade-only authority hint: the current user message explicitly invoked work_implement. May override a Scout 'writer' recommendation for cheap engineering work, but never STOP/user_decision/PLAN gates."),
+        currentUserRequestedImplementation: z.boolean().default(false).describe("Facade-only authority hint: the current user message explicitly invoked work_implement."),
+        currentUserOverridesPriorStop: z.boolean().default(false).describe("Facade-only authority hint: a NEW user boundary explicitly requested implementation after an older Scout STOP. Only bounded mechanical/cheap implementation may use it; same-boundary STOP, user_decision and PLAN gates remain blocking."),
       }),
     },
-    lockedWorkerHandler(async ({ workspace, repo, taskId, taskTitle, objectiveKey, task, acceptanceCriteria, profile, model, maxAiCredits, newLaneReason, resolvedRoutingDecisionId, routingDecisionId, routingDecision, escalationContract, allowShell, allowShellReason, plugins, capabilities, capabilityMode, readRoots, planSliceKey, currentUserRequestedImplementation }) => {
+    lockedWorkerHandler(async ({ workspace, repo, taskId, taskTitle, objectiveKey, task, acceptanceCriteria, profile, model, maxAiCredits, newLaneReason, resolvedRoutingDecisionId, routingDecisionId, routingDecision, escalationContract, allowShell, allowShellReason, plugins, capabilities, capabilityMode, readRoots, planSliceKey, currentUserRequestedImplementation, currentUserOverridesPriorStop }) => {
       let durableTask = taskId ? await loadTask(workspace, taskId) : null;
       if (taskId && !durableTask) throw new Error(`Unknown task ${taskId}`);
       const hydratedRepo = repo?.trim() || durableTask?.repo || undefined;
@@ -4094,8 +4095,15 @@ BUDGET
         currentUserRequestedImplementation === true &&
         ["mechanical","cheap"].includes(resolvedProfileName) &&
         routeAction === "writer";
+      const currentUserOverridesStop =
+        currentUserOverridesPriorStop === true &&
+        currentUserRequestedImplementation === true &&
+        ["mechanical","cheap"].includes(resolvedProfileName) &&
+        routeAction === "stop" &&
+        !validationPack &&
+        !currentPlan;
       const needsExplicitRoute =
-        !currentUserOverridesWriter && !groupPlanResolvesScopedDecision && !localStopAllowsPlan && Boolean(validationPack || scoutEvidence) &&
+        !currentUserOverridesWriter && !currentUserOverridesStop && !groupPlanResolvesScopedDecision && !localStopAllowsPlan && Boolean(validationPack || scoutEvidence) &&
         (routeAction === "writer" || routeAction === "stop" || routeAction === "user_decision" || routeAction === "unknown");
       const expectedImplementationRoute = boundedImplementationProfile
         ? "route_cheap"
