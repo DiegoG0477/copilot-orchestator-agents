@@ -350,7 +350,14 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       throw error;
     }
   });
-  register('work_implement',{description:'Spawn, continue, or recover the implementation lane. If work_status returns local_conflict_repair_required, pass its exact parameters.rebaseFixPackId unchanged to repair only overlapping hunks in a NEW host-based shadow. The facade validates task/scope/profile and bypasses obsolete VALID stop only for this exact FIX_PACK. REQUIRED: copy workspace/client/requestId/taskId from work_begin.workContext unchanged. Under Standard, the first lane auto-selects the current Scout implementationProfile (mechanical/cheap/agentic/default/deep). profile=coding_strong is experimental and requires benchmarkReason. Existing lanes always retain their persisted profile. If a persisted worker is stale after MCP restart, this facade reconciles and resumes/replaces that SAME lane internally.',inputSchema:z.object({...work,instruction:argumentRequired('instruction'),profile:z.enum(['mechanical','cheap','agentic','coding_strong','default','deep']).optional().catch('__WORK_ARGUMENT_INVALID_profile__' as any),benchmarkReason:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_benchmarkReason__' as any),parameters:z.record(z.string(),z.unknown()).default({}).catch('__WORK_ARGUMENT_INVALID_parameters__' as any)})},async(input,extra)=>{
+  // A Copilot implementation may legitimately take longer than Antigravity's
+  // three-minute MCP transport deadline. Never make the transport own that
+  // lifetime. The server owns one in-flight operation per durable task; both
+  // success and failure are persisted, and an aborted client request does not
+  // cancel an already accepted worker turn.
+  const implementationInFlight=new Map<string,{operationId:string;startedAt:string;promise:Promise<any>}>();
+  const implementationKey=(workspace:string,taskId:string)=>resolveWorkspace(workspace)+'::'+taskId;
+  const executeImplementation=async(input:any,extra:any)=>{
     const {task,marker}=await facadeAuthority(input);
     const workers=(await listWorkers(input.workspace)).filter(w=>w.taskId===input.taskId&&w.role==='implementation');
     const latest=workers.sort((a,b)=>String(a.updatedAt).localeCompare(String(b.updatedAt))).at(-1);
@@ -459,6 +466,38 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       }
       throw error;
     }
+  };
+    register('work_implement',{description:'Start or resume a durable implementation operation and return quickly, without waiting for the worker to finish inside the MCP request. Read work_status for a durable completion or blockage. Repeated work_implement for the same active task returns the same operation instead of starting duplicates. If work_status returns local_conflict_repair_required, pass its exact parameters.rebaseFixPackId unchanged to repair only overlapping hunks in a NEW host-based shadow. The facade validates task/scope/profile and bypasses obsolete VALID stop only for this exact FIX_PACK. REQUIRED: copy workspace/client/requestId/taskId from work_begin.workContext unchanged. Under Standard, the first lane auto-selects the current Scout implementationProfile (mechanical/cheap/agentic/default/deep). profile=coding_strong is experimental and requires benchmarkReason. Existing lanes always retain their persisted profile. If a persisted worker is stale after MCP restart, this facade reconciles and resumes/replaces that SAME lane internally.',inputSchema:z.object({...work,instruction:argumentRequired('instruction'),profile:z.enum(['mechanical','cheap','agentic','coding_strong','default','deep']).optional().catch('__WORK_ARGUMENT_INVALID_profile__' as any),benchmarkReason:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_benchmarkReason__' as any),parameters:z.record(z.string(),z.unknown()).default({}).catch('__WORK_ARGUMENT_INVALID_parameters__' as any)})},async(input,extra)=>{
+    const {task}=await facadeAuthority(input);
+    if(!task)return text({blocked:true,reason:'work_context_invalid',taskId:input.taskId});
+    const key=implementationKey(input.workspace,input.taskId);
+    const running=implementationInFlight.get(key);
+    if(running)return text({accepted:true,alreadyRunning:true,operationId:running.operationId,taskId:input.taskId,state:'running',startedAt:running.startedAt,next:{awaitExternalContinuation:true},guidance:'The same implementation is still running server-side; no duplicate was started. Stop automatic status polling. A later work_status will report its terminal result.'});
+    const startedAt=new Date().toISOString(),operationId='IMPLEMENT-'+randomUUID();
+    // Persist the accepted operation BEFORE starting asynchronous execution.
+    await saveArtifact(input.workspace,'WORK_IMPLEMENT_ACCEPTED',{operationId,taskId:input.taskId,startedAt,requestId:input.requestId},{taskId:input.taskId,requirementVersion:task.requirementVersion||1});
+    const backgroundExtra={...extra,signal:new AbortController().signal};
+    const job=(async()=>{
+      try{
+        const response=await executeImplementation(input,backgroundExtra);
+        const payload=resultObject(response)??{unparsed:true};
+        await saveArtifact(input.workspace,'WORK_IMPLEMENT_RESULT',{operationId,taskId:input.taskId,finishedAt:new Date().toISOString(),outcome:payload?.blocked?'blocked':'completed',result:payload},{taskId:input.taskId,requirementVersion:task.requirementVersion||1});
+        return payload;
+      }catch(error){
+        const message=String((error as any)?.message??error).slice(0,2400);
+        await saveArtifact(input.workspace,'WORK_IMPLEMENT_RESULT',{operationId,taskId:input.taskId,finishedAt:new Date().toISOString(),outcome:'failed',error:message},{taskId:input.taskId,requirementVersion:task.requirementVersion||1}).catch(()=>{});
+        return {blocked:true,reason:'implementation_background_failure',message};
+      }finally{
+        const current=implementationInFlight.get(key);
+        if(current?.operationId===operationId)implementationInFlight.delete(key);
+      }
+    })();
+    implementationInFlight.set(key,{operationId,startedAt,promise:job});
+    // Short operations retain the fast synchronous UX. Longer ones are
+    // durable and yield before the client's transport deadline.
+    const immediate=await Promise.race([job.then(value=>({finished:true,value})),new Promise(resolve=>setTimeout(()=>resolve({finished:false}),3000))]) as any;
+    if(immediate.finished)return bounded({accepted:true,operationId,taskId:input.taskId,state:immediate.value?.blocked?'blocked':'completed',result:immediate.value},input);
+    return text({accepted:true,operationId,taskId:input.taskId,state:'running',startedAt,next:{awaitExternalContinuation:true},guidance:'Implementation accepted and executing server-side. This MCP call is COMPLETE, not timed out. Do not call work_implement again or poll work_status repeatedly; check status in a later user turn to retrieve the persisted terminal result. No commit/push.'});
   });
   register('work_wait',{description:'Bounded wait for the LATEST durable worker turn only. No model, new lane or boundary. Never poll orphaned running records; one bounded no-progress wait is persisted and identical future waits return immediately.',inputSchema:z.object({...read,timeoutSeconds:z.number().int().min(1).max(300).default(12).catch('__WORK_ARGUMENT_INVALID_timeoutSeconds__' as any)})},async(input,extra)=>{
     const task=await loadTask(input.workspace,input.taskId);if(!task)return text({blocked:true,reason:'work_context_invalid',tool:'work_wait',invalid:['taskId'],next:{tool:'work_begin'},guidance:'Task not found in this workspace. Reacquire the current workContext with work_begin; do not guess another taskId.'});
