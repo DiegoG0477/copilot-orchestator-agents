@@ -1,10 +1,11 @@
 import path from 'node:path';
+import os from 'node:os';
 import { copySnapshot } from './snapshot-copy.js';
 import { requiredChecks, assertRequiredReceipts, type RequiredCheck } from './validation-profile.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { cp, mkdir, readFile, writeFile, readdir, lstat, realpath, rename, rm, readlink, symlink } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, writeFile, readdir, lstat, realpath, rename, rm, readlink, symlink } from 'node:fs/promises';
 import { statePaths, loadTask } from './state.js';
 import { captureWorktree, blobDelta, type BlobSnapshot } from './progress.js';
 import { assertWriteAllowed, resolveCapabilities, type CapabilitySource } from './capabilities.js';
@@ -142,6 +143,66 @@ export async function materializeShadow(workspace:string|undefined,candidateId:s
   }));
 }
 
+/**
+ * Deterministic three-way rebase of an old candidate onto the CURRENT local
+ * host state. Nothing is written to the host until the new candidate has
+ * cleanly merged, been staged and passes the usual affected-file CAS.
+ * The original candidate/shadow remain intact for audit and recovery.
+ */
+export async function rebaseShadowCandidate(workspace:string|undefined,candidateId:string,source:CapabilitySource){
+  const candidate=await loadArtifact(workspace,candidateId),p=candidate.payload;
+  if(candidate.kind!=='SHADOW_PATCH')throw new Error('SHADOW_REBASE_DENIED: exact candidate required');
+  const caps=await resolveCapabilities(source),task=await loadTask(workspace,caps.taskId!);
+  if(!task||candidate.metadata.taskId!==task.id||candidate.metadata.requirementVersion!==(task.requirementVersion||1))throw new Error('SHADOW_AUTHORITY_STALE');
+  const original=await loadShadow(workspace,p.sessionId);
+  if(!original||original.root!==p.root||original.repo!==task.repo||!['implementation','writer'].includes(original.role))throw new Error('SHADOW_REBASE_DENIED');
+  if(await shadowFingerprint(original.root)!==p.fingerprint)throw new Error('SHADOW_REBASE_DENIED: original candidate changed after staging');
+  const files:string[]=p.changedFiles??[];
+  if(files.length>100)throw new Error('SHADOW_REBASE_DENIED: more than 100 changed files requires an explicit review');
+  const fresh=await resolveCapabilities(source);
+  for(const file of files){
+    if(secretPath(file)||path.isAbsolute(file)||file.split('/').includes('..')||metadata.test(file))throw new Error('SHADOW_REBASE_DENIED: unsafe path');
+    assertWriteAllowed(original.repo,file,fresh,!p.baseline[file]?'create':!p.current[file]?'delete':'replace',true);
+  }
+  const rebased=await ensureShadow(workspace,original.repo,task.id,'rebase-'+randomUUID(),'implementation',task.requirementVersion||1);
+  const conflicts:string[]=[];
+  for(const file of files){
+    const now=rebased.baseline[file],before=(p.hostBaseline??p.baseline)[file],desired=p.current[file];
+    if(sameFile(now,desired))continue;
+    let output:Buffer|null=null;
+    if(sameFile(now,before)){
+      output=desired?await readFile(path.join(original.root,file)):null;
+    }else if(before?.type==='file'&&now?.type==='file'&&desired?.type==='file'&&
+      before.mode===desired.mode&&now.mode===desired.mode){
+      // Restrict text merges to bounded regular files. Binary data and mode
+      // conflicts must not pass through an automatic merge.
+      const hostBytes=await readFile(path.join(original.repo,file));
+      const desiredBytes=await readFile(path.join(original.root,file));
+      let baseBytes:Buffer;
+      try{
+        const result=await exec('git',['-C',original.root,'show',`${original.baselineCommit}:${file}`],{encoding:'buffer',maxBuffer:1024*1024});
+        baseBytes=Buffer.isBuffer(result.stdout)?result.stdout:Buffer.from(result.stdout);
+      }catch{conflicts.push(file);continue;}
+      if([hostBytes,desiredBytes,baseBytes].some(b=>b.length>1024*1024||b.includes(0))){conflicts.push(file);continue;}
+      const temp=await mkdtemp(path.join(os.tmpdir(),'orchestrator-three-way-'));
+      try{
+        const ours=path.join(temp,'ours'),base=path.join(temp,'base'),theirs=path.join(temp,'theirs');
+        await Promise.all([writeFile(ours,hostBytes,{mode:0o600}),writeFile(base,baseBytes,{mode:0o600}),writeFile(theirs,desiredBytes,{mode:0o600})]);
+        try{const merged=await exec('git',['merge-file','-p',ours,base,theirs],{encoding:'buffer',maxBuffer:2*1024*1024});
+          output=Buffer.isBuffer(merged.stdout)?merged.stdout:Buffer.from(merged.stdout);
+        }catch{conflicts.push(file);continue;}
+      }finally{await rm(temp,{recursive:true,force:true});}
+    }else{conflicts.push(file);continue;}
+    const dest=path.join(rebased.root,file);
+    if(output===null)await rm(dest,{force:true});
+    else{await mkdir(path.dirname(dest),{recursive:true});await writeFile(dest,output,{mode:desired?.mode&0o777||0o644});}
+  }
+  if(conflicts.length)throw new Error('SHADOW_REBASE_CONFLICT_FILES: overlapping or non-text changes require review: '+JSON.stringify(conflicts));
+  const after=await captureWorktree(original.repo,{allowHardlinks:true});
+  if(identity(after)!==identity(rebased.hostBaseline??rebased.baseline))throw new Error('SHADOW_REBASE_STALE: host changed while preparing the new shadow');
+  const staged=await stageShadow(workspace,rebased);
+  return {rebased:true,fromCandidateId:candidateId,candidateId:staged.artifactId,sessionId:rebased.sessionId,changedFiles:staged.changedFiles,originalPreserved:true};
+}
 export async function publishShadow(workspace:string|undefined,candidateId:string,validationId:string,patchGraphId:string,source:CapabilitySource){
   const candidate=await loadArtifact(workspace,candidateId),validation=await loadArtifact(workspace,validationId),graph=await loadArtifact(workspace,patchGraphId),p=candidate.payload;
   if(candidate.kind!=='SHADOW_PATCH'||validation.kind!=='SHADOW_VALIDATION'||validation.payload.candidateId!==candidateId||validation.payload.status!=='pass'||graph.kind!=='PATCH_GRAPH'||graph.metadata.shadowPatchId!==candidateId)throw new Error('SHADOW_POSTCONDITION_FAILED: exact candidate, Validator and PatchGraph required');
