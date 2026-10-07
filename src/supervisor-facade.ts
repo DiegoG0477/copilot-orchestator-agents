@@ -39,6 +39,17 @@ export function selectFacadeImplementationProfile(input:{modelPreset?:string|nul
   if(profile==='coding_strong'&&!String(input.benchmarkReason??'').trim())throw new Error('WORK_CODING_STRONG_BENCHMARK_REASON_REQUIRED: coding_strong is experimental; provide benchmarkReason instead of making it an automatic escalation.');
   return {profile,source:requested?'explicit':profile===evidenceCandidate?'scout_evidence':'safe_default'};
 }
+export function selectFacadeWorkerSession(workers:any[]){
+  const scoped=[...(workers??[])].sort((a,b)=>String(a.updatedAt??a.createdAt??'').localeCompare(String(b.updatedAt??b.createdAt??'')));
+  const latest=(items:any[])=>items.at(-1)??null;
+  return latest(scoped.filter(w=>w.role==='implementation'&&w.status==='running'))
+    ?? latest(scoped.filter(w=>w.role==='reviewer'&&w.status==='running'))
+    ?? latest(scoped.filter(w=>w.status==='running'))
+    ?? latest(scoped.filter(w=>w.role==='implementation'))
+    ?? latest(scoped.filter(w=>w.role==='reviewer'))
+    ?? latest(scoped);
+}
+
 export function facadeAuthorizedRollover(result:any,latest:any,instruction:string){
   if(!latest||!(result?.needsAuthorizedRollover===true||result?.needsAuthorizedPremiumRollover===true))return null;
   return {
@@ -60,14 +71,15 @@ export function facadeWorkerOutputRepair(tool:'work_implement'|'work_validate',m
   return {blocked:true,reason:'worker_output_invalid',failureClass:'execution_ownership',tool,next:{tool:'work_implement',instruction:'Continue the SAME implementation lane from preserved edits. Do not hand executable work to the user when the system has the capability. If human action is genuinely unavoidable, emit a valid USER_ACTION_REQUIRED_JSON with an allowed reason, concrete inability evidence, action, and resumeCondition. Do not run another Scout.'},guidance:'Worker output violated the execution-ownership contract. Repair in the same implementation lane; do not investigate orchestrator internals or spawn a replacement lane.'};
 }
 
-export function facadeValidationStopTransition(validation:any){
+export function facadeValidationStopTransition(validation:any,options:{publicationProofReady?:boolean}={}){
   if(!validation||validation.recommendedAction!=='stop')return null;
   const scope=validation.stopScope??null;
   const recheck=facadeValidationRecheckEligibility(validation,validation.id);
   if(recheck.allowed)return {blocked:true,reason:'validation_recheck_required',validationPackId:validation.id,next:{tool:'work_validate',instruction:'Re-run bounded validation against the CURRENT staged candidate because the previous Validator stop was caused by validation infrastructure/fixture/stale-evidence conditions, not a product implementation route.',parameters:{controlRecheckValidationId:validation.id}},guidance:'Do not continue implementation or start Scout/Planner. Re-bind Validator once to the current candidate; the internal control plane verifies this exact VALID id and caps repeated rechecks.'};
   if(scope?.kind==='stop_repairing_current_slice'&&scope.planId&&scope.sliceKey)return {blocked:true,reason:'validation_slice_complete',validationPackId:validation.id,next:{tool:'work_decide',action:'complete_slice',parameters:{planId:scope.planId,sliceKey:scope.sliceKey,validationPackId:validation.id}},guidance:'Validator closed this PLAN slice. Mark that exact slice complete through the facade, then follow the current PLAN for the next group/slice; do not repair the closed slice again.'};
   if(scope?.kind==='stop_pending_user_decision')return {blocked:true,reason:'validation_user_decision_required',validationPackId:validation.id,next:{tool:'work_status'},guidance:'Validator stopped pending a material user decision. Read current task status/pendingDecisions and present the existing decision to the user; do not create a routing workaround.'};
-  if(validation.finalCoverage)return {blocked:true,reason:'validation_ready_to_publish',validationPackId:validation.id,next:{tool:'work_publish'},guidance:'Current FINAL validation already covers the durable contract and recommends stop. Publish/finalize through work_publish; no further implementation is justified.'};
+  if(validation.finalCoverage&&options.publicationProofReady===true)return {blocked:true,reason:'validation_ready_to_publish',validationPackId:validation.id,next:{tool:'work_publish'},guidance:'Current FINAL validation covers the durable contract AND the exact staged candidate has a passing SHADOW_VALIDATION proof. Publish/finalize through work_publish; no further implementation is justified.'};
+  if(validation.finalCoverage)return {blocked:true,reason:'candidate_proof_required',validationPackId:validation.id,next:{tool:'work_validate',instruction:'Re-run FINAL validation against the exact current staged candidate and satisfy every mandatory candidate check needed for SHADOW_VALIDATION. Do not claim completion or publishability until candidateProofReady=true.',parameters:{finalValidation:true}},guidance:'FINAL coverage exists, but the exact current SHADOW_PATCH has no passing SHADOW_VALIDATION proof. The real repository is still unchanged.'};
   return {blocked:true,reason:'validation_stop_requires_final_check',validationPackId:validation.id,next:{tool:'work_validate',instruction:'Run FINAL validation on the current candidate with complete durable acceptance/requirement coverage.',parameters:{finalValidation:true}},guidance:'Validator says no further implementation is justified, but completion-grade coverage is not yet present. Run FINAL validation; do not start another implementation/Scout lane.'};
 }
 
@@ -129,7 +141,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       const structuredFailureClass=parsed?.blocked===true
         ? repairReasons.has(String(parsed?.reason??''))?'contract'
           : ['worker_output_invalid','validator_output_invalid'].includes(String(parsed?.reason??''))?'worker_output'
-          : ['final_validation_required','finalization_required','current_evidence_stop','validation_required_after_cheap_governor','validation_recheck_required','validation_slice_complete','validation_user_decision_required','validation_ready_to_publish','validation_stop_requires_final_check','planning_not_required','user_decision_required','validation_route_not_authorized','fresh_user_reply_required'].includes(String(parsed?.reason??''))?'policy'
+          : ['final_validation_required','finalization_required','current_evidence_stop','validation_required_after_cheap_governor','validation_recheck_required','validation_slice_complete','validation_user_decision_required','validation_ready_to_publish','validation_stop_requires_final_check','candidate_proof_required','planning_not_required','user_decision_required','validation_route_not_authorized','fresh_user_reply_required'].includes(String(parsed?.reason??''))?'policy'
           : null
         : null;
       if(workspace)await saveRun(workspace,{runId:`facade-${randomUUID()}`,kind:'supervisor.facade.call',tool:name,operationClass:facadeOperationClass(name,input),taskId:input?.taskId??parsed?.taskId??null,client:input?.client??null,requestId:effectiveRequestId,success:!structuredFailureClass,failureClass:structuredFailureClass,...(structuredFailureClass?{error:`${parsed.reason}:${JSON.stringify(parsed.missing??parsed.invalid??parsed.issues??parsed.message??[])}`.slice(0,1200)}:{}),durationMs:Date.now()-started,createdAt,finishedAt:new Date().toISOString()}).catch(()=>{});
