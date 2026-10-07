@@ -4390,6 +4390,14 @@ BUDGET
 
       try {
         const implementationHandoff = await compileHandoff(workspace, durableTask.id, "implementation", planSliceKey, task);
+        const conflictRepairPrompt=rebaseFixPack
+          ? ['LOCAL REBASE CONFLICT REPAIR — EXACT SCOPE',
+             'FIX_PACK artifact: '+rebaseFixPackId,
+             'Fresh shadow seeded from CURRENT host, containing safe non-overlapping merges: '+rebaseFixPack.payload.seedCandidateId,
+             'Conflicting paths: '+JSON.stringify(rebaseFixPack.payload.conflictPaths),
+             'Read the FIX_PACK via artifact_read for merge-preview hunks. Edit ONLY the approved conflicting paths in this FRESH shadow; preserve current host changes, reapply intended original edits, verify with the project compiler. No Scout/Planner and no manual Git operations.',
+             'This is bounded repair of an already authorized candidate, not a new feature. Do not copy the entire obsolete file over the current host.'].join('\n')
+          : null;
         const prompt = `${WORKER_POLICY}
 TASK_CAPSULE
 ${JSON.stringify(implementationHandoff.capsule)}
@@ -4404,6 +4412,7 @@ Shell access: ${resolvedAllowShell ? "full local toolchain in writable shadow; l
 Implement ONLY the current slice or localized FIX_PACK. Treat capsule facts as prior evidence; inspect exact paths and gaps only. Use artifact_read for omitted details.
 TASK
 ${task}
+${conflictRepairPrompt??''}
 ACCEPTANCE CRITERIA
 ${JSON.stringify(acceptanceCriteria)}`;
         const response = await sendWorkerTurn(session, prompt, {
