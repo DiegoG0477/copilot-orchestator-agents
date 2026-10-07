@@ -234,7 +234,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
         const materialization=await invoke('shadow_materialize',input,extra,{candidateId:rebase.candidateId});
         return {candidateId:rebase.candidateId,materialization,localApplied:true,rebased:true,rebase};
       }catch(rebaseError){
-        return {blocked:true,...await materializationConflict(input.workspace,task,candidateId,rebaseError),rebaseAttempted:true};
+        return {...await materializationConflict(input.workspace,task,candidateId,rebaseError),rebaseAttempted:true};
       }
     }
   };
@@ -370,7 +370,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       let localMaterialization:any=null;
       if(candidateAfter?.candidateId&&candidateAfter.candidateId!==candidateBefore?.candidateId){
         const applied=await applyWithThreeWayRecovery(input,extra,task!,candidateAfter.candidateId);
-        if(applied.blocked)return bounded({...applied,workerCompleted:true,candidate:candidateAfter,validationPending:true},input);
+        if('blocked' in applied&&applied.blocked)return bounded({...applied,workerCompleted:true,candidate:candidateAfter,validationPending:true},input);
         localMaterialization=applied;
       }
       const rolloverRequest=facadeAuthorizedRollover(implementationResult,latest,input.instruction);
@@ -388,7 +388,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       let materialization:any=null;
       if(candidateAfter?.candidateId&&candidateAfter.candidateId!==candidateBefore?.candidateId){
         const applied=await applyWithThreeWayRecovery(input,extra,task!,candidateAfter.candidateId);
-        if(applied.blocked)return bounded({...applied,candidate:candidateAfter},input);
+        if('blocked' in applied&&applied.blocked)return bounded({...applied,candidate:candidateAfter},input);
         materialization=applied.materialization;
       }
       const ownershipRepair=facadeWorkerOutputRepair('work_implement',message,implementationParameters);
@@ -488,7 +488,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     let localAppliedNow=false;
     if(!before?.localApplied){
       const applied=await applyWithThreeWayRecovery(input,extra,task!,candidate.artifactId);
-      if(applied.blocked)return bounded(applied,input);
+      if('blocked' in applied&&applied.blocked)return bounded(applied,input);
       if(applied.rebased){
         return bounded({blocked:true,reason:'candidate_rebased_validation_required',taskId:input.taskId,originalCandidateId:candidate.artifactId,activeCandidateId:applied.candidateId,localApplied:true,rebased:true,next:{tool:'work_validate',parameters:{finalValidation:true}},guidance:'The old shadow was merged without overlapping text conflicts onto the current LOCAL repository. A NEW exact candidate was staged and applied locally. Re-run FINAL validation for that NEW candidate; old candidate proofs cannot be reused. No commit/push occurred.'},input);
       }
