@@ -183,6 +183,34 @@ test('Three-way rebase refuses same-hunk conflicts and leaves host unchanged',()
  assert.equal(await readFile(path.join(repo,'main.txt'),'utf8'),live);
  assert.equal(await readFile(path.join(original.root,'main.txt'),'utf8'),desired);
 }));
+test('Three-way overlap produces exact bounded FIX_PACK in a fresh shadow without overwriting host',()=>fixture(async dir=>{
+ const repo=path.join(dir,'repo'),workspace=path.join(dir,'control');await init(repo);await mkdir(workspace);
+ const base=Array.from({length:22},(_,i)=>'line-'+i+'\\n').join('').replaceAll('\\n','\n');
+ await put(repo,'main.txt',base);await commit(repo);
+ await ensureSprint({workspace,title:'FIX_PACK',projectKey:'FIX'});
+ const task=await createTask({workspace,repo,title:'Merge conflict',objectiveKey:'merge-fix-pack',goal:'repair overlapping source changes'});
+ const old=await ensureShadow(workspace,repo,task.id,'implementation','implementation',1);
+ const desired=base.replace('line-2\n','agent-edited-2\n');await put(old.root,'main.txt',desired);
+ const candidate=await stageShadow(workspace,old);
+ const host=base.replace('line-2\n','human-edited-2\n');await put(repo,'main.txt',host);
+ const caps={taskId:task.id,requirementVersion:1,writeScope:{exactPaths:['main.txt'],allowedDirectories:[],allowCreate:false,allowDelete:false}};
+ const prepared=await rebaseShadowCandidate(workspace,candidate.artifactId,caps,true);
+ assert.equal(prepared.needsConflictResolution,true);assert.deepEqual(prepared.conflictPaths,['main.txt']);
+ assert.notEqual(prepared.candidateId,candidate.artifactId);
+ const pack=await loadArtifact(workspace,prepared.fixPackId);
+ assert.equal(pack.kind,'SHADOW_REBASE_FIX_PACK');assert.equal(pack.payload.seedCandidateId,prepared.candidateId);
+ assert.equal(pack.payload.conflicts[0].path,'main.txt');
+ assert.equal(await readFile(path.join(repo,'main.txt'),'utf8'),host);
+ assert.equal(await readFile(path.join(old.root,'main.txt'),'utf8'),desired);
+ const seedShadow=await ensureShadow(workspace,repo,task.id,prepared.sessionId,'implementation',1);
+ assert.equal(await readFile(path.join(seedShadow.root,'main.txt'),'utf8'),host);
+ // A follow-up cheap worker edits ONLY the new seed; normal CAS applies it locally.
+ const repair=host.replace('line-5\n','agent-new-repair-5\n');await put(seedShadow.root,'main.txt',repair);
+ const repairedCandidate=await stageShadow(workspace,seedShadow);
+ await materializeShadow(workspace,repairedCandidate.artifactId,caps);
+ assert.equal(await readFile(path.join(repo,'main.txt'),'utf8'),repair);
+ assert.equal(await readFile(path.join(old.root,'main.txt'),'utf8'),desired);
+}));
 test('Host command broker is one-shot, exact-batch, fresh-user and never Git/shell by default',()=>fixture(async dir=>{
  const {validateHostExecutionPlan,executeApprovedHostPlan}=await import('../dist/host-exec.js');
  const repo=path.join(dir,'repo'),workspace=path.join(dir,'control');await init(repo);await mkdir(workspace);
