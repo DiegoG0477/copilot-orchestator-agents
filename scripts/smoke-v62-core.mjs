@@ -108,7 +108,7 @@ test('Shadow apply accepts unrelated host commits and validates exact touched fi
  assert.equal(await readFile(path.join(repo,'unrelated.txt'),'utf8'),'newer host commit\n');
  const graph=await buildPatchGraph(workspace,task.id,{repo:shadow.root,baselineCommit:shadow.baselineCommit,shadowPatchId:candidate.artifactId,queryGraph:false});
  const validator=await ensureShadow(workspace,repo,task.id,'validator','validator',1,{root:shadow.root,artifactId:candidate.artifactId});
- const sourceHash=await shadowFingerprint(validator.root,['main.js']);
+ const sourceHash=candidate.fingerprint;
  const receipt=await saveArtifact(workspace,'PROCESS_RESULT',{program:'node',args:['--check','main.js'],cwd:'.',candidateId:candidate.artifactId,sourceRoot:validator.root,sourceHash,result:{ok:true,exitCode:0}},{taskId:task.id,sessionId:'validator',requirementVersion:1});
  const proof=await certifyShadow(workspace,validator,candidate.artifactId,true,[receipt.artifactId]);
  await publishShadow(workspace,candidate.artifactId,proof.artifactId,graph.patchGraphId,caps);
