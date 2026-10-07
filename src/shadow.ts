@@ -123,11 +123,6 @@ export async function publishShadow(workspace:string|undefined,candidateId:strin
   const s=await loadShadow(workspace,p.sessionId);if(!s||s.role!=='implementation'&&s.role!=='writer'||s.root!==p.root||task?.repo!==s.repo)throw new Error('SHADOW_PUBLICATION_DENIED');
   const receipt=(await listArtifacts(workspace,'SHADOW_PUBLICATION',s.taskId)).find(a=>a.payload.candidateId===candidateId);if(receipt)return {ok:true,reused:true,candidateId,artifactId:receipt.artifactId};
   const materialized=(await listArtifacts(workspace,'SHADOW_MATERIALIZATION',s.taskId)).find(a=>a.payload.candidateId===candidateId);
-  if(materialized){
-    const host=await captureWorktree(s.repo,{allowHardlinks:true});for(const file of p.changedFiles){const a=host[file],b=p.current[file];if(JSON.stringify(a??null)!==JSON.stringify(b??null))throw new Error('SHADOW_CONFLICT: local materialized candidate changed before final publication');}
-    s.published=true;s.publishedSnapshot=p.current;await persist(workspace,s);
-    return saveArtifact(workspace,'SHADOW_PUBLICATION',{candidateId,validationId,patchGraphId,changedFiles:p.changedFiles,publication:'validated-existing-local-materialization',materializationId:materialized.artifactId},{taskId:s.taskId,sessionId:s.sessionId,requirementVersion:s.requirementVersion});
-  }
   return serialized('source:'+s.repo,()=>serialized('source:'+s.root,async()=>{
     const fresh=await resolveCapabilities(source);if(fresh.requirementVersion!==s.requirementVersion)throw new Error('SHADOW_AUTHORITY_STALE');
     if(await shadowFingerprint(s.root)!==p.fingerprint||validation.payload.fingerprint!==p.fingerprint)throw new Error('SHADOW_CONFLICT: candidate changed after validation');
@@ -137,6 +132,15 @@ export async function publishShadow(workspace:string|undefined,candidateId:strin
       if(!validator||validator.role!=='validator'||validator.taskId!==s.taskId||validator.candidateId!==candidateId||validation.payload.validationRoot!==validator.root)throw new Error('SHADOW_VALIDATION_EVIDENCE_INVALID: wrong validation root or candidate');
       const receipts=await Promise.all((validation.payload.evidence??[]).map((id:string)=>loadArtifact(workspace,id)));
       assertRequiredReceipts(checks,receipts,validator.root,p.fingerprint,s.taskId,validator.sessionId,s.requirementVersion,candidateId);
+    }
+    if(materialized){
+      // Materializing code early never skips the FINAL validation proof or required
+      // checks above. Recheck the exact staged fingerprint and the WHOLE host tree
+      // under the same serialized source lock before recording validated publication.
+      const hostCurrent=Object.fromEntries(Object.entries(await captureWorktree(s.repo,{allowHardlinks:true})).filter(([file])=>!secretPath(file)));
+      if(identity(hostCurrent)!==identity(p.current))throw new Error('SHADOW_CONFLICT: local materialized working tree diverged from the exact validated candidate');
+      s.published=true;s.publishedSnapshot=p.current;await persist(workspace,s);
+      return saveArtifact(workspace,'SHADOW_PUBLICATION',{candidateId,validationId,patchGraphId,changedFiles:p.changedFiles,publication:'validated-existing-local-materialization',materializationId:materialized.artifactId},{taskId:s.taskId,sessionId:s.sessionId,requirementVersion:s.requirementVersion});
     }
     const host=await captureWorktree(s.repo,{allowHardlinks:true});
     // CAS the complete visible baseline, including concurrent edits on other files.
