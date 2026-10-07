@@ -83,6 +83,29 @@ export function facadeValidationStopTransition(validation:any,options:{publicati
   return {blocked:true,reason:'validation_stop_requires_final_check',validationPackId:validation.id,next:{tool:'work_validate',instruction:'Run FINAL validation on the current candidate with complete durable acceptance/requirement coverage.',parameters:{finalValidation:true}},guidance:'Validator says no further implementation is justified, but completion-grade coverage is not yet present. Run FINAL validation; do not start another implementation/Scout lane.'};
 }
 
+async function facadeCandidateState(workspace:string|undefined,task:any){
+  if(!task)return null;
+  const version=task.requirementVersion||1;
+  const candidate=(await listArtifacts(workspace,'SHADOW_PATCH',task.id)).filter(a=>a.metadata.requirementVersion===version).at(-1);
+  if(!candidate)return null;
+  const proofs=(await listArtifacts(workspace,'SHADOW_VALIDATION',task.id)).filter(a=>a.payload.candidateId===candidate.artifactId&&a.metadata.requirementVersion===version);
+  const proof=proofs.filter(a=>a.payload.status==='pass').at(-1)??null;
+  const rejected=(await listArtifacts(workspace,'SHADOW_VALIDATION_REJECTED',task.id)).filter(a=>a.payload.candidateId===candidate.artifactId&&a.metadata.requirementVersion===version).at(-1)??null;
+  const publication=(await listArtifacts(workspace,'SHADOW_PUBLICATION',task.id)).filter(a=>a.payload.candidateId===candidate.artifactId&&a.metadata.requirementVersion===version).at(-1)??null;
+  return {
+    candidateId:candidate.artifactId,
+    sessionId:candidate.payload.sessionId??candidate.metadata.sessionId??null,
+    changedFiles:Array.isArray(candidate.payload.changedFiles)?candidate.payload.changedFiles:[],
+    fingerprint:candidate.payload.fingerprint??null,
+    candidateProofReady:Boolean(proof),
+    shadowValidationId:proof?.artifactId??null,
+    rejectedProofArtifactId:rejected?.artifactId??null,
+    rejectedProofError:rejected?.payload?.error??null,
+    published:Boolean(publication),
+    publicationId:publication?.artifactId??null,
+  };
+}
+
 export function unpack(result:any):any {
   const content=result?.content?.find((c:any)=>c.type==='text')?.text;
   if(result?.isError) throw new Error(content || 'Control operation failed');
@@ -486,12 +509,17 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const pendingDecisions=(await loadSprint(input.workspace))?.pendingDecisions?.filter(d=>d.taskId===task.id&&d.status!=='resolved')??[];
     const selected=selectFacadeWorkerSession((await listWorkers(input.workspace)).filter(w=>w.taskId===task.id));
     const worker=selected?unpack(await dispatch('worker_status',{workspace:input.workspace,taskId:task.id,sessionId:selected.sessionId},extra)):{found:false};
+    const candidate=await facadeCandidateState(input.workspace,task);
     const next=worker?.staleRunning===true
       ? {tool:'work_implement',reason:'recover_stale_lane'}
       : worker?.worker?.status==='running'
         ? {tool:'work_wait',reason:'worker_live'}
-        : null;
-    return bounded({taskId:task.id,status:task.status,requirementVersion:task.requirementVersion||1,pendingDecisions,worker,next,guidance:worker?.staleRunning===true?'Call work_implement to recover the same implementation lane. Do not call internal continue_worker/test tools.':worker?.worker?.status==='running'?'Use work_wait/work_status while the current MCP instance owns the running worker.':null},input);
+        : candidate&&!candidate.candidateProofReady
+          ? {tool:'work_validate',reason:'candidate_proof_required',parameters:{finalValidation:true}}
+          : candidate?.candidateProofReady&&!candidate.published
+            ? {tool:'work_publish',reason:'candidate_ready'}
+            : null;
+    return bounded({taskId:task.id,objectiveKey:task.objectiveKey??null,title:task.title,status:task.status,requirementVersion:task.requirementVersion||1,pendingDecisions,worker,candidate,next,guidance:worker?.staleRunning===true?'Call work_implement to recover the same implementation lane. Do not call internal continue_worker/test tools.':worker?.worker?.status==='running'?'Use work_wait/work_status while the current MCP instance owns the running worker.':candidate&&!candidate.candidateProofReady?'The latest staged candidate is shadow-only and lacks an exact passing SHADOW_VALIDATION. Run FINAL validation; do not rediscover objectiveKey or create another task.':candidate?.candidateProofReady&&!candidate.published?'The exact current candidate is certified and remains shadow-only. Call work_publish to apply it to the local real repository; this does not commit or push.':null},input);
   });
   register('work_usage',{description:'Read usage or traces without creating boundaries, workers or paid calls. kind=global and kind=trace may run without workContext; task usage requires workspace+taskId from workContext. Missing/invalid report parameters return structured repair instead of transport/internal schema errors.',inputSchema:z.object({workspace:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_workspace__' as any),taskId:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_taskId__' as any),kind:z.enum(['task','global','trace']).default('task').catch('__WORK_ARGUMENT_INVALID_kind__' as any),parameters:z.record(z.string(),z.unknown()).default({}).catch('__WORK_ARGUMENT_INVALID_parameters__' as any)})},async(input,extra)=>{
     if(input.kind==='task'&&(!input.workspace||!input.taskId)){
