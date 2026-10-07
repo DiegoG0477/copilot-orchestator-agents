@@ -177,7 +177,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       const effectiveRequestId=name==='work_begin'?(parsed?.workContext?.requestId??input?.requestId??null):(input?.requestId??null);
       const structuredFailureClass=parsed?.blocked===true
         ? repairReasons.has(String(parsed?.reason??''))?'contract'
-          : ['worker_output_invalid','validator_output_invalid','worker_output_invalid_but_candidate_preserved','validator_output_invalid_but_evidence_preserved'].includes(String(parsed?.reason??''))?'worker_output'
+          : ['worker_output_invalid','validator_output_invalid','worker_output_invalid_but_candidate_preserved','validator_output_invalid_but_evidence_preserved','implementation_interrupted_candidate_preserved'].includes(String(parsed?.reason??''))?'worker_output'
           : ['final_validation_required','finalization_required','current_evidence_stop','validation_required_after_cheap_governor','validation_recheck_required','validation_slice_complete','validation_user_decision_required','validation_ready_to_publish','validation_stop_requires_final_check','candidate_proof_required','planning_not_required','user_decision_required','validation_route_not_authorized','fresh_user_reply_required','git_authorization_required','work_resume_task_closed','prior_stop_override_not_consumed','validation_infrastructure_blocked'].includes(String(parsed?.reason??''))?'policy'
           : null
         : null;
@@ -350,14 +350,20 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       return bounded({result:implementationResult,...(candidateAfter?{candidate:candidateAfter}:{}),...(localMaterialization?{localApplied:true,materialization:localMaterialization,validationPending:true}:{}),guidance:localMaterialization?'Implementation edits were applied to the LOCAL working tree with CAS/rollback. They are not committed/pushed and still require validation/finalization.':undefined},input);
     }catch(error){
       const message=error instanceof Error?error.message:String(error);
+      const candidateAfter=await facadeCandidateState(input.workspace,task!);
+      let materialization:any=null;
+      if(candidateAfter?.candidateId&&candidateAfter.candidateId!==candidateBefore?.candidateId&&candidateAfter.changedFiles?.length){
+        try{materialization=await invoke('shadow_materialize',input,extra,{candidateId:candidateAfter.candidateId});}catch{}
+      }
       const ownershipRepair=facadeWorkerOutputRepair('work_implement',message,implementationParameters);
       if(ownershipRepair){
-        const candidateAfter=await facadeCandidateState(input.workspace,task!);
         if(candidateAfter?.candidateId&&candidateAfter.candidateId!==candidateBefore?.candidateId&&candidateAfter.changedFiles?.length){
-          let materialization:any=null;try{materialization=await invoke('shadow_materialize',input,extra,{candidateId:candidateAfter.candidateId});}catch{}
-          return bounded({blocked:true,reason:'worker_output_invalid_but_candidate_preserved',failureClass:'execution_ownership',tool:'work_implement',message:message.slice(0,1200),candidate:candidateAfter,localApplied:Boolean(materialization),materialization,next:{tool:'work_validate',instruction:'Validate the preserved implementation candidate. Do not rerun implementation merely to repair worker prose/output ownership.',parameters:{finalValidation:true}},guidance:materialization?'The worker response violated the ownership contract, but its edits were preserved AND applied to the local working tree. Continue to validation; do not spend another implementation turn.':'The worker response violated the ownership contract, but a new candidate exists. Continue to validation; do not spend another implementation turn.'},input);
+          return bounded({blocked:true,reason:'worker_output_invalid_but_candidate_preserved',failureClass:'execution_ownership',tool:'work_implement',message:message.slice(0,1200),candidate:{...candidateAfter,localApplied:Boolean(materialization)||candidateAfter.localApplied},localApplied:Boolean(materialization)||candidateAfter.localApplied,materialization,next:{tool:'work_validate',instruction:'Validate the preserved implementation candidate. Do not rerun implementation merely to repair worker prose/output ownership.',parameters:{finalValidation:true}},guidance:(materialization||candidateAfter.localApplied)?'The worker response violated the ownership contract, but its edits were preserved AND are visible in the local working tree. Continue to validation; do not spend another implementation turn.':'The worker response violated the ownership contract, but a new candidate exists. Continue to validation; do not spend another implementation turn.'},input);
         }
         return bounded({...ownershipRepair,message:message.slice(0,1200)},input);
+      }
+      if(materialization&&candidateAfter?.candidateId){
+        return bounded({blocked:true,reason:'implementation_interrupted_candidate_preserved',failureClass:facadeFailureClass(error),tool:'work_implement',message:message.slice(0,1600),candidate:{...candidateAfter,localApplied:true},localApplied:true,materialization,next:{tool:'work_status'},guidance:'The implementation turn was interrupted after producing edits. Those edits are preserved and visible in the LOCAL working tree. Do not rerun broad implementation automatically; inspect status/validation state. No commit or push occurred.'},input);
       }
       if(/VALID\s+VALID-[A-Za-z0-9_-]+\s+stops this scope/i.test(message)){
         const validation=await latestCurrentPackForTask(input.workspace,'VALID',task!);
@@ -411,7 +417,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
           return bounded({blocked:true,reason:'validation_infrastructure_blocked',taskId:input.taskId,candidate:state,blocker:state.validationBlocker,result,next:{tool:'work_status'},guidance:'Validation reached a host/toolchain infrastructure blocker. The implementation remains applied locally when localApplied=true. Do not rerun Validator until the environment changes.'},input);
         }
         if(parameters.finalValidation===true&&validation?.finalCoverage&&!proof){
-          return bounded({blocked:true,reason:'candidate_proof_required',taskId:input.taskId,validationPackId:validation.id,candidateId:candidate?.artifactId??null,candidateProofReady:false,rejectedProofArtifactId:rejected?.artifactId??null,rejectedProofError:rejected?.payload?.error??null,result,next:{tool:'work_validate',instruction:'Re-run FINAL validation on the exact current staged candidate and satisfy the mandatory candidate checks reported by rejectedProofError. Do not attempt work_publish until candidateProofReady=true.',parameters:{...parameters,finalValidation:true}},guidance:'Durable FINAL coverage was produced, but exact candidate certification failed or is missing. Changes remain only in the shadow workspace; the real repository has NOT been modified.'},input);
+          return bounded({blocked:true,reason:'candidate_proof_required',taskId:input.taskId,validationPackId:validation.id,candidateId:candidate?.artifactId??null,candidateProofReady:false,rejectedProofArtifactId:rejected?.artifactId??null,rejectedProofError:rejected?.payload?.error??null,result,next:{tool:'work_validate',instruction:'Re-run FINAL validation on the exact current staged candidate and satisfy the mandatory candidate checks reported by rejectedProofError. Do not attempt work_publish until candidateProofReady=true.',parameters:{...parameters,finalValidation:true}},guidance:state?.localApplied?'Durable FINAL coverage exists, but exact candidate certification failed or is missing. The edits ARE already visible in the LOCAL working tree; validation/finalization remains blocked. No commit or push occurred.':'Durable FINAL coverage exists, but exact candidate certification failed or is missing; local materialization is unavailable/conflicted.'},input);
         }
         return bounded({...result,candidateId:candidate?.artifactId??null,candidateProofReady:Boolean(proof),shadowValidationId:proof?.artifactId??null},input);
       }
@@ -436,7 +442,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       throw error;
     }
   });
-  register('work_publish',{description:'Resolve the latest exact candidate, FINAL Validator proof and PatchGraph internally, publish atomically, then finalize the durable task when final coverage permits. REQUIRED: copy workspace/client/requestId/taskId from work_begin.workContext unchanged. Does not commit, push or merge.',inputSchema:z.object(work)},async(input,extra)=>{
+  register('work_publish',{description:'Finalize validated publication bookkeeping for the latest exact candidate after it has already been materialized to the LOCAL working tree by work_implement. Requires FINAL Validator proof + PatchGraph, then finalizes the durable task. Does not copy hidden edits as a surprise and never commits, pushes, opens PRs or merges.',inputSchema:z.object(work)},async(input,extra)=>{
     const {task}=await facadeAuthority(input);
     const candidate=(await listArtifacts(input.workspace,'SHADOW_PATCH',input.taskId)).filter(a=>a.metadata.requirementVersion===(task!.requirementVersion||1)).at(-1);
     if(!candidate)throw new Error('WORK_CANDIDATE_REQUIRED: no current shadow candidate');
@@ -444,7 +450,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const finalValidation=await latestCurrentPackForTask(input.workspace,'VALID',task!);
     const finalValidationReady=Boolean(finalValidation&&finalValidation.recommendedAction==='stop'&&finalValidation.finalCoverage&&finalValidation.requirementVersion===(task!.requirementVersion||1));
     if(!published&&!finalValidationReady){
-      return bounded({blocked:true,reason:'final_validation_required',taskId:input.taskId,next:{tool:'work_validate',instruction:'Run FINAL validation for the current candidate with complete acceptance/requirement coverage before publication.',parameters:{finalValidation:true}},guidance:'work_publish requires a current FINAL_VALIDATION_PACK before changing the real repository. Do not claim implementation complete yet.'},input);
+      return bounded({blocked:true,reason:'final_validation_required',taskId:input.taskId,next:{tool:'work_validate',instruction:'Run FINAL validation for the current candidate with complete acceptance/requirement coverage before publication.',parameters:{finalValidation:true}},guidance:'The implementation may already be visible in the LOCAL working tree, but work_publish requires current FINAL coverage before marking it validated/finalized. No commit or push is implied. Do not claim the task validated/complete yet.'},input);
     }
     if(published){
       try{
@@ -458,7 +464,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const proof=(await listArtifacts(input.workspace,'SHADOW_VALIDATION',input.taskId)).filter(a=>a.payload.candidateId===candidate.artifactId&&a.payload.status==='pass'&&a.metadata.requirementVersion===(task!.requirementVersion||1)).at(-1);
     if(!proof){
       const rejected=(await listArtifacts(input.workspace,'SHADOW_VALIDATION_REJECTED',input.taskId)).filter(a=>a.payload.candidateId===candidate.artifactId&&a.metadata.requirementVersion===(task!.requirementVersion||1)).at(-1);
-      return bounded({blocked:true,reason:'candidate_proof_required',taskId:input.taskId,candidateId:candidate.artifactId,validationPackId:finalValidation?.id??null,candidateProofReady:false,rejectedProofArtifactId:rejected?.artifactId??null,rejectedProofError:rejected?.payload?.error??null,next:{tool:'work_validate',instruction:'Run FINAL validation against the exact current staged candidate and satisfy every mandatory candidate check. Do not retry work_publish until work_validate returns candidateProofReady=true.',parameters:{finalValidation:true}},guidance:'Publication is blocked because the exact current SHADOW_PATCH has no passing SHADOW_VALIDATION proof. The real repository is unchanged; do not claim the implementation is installed or complete.'},input);
+      return bounded({blocked:true,reason:'candidate_proof_required',taskId:input.taskId,candidateId:candidate.artifactId,validationPackId:finalValidation?.id??null,candidateProofReady:false,rejectedProofArtifactId:rejected?.artifactId??null,rejectedProofError:rejected?.payload?.error??null,next:{tool:'work_validate',instruction:'Run FINAL validation against the exact current staged candidate and satisfy every mandatory candidate check. Do not retry work_publish until work_validate returns candidateProofReady=true.',parameters:{finalValidation:true}},guidance:(await facadeCandidateState(input.workspace,task!))?.localApplied?'The files are already visible in the LOCAL working tree, but validated publication/finalization is blocked because the exact candidate lacks SHADOW_VALIDATION proof. No commit or push occurred.':'The candidate could not be materialized locally and lacks SHADOW_VALIDATION proof. Do not claim validation/finalization.'},input);
     }
     const shadow=await loadShadow(input.workspace,candidate.payload.sessionId);if(!shadow)throw new Error('Missing candidate shadow');
     const graph=await buildPatchGraph(input.workspace,input.taskId,{repo:shadow.root,baselineCommit:shadow.baselineCommit,shadowPatchId:candidate.artifactId,queryGraph:false});
