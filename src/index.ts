@@ -1,6 +1,6 @@
 import { registerPhysicalTools } from './physical-validator.js';
 import { registerSupervisorFacade, implementationHandoffState } from './supervisor-facade.js';
-import { ensureShadow, loadShadow, stageShadow, certifyShadow, publishShadow, materializeShadow, shadowFingerprint, detectMandatoryChecks } from './shadow.js';
+import { ensureShadow, loadShadow, stageShadow, certifyShadow, publishShadow, materializeShadow, rebaseShadowCandidate, shadowFingerprint, detectMandatoryChecks } from './shadow.js';
 import { makeBoundaryTool, type AmberReviewer } from './boundary.js';
 import {PACKAGE_VERSION} from './version.js';
 import {benchmarkCaseSignature} from './capability-evals.js';
@@ -1313,6 +1313,8 @@ When the user changes to a materially different technical objective (for example
     const artifacts=(await Promise.all(kinds.map(kind=>listArtifacts(workspace,kind,taskId)))).flat().filter(a=>a.metadata.requirementVersion===(task.requirementVersion||1));
     return textResult({taskId,requirementVersion:task.requirementVersion||1,artifacts:artifacts.map(a=>({artifactId:a.artifactId,kind:a.kind,sessionId:a.metadata.sessionId,shadowPatchId:a.metadata.shadowPatchId??a.payload.candidateId,changedFiles:a.payload.changedFiles,status:a.payload.status,createdAt:a.createdAt}))});
   });
+
+  server.registerTool('shadow_rebase',{description:'Rebase a staged candidate against the current LOCAL repository using bounded three-way text merges, generating a NEW shadow candidate. Never overwrites the host; overlapping hunks are rejected. No commit/push/PR.',inputSchema:z.object({workspace:workspaceField,taskId:z.string(),candidateId:z.string()})},async({workspace,taskId,candidateId})=>textResult(await rebaseShadowCandidate(workspace,candidateId,taskCapabilitySource(workspace,taskId,'implementation',[],(await loadArtifact(workspace,candidateId)).payload.sessionId))));
 
   server.registerTool('shadow_materialize',{description:'Apply an exact implementation shadow candidate to the local real working tree with whole-baseline CAS and rollback. This is local-only staging: no validation claim, commit, push, PR or merge.',inputSchema:z.object({workspace:workspaceField,taskId:z.string(),candidateId:z.string()})},async({workspace,taskId,candidateId})=>textResult(await materializeShadow(workspace,candidateId,taskCapabilitySource(workspace,taskId,'implementation',[],(await loadArtifact(workspace,candidateId)).payload.sessionId))));
 
