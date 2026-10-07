@@ -76,7 +76,7 @@ export function outputRepoMounts(root: string, dirs: string[], mount:(s:string,d
   walk("");return out;
 }
 
-export function validatorToolchainCaches(workspace: string | undefined, repo: string, taskId: string | undefined, explicitCaches: string[] = [], cwd = "."): Array<{ source: string; destination: string; readonly?: boolean }> {
+export function validatorToolchainCaches(workspace: string | undefined, repo: string, taskId: string | undefined, explicitCaches: string[] = [], cwd = ".", executionRepo?: string): Array<{ source: string; destination: string; readonly?: boolean }> {
   const root=realpathSync(repo), selected=path.resolve(root,cwd);
   if(selected!==root&&!selected.startsWith(root+path.sep))throw new Error("CACHE_SCOPE_DENIED: toolchain cwd escapes repo");
   const at=(name:string)=>existsSync(path.join(selected,name))||existsSync(path.join(root,name));
@@ -95,5 +95,22 @@ export function validatorToolchainCaches(workspace: string | undefined, repo: st
   if(kinds.includes("maven"))seed(home?path.join(home,".m2/repository"):null,"/home/worker/.m2/repository");
   // Gradle's read-only dependency cache is separate from writable locks/transforms.
   if(kinds.includes("gradle"))seed(home?path.join(home,".gradle/caches/modules-2"):null,"/home/worker/.gradle-readonly/modules-2");
+  // Node projects often already have a fully materialized dependency tree in the
+  // real repo while the Git-aware shadow intentionally omits ignored node_modules.
+  // Reuse that tree read-only for Validator only: source remains host repo-scoped,
+  // destination is the shadow's matching project directory, and no network/install
+  // step or source mutation is introduced.
+  if(kinds.includes("npm")&&executionRepo){
+    const executionRoot=realpathSync(executionRepo), executionCwd=path.resolve(executionRoot,cwd);
+    if(executionCwd!==executionRoot&&!executionCwd.startsWith(executionRoot+path.sep))throw new Error("CACHE_SCOPE_DENIED: validator execution cwd escapes shadow");
+    const sourceNodeModules=[path.join(selected,"node_modules"),path.join(root,"node_modules")].find(existsSync)??null;
+    if(sourceNodeModules){
+      const destination=path.join(executionCwd,"node_modules");
+      if(!existsSync(destination))mkdirSync(destination,{recursive:true,mode:0o700});
+      const st=lstatSync(destination);
+      if(!st.isDirectory()||realpathSync(destination)!==destination)throw new Error("CACHE_SCOPE_DENIED: validator node_modules destination must be a real directory");
+      if(realpathSync(sourceNodeModules)!==destination)seed(sourceNodeModules,destination);
+    }
+  }
   return mounts;
 }

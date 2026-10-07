@@ -69,11 +69,12 @@ test('Real candidate: generic success cannot certify; exact syntax check can pub
 }));
 test('Automatic toolchain caches: private writable caches plus narrowly scoped read-only seeds',()=>fixture(async dir=>{
  const {validatorToolchainCaches}=await import('../dist/execstorage.js');const repo=path.join(dir,'repo'),workspace=path.join(dir,'control'),home=path.join(dir,'home');await init(repo);await mkdir(workspace);await mkdir(home);await ensureSprint({workspace,title:'Caches',projectKey:'CACHE'});
- for(const file of ['nested/go.mod','pom.xml','build.gradle.kts'])await put(repo,file);
+ for(const file of ['nested/go.mod','pom.xml','build.gradle.kts'])await put(repo,file);await put(repo,'nested/package.json',JSON.stringify({scripts:{check:'tsc --noEmit'},devDependencies:{typescript:'latest'}}));
  for(const file of ['go/pkg/mod/example/version','.m2/repository/example/lib.jar','.gradle/caches/modules-2/files-2.1/lib.jar'])await put(home,file);
  const oldHome=process.env.HOME,oldMod=process.env.GOMODCACHE;process.env.HOME=home;delete process.env.GOMODCACHE;
- try{const mounts=validatorToolchainCaches(workspace,repo,'task-1',[],'nested');for(const target of ['/home/worker/.cache/go-build','/home/worker/.m2','/home/worker/.gradle'])assert(mounts.some(m=>m.destination===target&&!m.readonly));
- assert(mounts.some(m=>m.destination==='/home/worker/go/pkg/mod'&&m.readonly));assert(mounts.some(m=>m.destination==='/home/worker/.m2/repository'&&m.readonly));assert(mounts.some(m=>m.destination==='/home/worker/.gradle-readonly/modules-2'&&m.readonly));assert(!mounts.some(m=>m.source===home));
+ const shadow=path.join(dir,'shadow');await init(shadow);await mkdir(path.join(repo,'nested','node_modules','typescript','bin'),{recursive:true});await writeFile(path.join(repo,'nested','node_modules','typescript','bin','tsc'),'fixture');await mkdir(path.join(shadow,'nested'),{recursive:true});
+ try{const mounts=validatorToolchainCaches(workspace,repo,'task-1',[],'nested',shadow);for(const target of ['/home/worker/.cache/go-build','/home/worker/.m2','/home/worker/.gradle'])assert(mounts.some(m=>m.destination===target&&!m.readonly));
+ assert(mounts.some(m=>m.destination==='/home/worker/go/pkg/mod'&&m.readonly));assert(mounts.some(m=>m.destination==='/home/worker/.m2/repository'&&m.readonly));assert(mounts.some(m=>m.destination==='/home/worker/.gradle-readonly/modules-2'&&m.readonly));const npmTree=mounts.find(m=>m.destination===path.join(shadow,'nested','node_modules'));assert(npmTree?.readonly);assert.equal(npmTree.source,path.join(repo,'nested','node_modules'));assert(!mounts.some(m=>m.source===home));
  const other=validatorToolchainCaches(workspace,repo,'task-2',[],'nested');assert.notEqual(mounts.find(m=>!m.readonly).source,other.find(m=>!m.readonly).source);
  process.env.GOMODCACHE=home;assert.throws(()=>validatorToolchainCaches(workspace,repo,'task-1',[],'nested'),/CACHE_SCOPE_DENIED/);
  }finally{if(oldHome===undefined)delete process.env.HOME;else process.env.HOME=oldHome;if(oldMod===undefined)delete process.env.GOMODCACHE;else process.env.GOMODCACHE=oldMod;}

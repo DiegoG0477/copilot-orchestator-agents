@@ -5,7 +5,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { listRuns, loadTask, saveEvidencePack, listWorkers, requestDecision, resolveDecision } from '../dist/state.js';
-import { SUPERVISOR_TOOLS, SUPERVISOR_ARTIFACT_PAGE_DEFAULT, SUPERVISOR_ARTIFACT_PAGE_MAX, facadeAuthority, facadeAuthorizedRollover, facadeValidationStopTransition, facadeWorkerOutputRepair, implementationHandoffState, selectFacadeFreshRoutingDecision, selectFacadeImplementationProfile } from '../dist/supervisor-facade.js';
+import { SUPERVISOR_TOOLS, SUPERVISOR_ARTIFACT_PAGE_DEFAULT, SUPERVISOR_ARTIFACT_PAGE_MAX, facadeAuthority, facadeAuthorizedRollover, facadeValidationStopTransition, facadeWorkerOutputRepair, implementationHandoffState, selectFacadeFreshRoutingDecision, selectFacadeImplementationProfile, selectFacadeWorkerSession } from '../dist/supervisor-facade.js';
 import { parseScoutImplementationProfile } from '../dist/scout.js';
 import { cheapGovernorValidationRequired, facadeValidationRecheckEligibility } from '../dist/intelligence.js';
 import { buildSessionTrace } from '../dist/trace.js';
@@ -59,6 +59,16 @@ test('Cheap governor grants exactly one control-plane Validator pass',()=>{
  assert.equal(cheapGovernorValidationRequired(newGovernor,'OTHER'),false);
 });
 
+test('Facade wait/status prefer the active implementation lane over a newer Validator record',()=>{
+ const workers=[
+  {sessionId:'impl-running',role:'implementation',status:'running',updatedAt:'2026-10-06T00:00:02Z'},
+  {sessionId:'validator-newer',role:'validator',status:'completed',updatedAt:'2026-10-06T00:00:03Z'},
+ ];
+ assert.equal(selectFacadeWorkerSession(workers)?.sessionId,'impl-running');
+ assert.equal(selectFacadeWorkerSession([{...workers[0],status:'completed'},workers[1]])?.sessionId,'impl-running');
+ assert.equal(selectFacadeWorkerSession([{sessionId:'validator-running',role:'validator',status:'running',updatedAt:'2026-10-06T00:00:04Z'}])?.sessionId,'validator-running');
+});
+
 test('Facade auto-hydrates exactly one fresh resolved material decision',()=>{
  const eligible={id:'DEC-1',status:'resolved',freshUserReplyConfirmed:true,category:'scope'};
  assert.equal(selectFacadeFreshRoutingDecision([eligible])?.id,'DEC-1');
@@ -80,7 +90,8 @@ test('VALID stop is translated into deterministic public transitions',()=>{
  const recheck=facadeValidationStopTransition(infra);assert.equal(recheck.reason,'validation_recheck_required');assert.equal(recheck.next.tool,'work_validate');assert.equal(recheck.next.parameters.controlRecheckValidationId,infra.id);
  assert.equal(facadeValidationRecheckEligibility({...infra,repeatedFailureCount:1},infra.id).allowed,false);
  const slice=facadeValidationStopTransition({id:'VALID-slice',recommendedAction:'stop',stopScope:{kind:'stop_repairing_current_slice',planId:'PLAN-1',sliceKey:'prep'}});assert.equal(slice.reason,'validation_slice_complete');assert.equal(slice.next.action,'complete_slice');
- const final=facadeValidationStopTransition({id:'VALID-final',recommendedAction:'stop',finalCoverage:{requirementVersion:1,criteria:[]}});assert.equal(final.reason,'validation_ready_to_publish');assert.equal(final.next.tool,'work_publish');
+ const uncovered=facadeValidationStopTransition({id:'VALID-final',recommendedAction:'stop',finalCoverage:{requirementVersion:1,criteria:[]}});assert.equal(uncovered.reason,'candidate_proof_required');assert.equal(uncovered.next.tool,'work_validate');
+ const final=facadeValidationStopTransition({id:'VALID-final',recommendedAction:'stop',finalCoverage:{requirementVersion:1,criteria:[]}},{publicationProofReady:true});assert.equal(final.reason,'validation_ready_to_publish');assert.equal(final.next.tool,'work_publish');
  const legacy=facadeValidationStopTransition({id:'VALID-stop',recommendedAction:'stop'});assert.equal(legacy.reason,'validation_stop_requires_final_check');assert.equal(legacy.next.parameters.finalValidation,true);
 });
 
@@ -163,6 +174,7 @@ test('actual MCP facade lists ten tools and preserves task, turn and Git gates w
   const otherTaskArtifact=await artifactsModule.saveArtifact(workspace,'SUPERVISOR_RESULT',{kind:'other-task'},{taskId:'ORCH-other',requirementVersion:1});
   const crossTaskArtifact=await call('work_status',{workspace,taskId:work.taskId,artifactId:otherTaskArtifact.artifactId});assert(!crossTaskArtifact.isError,crossTaskArtifact.content?.[0]?.text);const crossTaskRepair=decoded(crossTaskArtifact);assert.equal(crossTaskRepair.reason,'work_artifact_invalid');assert.deepEqual(crossTaskRepair.invalid,['artifactId']);assert.equal(crossTaskRepair.next.tool,'work_status');
   for(const name of ['work_implement','work_validate']){const missingArg=await call(name,input);assert(!missingArg.isError,missingArg.content?.[0]?.text);const repair=decoded(missingArg);assert.equal(repair.blocked,true);assert.equal(repair.reason,'work_arguments_required');assert.deepEqual(repair.missing,['instruction']);assert.equal(repair.next.tool,name);}
+  const gitStatus=await call('work_git',{...input,action:'status',parameters:{repo}});assert(!gitStatus.isError,gitStatus.content?.[0]?.text);const gitState=decoded(gitStatus);assert.equal(gitState.head,execFileSync('git',['-C',repo,'rev-parse','HEAD'],{encoding:'utf8'}).trim());assert.equal(gitState.branch,'master');
   const missingDecision=await call('work_decide',input);assert(!missingDecision.isError,missingDecision.content?.[0]?.text);assert.equal(decoded(missingDecision).reason,'work_arguments_required');assert.deepEqual(decoded(missingDecision).missing,['action']);
   const incompleteDecision=await call('work_decide',{...input,action:'request',parameters:{}});assert(!incompleteDecision.isError,incompleteDecision.content?.[0]?.text);const decisionRepair=decoded(incompleteDecision);assert.equal(decisionRepair.reason,'work_arguments_required');assert.equal(decisionRepair.action,'request');assert(decisionRepair.missing.includes('category'));assert(decisionRepair.missing.includes('question'));
   const missingGit=await call('work_git',input);assert(!missingGit.isError,missingGit.content?.[0]?.text);assert.equal(decoded(missingGit).reason,'work_arguments_required');assert.deepEqual(decoded(missingGit).missing,['action']);
@@ -180,7 +192,7 @@ test('actual MCP facade lists ten tools and preserves task, turn and Git gates w
   for(const tool of ['work_implement','work_validate','work_decide','work_git','work_usage','work_wait','work_status'])assert(contractRepairs.some(r=>r.tool===tool),`structured repair for ${tool} must be counted as supervisor contract failure`);
   assert.equal((await facadeAuthority(input)).task.id,work.taskId);
   assert.equal((await call('work_publish',input)).isError,true);
-  const push=await call('work_git',{...input,action:'push',parameters:{remote:'origin',branch:'master',expectedCommit:'abcd'}});assert.equal(push.isError,true);assert(!push.content[0].text.includes('NO_SDK_ALLOWED'));
+  const push=await call('work_git',{...input,action:'push',parameters:{remote:'origin',branch:'master',expectedCommit:'abcd'}});assert(!push.isError,push.content?.[0]?.text);const pushAuth=decoded(push);assert.equal(pushAuth.blocked,true);assert.equal(pushAuth.reason,'git_authorization_required');assert.equal(pushAuth.next.action,'bundle');assert(!push.content[0].text.includes('NO_SDK_ALLOWED'));
   const wrong=await call('work_decide',{...input,client:'other',action:'reconcile',parameters:{}});assert(!wrong.isError,wrong.content?.[0]?.text);const wrongRepair=decoded(wrong);assert.equal(wrongRepair.reason,'work_context_invalid');assert.equal(wrongRepair.next.tool,'work_begin');
   const requested=await call('work_decide',{...input,action:'request',parameters:{impact:'scope',category:'scope',question:'Choose fixture behavior',options:['A','B']}});assert(!requested.isError,requested.content?.[0]?.text);const requestDecisionResult=decoded(requested);assert(requestDecisionResult.id);
   const resolved=await call('work_decide',{...input,action:'resolve',parameters:{decisionId:requestDecisionResult.id,answer:'A',resolutionCode:'fixture',freshUserReply:true}});assert(!resolved.isError,resolved.content?.[0]?.text);

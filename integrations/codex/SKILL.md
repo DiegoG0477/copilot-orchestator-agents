@@ -35,9 +35,9 @@ Copia esos cuatro campos sin modificarlos en las llamadas mutantes posteriores. 
 - `work_implement`: inicia, continúa, repara o recupera la única lane de implementación. Reutiliza la EVID vigente; no redescubras el repo desde el supervisor. Si el soft target ya autorizó rollover, la Facade lo consume internamente: nunca llames `rollover_worker`. Si devuelve `worker_output_invalid`, reintenta `work_implement` con el `next.instruction` exacto, sin Scout.
 - `work_wait` / `work_status`: estado y recuperación. Si `staleRunning=true`, llama `work_implement`; la Facade reconcilia la misma lane internamente.
 - `work_validate`: validación/evidencia. Un Cheap Governor habilita un Validator acotado aunque el Scout antiguo recomendara otra ruta. Para cerrar ingeniería usa `parameters.finalValidation=true`; no inventes PASS.
-- `work_publish`: exige FINAL validation vigente antes de una publicación nueva; publica el shadow exactamente validado y finaliza la task durable cuando la cobertura lo permite. No declares la implementación terminada hasta que devuelva `finalized=true`.
+- `work_publish`: exige FINAL validation vigente **y** `candidateProofReady=true`/SHADOW_VALIDATION pass para el SHADOW_PATCH exacto antes de tocar el repo real. Si devuelve `candidate_proof_required`, los cambios siguen solo en shadow. No declares archivos instalados, implementación terminada ni repo modificado hasta que `work_publish` devuelva publicación exitosa y `finalized=true`.
 - `work_decide`: decisiones humanas/política. `action="request"` requiere category+question; `action="resolve"` requiere decisionId+answer. No sintetices autorización.
-- `work_git`: Git determinista y autorizado.
+- `work_git`: Git determinista. `action=status` es read-only y entrega HEAD/branch/status. Para una petición commit+push usa `status → bundle →` presenta bundle al usuario `→` nueva respuesta afirmativa `→ confirm → prepare → commit → push`; no inventes resolutionCode de DEC.
 - `work_usage`: diagnóstico. `kind="global"|"trace"` es boundary-free; `kind="task"` requiere workspace+taskId.
 
 ### Artifacts y resultados grandes

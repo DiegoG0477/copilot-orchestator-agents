@@ -39,6 +39,17 @@ export function selectFacadeImplementationProfile(input:{modelPreset?:string|nul
   if(profile==='coding_strong'&&!String(input.benchmarkReason??'').trim())throw new Error('WORK_CODING_STRONG_BENCHMARK_REASON_REQUIRED: coding_strong is experimental; provide benchmarkReason instead of making it an automatic escalation.');
   return {profile,source:requested?'explicit':profile===evidenceCandidate?'scout_evidence':'safe_default'};
 }
+export function selectFacadeWorkerSession(workers:any[]){
+  const scoped=[...(workers??[])].sort((a,b)=>String(a.updatedAt??a.createdAt??'').localeCompare(String(b.updatedAt??b.createdAt??'')));
+  const latest=(items:any[])=>items.at(-1)??null;
+  return latest(scoped.filter(w=>w.role==='implementation'&&w.status==='running'))
+    ?? latest(scoped.filter(w=>w.role==='reviewer'&&w.status==='running'))
+    ?? latest(scoped.filter(w=>w.status==='running'))
+    ?? latest(scoped.filter(w=>w.role==='implementation'))
+    ?? latest(scoped.filter(w=>w.role==='reviewer'))
+    ?? latest(scoped);
+}
+
 export function facadeAuthorizedRollover(result:any,latest:any,instruction:string){
   if(!latest||!(result?.needsAuthorizedRollover===true||result?.needsAuthorizedPremiumRollover===true))return null;
   return {
@@ -60,14 +71,15 @@ export function facadeWorkerOutputRepair(tool:'work_implement'|'work_validate',m
   return {blocked:true,reason:'worker_output_invalid',failureClass:'execution_ownership',tool,next:{tool:'work_implement',instruction:'Continue the SAME implementation lane from preserved edits. Do not hand executable work to the user when the system has the capability. If human action is genuinely unavoidable, emit a valid USER_ACTION_REQUIRED_JSON with an allowed reason, concrete inability evidence, action, and resumeCondition. Do not run another Scout.'},guidance:'Worker output violated the execution-ownership contract. Repair in the same implementation lane; do not investigate orchestrator internals or spawn a replacement lane.'};
 }
 
-export function facadeValidationStopTransition(validation:any){
+export function facadeValidationStopTransition(validation:any,options:{publicationProofReady?:boolean}={}){
   if(!validation||validation.recommendedAction!=='stop')return null;
   const scope=validation.stopScope??null;
   const recheck=facadeValidationRecheckEligibility(validation,validation.id);
   if(recheck.allowed)return {blocked:true,reason:'validation_recheck_required',validationPackId:validation.id,next:{tool:'work_validate',instruction:'Re-run bounded validation against the CURRENT staged candidate because the previous Validator stop was caused by validation infrastructure/fixture/stale-evidence conditions, not a product implementation route.',parameters:{controlRecheckValidationId:validation.id}},guidance:'Do not continue implementation or start Scout/Planner. Re-bind Validator once to the current candidate; the internal control plane verifies this exact VALID id and caps repeated rechecks.'};
   if(scope?.kind==='stop_repairing_current_slice'&&scope.planId&&scope.sliceKey)return {blocked:true,reason:'validation_slice_complete',validationPackId:validation.id,next:{tool:'work_decide',action:'complete_slice',parameters:{planId:scope.planId,sliceKey:scope.sliceKey,validationPackId:validation.id}},guidance:'Validator closed this PLAN slice. Mark that exact slice complete through the facade, then follow the current PLAN for the next group/slice; do not repair the closed slice again.'};
   if(scope?.kind==='stop_pending_user_decision')return {blocked:true,reason:'validation_user_decision_required',validationPackId:validation.id,next:{tool:'work_status'},guidance:'Validator stopped pending a material user decision. Read current task status/pendingDecisions and present the existing decision to the user; do not create a routing workaround.'};
-  if(validation.finalCoverage)return {blocked:true,reason:'validation_ready_to_publish',validationPackId:validation.id,next:{tool:'work_publish'},guidance:'Current FINAL validation already covers the durable contract and recommends stop. Publish/finalize through work_publish; no further implementation is justified.'};
+  if(validation.finalCoverage&&options.publicationProofReady===true)return {blocked:true,reason:'validation_ready_to_publish',validationPackId:validation.id,next:{tool:'work_publish'},guidance:'Current FINAL validation covers the durable contract AND the exact staged candidate has a passing SHADOW_VALIDATION proof. Publish/finalize through work_publish; no further implementation is justified.'};
+  if(validation.finalCoverage)return {blocked:true,reason:'candidate_proof_required',validationPackId:validation.id,next:{tool:'work_validate',instruction:'Re-run FINAL validation against the exact current staged candidate and satisfy every mandatory candidate check needed for SHADOW_VALIDATION. Do not claim completion or publishability until candidateProofReady=true.',parameters:{finalValidation:true}},guidance:'FINAL coverage exists, but the exact current SHADOW_PATCH has no passing SHADOW_VALIDATION proof. The real repository is still unchanged.'};
   return {blocked:true,reason:'validation_stop_requires_final_check',validationPackId:validation.id,next:{tool:'work_validate',instruction:'Run FINAL validation on the current candidate with complete durable acceptance/requirement coverage.',parameters:{finalValidation:true}},guidance:'Validator says no further implementation is justified, but completion-grade coverage is not yet present. Run FINAL validation; do not start another implementation/Scout lane.'};
 }
 
@@ -129,7 +141,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       const structuredFailureClass=parsed?.blocked===true
         ? repairReasons.has(String(parsed?.reason??''))?'contract'
           : ['worker_output_invalid','validator_output_invalid'].includes(String(parsed?.reason??''))?'worker_output'
-          : ['final_validation_required','finalization_required','current_evidence_stop','validation_required_after_cheap_governor','validation_recheck_required','validation_slice_complete','validation_user_decision_required','validation_ready_to_publish','validation_stop_requires_final_check','planning_not_required','user_decision_required','validation_route_not_authorized','fresh_user_reply_required'].includes(String(parsed?.reason??''))?'policy'
+          : ['final_validation_required','finalization_required','current_evidence_stop','validation_required_after_cheap_governor','validation_recheck_required','validation_slice_complete','validation_user_decision_required','validation_ready_to_publish','validation_stop_requires_final_check','candidate_proof_required','planning_not_required','user_decision_required','validation_route_not_authorized','fresh_user_reply_required','git_authorization_required'].includes(String(parsed?.reason??''))?'policy'
           : null
         : null;
       if(workspace)await saveRun(workspace,{runId:`facade-${randomUUID()}`,kind:'supervisor.facade.call',tool:name,operationClass:facadeOperationClass(name,input),taskId:input?.taskId??parsed?.taskId??null,client:input?.client??null,requestId:effectiveRequestId,success:!structuredFailureClass,failureClass:structuredFailureClass,...(structuredFailureClass?{error:`${parsed.reason}:${JSON.stringify(parsed.missing??parsed.invalid??parsed.issues??parsed.message??[])}`.slice(0,1200)}:{}),durationMs:Date.now()-started,createdAt,finishedAt:new Date().toISOString()}).catch(()=>{});
@@ -286,7 +298,9 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       if(ownershipRepair)return bounded({...ownershipRepair,message:message.slice(0,1200)},input);
       if(/VALID\s+VALID-[A-Za-z0-9_-]+\s+stops this scope/i.test(message)){
         const validation=await latestCurrentPackForTask(input.workspace,'VALID',task!);
-        const transition=facadeValidationStopTransition(validation);
+        const candidate=(await listArtifacts(input.workspace,'SHADOW_PATCH',input.taskId)).filter(a=>a.metadata.requirementVersion===(task!.requirementVersion||1)).at(-1);
+        const publicationProofReady=Boolean(candidate&&(await listArtifacts(input.workspace,'SHADOW_VALIDATION',input.taskId)).some(a=>a.payload.candidateId===candidate.artifactId&&a.payload.status==='pass'&&a.metadata.requirementVersion===(task!.requirementVersion||1)));
+        const transition=facadeValidationStopTransition(validation,{publicationProofReady});
         if(transition)return bounded({...transition,message:message.slice(0,1200)},input);
       }
       if(!latest&&/recommends 'stop'|PLAN .* says stop|no implementation .*justified/i.test(message)){
@@ -300,7 +314,9 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
   });
   register('work_wait',{description:'Wait locally for the objective worker; no model, new lane or boundary. If persisted state is stale after restart, return a structured work_implement recovery route instead of polling forever.',inputSchema:z.object({...read,timeoutSeconds:z.number().int().min(1).max(300).default(60).catch('__WORK_ARGUMENT_INVALID_timeoutSeconds__' as any)})},async(input,extra)=>{
     const task=await loadTask(input.workspace,input.taskId);if(!task)return text({blocked:true,reason:'work_context_invalid',tool:'work_wait',invalid:['taskId'],next:{tool:'work_begin'},guidance:'Task not found in this workspace. Reacquire the current workContext with work_begin; do not guess another taskId.'});
-    const sessionId=task.workerSessions?.at(-1);
+    const workers=(await listWorkers(input.workspace)).filter(w=>w.taskId===task.id);
+    const selected=selectFacadeWorkerSession(workers);
+    const sessionId=selected?.sessionId??null;
     if(!sessionId)return text({taskId:task.id,status:task.status,worker:null});
     const status=unpack(await dispatch('worker_status',{workspace:input.workspace,taskId:task.id,sessionId},extra));
     if(status?.staleRunning===true)return bounded({...status,recoveryRequired:true,next:{tool:'work_implement',taskId:task.id},guidance:'The persisted worker belongs to an older MCP instance. Do not wait or call internal continue_worker; call work_implement with the focused continuation instruction and it will reconcile/recover the same lane.'},input);
@@ -314,7 +330,18 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const freshDirectDecision=evidence?.recommendedAction==='user_decision'?selectFacadeFreshRoutingDecision((sprint?.pendingDecisions??[]).filter(d=>decisionIsCurrent(d,task!))):null;
     const parameters={...input.parameters,...(!explicitRoutingDecisionId&&freshDirectDecision?{resolvedRoutingDecisionId:freshDirectDecision.id}:{})};
     try{
-      return bounded(await invoke(input.mode==='physical'?'physical_validate':'spawn_validator',input,extra,{...parameters,instruction:input.instruction,objectiveKey:task!.objectiveKey}),input);
+      const result=await invoke(input.mode==='physical'?'physical_validate':'spawn_validator',input,extra,{...parameters,instruction:input.instruction,objectiveKey:task!.objectiveKey});
+      if(input.mode==='source'){
+        const candidate=(await listArtifacts(input.workspace,'SHADOW_PATCH',input.taskId)).filter(a=>a.metadata.requirementVersion===(task!.requirementVersion||1)).at(-1);
+        const proof=candidate?(await listArtifacts(input.workspace,'SHADOW_VALIDATION',input.taskId)).filter(a=>a.payload.candidateId===candidate.artifactId&&a.payload.status==='pass'&&a.metadata.requirementVersion===(task!.requirementVersion||1)).at(-1):null;
+        const rejected=candidate?(await listArtifacts(input.workspace,'SHADOW_VALIDATION_REJECTED',input.taskId)).filter(a=>a.payload.candidateId===candidate.artifactId&&a.metadata.requirementVersion===(task!.requirementVersion||1)).at(-1):null;
+        const validation=await latestCurrentPackForTask(input.workspace,'VALID',task!);
+        if(parameters.finalValidation===true&&validation?.finalCoverage&&!proof){
+          return bounded({blocked:true,reason:'candidate_proof_required',taskId:input.taskId,validationPackId:validation.id,candidateId:candidate?.artifactId??null,candidateProofReady:false,rejectedProofArtifactId:rejected?.artifactId??null,rejectedProofError:rejected?.payload?.error??null,result,next:{tool:'work_validate',instruction:'Re-run FINAL validation on the exact current staged candidate and satisfy the mandatory candidate checks reported by rejectedProofError. Do not attempt work_publish until candidateProofReady=true.',parameters:{...parameters,finalValidation:true}},guidance:'Durable FINAL coverage was produced, but exact candidate certification failed or is missing. Changes remain only in the shadow workspace; the real repository has NOT been modified.'},input);
+        }
+        return bounded({...result,candidateId:candidate?.artifactId??null,candidateProofReady:Boolean(proof),shadowValidationId:proof?.artifactId??null},input);
+      }
+      return bounded(result,input);
     }catch(error){
       const message=String((error as any)?.message??error);
       const ownershipRepair=facadeWorkerOutputRepair('work_validate',message,parameters);
@@ -345,7 +372,10 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       }
     }
     const proof=(await listArtifacts(input.workspace,'SHADOW_VALIDATION',input.taskId)).filter(a=>a.payload.candidateId===candidate.artifactId&&a.payload.status==='pass'&&a.metadata.requirementVersion===(task!.requirementVersion||1)).at(-1);
-    if(!proof)throw new Error('WORK_VALIDATION_REQUIRED: validate the current candidate first');
+    if(!proof){
+      const rejected=(await listArtifacts(input.workspace,'SHADOW_VALIDATION_REJECTED',input.taskId)).filter(a=>a.payload.candidateId===candidate.artifactId&&a.metadata.requirementVersion===(task!.requirementVersion||1)).at(-1);
+      return bounded({blocked:true,reason:'candidate_proof_required',taskId:input.taskId,candidateId:candidate.artifactId,validationPackId:finalValidation?.id??null,candidateProofReady:false,rejectedProofArtifactId:rejected?.artifactId??null,rejectedProofError:rejected?.payload?.error??null,next:{tool:'work_validate',instruction:'Run FINAL validation against the exact current staged candidate and satisfy every mandatory candidate check. Do not retry work_publish until work_validate returns candidateProofReady=true.',parameters:{finalValidation:true}},guidance:'Publication is blocked because the exact current SHADOW_PATCH has no passing SHADOW_VALIDATION proof. The real repository is unchanged; do not claim the implementation is installed or complete.'},input);
+    }
     const shadow=await loadShadow(input.workspace,candidate.payload.sessionId);if(!shadow)throw new Error('Missing candidate shadow');
     const graph=await buildPatchGraph(input.workspace,input.taskId,{repo:shadow.root,baselineCommit:shadow.baselineCommit,shadowPatchId:candidate.artifactId,queryGraph:false});
     const publication=await invoke('shadow_publish',input,extra,{candidateId:candidate.artifactId,validationId:proof.artifactId,patchGraphId:graph.patchGraphId});
@@ -412,11 +442,15 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     }
     return bounded(await invoke(decisions[input.action as keyof typeof decisions],input,extra,parameters),input);
   });
-  const git={branch:'git_create_branch',prepare:'git_prepare_commit',commit:'git_commit_scoped',tag:'git_tag_annotated',push:'git_push_scoped',pull_request:'git_create_pull_request',receipt:'git_release_receipt',bundle:'authorization_bundle',confirm:'confirm_authorization_bundle'} as const;
-  register('work_git',{description:'Run exactly authorized deterministic Git mutations/release operations. This is NOT git status/diff/log inspection and requires a concrete action (branch|prepare|commit|tag|push|pull_request|receipt|bundle|confirm). Retains fresh-user, expected-HEAD, scoped-path and bundle constraints; never force pushes. Missing/invalid operation parameters are repaired by the facade instead of surfacing raw internal schema errors.',inputSchema:z.object({...work,action:z.enum(Object.keys(git) as [keyof typeof git,...(keyof typeof git)[]]).catch('__WORK_ARGUMENT_MISSING_action__' as any),parameters:z.record(z.string(),z.unknown()).default({}).catch('__WORK_ARGUMENT_INVALID_parameters__' as any)})},async(input,extra)=>{
-    try{return bounded(await invoke(git[input.action as keyof typeof git],input,extra,input.parameters),input);}
+  const git={status:'repo_snapshot',branch:'git_create_branch',prepare:'git_prepare_commit',commit:'git_commit_scoped',tag:'git_tag_annotated',push:'git_push_scoped',pull_request:'git_create_pull_request',receipt:'git_release_receipt',bundle:'authorization_bundle',confirm:'confirm_authorization_bundle'} as const;
+  register('work_git',{description:'Read deterministic Git state or run exactly authorized Git mutations/release operations. action=status is read-only and returns current HEAD/branch/status via repo_snapshot. For commit+push, prefer status -> bundle -> fresh confirm -> prepare -> commit -> push; bundle supports $commit:<operationKey> so push can bind to the commit created by the same authorization. Mutating actions retain fresh-user, expected-HEAD, scoped-path and bundle constraints; never force push.',inputSchema:z.object({...work,action:z.enum(Object.keys(git) as [keyof typeof git,...(keyof typeof git)[]]).catch('__WORK_ARGUMENT_MISSING_action__' as any),parameters:z.record(z.string(),z.unknown()).default({}).catch('__WORK_ARGUMENT_INVALID_parameters__' as any)})},async(input,extra)=>{
+    try{return bounded(await invoke(git[input.action as keyof typeof git],input,extra,input.action==='status'?{repo:input.parameters?.repo}:input.parameters),input);}
     catch(error){
-      if(facadeFailureClass(error)==='contract')return text({blocked:true,reason:'work_arguments_required',tool:'work_git',action:input.action,message:String((error as any)?.message??error).slice(0,1200),next:{tool:'work_git',action:input.action},guidance:'Retry the same work_git action with its exact deterministic Git bounds. Do not switch actions or probe internal Git tools.'});
+      const message=String((error as any)?.message??error);
+      if(/Exact DEC or bundle operation required|AUTHORIZATION_DENIED: requires one unused, current, fresh user decision/i.test(message)){
+        return text({blocked:true,reason:'git_authorization_required',tool:'work_git',action:input.action,message:message.slice(0,1200),next:{tool:'work_git',action:'bundle'},guidance:'This Git mutation needs exact fresh authorization. For commit/tag/push/PR workflows prefer an authorization bundle: first call work_git(status) to obtain current HEAD/branch/paths, then work_git(bundle) with exact operation bounds, present that bundle to the user, and only after a NEW affirmative reply call work_git(confirm). Execute prepare/commit/push with bundleId+operationKey; do not invent DEC resolution codes.'});
+      }
+      if(facadeFailureClass(error)==='contract')return text({blocked:true,reason:'work_arguments_required',tool:'work_git',action:input.action,message:message.slice(0,1200),next:{tool:'work_git',action:input.action},guidance:'Retry the same work_git action with its exact deterministic Git bounds. Use work_git(status) to obtain current HEAD/branch/status instead of probing schemas or guessing values.'});
       throw error;
     }
   });
@@ -439,7 +473,8 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     if(!input.taskId)return text({blocked:true,reason:'work_context_required',tool:'work_status',missing:['taskId'],next:{tool:'work_begin'},guidance:'Task status requires taskId from work_begin.workContext. If you only need a global/trace artifact, call work_status with workspace+artifactId instead.'});
     const task=await loadTask(input.workspace,input.taskId);if(!task)return text({blocked:true,reason:'work_context_invalid',tool:'work_status',invalid:['taskId'],next:{tool:'work_begin'},guidance:'Task not found in this workspace. Reacquire the current workContext with work_begin; do not guess another taskId.'});
     const pendingDecisions=(await loadSprint(input.workspace))?.pendingDecisions?.filter(d=>d.taskId===task.id&&d.status!=='resolved')??[];
-    const worker=unpack(await dispatch('worker_status',{workspace:input.workspace,taskId:task.id},extra));
+    const selected=selectFacadeWorkerSession((await listWorkers(input.workspace)).filter(w=>w.taskId===task.id));
+    const worker=selected?unpack(await dispatch('worker_status',{workspace:input.workspace,taskId:task.id,sessionId:selected.sessionId},extra)):{found:false};
     const next=worker?.staleRunning===true
       ? {tool:'work_implement',reason:'recover_stale_lane'}
       : worker?.worker?.status==='running'
