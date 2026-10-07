@@ -418,7 +418,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
           return bounded({blocked:true,reason:'validation_infrastructure_blocked',taskId:input.taskId,candidate:state,blocker:state.validationBlocker,result,next:{tool:'work_status'},guidance:'Validation reached a host/toolchain infrastructure blocker. The implementation remains applied locally when localApplied=true. Do not rerun Validator until the environment changes.'},input);
         }
         if(parameters.finalValidation===true&&validation?.finalCoverage&&!proof){
-          return bounded({blocked:true,reason:'candidate_proof_required',taskId:input.taskId,validationPackId:validation.id,candidateId:candidate?.artifactId??null,candidateProofReady:false,rejectedProofArtifactId:rejected?.artifactId??null,rejectedProofError:rejected?.payload?.error??null,result,next:{tool:'work_validate',instruction:'Re-run FINAL validation on the exact current staged candidate and satisfy the mandatory candidate checks reported by rejectedProofError. Do not attempt work_publish until candidateProofReady=true.',parameters:{...parameters,finalValidation:true}},guidance:state?.localApplied?'Durable FINAL coverage exists, but exact candidate certification failed or is missing. The edits ARE already visible in the LOCAL working tree; validation/finalization remains blocked. No commit or push occurred.':'Durable FINAL coverage exists, but exact candidate certification failed or is missing; local materialization is unavailable/conflicted.'},input);
+          return bounded({blocked:true,reason:'candidate_proof_required',taskId:input.taskId,localApplied,validationPackId:validation.id,candidateId:candidate?.artifactId??null,candidateProofReady:false,rejectedProofArtifactId:rejected?.artifactId??null,rejectedProofError:rejected?.payload?.error??null,result,next:{tool:'work_validate',instruction:'Re-run FINAL validation on the exact current staged candidate and satisfy the mandatory candidate checks reported by rejectedProofError. Do not attempt work_publish until candidateProofReady=true.',parameters:{...parameters,finalValidation:true}},guidance:state?.localApplied?'Durable FINAL coverage exists, but exact candidate certification failed or is missing. The edits ARE already visible in the LOCAL working tree; validation/finalization remains blocked. No commit or push occurred.':'Durable FINAL coverage exists, but exact candidate certification failed or is missing; local materialization is unavailable/conflicted.'},input);
         }
         return bounded({...result,candidateId:candidate?.artifactId??null,candidateProofReady:Boolean(proof),shadowValidationId:proof?.artifactId??null},input);
       }
@@ -450,15 +450,17 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     // Recover existing pre-upgrade shadow candidates into the LOCAL working tree
     // without pretending they are validated/finalized. This never commits/pushes.
     const before=await facadeCandidateState(input.workspace,task!);
+    let localAppliedNow=false;
     if(!before?.localApplied&&Array.isArray(candidate.payload.changedFiles)&&candidate.payload.changedFiles.length){
-      try{await invoke('shadow_materialize',input,extra,{candidateId:candidate.artifactId});}
+      try{await invoke('shadow_materialize',input,extra,{candidateId:candidate.artifactId});localAppliedNow=true;}
       catch(error){return bounded({blocked:true,reason:'local_materialization_conflict',taskId:input.taskId,candidateId:candidate.artifactId,message:String(error).slice(0,1600),next:{tool:'work_status'},guidance:'Existing shadow edits could not be applied safely to the LOCAL working tree (baseline/CAS/write-scope conflict). No overwrite, commit or push occurred. Preserve both trees and resolve the exact conflict.'},input);}
     }
+    const localApplied=localAppliedNow||Boolean(before?.localApplied);
     const published=(await listArtifacts(input.workspace,'SHADOW_PUBLICATION',input.taskId)).find(a=>a.payload.candidateId===candidate.artifactId);
     const finalValidation=await latestCurrentPackForTask(input.workspace,'VALID',task!);
     const finalValidationReady=Boolean(finalValidation&&finalValidation.recommendedAction==='stop'&&finalValidation.finalCoverage&&finalValidation.requirementVersion===(task!.requirementVersion||1));
     if(!published&&!finalValidationReady){
-      return bounded({blocked:true,reason:'final_validation_required',taskId:input.taskId,next:{tool:'work_validate',instruction:'Run FINAL validation for the current candidate with complete acceptance/requirement coverage before publication.',parameters:{finalValidation:true}},guidance:'The implementation may already be visible in the LOCAL working tree, but work_publish requires current FINAL coverage before marking it validated/finalized. No commit or push is implied. Do not claim the task validated/complete yet.'},input);
+      return bounded({blocked:true,reason:'final_validation_required',taskId:input.taskId,localApplied,next:{tool:'work_validate',instruction:'Run FINAL validation for the current candidate with complete acceptance/requirement coverage before publication.',parameters:{finalValidation:true}},guidance:'The implementation may already be visible in the LOCAL working tree, but work_publish requires current FINAL coverage before marking it validated/finalized. No commit or push is implied. Do not claim the task validated/complete yet.'},input);
     }
     if(published){
       try{
