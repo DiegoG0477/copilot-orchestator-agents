@@ -524,6 +524,13 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     // Recover existing pre-upgrade shadow candidates into the LOCAL working tree
     // without pretending they are validated/finalized. This never commits/pushes.
     const before=await facadeCandidateState(input.workspace,task!);
+    if(before?.conflictFixPack&&!before.localApplied){
+      return bounded({blocked:true,reason:'local_conflict_repair_required',taskId:input.taskId,
+        candidateId:before.candidateId,fixPackId:before.conflictFixPack.fixPackId,
+        conflictPaths:before.conflictFixPack.conflictPaths,
+        next:{tool:'work_implement',instruction:'Resolve only the overlapping hunks from this exact rebase FIX_PACK against the fresh host-based shadow; compile before completion.',parameters:{rebaseFixPackId:before.conflictFixPack.fixPackId}},
+        guidance:'This seed intentionally retains the CURRENT host versions of conflicting files. It is NOT a completed implementation. Do the bounded FIX_PACK repair in work_implement before materialization/final validation. No commit/push.'},input);
+    }
     let localAppliedNow=false;
     if(!before?.localApplied){
       const applied=await applyWithThreeWayRecovery(input,extra,task!,candidate.artifactId);
