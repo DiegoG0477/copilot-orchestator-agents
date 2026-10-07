@@ -403,7 +403,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       if(candidateAfter?.candidateId&&candidateAfter.candidateId!==candidateBefore?.candidateId){
         const applied=await applyWithThreeWayRecovery(input,extra,task!,candidateAfter.candidateId);
         if('blocked' in applied&&applied.blocked)return bounded({...applied,candidate:candidateAfter},input);
-        materialization=applied.materialization;activeCandidateId=applied.candidateId;rebased=applied.rebased;
+        materialization=applied.materialization;activeCandidateId=applied.candidateId;rebased=Boolean(applied.rebased);
       }
       const ownershipRepair=facadeWorkerOutputRepair('work_implement',message,implementationParameters);
       if(ownershipRepair){
