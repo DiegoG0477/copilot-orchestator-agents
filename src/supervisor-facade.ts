@@ -92,6 +92,8 @@ async function facadeCandidateState(workspace:string|undefined,task:any){
   const proof=proofs.filter(a=>a.payload.status==='pass').at(-1)??null;
   const rejected=(await listArtifacts(workspace,'SHADOW_VALIDATION_REJECTED',task.id)).filter(a=>a.payload.candidateId===candidate.artifactId&&a.metadata.requirementVersion===version).at(-1)??null;
   const publication=(await listArtifacts(workspace,'SHADOW_PUBLICATION',task.id)).filter(a=>a.payload.candidateId===candidate.artifactId&&a.metadata.requirementVersion===version).at(-1)??null;
+  const validation=await latestCurrentPackForTask(workspace,'VALID',task);
+  const finalCoverageReady=Boolean(validation?.recommendedAction==='stop'&&validation?.finalCoverage?.requirementVersion===version&&Array.isArray(validation?.finalCoverage?.criteria)&&validation.finalCoverage.criteria.length>0&&validation.finalCoverage.criteria.every((c:any)=>['pass','deferred'].includes(c.status)));
   return {
     candidateId:candidate.artifactId,
     sessionId:candidate.payload.sessionId??candidate.metadata.sessionId??null,
@@ -99,6 +101,9 @@ async function facadeCandidateState(workspace:string|undefined,task:any){
     fingerprint:candidate.payload.fingerprint??null,
     candidateProofReady:Boolean(proof),
     shadowValidationId:proof?.artifactId??null,
+    finalValidationPackId:validation?.id??null,
+    finalCoverageReady,
+    publishReady:Boolean(proof)&&finalCoverageReady,
     rejectedProofArtifactId:rejected?.artifactId??null,
     rejectedProofError:rejected?.payload?.error??null,
     published:Boolean(publication),
@@ -514,12 +519,12 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       ? {tool:'work_implement',reason:'recover_stale_lane'}
       : worker?.worker?.status==='running'
         ? {tool:'work_wait',reason:'worker_live'}
-        : candidate&&!candidate.candidateProofReady
-          ? {tool:'work_validate',reason:'candidate_proof_required',parameters:{finalValidation:true}}
-          : candidate?.candidateProofReady&&!candidate.published
+        : candidate&&!candidate.publishReady
+          ? {tool:'work_validate',reason:candidate.candidateProofReady?'final_coverage_required':'candidate_proof_required',parameters:{finalValidation:true}}
+          : candidate?.publishReady&&!candidate.published
             ? {tool:'work_publish',reason:'candidate_ready'}
             : null;
-    return bounded({taskId:task.id,objectiveKey:task.objectiveKey??null,title:task.title,status:task.status,requirementVersion:task.requirementVersion||1,pendingDecisions,worker,candidate,next,guidance:worker?.staleRunning===true?'Call work_implement to recover the same implementation lane. Do not call internal continue_worker/test tools.':worker?.worker?.status==='running'?'Use work_wait/work_status while the current MCP instance owns the running worker.':candidate&&!candidate.candidateProofReady?'The latest staged candidate is shadow-only and lacks an exact passing SHADOW_VALIDATION. Run FINAL validation; do not rediscover objectiveKey or create another task.':candidate?.candidateProofReady&&!candidate.published?'The exact current candidate is certified and remains shadow-only. Call work_publish to apply it to the local real repository; this does not commit or push.':null},input);
+    return bounded({taskId:task.id,objectiveKey:task.objectiveKey??null,title:task.title,status:task.status,requirementVersion:task.requirementVersion||1,pendingDecisions,worker,candidate,next,guidance:worker?.staleRunning===true?'Call work_implement to recover the same implementation lane. Do not call internal continue_worker/test tools.':worker?.worker?.status==='running'?'Use work_wait/work_status while the current MCP instance owns the running worker.':candidate&&!candidate.publishReady?'The latest staged candidate is shadow-only. FINAL validation must establish both exact candidate proof and durable final coverage; do not rediscover objectiveKey or create another task.':candidate?.publishReady&&!candidate.published?'The exact current candidate has passing SHADOW_VALIDATION plus durable FINAL coverage and remains shadow-only. Call work_publish to apply it to the local real repository; this does not commit or push.':null},input);
   });
   register('work_usage',{description:'Read usage or traces without creating boundaries, workers or paid calls. kind=global and kind=trace may run without workContext; task usage requires workspace+taskId from workContext. Missing/invalid report parameters return structured repair instead of transport/internal schema errors.',inputSchema:z.object({workspace:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_workspace__' as any),taskId:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_taskId__' as any),kind:z.enum(['task','global','trace']).default('task').catch('__WORK_ARGUMENT_INVALID_kind__' as any),parameters:z.record(z.string(),z.unknown()).default({}).catch('__WORK_ARGUMENT_INVALID_parameters__' as any)})},async(input,extra)=>{
     if(input.kind==='task'&&(!input.workspace||!input.taskId)){
