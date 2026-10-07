@@ -200,6 +200,9 @@ test('actual MCP facade lists eleven tools and preserves task, turn and Git gate
   const gitStatus=await call('work_git',{...input,action:'status',parameters:{repo}});assert(!gitStatus.isError,gitStatus.content?.[0]?.text);const gitState=decoded(gitStatus);assert.equal(gitState.head,execFileSync('git',['-C',repo,'rev-parse','HEAD'],{encoding:'utf8'}).trim());assert.equal(gitState.branch,'master');
   const missingDecision=await call('work_decide',input);assert(!missingDecision.isError,missingDecision.content?.[0]?.text);assert.equal(decoded(missingDecision).reason,'work_arguments_required');assert.deepEqual(decoded(missingDecision).missing,['action']);
   const incompleteDecision=await call('work_decide',{...input,action:'request',parameters:{}});assert(!incompleteDecision.isError,incompleteDecision.content?.[0]?.text);const decisionRepair=decoded(incompleteDecision);assert.equal(decisionRepair.reason,'work_arguments_required');assert.equal(decisionRepair.action,'request');assert(decisionRepair.missing.includes('category'));assert(decisionRepair.missing.includes('question'));
+  const aliasDecision=await requestDecision({workspace,taskId:work.taskId,category:'workflow',question:'Continue exact bounded implementation?',requiresFreshUserReply:false});
+  const aliasResolved=await call('work_decide',{...input,action:'resolve',decisionId:aliasDecision.id,answer:'continue_implementation',resolutionCode:'continue_implementation',freshUserReply:false});
+  assert(!aliasResolved.isError,aliasResolved.content?.[0]?.text);assert.equal(decoded(aliasResolved).decision.status,'resolved');
   const missingGit=await call('work_git',input);assert(!missingGit.isError,missingGit.content?.[0]?.text);assert.equal(decoded(missingGit).reason,'work_arguments_required');assert.deepEqual(decoded(missingGit).missing,['action']);
   for(const [name,args,key] of [
     ['work_investigate',{...input,instruction:'fixture',mode:'bogus'},'mode'],
