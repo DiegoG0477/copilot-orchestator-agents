@@ -4087,14 +4087,14 @@ BUDGET
         : null;
       const groupSpecificImplementationReady = assignedPlanGroup?.implementationReady === true;
 
-      if (premiumProbePack && durableTask.planRevisionRequired) {
+      if (premiumProbePack && durableTask.planRevisionRequired && !rebaseFixPack) {
         throw new Error(`V4.5.3 plan-staleness gate: structural requirement changes invalidated PLAN ${premiumProbePack.id}. Run spawn_premium_probe(mode='delta', priorPlanId='${premiumProbePack.id}') before further implementation.`);
       }
 
-      if ((durableTask.planningRequired || (coordinationRisk?.requiresPlanning && !localizedValidatorFix)) && !currentPlan) {
+      if ((durableTask.planningRequired || (coordinationRisk?.requiresPlanning && !localizedValidatorFix)) && !currentPlan && !rebaseFixPack) {
         throw new Error("PLAN required for the durable coordination classification. Refresh current evidence with delta Scout and produce a bounded current/delta PLAN before implementation.");
       }
-      if ((currentPlanOpenDecisions.length || currentPlanDecision === "user_decision") && (assignedPlanGroup?.implementationReady !== true || !boundedImplementationProfile)) {
+      if ((currentPlanOpenDecisions.length || currentPlanDecision === "user_decision") && (assignedPlanGroup?.implementationReady !== true || !boundedImplementationProfile) && !rebaseFixPack) {
         throw new Error(`PLAN ${currentPlan?.id} has unresolved material decisions. Call materialize_plan_decisions, resolve ALL DEC-* items from a fresh user reply, then run spawn_premium_probe(mode='delta', priorPlanId='${currentPlan?.id}') before implementation.`);
       }
 
@@ -4157,7 +4157,7 @@ BUDGET
         }
       }
 
-      if (currentPlan && currentPlanDecision === "progressive_root") {
+      if (currentPlan && currentPlanDecision === "progressive_root" && !rebaseFixPack) {
         throw new Error(`PLAN_GROUP_EXPANSION_REQUIRED:${currentPlan.id}; root-only hierarchy is durable but no group is executable yet. Expand one PLANNING group before implementation.`);
       }
       if (currentPlan && currentPlanDecision === "stop" && !rebaseFixPack) {
