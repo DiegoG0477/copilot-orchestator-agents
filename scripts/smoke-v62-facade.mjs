@@ -59,14 +59,15 @@ test('Cheap governor grants exactly one control-plane Validator pass',()=>{
  assert.equal(cheapGovernorValidationRequired(newGovernor,'OTHER'),false);
 });
 
-test('Facade wait/status prefer the active implementation lane over a newer Validator record',()=>{
+test('Facade wait/status never prioritize an older stale running record over the latest Validator',()=>{
  const workers=[
-  {sessionId:'impl-running',role:'implementation',status:'running',updatedAt:'2026-10-06T00:00:02Z'},
-  {sessionId:'validator-newer',role:'validator',status:'completed',updatedAt:'2026-10-06T00:00:03Z'},
+  {sessionId:'impl-old-running',role:'implementation',status:'running',createdAt:'2026-10-06T00:00:01Z',updatedAt:'2026-10-06T00:00:02Z'},
+  {sessionId:'validator-newer',role:'validator',status:'completed',createdAt:'2026-10-06T00:00:03Z',updatedAt:'2026-10-06T00:00:05Z'},
  ];
- assert.equal(selectFacadeWorkerSession(workers)?.sessionId,'impl-running');
- assert.equal(selectFacadeWorkerSession([{...workers[0],status:'completed'},workers[1]])?.sessionId,'impl-running');
- assert.equal(selectFacadeWorkerSession([{sessionId:'validator-running',role:'validator',status:'running',updatedAt:'2026-10-06T00:00:04Z'}])?.sessionId,'validator-running');
+ assert.equal(selectFacadeWorkerSession(workers)?.sessionId,'validator-newer');
+ assert.equal(selectFacadeWorkerSession([{...workers[0],status:'completed'},workers[1]])?.sessionId,'validator-newer');
+ assert.equal(selectFacadeWorkerSession([{sessionId:'validator-running',role:'validator',status:'running',createdAt:'2026-10-06T00:00:04Z'}])?.sessionId,'validator-running');
+ assert.equal(selectFacadeWorkerSession([]),null);
 });
 
 test('FINAL validation coverage must refer to current candidate, never stale pre-rebase proof',()=>{
