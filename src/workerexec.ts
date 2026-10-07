@@ -2,7 +2,7 @@ import { secretPath } from "./shadow.js";
 import { performance } from "node:perf_hooks";
 import { inferredOutputDirs, validatedOutputDirs, taskCaches, outputRepoMounts } from "./execstorage.js";
 import { execFileSync, spawn } from "node:child_process";
-import { realpathSync, existsSync, lstatSync, readdirSync, openSync, closeSync, fstatSync, constants, mkdtempSync, writeFileSync, unlinkSync, rmdirSync } from "node:fs";
+import { realpathSync, existsSync, lstatSync, readdirSync, readlinkSync, openSync, closeSync, fstatSync, constants, mkdtempSync, writeFileSync, unlinkSync, rmdirSync } from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { defineTool } from "@github/copilot-sdk";
@@ -49,6 +49,25 @@ function assertUnaliasedTree(root: string) {
     else if (!entry.isSymbolicLink()) throw new Error("READ_SCOPE_DENIED: non-regular host entry in mounted root");
   }
 }
+export function hostRuntimeConfigMounts(program:string){
+  const roots=[path.dirname(program)];
+  try{roots.push(path.dirname(realpathSync(program)));}catch{}
+  const seen=new Set<string>(),mounts:Array<{source:string;destination:string}>=[];
+  const safe=(p:string)=>p.startsWith('/etc/')&&!secretPath(p)&&!/(?:^|\/)(?:shadow|gshadow|sudoers|ssh|NetworkManager|credentials?|secrets?|tokens?)(?:\/|$)/i.test(p);
+  for(const dir of [...new Set(roots)]){
+    if(!existsSync(dir))continue;
+    for(const entry of readdirSync(dir,{withFileTypes:true}).slice(0,512)){
+      if(!entry.isSymbolicLink())continue;
+      const link=path.join(dir,entry.name);let target:string;
+      try{const raw=readlinkSync(link);target=path.resolve(dir,raw);}catch{continue;}
+      if(!safe(target)||!existsSync(target)||seen.has(target))continue;
+      const info=lstatSync(target);if(!info.isFile()&&!info.isDirectory())continue;
+      seen.add(target);mounts.push({source:realpathSync(target),destination:target});
+    }
+  }
+  return mounts;
+}
+
 export function sandboxEnvironment(): NodeJS.ProcessEnv {
   // Debian npm splits dependencies into public system module directories. An
   // upstream Node binary does not search those automatically. Use only these
@@ -69,11 +88,13 @@ export function sandboxArgs(repo: string, cwd: string, protectedPaths: string[],
   for(const sys of ["/usr","/bin","/sbin","/lib","/lib64"])if(existsSync(sys))invocation.push(...mount(realpathSync(sys),sys,true));
   invocation.push("--dir","/etc");
   for(const config of ["/etc/hosts","/etc/resolv.conf","/etc/nsswitch.conf","/etc/ssl/certs","/etc/ld.so.cache","/etc/alternatives","/etc/java","/etc/pki/java/cacerts",...readdirSync("/etc").filter(n=>/^java-\d+-openjdk$/.test(n)).map(n=>path.join("/etc",n))])if(existsSync(config))invocation.push(...mount(realpathSync(config),config,true));
-  // Debian Maven links these public launcher/logging configs into /etc. Never
-  // expose global settings.xml/mavenrc, which may contain hosted credentials.
-  if(existsSync("/etc/maven")) {
-    invocation.push("--dir","/etc/maven");
-    for(const config of ["/etc/maven/m2.conf","/etc/maven/logging"]) if(existsSync(config)) invocation.push(...mount(realpathSync(config),config,true));
+  // Reuse the host toolchain generically: if the resolved executable's runtime
+  // directory contains symlinks into public /etc paths, mirror only those exact
+  // targets read-only. This supports host-installed launchers without bundling
+  // Maven/Gradle/Node/etc or exposing unrelated host configuration/secrets.
+  for(const config of hostRuntimeConfigMounts(program)){
+    let cur='/etc';for(const part of path.relative('/etc',path.dirname(config.destination)).split(path.sep).filter(Boolean)){cur=path.join(cur,part);invocation.push('--dir',cur);}
+    invocation.push(...mount(config.source,config.destination,true));
   }
   invocation.push("--dev","/dev","--proc","/proc","--tmpfs","/tmp","--tmpfs","/run","--tmpfs","/home","--dir","/home/worker");
   for(const support of caps.supportRoots??[]){const p=realpathSync(support);if(p==="/"||p==="/home"||p===process.env.HOME||/\/(?:\.ssh|\.aws|\.config\/gh)(?:\/|$)/.test(p)||protectedPaths.some(g=>p===g||p.startsWith(g+path.sep)))throw new Error("CAPABILITY_DENIED: unsafe support root");assertUnaliasedTree(p);if(!p.startsWith(root+path.sep)&&p!==root)invocation.push(...mount(p,p,true));}
