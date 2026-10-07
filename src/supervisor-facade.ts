@@ -7,8 +7,9 @@ import { loadShadow } from './shadow.js';
 import { buildPatchGraph } from './patchgraph.js';
 import { loadPlanHierarchy } from './plan-hierarchy.js';
 import { loadModelProfiles } from './models.js';
+import { validateHostExecutionPlan, executeApprovedHostPlan } from './host-exec.js';
 import { cheapGovernorValidationRequired, facadeValidationRecheckEligibility } from './intelligence.js';
-export const SUPERVISOR_TOOLS = ['work_begin','work_investigate','work_implement','work_wait','work_validate','work_publish','work_decide','work_git','work_status','work_usage'] as const;
+export const SUPERVISOR_TOOLS = ['work_begin','work_investigate','work_implement','work_wait','work_validate','work_publish','work_decide','work_git','work_exec','work_status','work_usage'] as const;
 export const SUPERVISOR_ARTIFACT_PAGE_DEFAULT=2000;
 export const SUPERVISOR_ARTIFACT_PAGE_MAX=2500;
 type Dispatch=(name:string,input:any,extra:any)=>Promise<any>;
@@ -543,6 +544,18 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       if(facadeFailureClass(error)==='contract')return text({blocked:true,reason:'work_arguments_required',tool:'work_git',action:input.action,message:message.slice(0,1200),next:{tool:'work_git',action:input.action},guidance:'Retry the same work_git action with its exact deterministic Git bounds. Use work_git(status) to obtain current HEAD/branch/status instead of probing schemas or guessing values.'});
       throw error;
     }
+  });
+  register('work_exec',{description:'Opt-in exact host-command fallback for installed local tools, including adb and other device/build executables. action=request presents a bounded batch of exact program+argv commands as one fresh user decision. action=run consumes that single-use decision and runs the approved batch as the local OS user with bounded timeout, cwd and output. Never grants a general shell, Git mutation, push, PR, deployment, sudo or unrestricted network; native code workers still prefer their sandbox. Do NOT self-approve the request.',inputSchema:z.object({...work,action:z.enum(['request','run']).catch('__WORK_ARGUMENT_MISSING_action__' as any),decisionId:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_decisionId__' as any),parameters:z.object({commands:z.array(z.object({program:z.string(),args:z.array(z.string()),cwd:z.string().optional()})).min(1).max(12),maxDurationMs:z.number().int().min(1000).max(180000).default(60000)}).catch('__WORK_ARGUMENT_INVALID_parameters__' as any)})},async(input,extra)=>{
+    const {task}=await facadeAuthority(input);if(!task?.repo)return text({blocked:true,reason:'host_exec_repo_required',guidance:'Host command execution requires an existing explicit task repository.'});
+    let plan:any;try{plan=validateHostExecutionPlan(input.parameters,task.repo);}catch(error){return text({blocked:true,reason:'host_exec_plan_denied',message:String(error),guidance:'Only installed host command entry points are eligible. Shell/Git/deployment/privilege executables remain outside this opt-in broker. Provide exact argv, real repo-relative cwd, and bounded duration.'});}
+    if(input.action==='request'){
+      const answer=JSON.stringify(plan);
+      const decision=await invoke('request_decision',input,extra,{category:'workflow',impact:'privilege',question:'Allow the orchestrator to run exactly these host commands as your local OS user (which can access files/devices under your account)? No commit/push is included.',options:['Approve the exact listed host command batch','Deny'],recommendation:'Deny unless these exact commands are explicitly needed for the requested task.',context:'HOST_EXEC_PLAN_JSON:'+answer,requiresFreshUserReply:true,persistHint:'none'});
+      return bounded({blocked:true,reason:'fresh_host_execution_approval_required',taskId:input.taskId,decisionId:decision.id,commands:plan.commands,maxDurationMs:plan.maxDurationMs,approvalAnswer:answer,next:{tool:'work_decide',action:'resolve',parameters:{decisionId:decision.id,answer, resolutionCode:'host_exec',freshUserReply:true}},guidance:'Display every exact host command and ask the user. Stop this message. Only after the NEXT explicit affirmative user reply may the agent resolve this DEC using approvalAnswer; then call work_exec(action=run) with the exact SAME plan and decisionId. Never synthesize consent.'},input);
+    }
+    if(!input.decisionId)return text({blocked:true,reason:'work_arguments_required',tool:'work_exec',missing:['decisionId'],guidance:'Host command execution requires the exact fresh resolved one-shot DEC from the previous user boundary.'});
+    try{return bounded(await executeApprovedHostPlan(input.workspace,input.taskId,input.decisionId,plan),input);}
+    catch(error){return bounded({blocked:true,reason:'host_execution_denied',message:String(error).slice(0,1600),next:{tool:'work_status'},guidance:'Host command execution was not authorized or failed. No further host access was granted; do not retry with altered commands or fabricate the authorization.'},input);}
   });
   register('work_status',{description:'Read task/worker/decision state or a bounded artifact. For task state, taskId is required. A taskless SUPERVISOR_RESULT returned by work_usage(kind=global|trace) may be paged with workspace+artifactId only, without opening a work boundary. Cross-task artifacts are rejected with structured repair.',inputSchema:z.object({workspace:contextRequired('workspace'),taskId:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_taskId__' as any),artifactId:z.string().optional().catch('__WORK_ARGUMENT_INVALID_artifactId__' as any),offset:z.number().int().min(0).default(0).catch('__WORK_ARGUMENT_INVALID_offset__' as any),limit:z.number().int().min(1).max(SUPERVISOR_ARTIFACT_PAGE_MAX).default(SUPERVISOR_ARTIFACT_PAGE_DEFAULT).catch('__WORK_ARGUMENT_INVALID_limit__' as any)})},async(input,extra)=>{
     if(input.artifactId){
