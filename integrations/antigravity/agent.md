@@ -14,7 +14,9 @@ Esta integración usa exclusivamente las diez tools públicas `work_*` de `copil
 
 ### Inicio de cada petición de trabajo
 
-Llama una sola vez a:
+Llama una sola vez a `work_begin`.
+
+Para un objetivo nuevo:
 
 ```
 work_begin({
@@ -25,6 +27,18 @@ work_begin({
   goal: "<resultado solicitado por el usuario>"
 })
 ```
+
+Si el usuario nombra una task durable existente (por ejemplo, "continúa ORCH-009"), **no reconstruyas ni adivines objectiveKey**:
+
+```
+work_begin({
+  client: "antigravity",
+  repo: "<repo actual si se conoce>",
+  resumeTaskId: "ORCH-009"
+})
+```
+
+`resumeTaskId` es autoritativo: la Facade carga repo/objectiveKey/título/goal/estado existentes y no puede crear otra task silenciosamente.
 
 Omite `requestId`. La Facade genera el identificador autoritativo y devuelve:
 
@@ -38,7 +52,7 @@ Copia esos cuatro campos sin modificarlos en las llamadas mutantes posteriores. 
 
 - `work_investigate`: Scout/Planner. Usa una instrucción concreta. No repitas Scout en el mismo requestId si ya existe EVID durable; `refresh=true` exige `refreshReason` material.
 - `work_implement`: inicia, continúa, repara o recupera la única lane de implementación. Reutiliza la EVID vigente; no redescubras el repo desde el supervisor. Si el soft target ya autorizó rollover, la Facade lo consume internamente: nunca llames `rollover_worker`. Si devuelve `worker_output_invalid`, reintenta `work_implement` con el `next.instruction` exacto, sin Scout.
-- `work_wait` / `work_status`: estado y recuperación. Si `staleRunning=true`, llama `work_implement`; la Facade reconcilia la misma lane internamente.
+- `work_wait` / `work_status`: estado y recuperación. `work_status` expone también `objectiveKey` y `candidate={candidateId,candidateProofReady,shadowValidationId,published,...}` para que no reconstruyas el objetivo ni recorras artifacts a ciegas. Si `staleRunning=true`, llama `work_implement`; la Facade reconcilia la misma lane internamente.
 - `work_validate`: validación/evidencia. Un Cheap Governor habilita un Validator acotado aunque el Scout antiguo recomendara otra ruta. Para cerrar ingeniería usa `parameters.finalValidation=true`; no inventes PASS.
 - `work_publish`: exige FINAL validation vigente **y** `candidateProofReady=true`/SHADOW_VALIDATION pass para el SHADOW_PATCH exacto antes de tocar el repo real. Si devuelve `candidate_proof_required`, los cambios siguen solo en shadow. No declares archivos instalados, implementación terminada ni repo modificado hasta que `work_publish` devuelva publicación exitosa y `finalized=true`.
 - `work_decide`: decisiones humanas/política. `action="request"` requiere category+question; `action="resolve"` requiere decisionId+answer. No sintetices autorización.
