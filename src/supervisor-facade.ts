@@ -99,6 +99,14 @@ export function facadeFinalCoverageReady(validation:any,candidate:any,version:nu
   const validationTime=Date.parse(String(validation.createdAt??'')),candidateTime=Date.parse(String(candidate.createdAt??''));
   return Number.isFinite(validationTime)&&Number.isFinite(candidateTime)&&validationTime>=candidateTime;
 }
+export function compactFacadeWorkerStatus(value:any){
+  const w=value?.worker;
+  return {found:typeof value?.found==='boolean'?value.found:Boolean(w),
+    staleRunning:Boolean(value?.staleRunning),
+    ...(w?{worker:{sessionId:w.sessionId??null,role:w.role??null,profile:w.profile??null,status:w.status??null,lastRunId:w.lastRunId??null,updatedAt:w.updatedAt??null}}:{}),
+    ...(value?.recovery?{recovery:value.recovery}:{}),
+  };
+}
 export function parseShadowConflictFiles(message:string):string[]{
   const found=String(message).match(/SHADOW_(?:REBASE_)?CONFLICT_FILES:[^\n]*?(\[[^\]\n]*\])/);
   if(!found)return [];
@@ -120,6 +128,7 @@ async function facadeCandidateState(workspace:string|undefined,task:any){
   const rejected=(await listArtifacts(workspace,'SHADOW_VALIDATION_REJECTED',task.id)).filter(a=>a.payload.candidateId===candidate.artifactId&&a.metadata.requirementVersion===version).at(-1)??null;
   const materialization=(await listArtifacts(workspace,'SHADOW_MATERIALIZATION',task.id)).filter(a=>a.payload.candidateId===candidate.artifactId&&a.metadata.requirementVersion===version).at(-1)??null;
   const materializationBlocked=(await listArtifacts(workspace,'SHADOW_MATERIALIZATION_BLOCKED',task.id)).filter(a=>a.payload.candidateId===candidate.artifactId&&a.metadata.requirementVersion===version).at(-1)??null;
+  const conflictFixPack=(await listArtifacts(workspace,'SHADOW_REBASE_FIX_PACK',task.id)).filter(a=>a.payload.seedCandidateId===candidate.artifactId&&a.metadata.requirementVersion===version).at(-1)??null;
   const publication=(await listArtifacts(workspace,'SHADOW_PUBLICATION',task.id)).filter(a=>a.payload.candidateId===candidate.artifactId&&a.metadata.requirementVersion===version).at(-1)??null;
   const validation=await latestCurrentPackForTask(workspace,'VALID',task);
   const finalCoverageReady=facadeFinalCoverageReady(validation,candidate,version);
@@ -139,6 +148,7 @@ async function facadeCandidateState(workspace:string|undefined,task:any){
     localApplied:Boolean(materialization),
     materializationId:materialization?.artifactId??null,
     materializationConflict:!materialization?materializationBlocked?.payload??null:null,
+    conflictFixPack:!materialization&&conflictFixPack?{fixPackId:conflictFixPack.artifactId,conflictPaths:conflictFixPack.payload.conflictPaths,seedCandidateId:candidate.artifactId}:null,
     published:Boolean(publication),
     publicationId:publication?.artifactId??null,
   };
@@ -240,7 +250,15 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     }catch(error){
       if(!String((error as any)?.message??error).includes('SHADOW_CONFLICT_FILES'))throw error;
       try{
-        const rebase=await invoke('shadow_rebase',input,extra,{candidateId});
+        const rebase=await invoke('shadow_rebase',input,extra,{candidateId,prepareConflicts:true});
+        if(rebase.needsConflictResolution===true){
+          return {blocked:true,reason:'local_conflict_repair_required',taskId:task.id,
+            originalCandidateId:candidateId,seedCandidateId:rebase.candidateId,
+            fixPackId:rebase.fixPackId,conflictPaths:rebase.conflictPaths??[],
+            localApplied:false,
+            next:{tool:'work_implement',instruction:'Resolve only the overlapping local rebase hunks described in SHADOW_REBASE_FIX_PACK '+rebase.fixPackId+'. Use the fresh host-based shadow, retain current host behavior, apply the intended original diagnostic changes, and run the compiler. Do not restart discovery or repeat the obsolete full-file patch.',parameters:{rebaseFixPackId:rebase.fixPackId}},
+            guidance:'The deterministic three-way merge exposed overlapping hunks. A fresh host-based shadow and exact FIX_PACK are READY. This is authorized bounded repair, not a new goal: invoke the supplied work_implement next; do not call work_publish or another Validator until the repaired candidate is applied locally. The original shadow and real local files remain untouched. No commit/push.'};
+        }
         const materialization=await invoke('shadow_materialize',input,extra,{candidateId:rebase.candidateId});
         return {candidateId:rebase.candidateId,materialization,localApplied:true,rebased:true,rebase};
       }catch(rebaseError){
@@ -332,7 +350,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       throw error;
     }
   });
-  register('work_implement',{description:'Spawn, continue, or recover the single implementation lane. REQUIRED: copy workspace/client/requestId/taskId from work_begin.workContext unchanged. Under Standard, the first lane auto-selects the current Scout implementationProfile (mechanical/cheap/agentic/default/deep). profile=coding_strong is experimental and requires benchmarkReason. Existing lanes always retain their persisted profile. If a persisted worker is stale after MCP restart, this facade reconciles and resumes/replaces that SAME lane internally.',inputSchema:z.object({...work,instruction:argumentRequired('instruction'),profile:z.enum(['mechanical','cheap','agentic','coding_strong','default','deep']).optional().catch('__WORK_ARGUMENT_INVALID_profile__' as any),benchmarkReason:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_benchmarkReason__' as any),parameters:z.record(z.string(),z.unknown()).default({}).catch('__WORK_ARGUMENT_INVALID_parameters__' as any)})},async(input,extra)=>{
+  register('work_implement',{description:'Spawn, continue, or recover the implementation lane. If work_status returns local_conflict_repair_required, pass its exact parameters.rebaseFixPackId unchanged to repair only overlapping hunks in a NEW host-based shadow. The facade validates task/scope/profile and bypasses obsolete VALID stop only for this exact FIX_PACK. REQUIRED: copy workspace/client/requestId/taskId from work_begin.workContext unchanged. Under Standard, the first lane auto-selects the current Scout implementationProfile (mechanical/cheap/agentic/default/deep). profile=coding_strong is experimental and requires benchmarkReason. Existing lanes always retain their persisted profile. If a persisted worker is stale after MCP restart, this facade reconciles and resumes/replaces that SAME lane internally.',inputSchema:z.object({...work,instruction:argumentRequired('instruction'),profile:z.enum(['mechanical','cheap','agentic','coding_strong','default','deep']).optional().catch('__WORK_ARGUMENT_INVALID_profile__' as any),benchmarkReason:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_benchmarkReason__' as any),parameters:z.record(z.string(),z.unknown()).default({}).catch('__WORK_ARGUMENT_INVALID_parameters__' as any)})},async(input,extra)=>{
     const {task,marker}=await facadeAuthority(input);
     const workers=(await listWorkers(input.workspace)).filter(w=>w.taskId===input.taskId&&w.role==='implementation');
     const latest=workers.sort((a,b)=>String(a.updatedAt).localeCompare(String(b.updatedAt))).at(-1);
@@ -341,6 +359,13 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const requestedProfile=input.profile??(typeof input.parameters?.profile==='string'?String(input.parameters.profile):undefined);
     const profileSelection=selectFacadeImplementationProfile({modelPreset:config?.modelPreset,evidenceProfile:evidence?.implementationProfile,requestedProfile,benchmarkReason:input.benchmarkReason,existingProfile:latest?.profile,availableProfiles:config?Object.keys(config.profiles):[]});
     const selectedProfile=profileSelection.profile;
+    const fixPackId=typeof input.parameters?.rebaseFixPackId==='string'?input.parameters.rebaseFixPackId.trim():null;
+    const currentCandidate=fixPackId?await facadeCandidateState(input.workspace,task!):null;
+    const conflictFixAuthorized=Boolean(fixPackId&&currentCandidate?.conflictFixPack?.fixPackId===fixPackId&&
+      currentCandidate?.candidateId===currentCandidate?.conflictFixPack?.seedCandidateId&&
+      ['mechanical','cheap'].includes(selectedProfile)&&!currentCandidate?.localApplied);
+    if(fixPackId&&!conflictFixAuthorized)
+      return bounded({blocked:true,reason:'rebase_fix_pack_invalid',taskId:input.taskId,next:{tool:'work_status'},guidance:'Rebase repair must reference the EXACT current unresolved FIX_PACK for this task and a bounded cheap/mechanical profile. Never guess or reuse an old pack.'},input);
     const sprint=await loadSprint(input.workspace);
     const explicitRoutingDecisionId=String(input.parameters?.resolvedRoutingDecisionId??input.parameters?.routingDecisionId??input.parameters?.routingDecision??'').trim()||null;
     const currentDecisions=(sprint?.pendingDecisions??[]).filter(d=>decisionIsCurrent(d,task!));
@@ -359,7 +384,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       }
       return bounded({blocked:true,reason:'user_decision_required',taskId:input.taskId,evidencePackId:evidence.id,openDecisions:fallbacks,pendingDecision,next:pendingDecision?{tool:'work_decide',action:'resolve',parameters:{decisionId:pendingDecision.id,answer:'<fresh user reply>',freshUserReply:true}}:{tool:'work_status'},guidance:pendingDecision?'Present the existing Scout material decision to the user. After a genuinely fresh reply, resolve that exact DEC. A later work_implement call auto-hydrates the resolved decision; do not guess resolvedRoutingDecisionId or create a model-tier token.':'Scout requires material user decisions. Use the durable openDecisions/pendingDecisions; do not synthesize an answer or probe implementation parameters.'},input);
     }
-    if(latest&&cheapGovernorValidationRequired(await listRuns(input.workspace),input.taskId)){
+    if(latest&&!conflictFixAuthorized&&cheapGovernorValidationRequired(await listRuns(input.workspace),input.taskId)){
       return bounded({blocked:true,reason:'validation_required_after_cheap_governor',taskId:input.taskId,next:{tool:'work_validate',instruction:'Validate the preserved bounded slice produced by CHEAP_TURN_GOVERNOR_HANDOFF before continuing or rolling over implementation.',parameters:{}},guidance:'Cheap Governor preserved repository edits and requires one bounded Validator pass before another implementation turn. Do not run Scout or call rollover_worker.'},input);
     }
     if(latest?.status==='running'){
@@ -374,9 +399,9 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       }
     }
     const candidateBefore=await facadeCandidateState(input.workspace,task!);
-    const useFreshRebaseLane=requiresRebasedImplementationLane(candidateBefore,latest);
+    const useFreshRebaseLane=conflictFixAuthorized||requiresRebasedImplementationLane(candidateBefore,latest);
     try{
-      const implementationResult=await invoke(useFreshRebaseLane||!latest?'spawn_worker':'continue_worker',input,extra,{...implementationParameters,...(!latest||useFreshRebaseLane?{task:input.instruction,currentUserRequestedImplementation:true,profile:selectedProfile,...(useFreshRebaseLane?{newLaneReason:'Continue from the exact deterministic rebased candidate on the current local repository; old implementation lane baseline is stale.'}:{})}:{sessionId:latest.sessionId,message:input.instruction}),objectiveKey:task!.objectiveKey});
+      const implementationResult=await invoke(useFreshRebaseLane||!latest?'spawn_worker':'continue_worker',input,extra,{...implementationParameters,...(!latest||useFreshRebaseLane?{task:input.instruction,currentUserRequestedImplementation:true,profile:selectedProfile,...(useFreshRebaseLane?{newLaneReason:'Bounded same-task rebase FIX_PACK repair on the current local repository; old implementation lane baseline is stale.'}:{})}:{sessionId:latest.sessionId,message:input.instruction}),objectiveKey:task!.objectiveKey});
       const candidateAfter=await facadeCandidateState(input.workspace,task!);
       let localMaterialization:any=null;
       if(candidateAfter?.candidateId&&candidateAfter.candidateId!==candidateBefore?.candidateId){
@@ -499,6 +524,13 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     // Recover existing pre-upgrade shadow candidates into the LOCAL working tree
     // without pretending they are validated/finalized. This never commits/pushes.
     const before=await facadeCandidateState(input.workspace,task!);
+    if(before?.conflictFixPack&&!before.localApplied){
+      return bounded({blocked:true,reason:'local_conflict_repair_required',taskId:input.taskId,
+        candidateId:before.candidateId,fixPackId:before.conflictFixPack.fixPackId,
+        conflictPaths:before.conflictFixPack.conflictPaths,
+        next:{tool:'work_implement',instruction:'Resolve only the overlapping hunks from this exact rebase FIX_PACK against the fresh host-based shadow; compile before completion.',parameters:{rebaseFixPackId:before.conflictFixPack.fixPackId}},
+        guidance:'This seed intentionally retains the CURRENT host versions of conflicting files. It is NOT a completed implementation. Do the bounded FIX_PACK repair in work_implement before materialization/final validation. No commit/push.'},input);
+    }
     let localAppliedNow=false;
     if(!before?.localApplied){
       const applied=await applyWithThreeWayRecovery(input,extra,task!,candidate.artifactId);
@@ -572,13 +604,22 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     device:z.record(z.string(),z.unknown()),
   } as const;
   const decisionActions=Object.keys(decisions) as [keyof typeof decisions,...(keyof typeof decisions)[]];
-  const decisionInput=z.object({...work,action:z.enum(decisionActions).catch('__WORK_ARGUMENT_MISSING_action__' as any),parameters:z.record(z.string(),z.unknown()).default({}).catch('__WORK_ARGUMENT_INVALID_parameters__' as any)});
+  const decisionInput=z.object({...work,action:z.enum(decisionActions).catch('__WORK_ARGUMENT_MISSING_action__' as any),
+    parameters:z.record(z.string(),z.unknown()).default({}).catch('__WORK_ARGUMENT_INVALID_parameters__' as any),
+    decisionId:z.string().optional(),answer:z.string().optional(),
+    resolutionCode:z.string().optional(),freshUserReply:z.boolean().optional()});
   register('work_decide',{description:'Persist a human decision or explicit scope/policy change. action is required; parameters are validated inside the facade so incomplete calls return a structured repair instead of transport/schema errors. action=request needs category+question; action=resolve needs decisionId+answer. Fresh-reply and exact authorization checks remain enforced.',inputSchema:decisionInput},async(input:any,extra)=>{
     const schema=decisionParameterSchemas[input.action as keyof typeof decisionParameterSchemas];
-    const parsed=schema.safeParse(input.parameters);
+    // Accept both the documented nested parameters object and natural
+    // top-level decision fields. Never manufacture approval or override a
+    // value supplied explicitly in parameters.
+    const supplied={...input.parameters};
+    if(input.action==='resolve')for(const key of ['decisionId','answer','resolutionCode','freshUserReply'])
+      if(supplied[key]===undefined&&input[key]!==undefined)supplied[key]=input[key];
+    const parsed=schema.safeParse(supplied);
     if(!parsed.success){
       const missing=[...new Set(parsed.error.issues.map((issue:any)=>String(issue.path?.[0]??'parameters')))];
-      return text({blocked:true,reason:'work_arguments_required',tool:'work_decide',action:input.action,missing,issues:parsed.error.issues.map((issue:any)=>({path:issue.path,message:issue.message})).slice(0,8),next:{tool:'work_decide',action:input.action},guidance:'Retry work_decide once with the required parameters for this exact action. Do not probe alternate actions or internal tools.'});
+      return text({blocked:true,reason:'work_arguments_required',tool:'work_decide',action:input.action,missing,issues:parsed.error.issues.map((issue:any)=>({path:issue.path,message:issue.message})).slice(0,8),next:{tool:'work_decide',action:input.action,parameters:input.action==='resolve'?{decisionId:input.parameters?.decisionId??input.decisionId??'<exact DEC id>',answer:input.parameters?.answer??input.answer??'<exact resolution answer>'}:input.action==='request'?{category:'<scope|architecture|workflow>',question:'<specific question>'}:{}},guidance:'Retry work_decide once with next.parameters nested under parameters, or top-level decisionId/answer aliases for resolve. Preserve the existing DEC and exact answer. Do not probe alternate actions or internal tools.'});
     }
     let parameters:any=parsed.data;
     if(input.action==='request'&&parameters.requiresFreshUserReply===true){
@@ -639,12 +680,14 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const task=await loadTask(input.workspace,input.taskId);if(!task)return text({blocked:true,reason:'work_context_invalid',tool:'work_status',invalid:['taskId'],next:{tool:'work_begin'},guidance:'Task not found in this workspace. Reacquire the current workContext with work_begin; do not guess another taskId.'});
     const pendingDecisions=(await loadSprint(input.workspace))?.pendingDecisions?.filter(d=>d.taskId===task.id&&d.status!=='resolved')??[];
     const selected=selectFacadeWorkerSession((await listWorkers(input.workspace)).filter(w=>w.taskId===task.id));
-    const worker=selected?unpack(await dispatch('worker_status',{workspace:input.workspace,taskId:task.id,sessionId:selected.sessionId},extra)):{found:false};
+    const worker=compactFacadeWorkerStatus(selected?unpack(await dispatch('worker_status',{workspace:input.workspace,taskId:task.id,sessionId:selected.sessionId},extra)):{found:false});
     const candidate=await facadeCandidateState(input.workspace,task);
     const next=worker?.staleRunning===true
       ? {tool:'work_implement',reason:'recover_stale_lane'}
       : worker?.worker?.status==='running'
         ? {tool:'work_wait',reason:'worker_live'}
+        : candidate?.conflictFixPack&&!candidate.localApplied
+          ? {tool:'work_implement',reason:'local_conflict_repair_required',instruction:'Resolve only the FIX_PACK overlapping hunks against the current host-based shadow. Preserve host changes and run the project checks.',parameters:{rebaseFixPackId:candidate.conflictFixPack.fixPackId}}
         : candidate?.materializationConflict&&!candidate.localApplied
           ? {requiresFreshRebase:true,reason:'local_rebase_required',conflictPaths:candidate.materializationConflict.conflictPaths??[]}
           : candidate&&!candidate.localApplied
@@ -656,7 +699,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
           : candidate?.publishReady&&!candidate.published
             ? {tool:'work_publish',reason:'candidate_ready'}
             : null;
-    return bounded({taskId:task.id,objectiveKey:task.objectiveKey??null,title:task.title,status:task.status,requirementVersion:task.requirementVersion||1,pendingDecisions,worker,candidate,next,guidance:worker?.staleRunning===true?'Call work_implement to recover the same implementation lane. Do not call internal continue_worker/test tools.':worker?.worker?.status==='running'?'Use work_wait/work_status while the current MCP instance owns the running worker.':candidate?.materializationConflict&&!candidate.localApplied?'The exact changed target files must be rebased against the current local repository. The shadow candidate is preserved. Do not run the same materialization or implementation again without a fresh rebase. No commit/push occurred.':candidate?.validationBlocker?.classification==='infrastructure'?'The implementation is preserved; when localApplied=true the files are already visible in the local working tree. Validation is blocked by host/toolchain infrastructure, so do not loop Validator calls.':candidate&&!candidate.publishReady?(candidate.localApplied?'The implementation edits are already applied to the LOCAL working tree, but validation/final coverage is still pending. No commit/push occurred.':'The candidate remains staged because local materialization conflicted or was unavailable; validation/final coverage is still pending.'):candidate?.publishReady&&!candidate.published?'The exact current candidate is already local and fully certified. Call work_publish only to record validated publication/finalize; it still does not commit or push.':null},input);
+    return bounded({taskId:task.id,objectiveKey:task.objectiveKey??null,title:task.title,status:task.status,requirementVersion:task.requirementVersion||1,pendingDecisions,worker,candidate,next,guidance:worker?.staleRunning===true?'Call work_implement to recover the same implementation lane. Do not call internal continue_worker/test tools.':worker?.worker?.status==='running'?'Use work_wait/work_status while the current MCP instance owns the running worker.':candidate?.conflictFixPack&&!candidate.localApplied?'An exact REBASE_FIX_PACK and fresh host-based seed shadow are READY. Follow next.work_implement once; do not repeat publish/validation or read huge full-source artifacts.':candidate?.materializationConflict&&!candidate.localApplied?'The exact changed target files must be rebased against the current local repository. The shadow candidate is preserved. Do not run the same materialization or implementation again without a fresh rebase. No commit/push occurred.':candidate?.validationBlocker?.classification==='infrastructure'?'The implementation is preserved; when localApplied=true the files are already visible in the local working tree. Validation is blocked by host/toolchain infrastructure, so do not loop Validator calls.':candidate&&!candidate.publishReady?(candidate.localApplied?'The implementation edits are already applied to the LOCAL working tree, but validation/final coverage is still pending. No commit/push occurred.':'The candidate remains staged because local materialization conflicted or was unavailable; validation/final coverage is still pending.'):candidate?.publishReady&&!candidate.published?'The exact current candidate is already local and fully certified. Call work_publish only to record validated publication/finalize; it still does not commit or push.':null},input);
   });
   register('work_usage',{description:'Read usage or traces without creating boundaries, workers or paid calls. kind=global and kind=trace may run without workContext; task usage requires workspace+taskId from workContext. Missing/invalid report parameters return structured repair instead of transport/internal schema errors.',inputSchema:z.object({workspace:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_workspace__' as any),taskId:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_taskId__' as any),kind:z.enum(['task','global','trace']).default('task').catch('__WORK_ARGUMENT_INVALID_kind__' as any),parameters:z.record(z.string(),z.unknown()).default({}).catch('__WORK_ARGUMENT_INVALID_parameters__' as any)})},async(input,extra)=>{
     if(input.kind==='task'&&(!input.workspace||!input.taskId)){

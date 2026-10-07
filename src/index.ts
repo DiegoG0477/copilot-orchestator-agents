@@ -1314,7 +1314,7 @@ When the user changes to a materially different technical objective (for example
     return textResult({taskId,requirementVersion:task.requirementVersion||1,artifacts:artifacts.map(a=>({artifactId:a.artifactId,kind:a.kind,sessionId:a.metadata.sessionId,shadowPatchId:a.metadata.shadowPatchId??a.payload.candidateId,changedFiles:a.payload.changedFiles,status:a.payload.status,createdAt:a.createdAt}))});
   });
 
-  server.registerTool('shadow_rebase',{description:'Rebase a staged candidate against the current LOCAL repository using bounded three-way text merges, generating a NEW shadow candidate. Never overwrites the host; overlapping hunks are rejected. No commit/push/PR.',inputSchema:z.object({workspace:workspaceField,taskId:z.string(),candidateId:z.string()})},async({workspace,taskId,candidateId})=>textResult(await rebaseShadowCandidate(workspace,candidateId,taskCapabilitySource(workspace,taskId,'implementation',[],(await loadArtifact(workspace,candidateId)).payload.sessionId))));
+  server.registerTool('shadow_rebase',{description:'Rebase a staged candidate against the current LOCAL repository using bounded three-way text merges. prepareConflicts=true stages a fresh host-based shadow and durable FIX_PACK for overlapping hunks, without changing host files. No commit/push/PR.',inputSchema:z.object({workspace:workspaceField,taskId:z.string(),candidateId:z.string(),prepareConflicts:z.boolean().default(false)})},async({workspace,taskId,candidateId,prepareConflicts})=>textResult(await rebaseShadowCandidate(workspace,candidateId,taskCapabilitySource(workspace,taskId,'implementation',[],(await loadArtifact(workspace,candidateId)).payload.sessionId),prepareConflicts)));
 
   server.registerTool('shadow_materialize',{description:'Apply an exact implementation shadow candidate to the local real working tree with whole-baseline CAS and rollback. This is local-only staging: no validation claim, commit, push, PR or merge.',inputSchema:z.object({workspace:workspaceField,taskId:z.string(),candidateId:z.string()})},async({workspace,taskId,candidateId})=>textResult(await materializeShadow(workspace,candidateId,taskCapabilitySource(workspace,taskId,'implementation',[],(await loadArtifact(workspace,candidateId)).payload.sessionId))));
 
@@ -3932,9 +3932,10 @@ BUDGET
         planSliceKey: z.string().optional().describe("Exact PLAN slice key for a planned cheap implementation. Required when a current PLAN has executable cheap slices, except for a localized Validator FIX_PACK."),
         currentUserRequestedImplementation: z.boolean().default(false).describe("Facade-only authority hint: the current user message explicitly invoked work_implement."),
         currentUserOverridesPriorStop: z.boolean().default(false).describe("Facade-only authority hint: a NEW user boundary explicitly requested implementation after an older Scout STOP. Only bounded mechanical/cheap implementation may use it; same-boundary STOP, user_decision and PLAN gates remain blocking."),
+        rebaseFixPackId: z.string().optional().describe("Facade-owned exact SHADOW_REBASE_FIX_PACK, allowing only a bounded mechanical/cheap same-task repair of an overlapping local merge conflict."),
       }),
     },
-    lockedWorkerHandler(async ({ workspace, repo, taskId, taskTitle, objectiveKey, task, acceptanceCriteria, profile, model, maxAiCredits, newLaneReason, resolvedRoutingDecisionId, routingDecisionId, routingDecision, escalationContract, allowShell, allowShellReason, plugins, capabilities, capabilityMode, readRoots, planSliceKey, currentUserRequestedImplementation, currentUserOverridesPriorStop }) => {
+    lockedWorkerHandler(async ({ workspace, repo, taskId, taskTitle, objectiveKey, task, acceptanceCriteria, profile, model, maxAiCredits, newLaneReason, resolvedRoutingDecisionId, routingDecisionId, routingDecision, escalationContract, allowShell, allowShellReason, plugins, capabilities, capabilityMode, readRoots, planSliceKey, currentUserRequestedImplementation, currentUserOverridesPriorStop, rebaseFixPackId }) => {
       let durableTask = taskId ? await loadTask(workspace, taskId) : null;
       if (taskId && !durableTask) throw new Error(`Unknown task ${taskId}`);
       const hydratedRepo = repo?.trim() || durableTask?.repo || undefined;
@@ -3958,6 +3959,18 @@ BUDGET
         throw new Error(`Resolved maxAiCredits must be between 30 and 500; got ${resolvedMaxAiCredits}`);
       }
       const resolvedProfileName = modelMatchesProfile ? profile : "explicit";
+      let rebaseFixPack:any=null;
+      if(rebaseFixPackId){
+        rebaseFixPack=await loadArtifact(workspace,rebaseFixPackId);
+        const staged=(await listArtifacts(workspace,'SHADOW_PATCH',durableTask!.id)).filter(a=>a.metadata.requirementVersion===(durableTask!.requirementVersion||1)).at(-1);
+        if(rebaseFixPack.kind!=='SHADOW_REBASE_FIX_PACK'||rebaseFixPack.metadata.taskId!==durableTask!.id||
+            rebaseFixPack.metadata.requirementVersion!==(durableTask!.requirementVersion||1)||
+            !staged||staged.artifactId!==rebaseFixPack.payload.seedCandidateId||
+            !Array.isArray(rebaseFixPack.payload.conflictPaths)||!rebaseFixPack.payload.conflictPaths.length||
+            !['mechanical','cheap'].includes(resolvedProfileName)){
+          throw new Error('REBASE_FIX_PACK_INVALID: only the exact current seed of this task may receive bounded cheap conflict repair');
+        }
+      }
       const boundedImplementationProfile = ["mechanical","cheap","agentic"].includes(resolvedProfileName);
       const expensiveImplementationProfile = ["coding_strong","default","deep","fallback","explicit"].includes(resolvedProfileName);
       const resolvedTargetAiCredits = Math.max(1, resolvedProfile?.targetAiCredits ?? (boundedImplementationProfile ? 12 : profile === "default" ? 14 : profile === "deep" ? 18 : 14));
@@ -4074,14 +4087,14 @@ BUDGET
         : null;
       const groupSpecificImplementationReady = assignedPlanGroup?.implementationReady === true;
 
-      if (premiumProbePack && durableTask.planRevisionRequired) {
+      if (premiumProbePack && durableTask.planRevisionRequired && !rebaseFixPack) {
         throw new Error(`V4.5.3 plan-staleness gate: structural requirement changes invalidated PLAN ${premiumProbePack.id}. Run spawn_premium_probe(mode='delta', priorPlanId='${premiumProbePack.id}') before further implementation.`);
       }
 
-      if ((durableTask.planningRequired || (coordinationRisk?.requiresPlanning && !localizedValidatorFix)) && !currentPlan) {
+      if ((durableTask.planningRequired || (coordinationRisk?.requiresPlanning && !localizedValidatorFix)) && !currentPlan && !rebaseFixPack) {
         throw new Error("PLAN required for the durable coordination classification. Refresh current evidence with delta Scout and produce a bounded current/delta PLAN before implementation.");
       }
-      if ((currentPlanOpenDecisions.length || currentPlanDecision === "user_decision") && (assignedPlanGroup?.implementationReady !== true || !boundedImplementationProfile)) {
+      if ((currentPlanOpenDecisions.length || currentPlanDecision === "user_decision") && (assignedPlanGroup?.implementationReady !== true || !boundedImplementationProfile) && !rebaseFixPack) {
         throw new Error(`PLAN ${currentPlan?.id} has unresolved material decisions. Call materialize_plan_decisions, resolve ALL DEC-* items from a fresh user reply, then run spawn_premium_probe(mode='delta', priorPlanId='${currentPlan?.id}') before implementation.`);
       }
 
@@ -4127,7 +4140,7 @@ BUDGET
         !validationPack &&
         !currentPlan;
       const needsExplicitRoute =
-        !currentUserOverridesWriter && !currentUserOverridesStop && !groupPlanResolvesScopedDecision && !localStopAllowsPlan && Boolean(validationPack || scoutEvidence) &&
+        !rebaseFixPack && !currentUserOverridesWriter && !currentUserOverridesStop && !groupPlanResolvesScopedDecision && !localStopAllowsPlan && Boolean(validationPack || scoutEvidence) &&
         (routeAction === "writer" || routeAction === "stop" || routeAction === "user_decision" || routeAction === "unknown");
       const expectedImplementationRoute = boundedImplementationProfile
         ? "route_cheap"
@@ -4144,10 +4157,10 @@ BUDGET
         }
       }
 
-      if (currentPlan && currentPlanDecision === "progressive_root") {
+      if (currentPlan && currentPlanDecision === "progressive_root" && !rebaseFixPack) {
         throw new Error(`PLAN_GROUP_EXPANSION_REQUIRED:${currentPlan.id}; root-only hierarchy is durable but no group is executable yet. Expand one PLANNING group before implementation.`);
       }
-      if (currentPlan && currentPlanDecision === "stop") {
+      if (currentPlan && currentPlanDecision === "stop" && !rebaseFixPack) {
         throw new Error(`PLAN ${currentPlan.id} says stop; no implementation lane is justified.`);
       }
       if (currentPlan && currentPlanDecision === "external_evidence_required") {
@@ -4159,7 +4172,7 @@ BUDGET
       if (currentPlan && (
         ["cheap_slices", "default_required", "external_evidence_required"].includes(currentPlanDecision) ||
         (currentPlanDecision === "user_decision" && groupSpecificImplementationReady)
-      ) && boundedImplementationProfile && !localizedValidatorFix) {
+      ) && boundedImplementationProfile && !localizedValidatorFix && !rebaseFixPack) {
         if (!currentPlanSlices.length) {
           throw new Error(`PLAN ${currentPlan.id} has no executable cheap slices. Do not start an unplanned cheap lane.`);
         }
@@ -4351,12 +4364,13 @@ BUDGET
         });
       }
 
-      await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, targetAiCredits: resolvedTargetAiCredits, plugins: pluginBundle.ids, readRoots: attachedReadRoots.map((r) => r.path), allowShell: resolvedAllowShell, planId: currentPremiumPlan?.id || null, planSliceKey: planSliceKey || null, escalationContract: verifiedEscalationContract, status: "running", createdAt, updatedAt: createdAt, lastCredits: 0, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
+      const effectiveRepairOwnedPaths=rebaseFixPack?rebaseFixPack.payload.conflictPaths as string[]:[];
+      await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", allowedPaths:effectiveRepairOwnedPaths, profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, targetAiCredits: resolvedTargetAiCredits, plugins: pluginBundle.ids, readRoots: attachedReadRoots.map((r) => r.path), allowShell: resolvedAllowShell, planId: currentPremiumPlan?.id || null, planSliceKey: planSliceKey || null, escalationContract: verifiedEscalationContract, status: "running", createdAt, updatedAt: createdAt, lastCredits: 0, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
       await updateTask({ workspace, id: durableTask.id, workerSessionId: sessionId, status: "active" });
 
       await enforceImplementationGovernor(workspace, durableTask, currentPremiumPlan?.id, planSliceKey);
       const copilot = await getClient();
-      const capability = await workerSessionTools("implementation", resolvedRepo, [], [], resolvedAllowShell, attachedReadRoots, workspace, durableTask.id, sessionId, durableTask.requirementVersion || 1);
+      const capability = await workerSessionTools("implementation", resolvedRepo, effectiveRepairOwnedPaths, [], resolvedAllowShell, attachedReadRoots, workspace, durableTask.id, sessionId, durableTask.requirementVersion || 1);
       const session = await copilot.createSession({
         sessionId,
         model: resolvedModel,
@@ -4377,6 +4391,14 @@ BUDGET
 
       try {
         const implementationHandoff = await compileHandoff(workspace, durableTask.id, "implementation", planSliceKey, task);
+        const conflictRepairPrompt=rebaseFixPack
+          ? ['LOCAL REBASE CONFLICT REPAIR — EXACT SCOPE',
+             'FIX_PACK artifact: '+rebaseFixPackId,
+             'Fresh shadow seeded from CURRENT host, containing safe non-overlapping merges: '+rebaseFixPack.payload.seedCandidateId,
+             'Conflicting paths: '+JSON.stringify(rebaseFixPack.payload.conflictPaths),
+             'Read the FIX_PACK via artifact_read for merge-preview hunks. Edit ONLY the approved conflicting paths in this FRESH shadow; preserve current host changes, reapply intended original edits, verify with the project compiler. No Scout/Planner and no manual Git operations.',
+             'This is bounded repair of an already authorized candidate, not a new feature. Do not copy the entire obsolete file over the current host.'].join('\n')
+          : null;
         const prompt = `${WORKER_POLICY}
 TASK_CAPSULE
 ${JSON.stringify(implementationHandoff.capsule)}
@@ -4391,6 +4413,7 @@ Shell access: ${resolvedAllowShell ? "full local toolchain in writable shadow; l
 Implement ONLY the current slice or localized FIX_PACK. Treat capsule facts as prior evidence; inspect exact paths and gaps only. Use artifact_read for omitted details.
 TASK
 ${task}
+${conflictRepairPrompt??''}
 ACCEPTANCE CRITERIA
 ${JSON.stringify(acceptanceCriteria)}`;
         const response = await sendWorkerTurn(session, prompt, {

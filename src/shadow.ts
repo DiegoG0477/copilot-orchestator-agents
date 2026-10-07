@@ -149,7 +149,7 @@ export async function materializeShadow(workspace:string|undefined,candidateId:s
  * cleanly merged, been staged and passes the usual affected-file CAS.
  * The original candidate/shadow remain intact for audit and recovery.
  */
-export async function rebaseShadowCandidate(workspace:string|undefined,candidateId:string,source:CapabilitySource){
+export async function rebaseShadowCandidate(workspace:string|undefined,candidateId:string,source:CapabilitySource,prepareConflicts=false){
   const candidate=await loadArtifact(workspace,candidateId),p=candidate.payload;
   if(candidate.kind!=='SHADOW_PATCH')throw new Error('SHADOW_REBASE_DENIED: exact candidate required');
   const caps=await resolveCapabilities(source),task=await loadTask(workspace,caps.taskId!);
@@ -166,6 +166,11 @@ export async function rebaseShadowCandidate(workspace:string|undefined,candidate
   }
   const rebased=await ensureShadow(workspace,original.repo,task.id,'rebase-'+randomUUID(),'implementation',task.requirementVersion||1);
   const conflicts:string[]=[];
+  const conflictPreviews:Array<{path:string;mergePreview:string;reason:string}>=[];
+  const registerConflict=(file:string,reason:string,preview='')=>{
+    conflicts.push(file);
+    conflictPreviews.push({path:file,reason,mergePreview:preview.slice(0,24000)});
+  };
   for(const file of files){
     const now=rebased.baseline[file],before=(p.hostBaseline??p.baseline)[file],desired=p.current[file];
     if(sameFile(now,desired))continue;
@@ -182,26 +187,40 @@ export async function rebaseShadowCandidate(workspace:string|undefined,candidate
       try{
         const result=await exec('git',['-C',original.root,'show',`${p.baselineCommit}:${file}`],{encoding:'buffer',maxBuffer:1024*1024});
         baseBytes=Buffer.isBuffer(result.stdout)?result.stdout:Buffer.from(result.stdout);
-        if(createHash('sha256').update(baseBytes).digest('hex')!==before.hash){conflicts.push(file);continue;}
-      }catch{conflicts.push(file);continue;}
-      if([hostBytes,desiredBytes,baseBytes].some(b=>b.length>1024*1024||b.includes(0))){conflicts.push(file);continue;}
+        if(createHash('sha256').update(baseBytes).digest('hex')!==before.hash){registerConflict(file,'unsafe_or_missing_merge_base');continue;}
+      }catch{registerConflict(file,'unsafe_or_missing_merge_base');continue;}
+      if([hostBytes,desiredBytes,baseBytes].some(b=>b.length>1024*1024||b.includes(0))){registerConflict(file,'binary_or_oversized');continue;}
       const temp=await mkdtemp(path.join(os.tmpdir(),'orchestrator-three-way-'));
       try{
         const ours=path.join(temp,'ours'),base=path.join(temp,'base'),theirs=path.join(temp,'theirs');
         await Promise.all([writeFile(ours,hostBytes,{mode:0o600}),writeFile(base,baseBytes,{mode:0o600}),writeFile(theirs,desiredBytes,{mode:0o600})]);
         try{const merged=await exec('git',['merge-file','-p',ours,base,theirs],{encoding:'buffer',maxBuffer:2*1024*1024});
           output=Buffer.isBuffer(merged.stdout)?merged.stdout:Buffer.from(merged.stdout);
-        }catch{conflicts.push(file);continue;}
+        }catch(error:any){
+          // A nonzero merge-file exit may include a bounded preview of the
+          // conflicting hunks on stdout. Keep those hints in the FIX_PACK only.
+          registerConflict(file,'overlapping_text_hunks',String(error?.stdout??''));
+          continue;
+        }
       }finally{await rm(temp,{recursive:true,force:true});}
-    }else{conflicts.push(file);continue;}
+    }else{registerConflict(file,'non_text_or_mode_conflict');continue;}
     const dest=path.join(rebased.root,file);
     if(output===null)await rm(dest,{force:true});
     else{await mkdir(path.dirname(dest),{recursive:true});await writeFile(dest,output,{mode:desired?.mode&0o777||0o644});}
   }
-  if(conflicts.length)throw new Error('SHADOW_REBASE_CONFLICT_FILES: overlapping or non-text changes require review: '+JSON.stringify(conflicts));
   const after=await captureWorktree(original.repo,{allowHardlinks:true});
   if(identity(after)!==identity(rebased.hostBaseline??rebased.baseline))throw new Error('SHADOW_REBASE_STALE: host changed while preparing the new shadow');
+  if(conflicts.length&&!prepareConflicts)throw new Error('SHADOW_REBASE_CONFLICT_FILES: overlapping or non-text changes require review: '+JSON.stringify(conflicts));
   const staged=await stageShadow(workspace,rebased);
+  if(conflicts.length){
+    const pack=await saveArtifact(workspace,'SHADOW_REBASE_FIX_PACK',{
+      originalCandidateId:candidateId,seedCandidateId:staged.artifactId,seedSessionId:rebased.sessionId,
+      conflictPaths:conflicts,conflicts:conflictPreviews,
+      targetPaths:files,originalFingerprint:p.fingerprint,hostBaselineFingerprint:identity(rebased.hostBaseline??rebased.baseline),
+      guidance:'The fresh seed shadow contains the CURRENT host version at each conflicting path and already includes all safe, non-overlapping edits. Reapply only the intended old-candidate changes at conflicting hunks; preserve current host behavior, then run project checks. Never overwrite the host with the old full file.'
+    },{taskId:task.id,sessionId:rebased.sessionId,requirementVersion:task.requirementVersion||1});
+    return {rebased:false,needsConflictResolution:true,fromCandidateId:candidateId,candidateId:staged.artifactId,sessionId:rebased.sessionId,fixPackId:pack.artifactId,conflictPaths:conflicts,changedFiles:staged.changedFiles,originalPreserved:true};
+  }
   return {rebased:true,fromCandidateId:candidateId,candidateId:staged.artifactId,sessionId:rebased.sessionId,changedFiles:staged.changedFiles,originalPreserved:true};
 }
 export async function publishShadow(workspace:string|undefined,candidateId:string,validationId:string,patchGraphId:string,source:CapabilitySource){
