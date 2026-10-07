@@ -108,6 +108,9 @@ export async function materializeShadow(workspace:string|undefined,candidateId:s
     const backups=new Map<string,Buffer|null>(),staged=new Map<string,string>(),applied:string[]=[];
     try{
       for(const file of changes){const dest=path.join(sh.repo,file);backups.set(file,host[file]?await readFile(dest):null);if(p.current[file]){await mkdir(path.dirname(dest),{recursive:true});const tmp=dest+'.shadow-local-'+randomUUID();await writeFile(tmp,await readFile(path.join(sh.root,file)),{mode:p.current[file].mode&0o777});staged.set(file,tmp);}}
+      const temporaries=new Set([...staged.values()].map(file=>path.relative(sh.repo,file)));
+      const live=Object.fromEntries(Object.entries(await captureWorktree(sh.repo,{allowHardlinks:true})).filter(([file])=>!secretPath(file)&&!temporaries.has(file)));
+      if(identity(live)!==identity(expected))throw new Error('SHADOW_CONFLICT: local working tree changed while staging; no source files were replaced');
       for(const file of changes){const dest=path.join(sh.repo,file);if(staged.has(file)){await rename(staged.get(file)!,dest);staged.delete(file);}else await rm(dest,{force:true});applied.push(file);}
     }catch(error){for(const file of applied.reverse()){const bytes=backups.get(file),dest=path.join(sh.repo,file);if(bytes){const tmp=dest+'.shadow-rollback-'+randomUUID();await writeFile(tmp,bytes,{mode:expected[file]?.mode&0o777||0o644,flag:'wx'});await rename(tmp,dest);}else await rm(dest,{force:true});}throw error;}finally{for(const tmp of staged.values())await rm(tmp,{force:true});}
     return saveArtifact(workspace,'SHADOW_MATERIALIZATION',{candidateId,changedFiles:changes,localWorkingTree:true,validated:false},{taskId:sh.taskId,sessionId:sh.sessionId,requirementVersion:sh.requirementVersion});
