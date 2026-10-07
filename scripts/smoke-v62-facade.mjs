@@ -5,7 +5,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { listRuns, loadTask, saveEvidencePack, listWorkers, requestDecision, resolveDecision } from '../dist/state.js';
-import { SUPERVISOR_TOOLS, SUPERVISOR_ARTIFACT_PAGE_DEFAULT, SUPERVISOR_ARTIFACT_PAGE_MAX, facadeAuthority, facadeAuthorizedRollover, facadeValidationStopTransition, facadeWorkerOutputRepair, implementationHandoffState, selectFacadeFreshRoutingDecision, selectFacadeImplementationProfile } from '../dist/supervisor-facade.js';
+import { SUPERVISOR_TOOLS, SUPERVISOR_ARTIFACT_PAGE_DEFAULT, SUPERVISOR_ARTIFACT_PAGE_MAX, facadeAuthority, facadeAuthorizedRollover, facadeValidationStopTransition, facadeWorkerOutputRepair, implementationHandoffState, selectFacadeFreshRoutingDecision, selectFacadeImplementationProfile, selectFacadeWorkerSession } from '../dist/supervisor-facade.js';
 import { parseScoutImplementationProfile } from '../dist/scout.js';
 import { cheapGovernorValidationRequired, facadeValidationRecheckEligibility } from '../dist/intelligence.js';
 import { buildSessionTrace } from '../dist/trace.js';
@@ -192,7 +192,7 @@ test('actual MCP facade lists ten tools and preserves task, turn and Git gates w
   for(const tool of ['work_implement','work_validate','work_decide','work_git','work_usage','work_wait','work_status'])assert(contractRepairs.some(r=>r.tool===tool),`structured repair for ${tool} must be counted as supervisor contract failure`);
   assert.equal((await facadeAuthority(input)).task.id,work.taskId);
   assert.equal((await call('work_publish',input)).isError,true);
-  const push=await call('work_git',{...input,action:'push',parameters:{remote:'origin',branch:'master',expectedCommit:'abcd'}});assert.equal(push.isError,true);assert(!push.content[0].text.includes('NO_SDK_ALLOWED'));
+  const push=await call('work_git',{...input,action:'push',parameters:{remote:'origin',branch:'master',expectedCommit:'abcd'}});assert(!push.isError,push.content?.[0]?.text);const pushAuth=decoded(push);assert.equal(pushAuth.blocked,true);assert.equal(pushAuth.reason,'git_authorization_required');assert.equal(pushAuth.next.action,'bundle');assert(!push.content[0].text.includes('NO_SDK_ALLOWED'));
   const wrong=await call('work_decide',{...input,client:'other',action:'reconcile',parameters:{}});assert(!wrong.isError,wrong.content?.[0]?.text);const wrongRepair=decoded(wrong);assert.equal(wrongRepair.reason,'work_context_invalid');assert.equal(wrongRepair.next.tool,'work_begin');
   const requested=await call('work_decide',{...input,action:'request',parameters:{impact:'scope',category:'scope',question:'Choose fixture behavior',options:['A','B']}});assert(!requested.isError,requested.content?.[0]?.text);const requestDecisionResult=decoded(requested);assert(requestDecisionResult.id);
   const resolved=await call('work_decide',{...input,action:'resolve',parameters:{decisionId:requestDecisionResult.id,answer:'A',resolutionCode:'fixture',freshUserReply:true}});assert(!resolved.isError,resolved.content?.[0]?.text);
