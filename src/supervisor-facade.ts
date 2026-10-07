@@ -98,7 +98,7 @@ async function materializationConflict(workspace:string,task:any,candidateId:str
   const message=String((error as any)?.message??error);
   const conflictPaths=parseShadowConflictFiles(message);
   const blocked=await saveArtifact(workspace,'SHADOW_MATERIALIZATION_BLOCKED',{candidateId,conflictPaths,message:message.slice(0,1600),requiresRebase:true},{taskId:task.id,requirementVersion:task.requirementVersion||1});
-  return {blocked:true,reason:'local_materialization_conflict',taskId:task.id,candidateId,conflictPaths,blockerArtifactId:blocked.artifactId,localApplied:false,message:message.slice(0,1600),next:{tool:'work_status'},guidance:conflictPaths.length?'Only these target paths changed since the shadow baseline. Unrelated host changes are preserved. The original shadow candidate remains intact. A fresh, explicitly rebased candidate against these current target paths is required; do not repeat the same implementation or overwrite local changes.':'Shadow materialization could not be authorized. Preserve both trees and inspect the exact blocker; do not retry broad implementation. No commit/push occurred.'};
+  return {blocked:true,reason:'local_materialization_conflict',taskId:task.id,candidateId,conflictPaths,blockerArtifactId:blocked.artifactId,localApplied:false,message:message.slice(0,1600),next:{requiresFreshRebase:true,conflictPaths},guidance:conflictPaths.length?'Only these target paths changed since the shadow baseline. Unrelated host changes are preserved. The original shadow candidate remains intact. A fresh, explicitly rebased candidate against these current target paths is required; do not repeat the same implementation or overwrite local changes.':'Shadow materialization could not be authorized. Preserve both trees and inspect the exact blocker; do not retry broad implementation. No commit/push occurred.'};
 }
 async function facadeCandidateState(workspace:string|undefined,task:any){
   if(!task)return null;
@@ -611,7 +611,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       : worker?.worker?.status==='running'
         ? {tool:'work_wait',reason:'worker_live'}
         : candidate?.materializationConflict&&!candidate.localApplied
-          ? {tool:'work_status',reason:'local_rebase_required',conflictPaths:candidate.materializationConflict.conflictPaths??[]}
+          ? {requiresFreshRebase:true,reason:'local_rebase_required',conflictPaths:candidate.materializationConflict.conflictPaths??[]}
           : candidate&&!candidate.localApplied
           ? {tool:'work_publish',reason:'apply_existing_shadow_locally'}
           : candidate?.validationBlocker?.classification==='infrastructure'&&candidate.validationBlocker.retriable===false
