@@ -6,7 +6,8 @@ import { mkdtemp, mkdir, writeFile, readFile, rm, link, symlink, lstat, readlink
 import { execFileSync } from 'node:child_process';
 import { copySnapshot } from '../dist/snapshot-copy.js';
 import { requiredChecks, assertRequiredReceipts } from '../dist/validation-profile.js';
-import { ensureSprint, createTask, requestDecision, resolveDecision } from '../dist/state.js';
+import { ensureSprint, createTask, saveValidationPack, requestDecision, resolveDecision } from '../dist/state.js';
+import { enforceImplementationGovernor } from '../dist/policy.js';
 import { ensureShadow, stageShadow, certifyShadow, publishShadow, materializeShadow, rebaseShadowCandidate, shadowFingerprint, secretPath } from '../dist/shadow.js';
 import { saveArtifact, loadArtifact } from '../dist/artifacts.js';
 import { buildPatchGraph } from '../dist/patchgraph.js';
@@ -16,6 +17,14 @@ async function fixture(run){const dir=await mkdtemp(path.join(os.tmpdir(),'orch-
 async function put(root,file,text='fixture'){const full=path.join(root,file);await mkdir(path.dirname(full),{recursive:true});await writeFile(full,text);return full;}
 async function init(root){await mkdir(root,{recursive:true});git(root,'init','-q');git(root,'config','user.name','Fixture');git(root,'config','user.email','fixture@localhost');}
 async function commit(root){git(root,'add','--all');git(root,'commit','--allow-empty','-qm','fixture');}
+test('Obsolete FINAL STOP blocks generic implementation but not an exact authenticated rebase FIX_PACK',()=>fixture(async dir=>{
+ const repo=path.join(dir,'repo'),workspace=path.join(dir,'workspace');await init(repo);await mkdir(workspace);
+ await ensureSprint({workspace,title:'Policy guard',projectKey:'POLICY'});
+ const task=await createTask({workspace,repo,title:'Policy exact repair',objectiveKey:'exact-repair',goal:'Resolve only existing candidate conflict'});
+ await saveValidationPack(workspace,{taskId:task.id,sessionId:'validator-policy-fixture',model:'fixture',profile:'validator',content:'FINAL validation stop',recommendedAction:'stop',finalCoverage:{requirementVersion:1,criteria:[{index:0,criterion:'syntax',status:'pass',evidence:'fixture'}]}});
+ await assert.rejects(enforceImplementationGovernor(workspace,task),/VALID .* stops this scope/);
+ await enforceImplementationGovernor(workspace,task,null,null,true);
+});
 test('Git snapshot: detached hardlinks, dirty/untracked, tracked ignored, deletion, repository .config',()=>fixture(async dir=>{
  const root=path.join(dir,'repo'),dest=path.join(dir,'copy');await init(root);
  await put(root,'.gitignore','ignored/\n');await put(root,'main.txt','baseline');await put(root,'delete.txt');await put(root,'ignored/keep.txt');git(root,'add','-f','ignored/keep.txt');await put(root,'.config/app.json','{}');await commit(root);
