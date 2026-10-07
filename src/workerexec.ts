@@ -49,11 +49,12 @@ function assertUnaliasedTree(root: string) {
     else if (!entry.isSymbolicLink()) throw new Error("READ_SCOPE_DENIED: non-regular host entry in mounted root");
   }
 }
-export function hostRuntimeConfigMounts(program:string){
+export function hostRuntimeConfigMounts(program:string,configRoot='/etc'){
+  const normalizedConfigRoot=path.resolve(configRoot);
   const roots=[path.dirname(program)];
   try{roots.push(path.dirname(realpathSync(program)));}catch{}
   const seen=new Set<string>(),mounts:Array<{source:string;destination:string}>=[];
-  const safe=(p:string)=>p.startsWith('/etc/')&&!secretPath(p)&&!/(?:^|\/)(?:shadow|gshadow|sudoers|ssh|NetworkManager|credentials?|secrets?|tokens?)(?:\/|$)/i.test(p);
+  const safe=(p:string)=>(p===normalizedConfigRoot||p.startsWith(normalizedConfigRoot+path.sep))&&!secretPath(p)&&!/(?:^|\/)(?:shadow|gshadow|sudoers|ssh|NetworkManager|credentials?|secrets?|tokens?)(?:\/|$)/i.test(p);
   for(const dir of [...new Set(roots)]){
     if(!existsSync(dir))continue;
     for(const entry of readdirSync(dir,{withFileTypes:true}).slice(0,512)){
