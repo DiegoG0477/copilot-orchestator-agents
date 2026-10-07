@@ -597,13 +597,22 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     device:z.record(z.string(),z.unknown()),
   } as const;
   const decisionActions=Object.keys(decisions) as [keyof typeof decisions,...(keyof typeof decisions)[]];
-  const decisionInput=z.object({...work,action:z.enum(decisionActions).catch('__WORK_ARGUMENT_MISSING_action__' as any),parameters:z.record(z.string(),z.unknown()).default({}).catch('__WORK_ARGUMENT_INVALID_parameters__' as any)});
+  const decisionInput=z.object({...work,action:z.enum(decisionActions).catch('__WORK_ARGUMENT_MISSING_action__' as any),
+    parameters:z.record(z.string(),z.unknown()).default({}).catch('__WORK_ARGUMENT_INVALID_parameters__' as any),
+    decisionId:z.string().optional(),answer:z.string().optional(),
+    resolutionCode:z.string().optional(),freshUserReply:z.boolean().optional()});
   register('work_decide',{description:'Persist a human decision or explicit scope/policy change. action is required; parameters are validated inside the facade so incomplete calls return a structured repair instead of transport/schema errors. action=request needs category+question; action=resolve needs decisionId+answer. Fresh-reply and exact authorization checks remain enforced.',inputSchema:decisionInput},async(input:any,extra)=>{
     const schema=decisionParameterSchemas[input.action as keyof typeof decisionParameterSchemas];
-    const parsed=schema.safeParse(input.parameters);
+    // Accept both the documented nested parameters object and natural
+    // top-level decision fields. Never manufacture approval or override a
+    // value supplied explicitly in parameters.
+    const supplied={...input.parameters};
+    if(input.action==='resolve')for(const key of ['decisionId','answer','resolutionCode','freshUserReply'])
+      if(supplied[key]===undefined&&input[key]!==undefined)supplied[key]=input[key];
+    const parsed=schema.safeParse(supplied);
     if(!parsed.success){
       const missing=[...new Set(parsed.error.issues.map((issue:any)=>String(issue.path?.[0]??'parameters')))];
-      return text({blocked:true,reason:'work_arguments_required',tool:'work_decide',action:input.action,missing,issues:parsed.error.issues.map((issue:any)=>({path:issue.path,message:issue.message})).slice(0,8),next:{tool:'work_decide',action:input.action},guidance:'Retry work_decide once with the required parameters for this exact action. Do not probe alternate actions or internal tools.'});
+      return text({blocked:true,reason:'work_arguments_required',tool:'work_decide',action:input.action,missing,issues:parsed.error.issues.map((issue:any)=>({path:issue.path,message:issue.message})).slice(0,8),next:{tool:'work_decide',action:input.action,parameters:input.action==='resolve'?{decisionId:input.parameters?.decisionId??input.decisionId??'<exact DEC id>',answer:input.parameters?.answer??input.answer??'<exact resolution answer>'}:input.action==='request'?{category:'<scope|architecture|workflow>',question:'<specific question>'}:{}},guidance:'Retry work_decide once with next.parameters nested under parameters, or top-level decisionId/answer aliases for resolve. Preserve the existing DEC and exact answer. Do not probe alternate actions or internal tools.'});
     }
     let parameters:any=parsed.data;
     if(input.action==='request'&&parameters.requiresFreshUserReply===true){
