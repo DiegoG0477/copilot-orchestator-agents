@@ -90,7 +90,7 @@ export function facadeValidationStopTransition(validation:any,options:{publicati
 }
 
 export function parseShadowConflictFiles(message:string):string[]{
-  const found=String(message).match(/SHADOW_CONFLICT_FILES:[^\n]*?(\[[^\]\n]*\])/);
+  const found=String(message).match(/SHADOW_(?:REBASE_)?CONFLICT_FILES:[^\n]*?(\[[^\]\n]*\])/);
   if(!found)return [];
   try{const files=JSON.parse(found[1]);return Array.isArray(files)?files.filter((f:any)=>typeof f==='string'):[];}catch{return [];}
 }
@@ -223,6 +223,21 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const {authority,task}=await facadeAuthority(input);
     return unpack(await dispatch(name,{...parameters,workspace:authority.workspace,taskId:input.taskId,repo:task?.repo??authority.repo,turnToken:authority.turnToken,client:authority.client},extra));
   };
+  const applyWithThreeWayRecovery=async(input:any,extra:any,task:any,candidateId:string)=>{
+    try{
+      const materialization=await invoke('shadow_materialize',input,extra,{candidateId});
+      return {candidateId,materialization,localApplied:true,rebased:false};
+    }catch(error){
+      if(!String((error as any)?.message??error).includes('SHADOW_CONFLICT_FILES'))throw error;
+      try{
+        const rebase=await invoke('shadow_rebase',input,extra,{candidateId});
+        const materialization=await invoke('shadow_materialize',input,extra,{candidateId:rebase.candidateId});
+        return {candidateId:rebase.candidateId,materialization,localApplied:true,rebased:true,rebase};
+      }catch(rebaseError){
+        return {blocked:true,...await materializationConflict(input.workspace,task,candidateId,rebaseError),rebaseAttempted:true};
+      }
+    }
+  };
   register('work_begin',{description:'Start/reuse one objective OR resume an exact durable task for the current user request. REQUIRED: client. For a new objective also provide objectiveKey, title and goal. For an explicit continuation such as "continue ORCH-009", pass resumeTaskId="ORCH-009"; the facade loads its durable repo/objectiveKey/title/goal and MUST NOT create another task. requestId is legacy compatibility only; the server always issues a fresh authoritative requestId in workContext. No model.',inputSchema:z.object({client:beginRequired('client'),requestId:z.string().min(1).optional().catch(undefined),repo:z.string().optional().catch('__WORK_ARGUMENT_INVALID_repo__' as any),resumeTaskId:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_resumeTaskId__' as any),objectiveKey:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_objectiveKey__' as any),title:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_title__' as any),goal:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_goal__' as any),acceptanceCriteria:z.array(z.string()).default([]).catch('__WORK_ARGUMENT_INVALID_acceptanceCriteria__' as any),constraints:z.array(z.string()).default([]).catch('__WORK_ARGUMENT_INVALID_constraints__' as any)})},async(input,extra)=>{
     const missing:string[]=[];
     if(String(input.client??'').startsWith('__WORK_BEGIN_MISSING_'))missing.push('client');
@@ -354,15 +369,16 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       const candidateAfter=await facadeCandidateState(input.workspace,task!);
       let localMaterialization:any=null;
       if(candidateAfter?.candidateId&&candidateAfter.candidateId!==candidateBefore?.candidateId){
-        try{localMaterialization=await invoke('shadow_materialize',input,extra,{candidateId:candidateAfter.candidateId});}
-        catch(error){return bounded({...await materializationConflict(input.workspace,task!,candidateAfter.candidateId,error),workerCompleted:true,candidate:candidateAfter,validationPending:true},input);}
+        const applied=await applyWithThreeWayRecovery(input,extra,task!,candidateAfter.candidateId);
+        if(applied.blocked)return bounded({...applied,workerCompleted:true,candidate:candidateAfter,validationPending:true},input);
+        localMaterialization=applied;
       }
       const rolloverRequest=facadeAuthorizedRollover(implementationResult,latest,input.instruction);
       if(rolloverRequest){
         const rollover=await invoke('rollover_worker',input,extra,rolloverRequest);
         return bounded({taskId:input.taskId,automaticRollover:true,rolloverFromSessionId:rolloverRequest.sourceSessionId,result:rollover,guidance:'The facade consumed the already-authorized rollover internally. Continue with work_validate/work_implement/work_status only; never call rollover_worker directly.'},input);
       }
-      return bounded({result:implementationResult,...(candidateAfter?{candidate:candidateAfter}:{}),...(localMaterialization?{localApplied:true,materialization:localMaterialization,validationPending:true}:{}),guidance:localMaterialization?'Implementation edits were applied to the LOCAL working tree with CAS/rollback. They are not committed/pushed and still require validation/finalization.':undefined},input);
+      return bounded({result:implementationResult,...(candidateAfter?{candidate:candidateAfter}:{}),...(localMaterialization?{localApplied:true,materialization:localMaterialization.materialization,activeCandidateId:localMaterialization.candidateId,rebased:localMaterialization.rebased,rebase:localMaterialization.rebase??null,validationPending:true}:{}),guidance:localMaterialization?'Implementation edits were applied to the LOCAL working tree with CAS/rollback. They are not committed/pushed and still require validation/finalization.':undefined},input);
     }catch(error){
       const message=error instanceof Error?error.message:String(error);
       const candidateAfter=await facadeCandidateState(input.workspace,task!);
@@ -371,8 +387,9 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       }
       let materialization:any=null;
       if(candidateAfter?.candidateId&&candidateAfter.candidateId!==candidateBefore?.candidateId){
-        try{materialization=await invoke('shadow_materialize',input,extra,{candidateId:candidateAfter.candidateId});}
-        catch(error){return bounded({...await materializationConflict(input.workspace,task!,candidateAfter.candidateId,error),candidate:candidateAfter},input);}
+        const applied=await applyWithThreeWayRecovery(input,extra,task!,candidateAfter.candidateId);
+        if(applied.blocked)return bounded({...applied,candidate:candidateAfter},input);
+        materialization=applied.materialization;
       }
       const ownershipRepair=facadeWorkerOutputRepair('work_implement',message,implementationParameters);
       if(ownershipRepair){
@@ -470,8 +487,12 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const before=await facadeCandidateState(input.workspace,task!);
     let localAppliedNow=false;
     if(!before?.localApplied){
-      try{await invoke('shadow_materialize',input,extra,{candidateId:candidate.artifactId});localAppliedNow=true;}
-      catch(error){return bounded(await materializationConflict(input.workspace,task!,candidate.artifactId,error),input);}
+      const applied=await applyWithThreeWayRecovery(input,extra,task!,candidate.artifactId);
+      if(applied.blocked)return bounded(applied,input);
+      if(applied.rebased){
+        return bounded({blocked:true,reason:'candidate_rebased_validation_required',taskId:input.taskId,originalCandidateId:candidate.artifactId,activeCandidateId:applied.candidateId,localApplied:true,rebased:true,next:{tool:'work_validate',parameters:{finalValidation:true}},guidance:'The old shadow was merged without overlapping text conflicts onto the current LOCAL repository. A NEW exact candidate was staged and applied locally. Re-run FINAL validation for that NEW candidate; old candidate proofs cannot be reused. No commit/push occurred.'},input);
+      }
+      localAppliedNow=true;
     }
     const localApplied=localAppliedNow||Boolean(before?.localApplied);
     const published=(await listArtifacts(input.workspace,'SHADOW_PUBLICATION',input.taskId)).find(a=>a.payload.candidateId===candidate.artifactId);
