@@ -298,7 +298,9 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       if(ownershipRepair)return bounded({...ownershipRepair,message:message.slice(0,1200)},input);
       if(/VALID\s+VALID-[A-Za-z0-9_-]+\s+stops this scope/i.test(message)){
         const validation=await latestCurrentPackForTask(input.workspace,'VALID',task!);
-        const transition=facadeValidationStopTransition(validation);
+        const candidate=(await listArtifacts(input.workspace,'SHADOW_PATCH',input.taskId)).filter(a=>a.metadata.requirementVersion===(task!.requirementVersion||1)).at(-1);
+        const publicationProofReady=Boolean(candidate&&(await listArtifacts(input.workspace,'SHADOW_VALIDATION',input.taskId)).some(a=>a.payload.candidateId===candidate.artifactId&&a.payload.status==='pass'&&a.metadata.requirementVersion===(task!.requirementVersion||1)));
+        const transition=facadeValidationStopTransition(validation,{publicationProofReady});
         if(transition)return bounded({...transition,message:message.slice(0,1200)},input);
       }
       if(!latest&&/recommends 'stop'|PLAN .* says stop|no implementation .*justified/i.test(message)){
@@ -312,7 +314,9 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
   });
   register('work_wait',{description:'Wait locally for the objective worker; no model, new lane or boundary. If persisted state is stale after restart, return a structured work_implement recovery route instead of polling forever.',inputSchema:z.object({...read,timeoutSeconds:z.number().int().min(1).max(300).default(60).catch('__WORK_ARGUMENT_INVALID_timeoutSeconds__' as any)})},async(input,extra)=>{
     const task=await loadTask(input.workspace,input.taskId);if(!task)return text({blocked:true,reason:'work_context_invalid',tool:'work_wait',invalid:['taskId'],next:{tool:'work_begin'},guidance:'Task not found in this workspace. Reacquire the current workContext with work_begin; do not guess another taskId.'});
-    const sessionId=task.workerSessions?.at(-1);
+    const workers=(await listWorkers(input.workspace)).filter(w=>w.taskId===task.id);
+    const selected=selectFacadeWorkerSession(workers);
+    const sessionId=selected?.sessionId??null;
     if(!sessionId)return text({taskId:task.id,status:task.status,worker:null});
     const status=unpack(await dispatch('worker_status',{workspace:input.workspace,taskId:task.id,sessionId},extra));
     if(status?.staleRunning===true)return bounded({...status,recoveryRequired:true,next:{tool:'work_implement',taskId:task.id},guidance:'The persisted worker belongs to an older MCP instance. Do not wait or call internal continue_worker; call work_implement with the focused continuation instruction and it will reconcile/recover the same lane.'},input);
@@ -326,7 +330,18 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const freshDirectDecision=evidence?.recommendedAction==='user_decision'?selectFacadeFreshRoutingDecision((sprint?.pendingDecisions??[]).filter(d=>decisionIsCurrent(d,task!))):null;
     const parameters={...input.parameters,...(!explicitRoutingDecisionId&&freshDirectDecision?{resolvedRoutingDecisionId:freshDirectDecision.id}:{})};
     try{
-      return bounded(await invoke(input.mode==='physical'?'physical_validate':'spawn_validator',input,extra,{...parameters,instruction:input.instruction,objectiveKey:task!.objectiveKey}),input);
+      const result=await invoke(input.mode==='physical'?'physical_validate':'spawn_validator',input,extra,{...parameters,instruction:input.instruction,objectiveKey:task!.objectiveKey});
+      if(input.mode==='source'){
+        const candidate=(await listArtifacts(input.workspace,'SHADOW_PATCH',input.taskId)).filter(a=>a.metadata.requirementVersion===(task!.requirementVersion||1)).at(-1);
+        const proof=candidate?(await listArtifacts(input.workspace,'SHADOW_VALIDATION',input.taskId)).filter(a=>a.payload.candidateId===candidate.artifactId&&a.payload.status==='pass'&&a.metadata.requirementVersion===(task!.requirementVersion||1)).at(-1):null;
+        const rejected=candidate?(await listArtifacts(input.workspace,'SHADOW_VALIDATION_REJECTED',input.taskId)).filter(a=>a.payload.candidateId===candidate.artifactId&&a.metadata.requirementVersion===(task!.requirementVersion||1)).at(-1):null;
+        const validation=await latestCurrentPackForTask(input.workspace,'VALID',task!);
+        if(parameters.finalValidation===true&&validation?.finalCoverage&&!proof){
+          return bounded({blocked:true,reason:'candidate_proof_required',taskId:input.taskId,validationPackId:validation.id,candidateId:candidate?.artifactId??null,candidateProofReady:false,rejectedProofArtifactId:rejected?.artifactId??null,rejectedProofError:rejected?.payload?.error??null,result,next:{tool:'work_validate',instruction:'Re-run FINAL validation on the exact current staged candidate and satisfy the mandatory candidate checks reported by rejectedProofError. Do not attempt work_publish until candidateProofReady=true.',parameters:{...parameters,finalValidation:true}},guidance:'Durable FINAL coverage was produced, but exact candidate certification failed or is missing. Changes remain only in the shadow workspace; the real repository has NOT been modified.'},input);
+        }
+        return bounded({...result,candidateId:candidate?.artifactId??null,candidateProofReady:Boolean(proof),shadowValidationId:proof?.artifactId??null},input);
+      }
+      return bounded(result,input);
     }catch(error){
       const message=String((error as any)?.message??error);
       const ownershipRepair=facadeWorkerOutputRepair('work_validate',message,parameters);
@@ -357,7 +372,10 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       }
     }
     const proof=(await listArtifacts(input.workspace,'SHADOW_VALIDATION',input.taskId)).filter(a=>a.payload.candidateId===candidate.artifactId&&a.payload.status==='pass'&&a.metadata.requirementVersion===(task!.requirementVersion||1)).at(-1);
-    if(!proof)throw new Error('WORK_VALIDATION_REQUIRED: validate the current candidate first');
+    if(!proof){
+      const rejected=(await listArtifacts(input.workspace,'SHADOW_VALIDATION_REJECTED',input.taskId)).filter(a=>a.payload.candidateId===candidate.artifactId&&a.metadata.requirementVersion===(task!.requirementVersion||1)).at(-1);
+      return bounded({blocked:true,reason:'candidate_proof_required',taskId:input.taskId,candidateId:candidate.artifactId,validationPackId:finalValidation?.id??null,candidateProofReady:false,rejectedProofArtifactId:rejected?.artifactId??null,rejectedProofError:rejected?.payload?.error??null,next:{tool:'work_validate',instruction:'Run FINAL validation against the exact current staged candidate and satisfy every mandatory candidate check. Do not retry work_publish until work_validate returns candidateProofReady=true.',parameters:{finalValidation:true}},guidance:'Publication is blocked because the exact current SHADOW_PATCH has no passing SHADOW_VALIDATION proof. The real repository is unchanged; do not claim the implementation is installed or complete.'},input);
+    }
     const shadow=await loadShadow(input.workspace,candidate.payload.sessionId);if(!shadow)throw new Error('Missing candidate shadow');
     const graph=await buildPatchGraph(input.workspace,input.taskId,{repo:shadow.root,baselineCommit:shadow.baselineCommit,shadowPatchId:candidate.artifactId,queryGraph:false});
     const publication=await invoke('shadow_publish',input,extra,{candidateId:candidate.artifactId,validationId:proof.artifactId,patchGraphId:graph.patchGraphId});
@@ -451,7 +469,8 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     if(!input.taskId)return text({blocked:true,reason:'work_context_required',tool:'work_status',missing:['taskId'],next:{tool:'work_begin'},guidance:'Task status requires taskId from work_begin.workContext. If you only need a global/trace artifact, call work_status with workspace+artifactId instead.'});
     const task=await loadTask(input.workspace,input.taskId);if(!task)return text({blocked:true,reason:'work_context_invalid',tool:'work_status',invalid:['taskId'],next:{tool:'work_begin'},guidance:'Task not found in this workspace. Reacquire the current workContext with work_begin; do not guess another taskId.'});
     const pendingDecisions=(await loadSprint(input.workspace))?.pendingDecisions?.filter(d=>d.taskId===task.id&&d.status!=='resolved')??[];
-    const worker=unpack(await dispatch('worker_status',{workspace:input.workspace,taskId:task.id},extra));
+    const selected=selectFacadeWorkerSession((await listWorkers(input.workspace)).filter(w=>w.taskId===task.id));
+    const worker=selected?unpack(await dispatch('worker_status',{workspace:input.workspace,taskId:task.id,sessionId:selected.sessionId},extra)):{found:false};
     const next=worker?.staleRunning===true
       ? {tool:'work_implement',reason:'recover_stale_lane'}
       : worker?.worker?.status==='running'
