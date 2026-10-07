@@ -44,14 +44,12 @@ export function requiresRebasedImplementationLane(candidate:any,latest:any){
   return Boolean(latest&&candidate?.sessionId?.startsWith('rebase-')&&candidate.sessionId!==latest.sessionId);
 }
 export function selectFacadeWorkerSession(workers:any[]){
-  const scoped=[...(workers??[])].sort((a,b)=>String(a.updatedAt??a.createdAt??'').localeCompare(String(b.updatedAt??b.createdAt??'')));
-  const latest=(items:any[])=>items.at(-1)??null;
-  return latest(scoped.filter(w=>w.role==='implementation'&&w.status==='running'))
-    ?? latest(scoped.filter(w=>w.role==='reviewer'&&w.status==='running'))
-    ?? latest(scoped.filter(w=>w.status==='running'))
-    ?? latest(scoped.filter(w=>w.role==='implementation'))
-    ?? latest(scoped.filter(w=>w.role==='reviewer'))
-    ?? latest(scoped);
+  // Work on the MOST RECENT turn, not on an arbitrarily old "running"
+  // implementation. Persisted running status is not proof that the process
+  // still owns an active SDK turn. worker_status verifies activeInProcess.
+  const scoped=[...(workers??[])].sort((a,b)=>String(a.createdAt??a.updatedAt??'').localeCompare(String(b.createdAt??b.updatedAt??''))||
+    String(a.updatedAt??'').localeCompare(String(b.updatedAt??'')));
+  return scoped.at(-1)??null;
 }
 
 export function facadeAuthorizedRollover(result:any,latest:any,instruction:string){
@@ -103,6 +101,8 @@ export function compactFacadeWorkerStatus(value:any){
   const w=value?.worker;
   return {found:typeof value?.found==='boolean'?value.found:Boolean(w),
     staleRunning:Boolean(value?.staleRunning),
+    activeInProcess:Boolean(value?.activeInProcess),
+    orphanedRunning:Boolean(value?.orphanedRunning),
     ...(w?{worker:{sessionId:w.sessionId??null,role:w.role??null,profile:w.profile??null,status:w.status??null,lastRunId:w.lastRunId??null,updatedAt:w.updatedAt??null}}:{}),
     ...(value?.recovery?{recovery:value.recovery}:{}),
   };
@@ -459,15 +459,26 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       throw error;
     }
   });
-  register('work_wait',{description:'Wait locally for the objective worker; no model, new lane or boundary. If persisted state is stale after restart, return a structured work_implement recovery route instead of polling forever.',inputSchema:z.object({...read,timeoutSeconds:z.number().int().min(1).max(300).default(60).catch('__WORK_ARGUMENT_INVALID_timeoutSeconds__' as any)})},async(input,extra)=>{
+  register('work_wait',{description:'Bounded wait for the LATEST durable worker turn only. No model, new lane or boundary. Never poll orphaned running records; one bounded no-progress wait is persisted and identical future waits return immediately.',inputSchema:z.object({...read,timeoutSeconds:z.number().int().min(1).max(300).default(12).catch('__WORK_ARGUMENT_INVALID_timeoutSeconds__' as any)})},async(input,extra)=>{
     const task=await loadTask(input.workspace,input.taskId);if(!task)return text({blocked:true,reason:'work_context_invalid',tool:'work_wait',invalid:['taskId'],next:{tool:'work_begin'},guidance:'Task not found in this workspace. Reacquire the current workContext with work_begin; do not guess another taskId.'});
     const workers=(await listWorkers(input.workspace)).filter(w=>w.taskId===task.id);
     const selected=selectFacadeWorkerSession(workers);
     const sessionId=selected?.sessionId??null;
-    if(!sessionId)return text({taskId:task.id,status:task.status,worker:null});
+    if(!sessionId)return text({taskId:task.id,status:task.status,worker:null,completedWait:true});
     const status=unpack(await dispatch('worker_status',{workspace:input.workspace,taskId:task.id,sessionId},extra));
-    if(status?.staleRunning===true)return bounded({...status,recoveryRequired:true,next:{tool:'work_implement',taskId:task.id},guidance:'The persisted worker belongs to an older MCP instance. Do not wait or call internal continue_worker; call work_implement with the focused continuation instruction and it will reconcile/recover the same lane.'},input);
-    return bounded(unpack(await dispatch('wait_worker',{workspace:input.workspace,sessionId,timeoutSeconds:input.timeoutSeconds},extra)),input);
+    if(status?.staleRunning===true)return bounded({blocked:true,reason:'worker_stale_after_restart',sessionId,worker:compactFacadeWorkerStatus(status),recoveryRequired:true,next:{tool:'work_status'},guidance:'Worker belongs to an old MCP process. Do not poll or create a duplicate. Reconcile the existing lane using work_status before a focused continuation.'},input);
+    if(status?.worker?.status!=='running')return bounded({found:true,completedWait:true,waitedMs:0,sessionId,worker:compactFacadeWorkerStatus(status),next:{tool:'work_status'},guidance:'The latest worker has already left running state. No wait was needed; follow the candidate/status transition.'},input);
+    if(status?.activeInProcess!==true)return bounded({blocked:true,reason:'worker_orphaned_running',sessionId,worker:compactFacadeWorkerStatus(status),next:{tool:'work_status'},guidance:'Persisted worker says running but NO SDK turn is active in the current MCP process. Do not repeat work_wait; inspect the exact task/candidate and recover the correct lane.'},input);
+    const signature=[sessionId,selected?.lastRunId??'',selected?.updatedAt??''].join('|');
+    const prior=(await listArtifacts(input.workspace,'WORK_WAIT_NO_PROGRESS',task.id)).find(a=>a.payload.signature===signature);
+    if(prior)return bounded({blocked:true,reason:'worker_wait_no_progress',sessionId,waitAlreadyRecorded:true,artifactId:prior.artifactId,next:{tool:'work_status'},guidance:'A wait for this exact unchanged running session has ALREADY timed out. No new wait was made; do not call work_wait again until worker status or progress changes.'},input);
+    const result=unpack(await dispatch('wait_worker',{workspace:input.workspace,sessionId,timeoutSeconds:Math.min(12,input.timeoutSeconds)},extra));
+    if(result?.orphanedRunning)return bounded({blocked:true,reason:'worker_orphaned_running',sessionId,next:{tool:'work_status'},guidance:'Worker turn became orphaned while waiting; do not retry the same wait.'},input);
+    if(result?.timedOut===true){
+      const artifact=await saveArtifact(input.workspace,'WORK_WAIT_NO_PROGRESS',{taskId:task.id,sessionId,signature,workerUpdatedAt:selected?.updatedAt??null,lastRunId:selected?.lastRunId??null,waitedMs:result.waitedMs},{taskId:task.id,requirementVersion:task.requirementVersion||1});
+      return bounded({blocked:true,reason:'worker_wait_no_progress',sessionId,waitedMs:result.waitedMs,artifactId:artifact.artifactId,next:{tool:'work_status'},guidance:'The worker appears live but did not complete within a bounded wait. Do not poll indefinitely or spawn another lane. Inspect work_status; an identical work_wait is blocked until progress changes.'},input);
+    }
+    return bounded({...result,next:{tool:'work_status'}},input);
   });
   register('work_validate',{description:'Validate the current candidate through the bounded Validator. REQUIRED: copy workspace/client/requestId/taskId from work_begin.workContext unchanged. The facade hydrates objectiveKey and a unique fresh resolved Scout user_decision automatically. Set parameters.finalValidation=true for completion-grade validation. Repeated non-retriable infrastructure blockers are short-circuited server-side; set parameters.infrastructureChanged=true only after the local host/toolchain environment actually changed.',inputSchema:z.object({...work,instruction:argumentRequired('instruction'),mode:z.enum(['source','physical']).default('source').catch('__WORK_ARGUMENT_INVALID_mode__' as any),parameters:z.record(z.string(),z.unknown()).default({}).catch('__WORK_ARGUMENT_INVALID_parameters__' as any)})},async(input,extra)=>{
     const {task}=await facadeAuthority(input);
