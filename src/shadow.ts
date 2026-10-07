@@ -180,8 +180,9 @@ export async function rebaseShadowCandidate(workspace:string|undefined,candidate
       const desiredBytes=await readFile(path.join(original.root,file));
       let baseBytes:Buffer;
       try{
-        const result=await exec('git',['-C',original.root,'show',`${original.baselineCommit}:${file}`],{encoding:'buffer',maxBuffer:1024*1024});
+        const result=await exec('git',['-C',original.root,'show',`${p.baselineCommit}:${file}`],{encoding:'buffer',maxBuffer:1024*1024});
         baseBytes=Buffer.isBuffer(result.stdout)?result.stdout:Buffer.from(result.stdout);
+        if(createHash('sha256').update(baseBytes).digest('hex')!==before.hash){conflicts.push(file);continue;}
       }catch{conflicts.push(file);continue;}
       if([hostBytes,desiredBytes,baseBytes].some(b=>b.length>1024*1024||b.includes(0))){conflicts.push(file);continue;}
       const temp=await mkdtemp(path.join(os.tmpdir(),'orchestrator-three-way-'));
