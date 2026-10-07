@@ -239,7 +239,7 @@ export function makeValidatorExecTool(repo: string, capabilities: ValidatorCapab
             PYTHONDONTWRITEBYTECODE: "1",
           },
         });
-        const artifact = await saveArtifact(workspace, "VALIDATOR_OUTPUT", { program, args, stdout: sanitizeOutput(program, args, stdout), stderr: sanitizeOutput(program, args, stderr) }, { repo, taskId:current.taskId, requirementVersion:current.requirementVersion });
+        const artifact = await saveArtifact(workspace, "VALIDATOR_OUTPUT", { program, args, cwd:runCwd, ok:!protectedResult || protectedResult.exitCode===0, exitCode:protectedResult?.exitCode??0, timedOut:protectedResult?.timedOut??false, outputIncomplete:protectedResult?.outputIncomplete??false, stdout: sanitizeOutput(program, args, stdout), stderr: sanitizeOutput(program, args, stderr) }, { repo, taskId:current.taskId, requirementVersion:current.requirementVersion });
         return {
           ok: !protectedResult || protectedResult.exitCode === 0,
           exitCode: protectedResult?.exitCode ?? 0,
