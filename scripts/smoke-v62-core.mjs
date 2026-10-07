@@ -24,7 +24,7 @@ test('Obsolete FINAL STOP blocks generic implementation but not an exact authent
  await saveValidationPack(workspace,{taskId:task.id,sessionId:'validator-policy-fixture',model:'fixture',profile:'validator',content:'FINAL validation stop',recommendedAction:'stop',finalCoverage:{requirementVersion:1,criteria:[{index:0,criterion:'syntax',status:'pass',evidence:'fixture'}]}});
  await assert.rejects(enforceImplementationGovernor(workspace,task),/VALID .* stops this scope/);
  await enforceImplementationGovernor(workspace,task,null,null,true);
-});
+}));
 test('Git snapshot: detached hardlinks, dirty/untracked, tracked ignored, deletion, repository .config',()=>fixture(async dir=>{
  const root=path.join(dir,'repo'),dest=path.join(dir,'copy');await init(root);
  await put(root,'.gitignore','ignored/\n');await put(root,'main.txt','baseline');await put(root,'delete.txt');await put(root,'ignored/keep.txt');git(root,'add','-f','ignored/keep.txt');await put(root,'.config/app.json','{}');await commit(root);
