@@ -92,6 +92,13 @@ export function facadeValidationStopTransition(validation:any,options:{publicati
   return {blocked:true,reason:'validation_stop_requires_final_check',validationPackId:validation.id,next:{tool:'work_validate',instruction:'Run FINAL validation on the current candidate with complete durable acceptance/requirement coverage.',parameters:{finalValidation:true}},guidance:'Validator says no further implementation is justified, but completion-grade coverage is not yet present. Run FINAL validation; do not start another implementation/Scout lane.'};
 }
 
+export function facadeFinalCoverageReady(validation:any,candidate:any,version:number){
+  if(!validation||!candidate||validation.recommendedAction!=='stop'||validation.finalCoverage?.requirementVersion!==version)return false;
+  const criteria=validation.finalCoverage.criteria;
+  if(!Array.isArray(criteria)||!criteria.length||criteria.some((c:any)=>!['pass','deferred'].includes(c.status)))return false;
+  const validationTime=Date.parse(String(validation.createdAt??'')),candidateTime=Date.parse(String(candidate.createdAt??''));
+  return Number.isFinite(validationTime)&&Number.isFinite(candidateTime)&&validationTime>=candidateTime;
+}
 export function parseShadowConflictFiles(message:string):string[]{
   const found=String(message).match(/SHADOW_(?:REBASE_)?CONFLICT_FILES:[^\n]*?(\[[^\]\n]*\])/);
   if(!found)return [];
@@ -115,7 +122,7 @@ async function facadeCandidateState(workspace:string|undefined,task:any){
   const materializationBlocked=(await listArtifacts(workspace,'SHADOW_MATERIALIZATION_BLOCKED',task.id)).filter(a=>a.payload.candidateId===candidate.artifactId&&a.metadata.requirementVersion===version).at(-1)??null;
   const publication=(await listArtifacts(workspace,'SHADOW_PUBLICATION',task.id)).filter(a=>a.payload.candidateId===candidate.artifactId&&a.metadata.requirementVersion===version).at(-1)??null;
   const validation=await latestCurrentPackForTask(workspace,'VALID',task);
-  const finalCoverageReady=Boolean(validation?.recommendedAction==='stop'&&validation?.finalCoverage?.requirementVersion===version&&Array.isArray(validation?.finalCoverage?.criteria)&&validation.finalCoverage.criteria.length>0&&validation.finalCoverage.criteria.every((c:any)=>['pass','deferred'].includes(c.status)));
+  const finalCoverageReady=facadeFinalCoverageReady(validation,candidate,version);
   return {
     candidateId:candidate.artifactId,
     sessionId:candidate.payload.sessionId??candidate.metadata.sessionId??null,
@@ -504,7 +511,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const localApplied=localAppliedNow||Boolean(before?.localApplied);
     const published=(await listArtifacts(input.workspace,'SHADOW_PUBLICATION',input.taskId)).find(a=>a.payload.candidateId===candidate.artifactId);
     const finalValidation=await latestCurrentPackForTask(input.workspace,'VALID',task!);
-    const finalValidationReady=Boolean(finalValidation&&finalValidation.recommendedAction==='stop'&&finalValidation.finalCoverage&&finalValidation.requirementVersion===(task!.requirementVersion||1));
+    const finalValidationReady=facadeFinalCoverageReady(finalValidation,candidate,task!.requirementVersion||1);
     if(!published&&!finalValidationReady){
       return bounded({blocked:true,reason:'final_validation_required',taskId:input.taskId,localApplied,next:{tool:'work_validate',instruction:'Run FINAL validation for the current candidate with complete acceptance/requirement coverage before publication.',parameters:{finalValidation:true}},guidance:'The implementation may already be visible in the LOCAL working tree, but work_publish requires current FINAL coverage before marking it validated/finalized. No commit or push is implied. Do not claim the task validated/complete yet.'},input);
     }
