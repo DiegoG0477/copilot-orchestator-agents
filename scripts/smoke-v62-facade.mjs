@@ -5,7 +5,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { listRuns, listTasks, loadTask, saveEvidencePack, saveValidationPack, listWorkers, requestDecision, resolveDecision } from '../dist/state.js';
-import { SUPERVISOR_TOOLS, SUPERVISOR_ARTIFACT_PAGE_DEFAULT, SUPERVISOR_ARTIFACT_PAGE_MAX, facadeAuthority, facadeAuthorizedRollover, facadeValidationStopTransition, facadeWorkerOutputRepair, implementationHandoffState, selectFacadeFreshRoutingDecision, selectFacadeImplementationProfile, selectFacadeWorkerSession } from '../dist/supervisor-facade.js';
+import { SUPERVISOR_TOOLS, SUPERVISOR_ARTIFACT_PAGE_DEFAULT, SUPERVISOR_ARTIFACT_PAGE_MAX, facadeAuthority, facadeAuthorizedRollover, facadeValidationStopTransition, facadeWorkerOutputRepair, parseShadowConflictFiles, facadeFinalCoverageReady, requiresRebasedImplementationLane, implementationHandoffState, selectFacadeFreshRoutingDecision, selectFacadeImplementationProfile, selectFacadeWorkerSession } from '../dist/supervisor-facade.js';
 import { parseScoutImplementationProfile } from '../dist/scout.js';
 import { cheapGovernorValidationRequired, facadeValidationRecheckEligibility } from '../dist/intelligence.js';
 import { buildSessionTrace } from '../dist/trace.js';
@@ -67,6 +67,28 @@ test('Facade wait/status prefer the active implementation lane over a newer Vali
  assert.equal(selectFacadeWorkerSession(workers)?.sessionId,'impl-running');
  assert.equal(selectFacadeWorkerSession([{...workers[0],status:'completed'},workers[1]])?.sessionId,'impl-running');
  assert.equal(selectFacadeWorkerSession([{sessionId:'validator-running',role:'validator',status:'running',updatedAt:'2026-10-06T00:00:04Z'}])?.sessionId,'validator-running');
+});
+
+test('FINAL validation coverage must refer to current candidate, never stale pre-rebase proof',()=>{
+ const candidate={createdAt:'2026-10-07T21:15:00.000Z'};
+ const validation={createdAt:'2026-10-07T21:14:00.000Z',recommendedAction:'stop',finalCoverage:{requirementVersion:1,criteria:[{status:'pass'}]}};
+ assert.equal(facadeFinalCoverageReady(validation,candidate,1),false);
+ assert.equal(facadeFinalCoverageReady({...validation,createdAt:'2026-10-07T21:16:00.000Z'},candidate,1),true);
+ assert.equal(facadeFinalCoverageReady({...validation,createdAt:'2026-10-07T21:16:00.000Z'},candidate,2),false);
+});
+
+test('Fresh worker lane is required for follow-up fixes on a deterministically rebased candidate',()=>{
+ assert.equal(requiresRebasedImplementationLane({sessionId:'rebase-corrected'}, {sessionId:'worker-old'}),true);
+ assert.equal(requiresRebasedImplementationLane({sessionId:'rebase-corrected'}, {sessionId:'rebase-corrected'}),false);
+ assert.equal(requiresRebasedImplementationLane({sessionId:'worker-normal'}, {sessionId:'worker-old'}),false);
+ assert.equal(requiresRebasedImplementationLane(null, {sessionId:'worker-old'}),false);
+});
+
+test('Facade materialization conflicts report precise files, never policy retry guessing',()=>{
+ assert.deepEqual(parseShadowConflictFiles('SHADOW_CONFLICT_FILES: local target files diverged: ["src/supervisor-facade.ts","install.sh"]'),['src/supervisor-facade.ts','install.sh']);
+ assert.deepEqual(parseShadowConflictFiles('SHADOW_REBASE_CONFLICT_FILES: overlapping paths: ["src/supervisor-facade.ts"]'),['src/supervisor-facade.ts']);
+ assert.deepEqual(parseShadowConflictFiles('SHADOW_CONFLICT: legacy error with no exact file list'),[]);
+ assert.deepEqual(parseShadowConflictFiles('SHADOW_CONFLICT_FILES: [invalid]'),[]);
 });
 
 test('Facade auto-hydrates exactly one fresh resolved material decision',()=>{

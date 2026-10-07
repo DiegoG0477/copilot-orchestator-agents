@@ -1,10 +1,11 @@
 import path from 'node:path';
+import os from 'node:os';
 import { copySnapshot } from './snapshot-copy.js';
 import { requiredChecks, assertRequiredReceipts, type RequiredCheck } from './validation-profile.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { cp, mkdir, readFile, writeFile, readdir, lstat, realpath, rename, rm, readlink, symlink } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, writeFile, readdir, lstat, realpath, rename, rm, readlink, symlink } from 'node:fs/promises';
 import { statePaths, loadTask } from './state.js';
 import { captureWorktree, blobDelta, type BlobSnapshot } from './progress.js';
 import { assertWriteAllowed, resolveCapabilities, type CapabilitySource } from './capabilities.js';
@@ -88,35 +89,121 @@ export async function certifyShadow(workspace:string|undefined,s:Shadow,candidat
   assertRequiredReceipts(mandatoryChecks,receipts,s.root,fingerprint,s.taskId,s.sessionId,s.requirementVersion,candidateId);
   return saveArtifact(workspace,'SHADOW_VALIDATION',{candidateId,fingerprint,evidence,mandatoryChecks,validationRoot:s.root,status:'pass'},{taskId:s.taskId,sessionId:s.sessionId,requirementVersion:s.requirementVersion});
 }
+/** Verify the exact source files touched by this candidate, not every unrelated
+ * file in the repository. A newer master/other task may legitimately change
+ * files outside the candidate's write set. Those files must never be replaced.
+ * A prior local materialization may also need to be reverted by a newer patch.
+ */
+function affectedPaths(p:any,previous:any=null):string[]{
+  return [...new Set([...(p.changedFiles??[]),...(previous?.changedFiles??[])])].sort();
+}
+function expectedForFile(p:any,previous:any,file:string){
+  if(previous?.changedFiles?.includes(file))return previous.current?.[file];
+  return (p.hostBaseline??p.baseline)?.[file];
+}
+function sameFile(a:any,b:any){return JSON.stringify(a??null)===JSON.stringify(b??null);}
+function pendingFileConflicts(host:BlobSnapshot,p:any,files:string[],previous:any=null){
+  return files.filter(file=>!sameFile(host[file],p.current?.[file])&&!sameFile(host[file],expectedForFile(p,previous,file)));
+}
+function assertNoFileConflicts(host:BlobSnapshot,p:any,files:string[],previous:any=null){
+  const conflicts=pendingFileConflicts(host,p,files,previous);
+  if(conflicts.length)throw new Error('SHADOW_CONFLICT_FILES: local target files diverged from the exact staged baseline: '+JSON.stringify(conflicts));
+}
 export async function materializeShadow(workspace:string|undefined,candidateId:string,source:CapabilitySource){
   const candidate=await loadArtifact(workspace,candidateId),p=candidate.payload;
   if(candidate.kind!=='SHADOW_PATCH')throw new Error('SHADOW_MATERIALIZATION_DENIED: exact candidate required');
   const caps=await resolveCapabilities(source),task=await loadTask(workspace,caps.taskId!);
   if(!task||(task.requirementVersion||1)!==caps.requirementVersion||candidate.metadata.taskId!==caps.taskId||candidate.metadata.requirementVersion!==caps.requirementVersion)throw new Error('SHADOW_AUTHORITY_STALE');
   const sh=await loadShadow(workspace,p.sessionId);if(!sh||!['implementation','writer'].includes(sh.role)||sh.root!==p.root||task.repo!==sh.repo)throw new Error('SHADOW_MATERIALIZATION_DENIED');
-  const prior=(await listArtifacts(workspace,'SHADOW_MATERIALIZATION',sh.taskId)).filter(a=>a.metadata.sessionId===sh.sessionId&&a.metadata.requirementVersion===sh.requirementVersion).at(-1);
-  if(prior?.payload.candidateId===candidateId)return {ok:true,reused:true,candidateId,artifactId:prior.artifactId};
+  const prior=(await listArtifacts(workspace,'SHADOW_MATERIALIZATION',sh.taskId)).filter(a=>a.metadata.requirementVersion===sh.requirementVersion).at(-1);
   return serialized('source:'+sh.repo,()=>serialized('source:'+sh.root,async()=>{
+    if(prior?.payload.candidateId===candidateId){
+      const host=await captureWorktree(sh.repo,{allowHardlinks:true});
+      const wrong=(prior.payload.changedFiles??p.changedFiles??[]).filter((file:string)=>!sameFile(host[file],p.current[file]));
+      if(wrong.length)throw new Error('SHADOW_CONFLICT_FILES: previously materialized files changed after receipt: '+JSON.stringify(wrong));
+      return {ok:true,reused:true,candidateId,artifactId:prior.artifactId};
+    }
     const fresh=await resolveCapabilities(source);if(fresh.requirementVersion!==sh.requirementVersion)throw new Error('SHADOW_AUTHORITY_STALE');
     if(await shadowFingerprint(sh.root)!==p.fingerprint)throw new Error('SHADOW_CONFLICT: candidate changed after staging');
     const host=Object.fromEntries(Object.entries(await captureWorktree(sh.repo,{allowHardlinks:true})).filter(([f])=>!secretPath(f)));
-    let expected=p.hostBaseline??p.baseline;
-    if(prior){const previous=await loadArtifact(workspace,prior.payload.candidateId);if(previous.kind==='SHADOW_PATCH')expected=previous.payload.current;}
-    if(identity(host)!==identity(expected))throw new Error('SHADOW_CONFLICT: local working tree changed outside the orchestrator; preserve both trees and rebase');
-    const changes:string[]=p.changedFiles;
-    for(const file of changes){if(p.current[file]?.type&&p.current[file].type!=='file'||p.baseline[file]?.type&&p.baseline[file].type!=='file')throw new Error('SHADOW_MATERIALIZATION_DENIED: only regular source files');assertWriteAllowed(sh.repo,file,fresh,!p.baseline[file]?'create':!p.current[file]?'delete':'replace',true);}
+    const previousArtifact=prior?await loadArtifact(workspace,prior.payload.candidateId):null;
+    const previous=previousArtifact?.kind==='SHADOW_PATCH'&&previousArtifact.payload.realRepo===sh.repo?previousArtifact.payload:null;
+    const changes=affectedPaths(p,previous);
+    assertNoFileConflicts(host,p,changes,previous);
+    for(const file of changes){if(p.current[file]?.type&&p.current[file].type!=='file'||p.baseline[file]?.type&&p.baseline[file].type!=='file'||host[file]?.type&&host[file].type!=='file')throw new Error('SHADOW_MATERIALIZATION_DENIED: only regular source files');assertWriteAllowed(sh.repo,file,fresh,!host[file]?'create':!p.current[file]?'delete':'replace',true);}
     const backups=new Map<string,Buffer|null>(),staged=new Map<string,string>(),applied:string[]=[];
     try{
       for(const file of changes){const dest=path.join(sh.repo,file);backups.set(file,host[file]?await readFile(dest):null);if(p.current[file]){await mkdir(path.dirname(dest),{recursive:true});const tmp=dest+'.shadow-local-'+randomUUID();await writeFile(tmp,await readFile(path.join(sh.root,file)),{mode:p.current[file].mode&0o777});staged.set(file,tmp);}}
       const temporaries=new Set([...staged.values()].map(file=>path.relative(sh.repo,file)));
       const live=Object.fromEntries(Object.entries(await captureWorktree(sh.repo,{allowHardlinks:true})).filter(([file])=>!secretPath(file)&&!temporaries.has(file)));
-      if(identity(live)!==identity(expected))throw new Error('SHADOW_CONFLICT: local working tree changed while staging; no source files were replaced');
-      for(const file of changes){const dest=path.join(sh.repo,file);if(staged.has(file)){await rename(staged.get(file)!,dest);staged.delete(file);}else await rm(dest,{force:true});applied.push(file);}
-    }catch(error){for(const file of applied.reverse()){const bytes=backups.get(file),dest=path.join(sh.repo,file);if(bytes){const tmp=dest+'.shadow-rollback-'+randomUUID();await writeFile(tmp,bytes,{mode:expected[file]?.mode&0o777||0o644,flag:'wx'});await rename(tmp,dest);}else await rm(dest,{force:true});}throw error;}finally{for(const tmp of staged.values())await rm(tmp,{force:true});}
-    return saveArtifact(workspace,'SHADOW_MATERIALIZATION',{candidateId,changedFiles:changes,localWorkingTree:true,validated:false},{taskId:sh.taskId,sessionId:sh.sessionId,requirementVersion:sh.requirementVersion});
+      assertNoFileConflicts(live,p,changes,previous);
+      for(const file of changes){if(sameFile(live[file],p.current[file]))continue;const dest=path.join(sh.repo,file);if(staged.has(file)){await rename(staged.get(file)!,dest);staged.delete(file);}else await rm(dest,{force:true});applied.push(file);}
+    }catch(error){for(const file of applied.reverse()){const bytes=backups.get(file),dest=path.join(sh.repo,file);if(bytes){const tmp=dest+'.shadow-rollback-'+randomUUID();await writeFile(tmp,bytes,{mode:host[file]?.mode&0o777||0o644,flag:'wx'});await rename(tmp,dest);}else await rm(dest,{force:true});}throw error;}finally{for(const tmp of staged.values())await rm(tmp,{force:true});}
+    return saveArtifact(workspace,'SHADOW_MATERIALIZATION',{candidateId,changedFiles:changes,localWorkingTree:true,validated:false,previousCandidateId:prior?.payload.candidateId??null},{taskId:sh.taskId,sessionId:sh.sessionId,requirementVersion:sh.requirementVersion});
   }));
 }
 
+/**
+ * Deterministic three-way rebase of an old candidate onto the CURRENT local
+ * host state. Nothing is written to the host until the new candidate has
+ * cleanly merged, been staged and passes the usual affected-file CAS.
+ * The original candidate/shadow remain intact for audit and recovery.
+ */
+export async function rebaseShadowCandidate(workspace:string|undefined,candidateId:string,source:CapabilitySource){
+  const candidate=await loadArtifact(workspace,candidateId),p=candidate.payload;
+  if(candidate.kind!=='SHADOW_PATCH')throw new Error('SHADOW_REBASE_DENIED: exact candidate required');
+  const caps=await resolveCapabilities(source),task=await loadTask(workspace,caps.taskId!);
+  if(!task||candidate.metadata.taskId!==task.id||candidate.metadata.requirementVersion!==(task.requirementVersion||1))throw new Error('SHADOW_AUTHORITY_STALE');
+  const original=await loadShadow(workspace,p.sessionId);
+  if(!original||original.root!==p.root||original.repo!==task.repo||!['implementation','writer'].includes(original.role))throw new Error('SHADOW_REBASE_DENIED');
+  if(await shadowFingerprint(original.root)!==p.fingerprint)throw new Error('SHADOW_REBASE_DENIED: original candidate changed after staging');
+  const files:string[]=p.changedFiles??[];
+  if(files.length>100)throw new Error('SHADOW_REBASE_DENIED: more than 100 changed files requires an explicit review');
+  const fresh=await resolveCapabilities(source);
+  for(const file of files){
+    if(secretPath(file)||path.isAbsolute(file)||file.split('/').includes('..')||metadata.test(file))throw new Error('SHADOW_REBASE_DENIED: unsafe path');
+    assertWriteAllowed(original.repo,file,fresh,!p.baseline[file]?'create':!p.current[file]?'delete':'replace',true);
+  }
+  const rebased=await ensureShadow(workspace,original.repo,task.id,'rebase-'+randomUUID(),'implementation',task.requirementVersion||1);
+  const conflicts:string[]=[];
+  for(const file of files){
+    const now=rebased.baseline[file],before=(p.hostBaseline??p.baseline)[file],desired=p.current[file];
+    if(sameFile(now,desired))continue;
+    let output:Buffer|null=null;
+    if(sameFile(now,before)){
+      output=desired?await readFile(path.join(original.root,file)):null;
+    }else if(before?.type==='file'&&now?.type==='file'&&desired?.type==='file'&&
+      before.mode===desired.mode&&now.mode===desired.mode){
+      // Restrict text merges to bounded regular files. Binary data and mode
+      // conflicts must not pass through an automatic merge.
+      const hostBytes=await readFile(path.join(original.repo,file));
+      const desiredBytes=await readFile(path.join(original.root,file));
+      let baseBytes:Buffer;
+      try{
+        const result=await exec('git',['-C',original.root,'show',`${p.baselineCommit}:${file}`],{encoding:'buffer',maxBuffer:1024*1024});
+        baseBytes=Buffer.isBuffer(result.stdout)?result.stdout:Buffer.from(result.stdout);
+        if(createHash('sha256').update(baseBytes).digest('hex')!==before.hash){conflicts.push(file);continue;}
+      }catch{conflicts.push(file);continue;}
+      if([hostBytes,desiredBytes,baseBytes].some(b=>b.length>1024*1024||b.includes(0))){conflicts.push(file);continue;}
+      const temp=await mkdtemp(path.join(os.tmpdir(),'orchestrator-three-way-'));
+      try{
+        const ours=path.join(temp,'ours'),base=path.join(temp,'base'),theirs=path.join(temp,'theirs');
+        await Promise.all([writeFile(ours,hostBytes,{mode:0o600}),writeFile(base,baseBytes,{mode:0o600}),writeFile(theirs,desiredBytes,{mode:0o600})]);
+        try{const merged=await exec('git',['merge-file','-p',ours,base,theirs],{encoding:'buffer',maxBuffer:2*1024*1024});
+          output=Buffer.isBuffer(merged.stdout)?merged.stdout:Buffer.from(merged.stdout);
+        }catch{conflicts.push(file);continue;}
+      }finally{await rm(temp,{recursive:true,force:true});}
+    }else{conflicts.push(file);continue;}
+    const dest=path.join(rebased.root,file);
+    if(output===null)await rm(dest,{force:true});
+    else{await mkdir(path.dirname(dest),{recursive:true});await writeFile(dest,output,{mode:desired?.mode&0o777||0o644});}
+  }
+  if(conflicts.length)throw new Error('SHADOW_REBASE_CONFLICT_FILES: overlapping or non-text changes require review: '+JSON.stringify(conflicts));
+  const after=await captureWorktree(original.repo,{allowHardlinks:true});
+  if(identity(after)!==identity(rebased.hostBaseline??rebased.baseline))throw new Error('SHADOW_REBASE_STALE: host changed while preparing the new shadow');
+  const staged=await stageShadow(workspace,rebased);
+  return {rebased:true,fromCandidateId:candidateId,candidateId:staged.artifactId,sessionId:rebased.sessionId,changedFiles:staged.changedFiles,originalPreserved:true};
+}
 export async function publishShadow(workspace:string|undefined,candidateId:string,validationId:string,patchGraphId:string,source:CapabilitySource){
   const candidate=await loadArtifact(workspace,candidateId),validation=await loadArtifact(workspace,validationId),graph=await loadArtifact(workspace,patchGraphId),p=candidate.payload;
   if(candidate.kind!=='SHADOW_PATCH'||validation.kind!=='SHADOW_VALIDATION'||validation.payload.candidateId!==candidateId||validation.payload.status!=='pass'||graph.kind!=='PATCH_GRAPH'||graph.metadata.shadowPatchId!==candidateId)throw new Error('SHADOW_POSTCONDITION_FAILED: exact candidate, Validator and PatchGraph required');
@@ -137,27 +224,31 @@ export async function publishShadow(workspace:string|undefined,candidateId:strin
       assertRequiredReceipts(checks,receipts,validator.root,p.fingerprint,s.taskId,validator.sessionId,s.requirementVersion,candidateId);
     }
     if(materialized){
-      // Materializing code early never skips the FINAL validation proof or required
-      // checks above. Recheck the exact staged fingerprint and the WHOLE host tree
-      // under the same serialized source lock before recording validated publication.
-      const hostCurrent=Object.fromEntries(Object.entries(await captureWorktree(s.repo,{allowHardlinks:true})).filter(([file])=>!secretPath(file)));
-      if(identity(hostCurrent)!==identity(p.current))throw new Error('SHADOW_CONFLICT: local materialized working tree diverged from the exact validated candidate');
+      // The validated candidate may coexist with unrelated newer commits or
+      // other user files. Only the exact paths installed by this candidate
+      // are subject to final CAS; validation fingerprint and mandatory
+      // receipts were independently verified above.
+      const hostCurrent=await captureWorktree(s.repo,{allowHardlinks:true});
+      const wrong=(materialized.payload.changedFiles??p.changedFiles??[]).filter((file:string)=>!sameFile(hostCurrent[file],p.current[file]));
+      if(wrong.length)throw new Error('SHADOW_CONFLICT_FILES: materialized candidate diverged before validated publication: '+JSON.stringify(wrong));
       s.published=true;s.publishedSnapshot=p.current;await persist(workspace,s);
       return saveArtifact(workspace,'SHADOW_PUBLICATION',{candidateId,validationId,patchGraphId,changedFiles:p.changedFiles,publication:'validated-existing-local-materialization',materializationId:materialized.artifactId},{taskId:s.taskId,sessionId:s.sessionId,requirementVersion:s.requirementVersion});
     }
     const host=await captureWorktree(s.repo,{allowHardlinks:true});
-    // CAS the complete visible baseline, including concurrent edits on other files.
-    const visible=Object.fromEntries(Object.entries(host).filter(([f])=>!secretPath(f)));
-    if(identity(visible)!==identity(p.hostBaseline??p.baseline))throw new Error('SHADOW_CONFLICT: real repository changed since baseline; preserve both trees and rebase');
+    // Legacy candidates without local materialization are still applied with
+    // affected-file CAS. Unrelated host changes do not block publication.
     const changes:string[]=p.changedFiles;
+    assertNoFileConflicts(host,p,changes);
     for(const file of changes){if(p.current[file]?.type&&p.current[file].type!=='file'||p.baseline[file]?.type&&p.baseline[file].type!=='file')throw new Error('SHADOW_PUBLICATION_DENIED: only regular source files');assertWriteAllowed(s.repo,file,fresh,!p.baseline[file]?'create':!p.current[file]?'delete':'replace',true);}
     if(fresh.debugAuthority){const {assertDebugEdit}=await import('./debug.js');await assertDebugEdit(workspace,{...task,repo:s.root});}
     // Stage every blob before touching the real tree; rollback cooperating publication failures.
     const backups=new Map<string,Buffer|null>(),staged=new Map<string,string>(),applied:string[]=[];
     try{
       for(const file of changes){const dest=path.join(s.repo,file);backups.set(file,p.baseline[file]?await readFile(dest):null);if(p.current[file]){await mkdir(path.dirname(dest),{recursive:true});const tmp=dest+'.shadow-'+randomUUID();await writeFile(tmp,await readFile(path.join(s.root,file)),{mode:p.current[file].mode&0o777});staged.set(file,tmp);}}
-      if(identity(Object.fromEntries(Object.entries(await captureWorktree(s.repo,{allowHardlinks:true})).filter(([f])=>!secretPath(f)&&![...staged.values()].some(t=>path.relative(s.repo,t)===f))))!==identity(p.hostBaseline??p.baseline))throw new Error('SHADOW_CONFLICT: host changed during preparation');
-      for(const file of changes){const dest=path.join(s.repo,file);if(staged.has(file)){await rename(staged.get(file)!,dest);staged.delete(file);}else await rm(dest);applied.push(file);}
+      const stagedPaths=new Set([...staged.values()].map(temp=>path.relative(s.repo,temp)));
+      const beforeApply=Object.fromEntries(Object.entries(await captureWorktree(s.repo,{allowHardlinks:true})).filter(([file])=>!secretPath(file)&&!stagedPaths.has(file)));
+      assertNoFileConflicts(beforeApply,p,changes);
+      for(const file of changes){if(sameFile(beforeApply[file],p.current[file]))continue;const dest=path.join(s.repo,file);if(staged.has(file)){await rename(staged.get(file)!,dest);staged.delete(file);}else await rm(dest);applied.push(file);}
     }catch(error){for(const file of applied.reverse()){const bytes=backups.get(file);const dest=path.join(s.repo,file);if(bytes){const tmp=dest+'.shadow-rollback-'+randomUUID();await writeFile(tmp,bytes,{mode:p.baseline[file].mode&0o777,flag:'wx'});await rename(tmp,dest);}else await rm(dest,{force:true});}throw error;}
     finally{for(const tmp of staged.values())await rm(tmp,{force:true});}
     s.published=true;s.publishedSnapshot=p.current;s.hostBaseline=Object.fromEntries(Object.entries(await captureWorktree(s.repo,{allowHardlinks:true})).filter(([f])=>!secretPath(f)));await persist(workspace,s);
