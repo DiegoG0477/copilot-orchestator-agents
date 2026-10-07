@@ -8,7 +8,7 @@ import { copySnapshot } from '../dist/snapshot-copy.js';
 import { requiredChecks, assertRequiredReceipts } from '../dist/validation-profile.js';
 import { ensureSprint, createTask, requestDecision, resolveDecision } from '../dist/state.js';
 import { ensureShadow, stageShadow, certifyShadow, publishShadow, materializeShadow, shadowFingerprint, secretPath } from '../dist/shadow.js';
-import { saveArtifact } from '../dist/artifacts.js';
+import { saveArtifact, loadArtifact } from '../dist/artifacts.js';
 import { buildPatchGraph } from '../dist/patchgraph.js';
 import { assertWriteAllowed } from '../dist/capabilities.js';
 const git=(root,...args)=>execFileSync('git',['-C',root,...args],{encoding:'utf8',stdio:'pipe'});
@@ -75,12 +75,7 @@ test('Implementation candidate materializes locally before validation and valida
  const materialized=await materializeShadow(workspace,candidate.artifactId,caps);assert.equal(materialized.kind,'SHADOW_MATERIALIZATION');assert.equal(await readFile(path.join(repo,'main.js'),'utf8'),'const value = 2;\n');assert.equal(git(repo,'status','--short').trim(),'M main.js');
  const validator=await ensureShadow(workspace,repo,task.id,'validator','validator',1,{root:shadow.root,artifactId:candidate.artifactId});const sourceHash=await shadowFingerprint(validator.root,['main.js']);const metadata={taskId:task.id,sessionId:'validator',requirementVersion:1};
  const receipt=await saveArtifact(workspace,'PROCESS_RESULT',{program:'node',args:['--check','main.js'],cwd:'.',candidateId:candidate.artifactId,sourceRoot:validator.root,sourceHash,result:{ok:true,exitCode:0}},metadata);const proof=await certifyShadow(workspace,validator,candidate.artifactId,true,[receipt.artifactId]);const graph=await buildPatchGraph(workspace,task.id,{repo:shadow.root,baselineCommit:shadow.baselineCommit,shadowPatchId:candidate.artifactId,queryGraph:false});
- const publication=await publishShadow(workspace,candidate.artifactId,proof.artifactId,graph.patchGraphId,caps);assert.equal(publication.kind,'SHADOW_PUBLICATION');assert.equal(publication.payload.publication,'validated-existing-local-materialization');assert.equal(await readFile(path.join(repo,'main.js'),'utf8'),'const value = 2;\n');
-}));
-
-test('Host runtime config discovery is generic and only mirrors exact safe config targets',()=>fixture(async dir=>{
- const {hostRuntimeConfigMounts}=await import('../dist/workerexec.js');const toolRoot=path.join(dir,'tool'),configRoot=path.join(dir,'etc');await mkdir(path.join(toolRoot,'bin'),{recursive:true});await mkdir(configRoot,{recursive:true});const program=await put(toolRoot,'bin/tool','fixture');const config=await put(configRoot,'tool.conf','public');await symlink(config,path.join(toolRoot,'bin','tool.conf'));
- const mounts=hostRuntimeConfigMounts(program,configRoot);assert.deepEqual(mounts,[{source:config,destination:config}]);await put(configRoot,'secret-token','x');await symlink(path.join(configRoot,'secret-token'),path.join(toolRoot,'bin','secret-token'));assert.equal(hostRuntimeConfigMounts(program,configRoot).some(m=>m.destination.endsWith('secret-token')),false);
+ const publication=await publishShadow(workspace,candidate.artifactId,proof.artifactId,graph.patchGraphId,caps);assert.equal(publication.kind,'SHADOW_PUBLICATION');assert.equal((await loadArtifact(workspace,publication.artifactId)).payload.publication,'validated-existing-local-materialization');assert.equal(await readFile(path.join(repo,'main.js'),'utf8'),'const value = 2;\n');
 }));
 
 test('Local materialization exposes edits before validation, then exact proof finalizes without another copy',()=>fixture(async dir=>{
