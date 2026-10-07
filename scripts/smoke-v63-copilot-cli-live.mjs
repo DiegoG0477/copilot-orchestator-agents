@@ -21,7 +21,7 @@ try{
   execFileSync('git',['-C',root,'commit','-qm','fixture']);
   const home=process.env.HOME||os.homedir();
   const mcpCommand=path.join(home,'.local','bin','copilot-workers-mcp');
-  const tools=['work_begin','work_investigate','work_implement','work_wait','work_validate','work_publish','work_decide','work_git','work_status','work_usage'];
+  const tools=['work_begin','work_investigate','work_implement','work_wait','work_validate','work_publish','work_decide','work_git','work_exec','work_status','work_usage'];
   const preflight=runCopilotPreflight({projectDir:root,expectedServer:{command:mcpCommand,tools},strictAuth:true});
   const mcp=spawnSync('copilot',['mcp','get','copilot-workers','--json'],{cwd:root,encoding:'utf8',timeout:30000,env:{...process.env,ORCHESTRATOR_SESSION_CWD:root}});
   assert.equal(mcp.status,0,mcp.stderr||mcp.stdout);
