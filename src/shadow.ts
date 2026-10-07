@@ -88,6 +88,32 @@ export async function certifyShadow(workspace:string|undefined,s:Shadow,candidat
   assertRequiredReceipts(mandatoryChecks,receipts,s.root,fingerprint,s.taskId,s.sessionId,s.requirementVersion,candidateId);
   return saveArtifact(workspace,'SHADOW_VALIDATION',{candidateId,fingerprint,evidence,mandatoryChecks,validationRoot:s.root,status:'pass'},{taskId:s.taskId,sessionId:s.sessionId,requirementVersion:s.requirementVersion});
 }
+export async function materializeShadow(workspace:string|undefined,candidateId:string,source:CapabilitySource){
+  const candidate=await loadArtifact(workspace,candidateId),p=candidate.payload;
+  if(candidate.kind!=='SHADOW_PATCH')throw new Error('SHADOW_MATERIALIZATION_DENIED: exact candidate required');
+  const caps=await resolveCapabilities(source),task=await loadTask(workspace,caps.taskId!);
+  if(!task||(task.requirementVersion||1)!==caps.requirementVersion||candidate.metadata.taskId!==caps.taskId||candidate.metadata.requirementVersion!==caps.requirementVersion)throw new Error('SHADOW_AUTHORITY_STALE');
+  const sh=await loadShadow(workspace,p.sessionId);if(!sh||!['implementation','writer'].includes(sh.role)||sh.root!==p.root||task.repo!==sh.repo)throw new Error('SHADOW_MATERIALIZATION_DENIED');
+  const prior=(await listArtifacts(workspace,'SHADOW_MATERIALIZATION',sh.taskId)).filter(a=>a.metadata.sessionId===sh.sessionId&&a.metadata.requirementVersion===sh.requirementVersion).at(-1);
+  if(prior?.payload.candidateId===candidateId)return {ok:true,reused:true,candidateId,artifactId:prior.artifactId};
+  return serialized('source:'+sh.repo,()=>serialized('source:'+sh.root,async()=>{
+    const fresh=await resolveCapabilities(source);if(fresh.requirementVersion!==sh.requirementVersion)throw new Error('SHADOW_AUTHORITY_STALE');
+    if(await shadowFingerprint(sh.root)!==p.fingerprint)throw new Error('SHADOW_CONFLICT: candidate changed after staging');
+    const host=Object.fromEntries(Object.entries(await captureWorktree(sh.repo,{allowHardlinks:true})).filter(([f])=>!secretPath(f)));
+    let expected=p.hostBaseline??p.baseline;
+    if(prior){const previous=await loadArtifact(workspace,prior.payload.candidateId);if(previous.kind==='SHADOW_PATCH')expected=previous.payload.current;}
+    if(identity(host)!==identity(expected))throw new Error('SHADOW_CONFLICT: local working tree changed outside the orchestrator; preserve both trees and rebase');
+    const changes:string[]=p.changedFiles;
+    for(const file of changes){if(p.current[file]?.type&&p.current[file].type!=='file'||p.baseline[file]?.type&&p.baseline[file].type!=='file')throw new Error('SHADOW_MATERIALIZATION_DENIED: only regular source files');assertWriteAllowed(sh.repo,file,fresh,!p.baseline[file]?'create':!p.current[file]?'delete':'replace',true);}
+    const backups=new Map<string,Buffer|null>(),staged=new Map<string,string>(),applied:string[]=[];
+    try{
+      for(const file of changes){const dest=path.join(sh.repo,file);backups.set(file,host[file]?await readFile(dest):null);if(p.current[file]){await mkdir(path.dirname(dest),{recursive:true});const tmp=dest+'.shadow-local-'+randomUUID();await writeFile(tmp,await readFile(path.join(sh.root,file)),{mode:p.current[file].mode&0o777});staged.set(file,tmp);}}
+      for(const file of changes){const dest=path.join(sh.repo,file);if(staged.has(file)){await rename(staged.get(file)!,dest);staged.delete(file);}else await rm(dest,{force:true});applied.push(file);}
+    }catch(error){for(const file of applied.reverse()){const bytes=backups.get(file),dest=path.join(sh.repo,file);if(bytes){const tmp=dest+'.shadow-rollback-'+randomUUID();await writeFile(tmp,bytes,{mode:expected[file]?.mode&0o777||0o644,flag:'wx'});await rename(tmp,dest);}else await rm(dest,{force:true});}throw error;}finally{for(const tmp of staged.values())await rm(tmp,{force:true});}
+    return saveArtifact(workspace,'SHADOW_MATERIALIZATION',{candidateId,changedFiles:changes,localWorkingTree:true,validated:false},{taskId:sh.taskId,sessionId:sh.sessionId,requirementVersion:sh.requirementVersion});
+  }));
+}
+
 export async function publishShadow(workspace:string|undefined,candidateId:string,validationId:string,patchGraphId:string,source:CapabilitySource){
   const candidate=await loadArtifact(workspace,candidateId),validation=await loadArtifact(workspace,validationId),graph=await loadArtifact(workspace,patchGraphId),p=candidate.payload;
   if(candidate.kind!=='SHADOW_PATCH'||validation.kind!=='SHADOW_VALIDATION'||validation.payload.candidateId!==candidateId||validation.payload.status!=='pass'||graph.kind!=='PATCH_GRAPH'||graph.metadata.shadowPatchId!==candidateId)throw new Error('SHADOW_POSTCONDITION_FAILED: exact candidate, Validator and PatchGraph required');
@@ -96,6 +122,12 @@ export async function publishShadow(workspace:string|undefined,candidateId:strin
   for(const a of [candidate,validation,graph])if(a.metadata.taskId!==caps.taskId||a.metadata.requirementVersion!==caps.requirementVersion)throw new Error('SHADOW_AUTHORITY_STALE');
   const s=await loadShadow(workspace,p.sessionId);if(!s||s.role!=='implementation'&&s.role!=='writer'||s.root!==p.root||task?.repo!==s.repo)throw new Error('SHADOW_PUBLICATION_DENIED');
   const receipt=(await listArtifacts(workspace,'SHADOW_PUBLICATION',s.taskId)).find(a=>a.payload.candidateId===candidateId);if(receipt)return {ok:true,reused:true,candidateId,artifactId:receipt.artifactId};
+  const materialized=(await listArtifacts(workspace,'SHADOW_MATERIALIZATION',s.taskId)).find(a=>a.payload.candidateId===candidateId);
+  if(materialized){
+    const host=await captureWorktree(s.repo,{allowHardlinks:true});for(const file of p.changedFiles){const a=host[file],b=p.current[file];if(JSON.stringify(a??null)!==JSON.stringify(b??null))throw new Error('SHADOW_CONFLICT: local materialized candidate changed before final publication');}
+    s.published=true;s.publishedSnapshot=p.current;await persist(workspace,s);
+    return saveArtifact(workspace,'SHADOW_PUBLICATION',{candidateId,validationId,patchGraphId,changedFiles:p.changedFiles,publication:'validated-existing-local-materialization',materializationId:materialized.artifactId},{taskId:s.taskId,sessionId:s.sessionId,requirementVersion:s.requirementVersion});
+  }
   return serialized('source:'+s.repo,()=>serialized('source:'+s.root,async()=>{
     const fresh=await resolveCapabilities(source);if(fresh.requirementVersion!==s.requirementVersion)throw new Error('SHADOW_AUTHORITY_STALE');
     if(await shadowFingerprint(s.root)!==p.fingerprint||validation.payload.fingerprint!==p.fingerprint)throw new Error('SHADOW_CONFLICT: candidate changed after validation');
