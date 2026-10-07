@@ -4346,6 +4346,10 @@ BUDGET
         durableTask = (await loadTask(workspace, durableTask.id)) || durableTask;
       }
 
+      // Validate policy BEFORE persisting a running worker or reserving
+      // premium lane usage. A rejected old VALID STOP must never leave an
+      // orphan running record that work_wait can poll forever.
+      await enforceImplementationGovernor(workspace, durableTask, currentPremiumPlan?.id, planSliceKey, Boolean(rebaseFixPack));
       const sessionId = `worker-${randomUUID()}`;
       const runId = `run-${randomUUID()}`;
       const createdAt = new Date().toISOString();
@@ -4368,7 +4372,6 @@ BUDGET
       await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", allowedPaths:effectiveRepairOwnedPaths, profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, targetAiCredits: resolvedTargetAiCredits, plugins: pluginBundle.ids, readRoots: attachedReadRoots.map((r) => r.path), allowShell: resolvedAllowShell, planId: currentPremiumPlan?.id || null, planSliceKey: planSliceKey || null, escalationContract: verifiedEscalationContract, status: "running", createdAt, updatedAt: createdAt, lastCredits: 0, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
       await updateTask({ workspace, id: durableTask.id, workerSessionId: sessionId, status: "active" });
 
-      await enforceImplementationGovernor(workspace, durableTask, currentPremiumPlan?.id, planSliceKey);
       const copilot = await getClient();
       const capability = await workerSessionTools("implementation", resolvedRepo, effectiveRepairOwnedPaths, [], resolvedAllowShell, attachedReadRoots, workspace, durableTask.id, sessionId, durableTask.requirementVersion || 1);
       const session = await copilot.createSession({
@@ -5487,6 +5490,8 @@ ${message}`, {
           latestCredits: task.latestCredits,
           blockedReason: task.blockedReason,
         } : null,
+        activeInProcess: worker.status === "running" && liveWorkerSessions.has(worker.sessionId),
+        orphanedRunning: worker.status === "running" && !liveWorkerSessions.has(worker.sessionId),
         staleRunning: worker.status === "running" && worker.ownerInstanceId !== MCP_INSTANCE_ID,
         currentMcpInstanceId: MCP_INSTANCE_ID,
         rolloverRecommendation: recommendRollover(
@@ -5523,6 +5528,9 @@ ${message}`, {
       for (;;) {
         const worker = (await listWorkers(workspace)).find((w) => w.sessionId === sessionId);
         if (!worker) return textResult({ found: false, sessionId });
+        if(worker.status==="running"&&!liveWorkerSessions.has(worker.sessionId))
+          return textResult({found:true,sessionId,completedWait:false,orphanedRunning:true,worker,waitedMs:Date.now()-started,
+            guidance:"Persisted status says running, but no worker turn is active inside this MCP process. Do not poll repeatedly. Inspect work_status and recover only the exact existing task/lane when appropriate."});
         if (worker.status !== "running") {
           const task = worker.taskId ? await loadTask(workspace, worker.taskId) : null;
           return textResult({
@@ -5541,7 +5549,7 @@ ${message}`, {
             timedOut: true,
             waitedMs: Date.now() - started,
             worker,
-            guidance: "Worker is still running. Call wait_worker again if useful; avoid repeated status/model turns.",
+            guidance: "Worker is still live but this wait observed no completion. The Facade will cap and deduplicate no-progress waits; do not poll repeatedly.",
           });
         }
         await new Promise((resolve) => setTimeout(resolve, pollMs));

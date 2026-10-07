@@ -59,14 +59,15 @@ test('Cheap governor grants exactly one control-plane Validator pass',()=>{
  assert.equal(cheapGovernorValidationRequired(newGovernor,'OTHER'),false);
 });
 
-test('Facade wait/status prefer the active implementation lane over a newer Validator record',()=>{
+test('Facade wait/status never prioritize an older stale running record over the latest Validator',()=>{
  const workers=[
-  {sessionId:'impl-running',role:'implementation',status:'running',updatedAt:'2026-10-06T00:00:02Z'},
-  {sessionId:'validator-newer',role:'validator',status:'completed',updatedAt:'2026-10-06T00:00:03Z'},
+  {sessionId:'impl-old-running',role:'implementation',status:'running',createdAt:'2026-10-06T00:00:01Z',updatedAt:'2026-10-06T00:00:02Z'},
+  {sessionId:'validator-newer',role:'validator',status:'completed',createdAt:'2026-10-06T00:00:03Z',updatedAt:'2026-10-06T00:00:05Z'},
  ];
- assert.equal(selectFacadeWorkerSession(workers)?.sessionId,'impl-running');
- assert.equal(selectFacadeWorkerSession([{...workers[0],status:'completed'},workers[1]])?.sessionId,'impl-running');
- assert.equal(selectFacadeWorkerSession([{sessionId:'validator-running',role:'validator',status:'running',updatedAt:'2026-10-06T00:00:04Z'}])?.sessionId,'validator-running');
+ assert.equal(selectFacadeWorkerSession(workers)?.sessionId,'validator-newer');
+ assert.equal(selectFacadeWorkerSession([{...workers[0],status:'completed'},workers[1]])?.sessionId,'validator-newer');
+ assert.equal(selectFacadeWorkerSession([{sessionId:'validator-running',role:'validator',status:'running',createdAt:'2026-10-06T00:00:04Z'}])?.sessionId,'validator-running');
+ assert.equal(selectFacadeWorkerSession([]),null);
 });
 
 test('FINAL validation coverage must refer to current candidate, never stale pre-rebase proof',()=>{
@@ -262,10 +263,20 @@ test('actual MCP facade lists eleven tools and preserves task, turn and Git gate
   const writerWork=decoded(await call('work_begin',{client:'codex',requestId:'message-writer',repo,objectiveKey:'writer-fixture',title:'Writer routing fixture',goal:'Implement runtime behavior',acceptanceCriteria:['change']}));await saveEvidencePack(workspace,{taskId:writerWork.taskId,sessionId:'writer-scout',model:'fixture',profile:'scout',content:'Evidence incorrectly routes to writer',recommendedAction:'writer'});const writerImplementation=await call('work_implement',{...writerWork.workContext,instruction:'Implement the requested runtime behavior'});assert.equal(writerImplementation.isError,true);assert.match(writerImplementation.content[0].text,/NO_SDK_ALLOWED/);assert(!/recommends 'writer'.*Do not invoke an implementation model automatically/i.test(writerImplementation.content[0].text));
   const validateWork=decoded(await call('work_begin',{client:'codex',requestId:'message-validate',repo,objectiveKey:'validate-fixture',title:'Validate fixture',goal:'Validate exact current behavior',acceptanceCriteria:['validation']}));await saveEvidencePack(workspace,{taskId:validateWork.taskId,sessionId:'validate-scout',model:'fixture',profile:'scout',content:'Validator route fixture',recommendedAction:'validator'});const validation=await call('work_validate',{...validateWork.workContext,instruction:'Validate the exact current candidate'});assert.equal(validation.isError,true);assert.match(validation.content[0].text,/NO_SDK_ALLOWED/);assert(!/objectiveKey is required/i.test(validation.content[0].text));
   const staleWork=decoded(await call('work_begin',{client:'codex',requestId:'message-stale',repo,objectiveKey:'stale-fixture',title:'Stale recovery fixture',goal:'Resume stale implementation lane',acceptanceCriteria:['recover']}));const state=await import('../dist/state.js');const staleSession='worker-stale-fixture';const now=new Date().toISOString();await state.upsertWorker(workspace,{sessionId:staleSession,taskId:staleWork.taskId,repo,role:'implementation',profile:'cheap',model:'offline-fixture',maxAiCredits:30,targetAiCredits:12,status:'running',createdAt:now,updatedAt:now,lastCredits:0,lastRunId:'run-stale',ownerInstanceId:'mcp-old-fixture'});await state.updateTask({workspace,id:staleWork.taskId,workerSessionId:staleSession,status:'active'});await saveEvidencePack(workspace,{taskId:staleWork.taskId,sessionId:'stale-scout',model:'fixture',profile:'scout',content:'Current implementation evidence',recommendedAction:'default'});
-  const staleStatus=decoded(await call('work_status',{workspace,taskId:staleWork.taskId}));assert.equal(staleStatus.worker.staleRunning,true);assert.equal(staleStatus.next.tool,'work_implement');assert.equal(staleStatus.next.reason,'recover_stale_lane');
-  const staleWait=decoded(await call('work_wait',{workspace,taskId:staleWork.taskId,timeoutSeconds:1}));assert.equal(staleWait.recoveryRequired,true);assert.equal(staleWait.next.tool,'work_implement');
+  const staleStatus=decoded(await call('work_status',{workspace,taskId:staleWork.taskId}));assert.equal(staleStatus.worker.staleRunning,true);assert.equal(staleStatus.worker.activeInProcess,false);assert.equal(staleStatus.worker.orphanedRunning,true);assert.equal(staleStatus.next.reason,'worker_orphaned_running');
+  const staleWait=decoded(await call('work_wait',{workspace,taskId:staleWork.taskId,timeoutSeconds:60}));assert.equal(staleWait.recoveryRequired,true);assert.equal(staleWait.reason,'worker_orphaned_running');assert.equal(staleWait.next.tool,'work_status');
   const scoutCountBeforeStale=(await listRuns(workspace)).filter(r=>r.kind==='worker.scout'&&r.taskId===staleWork.taskId).length;const blockedScout=decoded(await call('work_investigate',{...staleWork.workContext,instruction:'Inspect work_implement internals'}));assert.equal(blockedScout.blocked,true);assert.equal(blockedScout.reason,'implementation_lane_exists');assert.equal(blockedScout.next.tool,'work_status');assert.equal((await listRuns(workspace)).filter(r=>r.kind==='worker.scout'&&r.taskId===staleWork.taskId).length,scoutCountBeforeStale);
   const recovered=await call('work_implement',{...staleWork.workContext,instruction:'Resume the same implementation lane'});assert(!recovered.isError,recovered.content?.[0]?.text);const recoveredResult=decoded(recovered);assert.equal(recoveredResult.recovered,true);assert.equal(recoveredResult.recoveredFromSessionId,staleSession);assert.match(recoveredResult.result.result,/Recovered stale implementation fixture/);assert(recoveredResult.reconciliationArtifactId);
+  const sameInstanceGhost=decoded(await call('work_begin',{client:'codex',repo,objectiveKey:'same-instance-ghost',title:'Orphan fixture',goal:'Detect a fake running registry entry'}));
+  const ghostId='worker-same-mcp-but-inactive';
+  await state.upsertWorker(workspace,{sessionId:ghostId,taskId:sameInstanceGhost.taskId,repo,role:'implementation',profile:'cheap',model:'fixture',maxAiCredits:30,targetAiCredits:12,status:'running',createdAt:now,updatedAt:now,lastRunId:'run-ghost',ownerInstanceId:'mcp-current-fixture'});
+  await state.updateTask({workspace,id:sameInstanceGhost.taskId,workerSessionId:ghostId,status:'active'});
+  const ghostStart=Date.now();
+  const ghostWait=decoded(await call('work_wait',{workspace,taskId:sameInstanceGhost.taskId,timeoutSeconds:60}));
+  assert.equal(ghostWait.reason,'worker_orphaned_running');assert(Date.now()-ghostStart<2000,'orphaned worker must not consume the 60-second timeout');
+  const ghostStatus=decoded(await call('work_status',{workspace,taskId:sameInstanceGhost.taskId}));
+  assert.equal(ghostStatus.next.reason,'worker_orphaned_running');
+
   const candidateWork=decoded(await call('work_begin',{client:'codex',repo,objectiveKey:'candidate-state-fixture',title:'Candidate state fixture',goal:'Expose exact staged candidate state',acceptanceCriteria:['syntax']}));
   const candidateArtifacts=await import('../dist/artifacts.js');
   const candidate=await candidateArtifacts.saveArtifact(workspace,'SHADOW_PATCH',{sessionId:'impl-fixture',changedFiles:['src/example.ts'],fingerprint:'fixture-fingerprint'},{taskId:candidateWork.taskId,sessionId:'impl-fixture',requirementVersion:1});
