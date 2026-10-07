@@ -138,6 +138,14 @@ export function buildSessionTrace(
   let externalEvidencePlannerRuns = 0;
   let implementationReadyPlannerRuns = 0;
   let failedRuns = 0;
+  let workerStops = 0;
+  let ownershipGuardRuns = 0;
+  let ownershipGuardDurationMs = 0;
+  let ownershipGuardCredits = 0;
+  let validationInfrastructureRuns = 0;
+  let validationInfrastructureDurationMs = 0;
+  let validationInfrastructureCredits = 0;
+  const avoidableRunIds=new Set<string>();
   let repeatedFailureFingerprints = 0;
   let validatorToCheapCycles = 0;
   let repairChainDepth = 0;
@@ -152,6 +160,17 @@ export function buildSessionTrace(
     add(creditsByRole, String(run.role || "implementation"), credits);
     add(creditsByProfile, String(run.profile || "unknown"), credits);
     if (run.error) failedRuns += 1;
+    const duration=n(run.telemetry?.durationMs??run.durationMs);
+    const errorText=String(run.error??'');
+    if(/EXECUTION_OWNERSHIP_GUARD|execution ownership guard/i.test(errorText)){
+      ownershipGuardRuns+=1;ownershipGuardDurationMs+=duration;ownershipGuardCredits+=credits;if(run.runId)avoidableRunIds.add(String(run.runId));
+    }
+    const infraClass=String(run.validationFailure?.classification??run.failure?.classification??'');
+    const infraText=String(run.error??run.answer??run.result??'');
+    if(run.kind?.startsWith('worker.validator')&&(infraClass==='infra'||/(?:m2\.conf|maven-wrapper|unable to download|network is unreachable|unknown host|toolchain|infrastructure blocker)/i.test(infraText))){
+      validationInfrastructureRuns+=1;validationInfrastructureDurationMs+=duration;validationInfrastructureCredits+=credits;if(run.runId)avoidableRunIds.add(String(run.runId));
+    }
+    if(run.kind?.startsWith('worker.validator')&&validationDecision(run)==='stop')workerStops+=1;
     if (run.cheapGovernorTriggered) cheapGovernorTriggers += 1;
     if (/rollover/.test(String(run.kind || ""))) rolloverRuns += 1;
     if (run.rolloverAuthorizationUsed) preauthorizedRolloverRuns += 1;
@@ -317,6 +336,8 @@ export function buildSessionTrace(
   if (scoutAfterValidator > 0) flags.push(`${scoutAfterValidator} Validator→Scout bounce(s): inspect whether FIX_PACK could route directly to cheap.`);
   if (repeatedFailureFingerprints > 0) flags.push(`${repeatedFailureFingerprints} repeated validation failure fingerprint(s): possible same-root-cause loop.`);
   if (cheapGovernorTriggers > 0) flags.push(`${cheapGovernorTriggers} cheap governor trigger(s): slice may still be too broad.`);
+  if (ownershipGuardRuns > 0) flags.push(`${ownershipGuardRuns} worker run(s) lost to execution-ownership output guards (${Math.round(ownershipGuardDurationMs)} ms, ${ownershipGuardCredits.toFixed(4)} credits).`);
+  if (validationInfrastructureRuns > 0) flags.push(`${validationInfrastructureRuns} Validator run(s) spent on local toolchain/infrastructure blockers (${Math.round(validationInfrastructureDurationMs)} ms, ${validationInfrastructureCredits.toFixed(4)} credits).`);
   if (aggregate.totals.toolInfrastructureFailures > 0) flags.push(`${aggregate.totals.toolInfrastructureFailures} tool infrastructure failure(s) observed.`);
   if (aggregate.totals.editFailures > 0) flags.push(`${aggregate.totals.editFailures} edit/write failure(s) observed.`);
   if (aggregate.totals.toolTimeouts > 0) flags.push(`${aggregate.totals.toolTimeouts} tool timeout(s) observed.`);
@@ -377,7 +398,10 @@ export function buildSessionTrace(
       workerRuns: aggregate.totals.runs,
       workerModelCalls: aggregate.totals.modelCalls,
       workerToolCalls: aggregate.totals.toolCalls,
-      workerFailures: aggregate.totals.toolFailures,
+      workerRunFailures: failedRuns,
+      workerStops,
+      workerToolFailures: aggregate.totals.toolFailures,
+      workerFailures: failedRuns,
       aiCredits: aggregate.totals.aiCredits,
     },
     models: aggregate.models,
@@ -394,6 +418,16 @@ export function buildSessionTrace(
       externalEvidencePlannerRuns,
       implementationReadyPlannerRuns,
       failedRuns,
+      workerStops,
+      ownershipGuardRuns,
+      ownershipGuardDurationMs,
+      ownershipGuardCredits,
+      validationInfrastructureRuns,
+      validationInfrastructureDurationMs,
+      validationInfrastructureCredits,
+      avoidableRepairRuns:avoidableRunIds.size,
+      avoidableRepairDurationMs:workerRuns.filter(r=>avoidableRunIds.has(String(r.runId))).reduce((sum,r)=>sum+n(r.telemetry?.durationMs??r.durationMs),0),
+      avoidableRepairCredits:workerRuns.filter(r=>avoidableRunIds.has(String(r.runId))).reduce((sum,r)=>sum+n(r.telemetry?.usage?.aiCredits??r.aiCredits),0),
       repeatedFailureFingerprints,
       validatorToCheapCycles,
       repairChainDepth,

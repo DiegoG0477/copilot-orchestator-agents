@@ -9,6 +9,7 @@ import { defineTool } from "@github/copilot-sdk";
 import * as z from "zod/v4";
 import { protectedExec } from "./workerexec.js";
 import { saveArtifact } from "./artifacts.js";
+import { listWorkers } from "./state.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -201,7 +202,7 @@ function validateProgram(program: string, args: string[], caps: Set<ValidatorCap
   throw new Error(`validator program '${base}' is not allowed by granted capabilities`);
 }
 
-export function makeValidatorExecTool(repo: string, capabilities: ValidatorCapability[], workspace?: string, source?: CapabilitySource) {
+export function makeValidatorExecTool(repo: string, capabilities: ValidatorCapability[], workspace?: string, source?: CapabilitySource, sessionId?: string) {
   const capSet = new Set(capabilities);
   return defineTool("validator_exec", {
     description: "Run local shell/toolchain/tests/build/localhost in a disposable copy of the exact shadow candidate. The real repo is absent. Candidate source mutations invalidate publication evidence. No host Docker socket, credentials or direct remote network.",
@@ -239,7 +240,8 @@ export function makeValidatorExecTool(repo: string, capabilities: ValidatorCapab
             PYTHONDONTWRITEBYTECODE: "1",
           },
         });
-        const artifact = await saveArtifact(workspace, "VALIDATOR_OUTPUT", { program, args, stdout: sanitizeOutput(program, args, stdout), stderr: sanitizeOutput(program, args, stderr) }, { repo, taskId:current.taskId, requirementVersion:current.requirementVersion });
+        const currentSessionId=sessionId??(await listWorkers(workspace)).filter(w=>w.taskId===current.taskId&&w.role==='validator'&&w.status==='running').sort((a,b)=>String(a.updatedAt).localeCompare(String(b.updatedAt))).at(-1)?.sessionId??null;
+        const artifact = await saveArtifact(workspace, "VALIDATOR_OUTPUT", { program, args, cwd:runCwd, ok:!protectedResult || protectedResult.exitCode===0, exitCode:protectedResult?.exitCode??0, timedOut:protectedResult?.timedOut??false, outputIncomplete:protectedResult?.outputIncomplete??false, stdout: sanitizeOutput(program, args, stdout), stderr: sanitizeOutput(program, args, stderr) }, { repo, taskId:current.taskId, sessionId:currentSessionId, requirementVersion:current.requirementVersion });
         return {
           ok: !protectedResult || protectedResult.exitCode === 0,
           exitCode: protectedResult?.exitCode ?? 0,

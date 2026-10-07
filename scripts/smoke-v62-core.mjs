@@ -6,9 +6,9 @@ import { mkdtemp, mkdir, writeFile, readFile, rm, link, symlink, lstat, readlink
 import { execFileSync } from 'node:child_process';
 import { copySnapshot } from '../dist/snapshot-copy.js';
 import { requiredChecks, assertRequiredReceipts } from '../dist/validation-profile.js';
-import { ensureSprint, createTask } from '../dist/state.js';
-import { ensureShadow, stageShadow, certifyShadow, publishShadow, shadowFingerprint, secretPath } from '../dist/shadow.js';
-import { saveArtifact } from '../dist/artifacts.js';
+import { ensureSprint, createTask, requestDecision, resolveDecision } from '../dist/state.js';
+import { ensureShadow, stageShadow, certifyShadow, publishShadow, materializeShadow, shadowFingerprint, secretPath } from '../dist/shadow.js';
+import { saveArtifact, loadArtifact } from '../dist/artifacts.js';
 import { buildPatchGraph } from '../dist/patchgraph.js';
 import { assertWriteAllowed } from '../dist/capabilities.js';
 const git=(root,...args)=>execFileSync('git',['-C',root,...args],{encoding:'utf8',stdio:'pipe'});
@@ -66,6 +66,44 @@ test('Real candidate: generic success cannot certify; exact syntax check can pub
  const exact=await saveArtifact(workspace,'PROCESS_RESULT',{...common,program:'node',args:['--check','main.js']},metadata);const proof=await certifyShadow(workspace,v,candidate.artifactId,true,[exact.artifactId]);
  const caps={taskId:task.id,requirementVersion:1,writeScope:{exactPaths:['main.js'],allowedDirectories:[],allowCreate:false,allowDelete:false}};
  assert.throws(()=>assertWriteAllowed(repo,'main.js',caps),/hardlink/);await publishShadow(workspace,candidate.artifactId,proof.artifactId,graph.patchGraphId,caps);assert.equal(await readFile(path.join(repo,'main.js'),'utf8'),'const value = 2;\n');assert.equal(await readFile(path.join(dir,'host-alias'),'utf8'),'const value = 1;\n');
+}));
+test('Implementation candidate materializes locally before validation and validated publish reuses it',()=>fixture(async dir=>{
+ const repo=path.join(dir,'repo'),workspace=path.join(dir,'control');await init(repo);await mkdir(workspace);await put(repo,'main.js','const value = 1;\n');await commit(repo);
+ await ensureSprint({workspace,title:'Local apply',projectKey:'LOCAL'});const task=await createTask({workspace,title:'Change',goal:'Visible local edit',repo,objectiveKey:'local-apply',acceptanceCriteria:['syntax'],constraints:[]});
+ const shadow=await ensureShadow(workspace,repo,task.id,'implementation','implementation',1);await writeFile(path.join(shadow.root,'main.js'),'const value = 2;\n');const candidate=await stageShadow(workspace,shadow);
+ const caps={taskId:task.id,requirementVersion:1,writeScope:{exactPaths:['main.js'],allowedDirectories:[],allowCreate:false,allowDelete:false}};
+ const materialized=await materializeShadow(workspace,candidate.artifactId,caps);assert.equal(materialized.kind,'SHADOW_MATERIALIZATION');assert.equal(await readFile(path.join(repo,'main.js'),'utf8'),'const value = 2;\n');assert.equal(git(repo,'status','--short').trim(),'M main.js');
+ const validator=await ensureShadow(workspace,repo,task.id,'validator','validator',1,{root:shadow.root,artifactId:candidate.artifactId});const sourceHash=await shadowFingerprint(validator.root,['main.js']);const metadata={taskId:task.id,sessionId:'validator',requirementVersion:1};
+ const receipt=await saveArtifact(workspace,'PROCESS_RESULT',{program:'node',args:['--check','main.js'],cwd:'.',candidateId:candidate.artifactId,sourceRoot:validator.root,sourceHash,result:{ok:true,exitCode:0}},metadata);const proof=await certifyShadow(workspace,validator,candidate.artifactId,true,[receipt.artifactId]);const graph=await buildPatchGraph(workspace,task.id,{repo:shadow.root,baselineCommit:shadow.baselineCommit,shadowPatchId:candidate.artifactId,queryGraph:false});
+ const publication=await publishShadow(workspace,candidate.artifactId,proof.artifactId,graph.patchGraphId,caps);assert.equal(publication.kind,'SHADOW_PUBLICATION');assert.equal((await loadArtifact(workspace,publication.artifactId)).payload.publication,'validated-existing-local-materialization');assert.equal(await readFile(path.join(repo,'main.js'),'utf8'),'const value = 2;\n');
+}));
+
+test('Local materialization exposes edits before validation, then exact proof finalizes without another copy',()=>fixture(async dir=>{
+ const repo=path.join(dir,'repo'),workspace=path.join(dir,'control');await init(repo);await mkdir(workspace);await put(repo,'main.js','const value=1;\n');await commit(repo);
+ await ensureSprint({workspace,title:'Apply',projectKey:'LOCAL'});const task=await createTask({workspace,repo,title:'Local apply',objectiveKey:'local-visible',goal:'modify local source',acceptanceCriteria:['syntax']});
+ const shadow=await ensureShadow(workspace,repo,task.id,'implementation','implementation',1);await put(shadow.root,'main.js','const value=2;\n');const candidate=await stageShadow(workspace,shadow);
+ const caps={taskId:task.id,requirementVersion:1,writeScope:{exactPaths:['main.js'],allowedDirectories:[],allowCreate:false,allowDelete:false}};
+ const applied=await materializeShadow(workspace,candidate.artifactId,caps);assert.equal(applied.kind,'SHADOW_MATERIALIZATION');assert.equal(await readFile(path.join(repo,'main.js'),'utf8'),'const value=2;\n');assert.match(git(repo,'status','--short'),/M main.js/);
+ const reused=await materializeShadow(workspace,candidate.artifactId,caps);assert.equal(reused.reused,true);
+ const graph=await buildPatchGraph(workspace,task.id,{repo:shadow.root,baselineCommit:shadow.baselineCommit,shadowPatchId:candidate.artifactId,queryGraph:false});
+ const v=await ensureShadow(workspace,repo,task.id,'validator','validator',1,{root:shadow.root,artifactId:candidate.artifactId});
+ const sourceHash=await shadowFingerprint(v.root,['main.js']);const receipt=await saveArtifact(workspace,'PROCESS_RESULT',{program:'node',args:['--check','main.js'],cwd:'.',candidateId:candidate.artifactId,sourceRoot:v.root,sourceHash,result:{ok:true,exitCode:0}},{taskId:task.id,sessionId:'validator',requirementVersion:1});
+ const proof=await certifyShadow(workspace,v,candidate.artifactId,true,[receipt.artifactId]);
+ await publishShadow(workspace,candidate.artifactId,proof.artifactId,graph.patchGraphId,caps);
+ assert.equal(await readFile(path.join(repo,'main.js'),'utf8'),'const value=2;\n');assert.match(git(repo,'status','--short'),/M main.js/);
+}));
+test('Host command broker is one-shot, exact-batch, fresh-user and never Git/shell by default',()=>fixture(async dir=>{
+ const {validateHostExecutionPlan,executeApprovedHostPlan}=await import('../dist/host-exec.js');
+ const repo=path.join(dir,'repo'),workspace=path.join(dir,'control');await init(repo);await mkdir(workspace);
+ await ensureSprint({workspace,title:'Host commands',projectKey:'HOST'});const task=await createTask({workspace,repo,title:'Host command fixture',objectiveKey:'host-fixture',goal:'explicit local process'});
+ const plan=validateHostExecutionPlan({commands:[{program:'printf',args:['hello-host'],cwd:'.'}],maxDurationMs:10000},repo);
+ assert.throws(()=>validateHostExecutionPlan({commands:[{program:'git',args:['push']}],maxDurationMs:10000},repo),/HOST_EXEC_DENIED/);
+ assert.throws(()=>validateHostExecutionPlan({commands:[{program:'bash',args:['-lc','echo unsafe']}],maxDurationMs:10000},repo),/HOST_EXEC_DENIED/);
+ assert.throws(()=>validateHostExecutionPlan({commands:[{program:'printf',args:['bad'],cwd:'../'}],maxDurationMs:10000},repo),/HOST_EXEC_DENIED/);
+ const dec=await requestDecision({workspace,taskId:task.id,category:'workflow',question:'Approve exact batch',context:'HOST_EXEC_PLAN_JSON:'+JSON.stringify(plan),requiresFreshUserReply:true,persistHint:'none'});
+ await resolveDecision({workspace,decisionId:dec.id,answer:JSON.stringify(plan),resolutionCode:'host_exec',freshUserReply:true});
+ const run=await executeApprovedHostPlan(workspace,task.id,dec.id,plan);assert.equal(run.complete,true);assert.equal(run.results[0].stdout,'hello-host');
+ await assert.rejects(executeApprovedHostPlan(workspace,task.id,dec.id,plan),/AUTHORIZATION_DENIED/);
 }));
 test('Automatic toolchain caches: private writable caches plus narrowly scoped read-only seeds',()=>fixture(async dir=>{
  const {validatorToolchainCaches}=await import('../dist/execstorage.js');const repo=path.join(dir,'repo'),workspace=path.join(dir,'control'),home=path.join(dir,'home');await init(repo);await mkdir(workspace);await mkdir(home);await ensureSprint({workspace,title:'Caches',projectKey:'CACHE'});

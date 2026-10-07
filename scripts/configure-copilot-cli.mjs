@@ -14,7 +14,7 @@ const agentSource = path.join(scriptRoot, 'integrations', 'copilot-cli', 'copilo
 const mcpCommand = path.resolve(process.env.ORCHESTRATOR_COPILOT_MCP_BIN || path.join(os.homedir(), '.local', 'bin', 'copilot-workers-mcp'));
 const sprintsRoot = path.resolve(process.env.ORCHESTRATOR_SPRINTS_ROOT || path.join(os.homedir(), 'ai-sprints'));
 const modelsConfig = path.resolve(process.env.ORCHESTRATOR_MODELS_CONFIG || path.join(os.homedir(), '.config', 'copilot-orchestrator', 'models.json'));
-const tools = ['work_begin', 'work_investigate', 'work_implement', 'work_wait', 'work_validate', 'work_publish', 'work_decide', 'work_git', 'work_status', 'work_usage'];
+const tools = ['work_begin', 'work_investigate', 'work_implement', 'work_wait', 'work_validate', 'work_publish', 'work_decide', 'work_git', 'work_exec', 'work_status', 'work_usage'];
 const env = {
   ORCHESTRATOR_AUTO_WORKSPACE: '1',
   ORCHESTRATOR_API_SURFACE: 'supervisor',
