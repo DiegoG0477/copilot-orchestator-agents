@@ -373,6 +373,9 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
         if('blocked' in applied&&applied.blocked)return bounded({...applied,workerCompleted:true,candidate:candidateAfter,validationPending:true},input);
         localMaterialization=applied;
       }
+      if(localMaterialization?.rebased){
+        return bounded({result:implementationResult,rebased:true,originalCandidateId:candidateAfter?.candidateId,activeCandidateId:localMaterialization.candidateId,localApplied:true,validationPending:true,next:{tool:'work_validate',parameters:{finalValidation:true}},guidance:'A fresh exact candidate was rebased and applied locally without overwriting other edits. Validate THIS NEW candidate; the previous candidate proof is stale. No commit or push occurred.'},input);
+      }
       const rolloverRequest=facadeAuthorizedRollover(implementationResult,latest,input.instruction);
       if(rolloverRequest){
         const rollover=await invoke('rollover_worker',input,extra,rolloverRequest);
@@ -385,16 +388,16 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       if(message.includes('SHADOW_CONFLICT')||message.includes('SHADOW_MATERIALIZATION_DENIED')){
         return bounded({...await materializationConflict(input.workspace,task!,candidateAfter?.candidateId??candidateBefore?.candidateId??'',error),candidate:candidateAfter},input);
       }
-      let materialization:any=null;
+      let materialization:any=null,activeCandidateId=candidateAfter?.candidateId??null,rebased=false;
       if(candidateAfter?.candidateId&&candidateAfter.candidateId!==candidateBefore?.candidateId){
         const applied=await applyWithThreeWayRecovery(input,extra,task!,candidateAfter.candidateId);
         if('blocked' in applied&&applied.blocked)return bounded({...applied,candidate:candidateAfter},input);
-        materialization=applied.materialization;
+        materialization=applied.materialization;activeCandidateId=applied.candidateId;rebased=applied.rebased;
       }
       const ownershipRepair=facadeWorkerOutputRepair('work_implement',message,implementationParameters);
       if(ownershipRepair){
         if(candidateAfter?.candidateId&&candidateAfter.candidateId!==candidateBefore?.candidateId&&candidateAfter.changedFiles?.length){
-          return bounded({blocked:true,reason:'worker_output_invalid_but_candidate_preserved',failureClass:'execution_ownership',tool:'work_implement',message:message.slice(0,1200),candidate:{...candidateAfter,localApplied:Boolean(materialization)||candidateAfter.localApplied},localApplied:Boolean(materialization)||candidateAfter.localApplied,materialization,next:{tool:'work_validate',instruction:'Validate the preserved implementation candidate. Do not rerun implementation merely to repair worker prose/output ownership.',parameters:{finalValidation:true}},guidance:(materialization||candidateAfter.localApplied)?'The worker response violated the ownership contract, but its edits were preserved AND are visible in the local working tree. Continue to validation; do not spend another implementation turn.':'The worker response violated the ownership contract, but a new candidate exists. Continue to validation; do not spend another implementation turn.'},input);
+          return bounded({blocked:true,reason:'worker_output_invalid_but_candidate_preserved',failureClass:'execution_ownership',tool:'work_implement',message:message.slice(0,1200),candidate:{...candidateAfter,candidateId:activeCandidateId,localApplied:Boolean(materialization)||candidateAfter.localApplied},activeCandidateId,rebased,localApplied:Boolean(materialization)||candidateAfter.localApplied,materialization,next:{tool:'work_validate',instruction:'Validate the preserved implementation candidate. Do not rerun implementation merely to repair worker prose/output ownership.',parameters:{finalValidation:true}},guidance:(materialization||candidateAfter.localApplied)?'The worker response violated the ownership contract, but its edits were preserved AND are visible in the local working tree. Continue to validation; do not spend another implementation turn.':'The worker response violated the ownership contract, but a new candidate exists. Continue to validation; do not spend another implementation turn.'},input);
         }
         return bounded({...ownershipRepair,message:message.slice(0,1200)},input);
       }
