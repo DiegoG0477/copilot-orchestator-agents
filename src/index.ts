@@ -5487,6 +5487,8 @@ ${message}`, {
           latestCredits: task.latestCredits,
           blockedReason: task.blockedReason,
         } : null,
+        activeInProcess: worker.status === "running" && liveWorkerSessions.has(worker.sessionId),
+        orphanedRunning: worker.status === "running" && !liveWorkerSessions.has(worker.sessionId),
         staleRunning: worker.status === "running" && worker.ownerInstanceId !== MCP_INSTANCE_ID,
         currentMcpInstanceId: MCP_INSTANCE_ID,
         rolloverRecommendation: recommendRollover(
@@ -5523,6 +5525,9 @@ ${message}`, {
       for (;;) {
         const worker = (await listWorkers(workspace)).find((w) => w.sessionId === sessionId);
         if (!worker) return textResult({ found: false, sessionId });
+        if(worker.status==="running"&&!liveWorkerSessions.has(worker.sessionId))
+          return textResult({found:true,sessionId,completedWait:false,orphanedRunning:true,worker,waitedMs:Date.now()-started,
+            guidance:"Persisted status says running, but no worker turn is active inside this MCP process. Do not poll repeatedly. Inspect work_status and recover only the exact existing task/lane when appropriate."});
         if (worker.status !== "running") {
           const task = worker.taskId ? await loadTask(workspace, worker.taskId) : null;
           return textResult({
@@ -5541,7 +5546,7 @@ ${message}`, {
             timedOut: true,
             waitedMs: Date.now() - started,
             worker,
-            guidance: "Worker is still running. Call wait_worker again if useful; avoid repeated status/model turns.",
+            guidance: "Worker is still live but this wait observed no completion. The Facade will cap and deduplicate no-progress waits; do not poll repeatedly.",
           });
         }
         await new Promise((resolve) => setTimeout(resolve, pollMs));
