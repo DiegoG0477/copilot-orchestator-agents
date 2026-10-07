@@ -115,8 +115,13 @@ export async function materializeShadow(workspace:string|undefined,candidateId:s
   if(!task||(task.requirementVersion||1)!==caps.requirementVersion||candidate.metadata.taskId!==caps.taskId||candidate.metadata.requirementVersion!==caps.requirementVersion)throw new Error('SHADOW_AUTHORITY_STALE');
   const sh=await loadShadow(workspace,p.sessionId);if(!sh||!['implementation','writer'].includes(sh.role)||sh.root!==p.root||task.repo!==sh.repo)throw new Error('SHADOW_MATERIALIZATION_DENIED');
   const prior=(await listArtifacts(workspace,'SHADOW_MATERIALIZATION',sh.taskId)).filter(a=>a.metadata.requirementVersion===sh.requirementVersion).at(-1);
-  if(prior?.payload.candidateId===candidateId)return {ok:true,reused:true,candidateId,artifactId:prior.artifactId};
   return serialized('source:'+sh.repo,()=>serialized('source:'+sh.root,async()=>{
+    if(prior?.payload.candidateId===candidateId){
+      const host=await captureWorktree(sh.repo,{allowHardlinks:true});
+      const wrong=(prior.payload.changedFiles??p.changedFiles??[]).filter((file:string)=>!sameFile(host[file],p.current[file]));
+      if(wrong.length)throw new Error('SHADOW_CONFLICT_FILES: previously materialized files changed after receipt: '+JSON.stringify(wrong));
+      return {ok:true,reused:true,candidateId,artifactId:prior.artifactId};
+    }
     const fresh=await resolveCapabilities(source);if(fresh.requirementVersion!==sh.requirementVersion)throw new Error('SHADOW_AUTHORITY_STALE');
     if(await shadowFingerprint(sh.root)!==p.fingerprint)throw new Error('SHADOW_CONFLICT: candidate changed after staging');
     const host=Object.fromEntries(Object.entries(await captureWorktree(sh.repo,{allowHardlinks:true})).filter(([f])=>!secretPath(f)));
@@ -157,27 +162,31 @@ export async function publishShadow(workspace:string|undefined,candidateId:strin
       assertRequiredReceipts(checks,receipts,validator.root,p.fingerprint,s.taskId,validator.sessionId,s.requirementVersion,candidateId);
     }
     if(materialized){
-      // Materializing code early never skips the FINAL validation proof or required
-      // checks above. Recheck the exact staged fingerprint and the WHOLE host tree
-      // under the same serialized source lock before recording validated publication.
-      const hostCurrent=Object.fromEntries(Object.entries(await captureWorktree(s.repo,{allowHardlinks:true})).filter(([file])=>!secretPath(file)));
-      if(identity(hostCurrent)!==identity(p.current))throw new Error('SHADOW_CONFLICT: local materialized working tree diverged from the exact validated candidate');
+      // The validated candidate may coexist with unrelated newer commits or
+      // other user files. Only the exact paths installed by this candidate
+      // are subject to final CAS; validation fingerprint and mandatory
+      // receipts were independently verified above.
+      const hostCurrent=await captureWorktree(s.repo,{allowHardlinks:true});
+      const wrong=(materialized.payload.changedFiles??p.changedFiles??[]).filter((file:string)=>!sameFile(hostCurrent[file],p.current[file]));
+      if(wrong.length)throw new Error('SHADOW_CONFLICT_FILES: materialized candidate diverged before validated publication: '+JSON.stringify(wrong));
       s.published=true;s.publishedSnapshot=p.current;await persist(workspace,s);
       return saveArtifact(workspace,'SHADOW_PUBLICATION',{candidateId,validationId,patchGraphId,changedFiles:p.changedFiles,publication:'validated-existing-local-materialization',materializationId:materialized.artifactId},{taskId:s.taskId,sessionId:s.sessionId,requirementVersion:s.requirementVersion});
     }
     const host=await captureWorktree(s.repo,{allowHardlinks:true});
-    // CAS the complete visible baseline, including concurrent edits on other files.
-    const visible=Object.fromEntries(Object.entries(host).filter(([f])=>!secretPath(f)));
-    if(identity(visible)!==identity(p.hostBaseline??p.baseline))throw new Error('SHADOW_CONFLICT: real repository changed since baseline; preserve both trees and rebase');
+    // Legacy candidates without local materialization are still applied with
+    // affected-file CAS. Unrelated host changes do not block publication.
     const changes:string[]=p.changedFiles;
+    assertNoFileConflicts(host,p,changes);
     for(const file of changes){if(p.current[file]?.type&&p.current[file].type!=='file'||p.baseline[file]?.type&&p.baseline[file].type!=='file')throw new Error('SHADOW_PUBLICATION_DENIED: only regular source files');assertWriteAllowed(s.repo,file,fresh,!p.baseline[file]?'create':!p.current[file]?'delete':'replace',true);}
     if(fresh.debugAuthority){const {assertDebugEdit}=await import('./debug.js');await assertDebugEdit(workspace,{...task,repo:s.root});}
     // Stage every blob before touching the real tree; rollback cooperating publication failures.
     const backups=new Map<string,Buffer|null>(),staged=new Map<string,string>(),applied:string[]=[];
     try{
       for(const file of changes){const dest=path.join(s.repo,file);backups.set(file,p.baseline[file]?await readFile(dest):null);if(p.current[file]){await mkdir(path.dirname(dest),{recursive:true});const tmp=dest+'.shadow-'+randomUUID();await writeFile(tmp,await readFile(path.join(s.root,file)),{mode:p.current[file].mode&0o777});staged.set(file,tmp);}}
-      if(identity(Object.fromEntries(Object.entries(await captureWorktree(s.repo,{allowHardlinks:true})).filter(([f])=>!secretPath(f)&&![...staged.values()].some(t=>path.relative(s.repo,t)===f))))!==identity(p.hostBaseline??p.baseline))throw new Error('SHADOW_CONFLICT: host changed during preparation');
-      for(const file of changes){const dest=path.join(s.repo,file);if(staged.has(file)){await rename(staged.get(file)!,dest);staged.delete(file);}else await rm(dest);applied.push(file);}
+      const stagedPaths=new Set([...staged.values()].map(temp=>path.relative(s.repo,temp)));
+      const beforeApply=Object.fromEntries(Object.entries(await captureWorktree(s.repo,{allowHardlinks:true})).filter(([file])=>!secretPath(file)&&!stagedPaths.has(file)));
+      assertNoFileConflicts(beforeApply,p,changes);
+      for(const file of changes){if(sameFile(beforeApply[file],p.current[file]))continue;const dest=path.join(s.repo,file);if(staged.has(file)){await rename(staged.get(file)!,dest);staged.delete(file);}else await rm(dest);applied.push(file);}
     }catch(error){for(const file of applied.reverse()){const bytes=backups.get(file);const dest=path.join(s.repo,file);if(bytes){const tmp=dest+'.shadow-rollback-'+randomUUID();await writeFile(tmp,bytes,{mode:p.baseline[file].mode&0o777,flag:'wx'});await rename(tmp,dest);}else await rm(dest,{force:true});}throw error;}
     finally{for(const tmp of staged.values())await rm(tmp,{force:true});}
     s.published=true;s.publishedSnapshot=p.current;s.hostBaseline=Object.fromEntries(Object.entries(await captureWorktree(s.repo,{allowHardlinks:true})).filter(([f])=>!secretPath(f)));await persist(workspace,s);
