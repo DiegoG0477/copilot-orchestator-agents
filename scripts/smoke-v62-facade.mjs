@@ -5,7 +5,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { listRuns, listTasks, loadTask, saveEvidencePack, saveValidationPack, listWorkers, requestDecision, resolveDecision } from '../dist/state.js';
-import { SUPERVISOR_TOOLS, SUPERVISOR_ARTIFACT_PAGE_DEFAULT, SUPERVISOR_ARTIFACT_PAGE_MAX, facadeAuthority, facadeAuthorizedRollover, facadeValidationStopTransition, facadeWorkerOutputRepair, parseShadowConflictFiles, facadeFinalCoverageReady, requiresRebasedImplementationLane, implementationHandoffState, selectFacadeFreshRoutingDecision, selectFacadeImplementationProfile, selectFacadeWorkerSession } from '../dist/supervisor-facade.js';
+import { SUPERVISOR_TOOLS, SUPERVISOR_ARTIFACT_PAGE_DEFAULT, SUPERVISOR_ARTIFACT_PAGE_MAX, facadeAuthority, facadeAuthorizedRollover, facadeValidationStopTransition, facadeWorkerOutputRepair, compactFacadeWorkerStatus, parseShadowConflictFiles, facadeFinalCoverageReady, requiresRebasedImplementationLane, implementationHandoffState, selectFacadeFreshRoutingDecision, selectFacadeImplementationProfile, selectFacadeWorkerSession } from '../dist/supervisor-facade.js';
 import { parseScoutImplementationProfile } from '../dist/scout.js';
 import { cheapGovernorValidationRequired, facadeValidationRecheckEligibility } from '../dist/intelligence.js';
 import { buildSessionTrace } from '../dist/trace.js';
@@ -89,6 +89,13 @@ test('Facade materialization conflicts report precise files, never policy retry 
  assert.deepEqual(parseShadowConflictFiles('SHADOW_REBASE_CONFLICT_FILES: overlapping paths: ["src/supervisor-facade.ts"]'),['src/supervisor-facade.ts']);
  assert.deepEqual(parseShadowConflictFiles('SHADOW_CONFLICT: legacy error with no exact file list'),[]);
  assert.deepEqual(parseShadowConflictFiles('SHADOW_CONFLICT_FILES: [invalid]'),[]);
+});
+
+test('Task status summarizes worker instead of paginating oversized worker results',()=>{
+  const compact=compactFacadeWorkerStatus({found:true,staleRunning:false,worker:{sessionId:'w1',role:'implementation',profile:'cheap',status:'completed',lastRunId:'r1',updatedAt:'2026-10-07',result:'x'.repeat(100000),telemetry:{giant:'x'.repeat(10000)}}});
+  assert.equal(compact.worker.sessionId,'w1');assert.equal(compact.worker.status,'completed');
+  assert.equal(JSON.stringify(compact).includes('giant'),false);
+  assert(JSON.stringify(compact).length<500);
 });
 
 test('Facade auto-hydrates exactly one fresh resolved material decision',()=>{
