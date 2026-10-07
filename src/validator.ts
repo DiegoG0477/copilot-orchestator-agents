@@ -9,6 +9,7 @@ import { defineTool } from "@github/copilot-sdk";
 import * as z from "zod/v4";
 import { protectedExec } from "./workerexec.js";
 import { saveArtifact } from "./artifacts.js";
+import { listWorkers } from "./state.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -239,7 +240,8 @@ export function makeValidatorExecTool(repo: string, capabilities: ValidatorCapab
             PYTHONDONTWRITEBYTECODE: "1",
           },
         });
-        const artifact = await saveArtifact(workspace, "VALIDATOR_OUTPUT", { program, args, cwd:runCwd, ok:!protectedResult || protectedResult.exitCode===0, exitCode:protectedResult?.exitCode??0, timedOut:protectedResult?.timedOut??false, outputIncomplete:protectedResult?.outputIncomplete??false, stdout: sanitizeOutput(program, args, stdout), stderr: sanitizeOutput(program, args, stderr) }, { repo, taskId:current.taskId, sessionId:sessionId??null, requirementVersion:current.requirementVersion });
+        const currentSessionId=sessionId??(await listWorkers(workspace)).filter(w=>w.taskId===current.taskId&&w.role==='validator'&&w.status==='running').sort((a,b)=>String(a.updatedAt).localeCompare(String(b.updatedAt))).at(-1)?.sessionId??null;
+        const artifact = await saveArtifact(workspace, "VALIDATOR_OUTPUT", { program, args, cwd:runCwd, ok:!protectedResult || protectedResult.exitCode===0, exitCode:protectedResult?.exitCode??0, timedOut:protectedResult?.timedOut??false, outputIncomplete:protectedResult?.outputIncomplete??false, stdout: sanitizeOutput(program, args, stdout), stderr: sanitizeOutput(program, args, stderr) }, { repo, taskId:current.taskId, sessionId:currentSessionId, requirementVersion:current.requirementVersion });
         return {
           ok: !protectedResult || protectedResult.exitCode === 0,
           exitCode: protectedResult?.exitCode ?? 0,
