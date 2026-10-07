@@ -40,6 +40,9 @@ export function selectFacadeImplementationProfile(input:{modelPreset?:string|nul
   if(profile==='coding_strong'&&!String(input.benchmarkReason??'').trim())throw new Error('WORK_CODING_STRONG_BENCHMARK_REASON_REQUIRED: coding_strong is experimental; provide benchmarkReason instead of making it an automatic escalation.');
   return {profile,source:requested?'explicit':profile===evidenceCandidate?'scout_evidence':'safe_default'};
 }
+export function requiresRebasedImplementationLane(candidate:any,latest:any){
+  return Boolean(latest&&candidate?.sessionId?.startsWith('rebase-')&&candidate.sessionId!==latest.sessionId);
+}
 export function selectFacadeWorkerSession(workers:any[]){
   const scoped=[...(workers??[])].sort((a,b)=>String(a.updatedAt??a.createdAt??'').localeCompare(String(b.updatedAt??b.createdAt??'')));
   const latest=(items:any[])=>items.at(-1)??null;
@@ -364,8 +367,9 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       }
     }
     const candidateBefore=await facadeCandidateState(input.workspace,task!);
+    const useFreshRebaseLane=requiresRebasedImplementationLane(candidateBefore,latest);
     try{
-      const implementationResult=await invoke(latest?'continue_worker':'spawn_worker',input,extra,{...implementationParameters,...(latest?{sessionId:latest.sessionId,message:input.instruction}:{task:input.instruction,currentUserRequestedImplementation:true,profile:selectedProfile}),objectiveKey:task!.objectiveKey});
+      const implementationResult=await invoke(useFreshRebaseLane||!latest?'spawn_worker':'continue_worker',input,extra,{...implementationParameters,...(!latest||useFreshRebaseLane?{task:input.instruction,currentUserRequestedImplementation:true,profile:selectedProfile,...(useFreshRebaseLane?{newLaneReason:'Continue from the exact deterministic rebased candidate on the current local repository; old implementation lane baseline is stale.'}:{})}:{sessionId:latest.sessionId,message:input.instruction}),objectiveKey:task!.objectiveKey});
       const candidateAfter=await facadeCandidateState(input.workspace,task!);
       let localMaterialization:any=null;
       if(candidateAfter?.candidateId&&candidateAfter.candidateId!==candidateBefore?.candidateId){
