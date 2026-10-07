@@ -5,7 +5,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { listRuns, listTasks, loadTask, saveEvidencePack, saveValidationPack, listWorkers, requestDecision, resolveDecision } from '../dist/state.js';
-import { SUPERVISOR_TOOLS, SUPERVISOR_ARTIFACT_PAGE_DEFAULT, SUPERVISOR_ARTIFACT_PAGE_MAX, facadeAuthority, facadeAuthorizedRollover, facadeValidationStopTransition, facadeWorkerOutputRepair, parseShadowConflictFiles, implementationHandoffState, selectFacadeFreshRoutingDecision, selectFacadeImplementationProfile, selectFacadeWorkerSession } from '../dist/supervisor-facade.js';
+import { SUPERVISOR_TOOLS, SUPERVISOR_ARTIFACT_PAGE_DEFAULT, SUPERVISOR_ARTIFACT_PAGE_MAX, facadeAuthority, facadeAuthorizedRollover, facadeValidationStopTransition, facadeWorkerOutputRepair, parseShadowConflictFiles, requiresRebasedImplementationLane, implementationHandoffState, selectFacadeFreshRoutingDecision, selectFacadeImplementationProfile, selectFacadeWorkerSession } from '../dist/supervisor-facade.js';
 import { parseScoutImplementationProfile } from '../dist/scout.js';
 import { cheapGovernorValidationRequired, facadeValidationRecheckEligibility } from '../dist/intelligence.js';
 import { buildSessionTrace } from '../dist/trace.js';
@@ -67,6 +67,13 @@ test('Facade wait/status prefer the active implementation lane over a newer Vali
  assert.equal(selectFacadeWorkerSession(workers)?.sessionId,'impl-running');
  assert.equal(selectFacadeWorkerSession([{...workers[0],status:'completed'},workers[1]])?.sessionId,'impl-running');
  assert.equal(selectFacadeWorkerSession([{sessionId:'validator-running',role:'validator',status:'running',updatedAt:'2026-10-06T00:00:04Z'}])?.sessionId,'validator-running');
+});
+
+test('Fresh worker lane is required for follow-up fixes on a deterministically rebased candidate',()=>{
+ assert.equal(requiresRebasedImplementationLane({sessionId:'rebase-corrected'}, {sessionId:'worker-old'}),true);
+ assert.equal(requiresRebasedImplementationLane({sessionId:'rebase-corrected'}, {sessionId:'rebase-corrected'}),false);
+ assert.equal(requiresRebasedImplementationLane({sessionId:'worker-normal'}, {sessionId:'worker-old'}),false);
+ assert.equal(requiresRebasedImplementationLane(null, {sessionId:'worker-old'}),false);
 });
 
 test('Facade materialization conflicts report precise files, never policy retry guessing',()=>{
