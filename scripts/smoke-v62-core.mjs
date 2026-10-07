@@ -69,7 +69,7 @@ test('Real candidate: generic success cannot certify; exact syntax check can pub
 }));
 test('Automatic toolchain caches: private writable caches plus narrowly scoped read-only seeds',()=>fixture(async dir=>{
  const {validatorToolchainCaches}=await import('../dist/execstorage.js');const repo=path.join(dir,'repo'),workspace=path.join(dir,'control'),home=path.join(dir,'home');await init(repo);await mkdir(workspace);await mkdir(home);await ensureSprint({workspace,title:'Caches',projectKey:'CACHE'});
- for(const file of ['nested/go.mod','pom.xml','build.gradle.kts'])await put(repo,file);
+ for(const file of ['nested/go.mod','pom.xml','build.gradle.kts'])await put(repo,file);await put(repo,'nested/package.json',JSON.stringify({scripts:{check:'tsc --noEmit'},devDependencies:{typescript:'latest'}}));
  for(const file of ['go/pkg/mod/example/version','.m2/repository/example/lib.jar','.gradle/caches/modules-2/files-2.1/lib.jar'])await put(home,file);
  const oldHome=process.env.HOME,oldMod=process.env.GOMODCACHE;process.env.HOME=home;delete process.env.GOMODCACHE;
  const shadow=path.join(dir,'shadow');await init(shadow);await mkdir(path.join(repo,'nested','node_modules','typescript','bin'),{recursive:true});await writeFile(path.join(repo,'nested','node_modules','typescript','bin','tsc'),'fixture');await mkdir(path.join(shadow,'nested'),{recursive:true});
