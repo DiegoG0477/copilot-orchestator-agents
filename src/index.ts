@@ -1,6 +1,6 @@
 import { registerPhysicalTools } from './physical-validator.js';
 import { registerSupervisorFacade, implementationHandoffState } from './supervisor-facade.js';
-import { ensureShadow, loadShadow, stageShadow, certifyShadow, publishShadow, shadowFingerprint, detectMandatoryChecks } from './shadow.js';
+import { ensureShadow, loadShadow, stageShadow, certifyShadow, publishShadow, materializeShadow, shadowFingerprint, detectMandatoryChecks } from './shadow.js';
 import { makeBoundaryTool, type AmberReviewer } from './boundary.js';
 import {PACKAGE_VERSION} from './version.js';
 import {benchmarkCaseSignature} from './capability-evals.js';
@@ -1258,7 +1258,7 @@ When the user changes to a materially different technical objective (for example
 
   const workspaceField = z.string().optional().describe("Sprint/control workspace. State is stored in <workspace>/.orchestrator. In normal use omit it and use the workspace returned by project_context.");
 
-  const diagnostics = new Set(["shadow_status","design_catalog","theme_catalog","list_capabilities","capability_route","capability_explain","code_search","context_health","vendor_status","skill_candidates","debug_pack","begin_supervisor_turn", "mark_supervisor_turn", "list_plugins", "project_context", "sprint_context", "code_profile", "worker_status", "wait_worker", "worker_registry", "session_trace", "task_trace", "global_usage", "task_usage", "evidence_pack", "validation_pack", "premium_probe_pack", "mcp_diagnostics", "model_profiles", "validate_model_profiles", "copilot_quota", "copilot_models", "task_capsule", "artifact_read", "insight_cache", "supervisor_packet", "orchestration_metrics", "git_release_receipt", "utility_validate", "execution_mode", "tool_failure_artifacts", "git_operation_read", "authorization_bundle_read", "work_begin", "work_status", "work_wait", "work_validate", "work_publish", "work_usage", "work_decide", "work_git"]);
+  const diagnostics = new Set(["shadow_status","shadow_materialize","design_catalog","theme_catalog","list_capabilities","capability_route","capability_explain","code_search","context_health","vendor_status","skill_candidates","debug_pack","begin_supervisor_turn", "mark_supervisor_turn", "list_plugins", "project_context", "sprint_context", "code_profile", "worker_status", "wait_worker", "worker_registry", "session_trace", "task_trace", "global_usage", "task_usage", "evidence_pack", "validation_pack", "premium_probe_pack", "mcp_diagnostics", "model_profiles", "validate_model_profiles", "copilot_quota", "copilot_models", "task_capsule", "artifact_read", "insight_cache", "supervisor_packet", "orchestration_metrics", "git_release_receipt", "utility_validate", "execution_mode", "tool_failure_artifacts", "git_operation_read", "authorization_bundle_read", "work_begin", "work_status", "work_wait", "work_validate", "work_publish", "work_usage", "work_decide", "work_git"]);
   const nativeRegister = server.registerTool.bind(server) as any;
   const surface = runtime.surface ?? process.env.ORCHESTRATOR_API_SURFACE ?? "admin";
   const controlHandlers = new Map<string,{schema:any;handler:any}>();
@@ -1291,6 +1291,8 @@ When the user changes to a materially different technical objective (for example
     const artifacts=(await Promise.all(kinds.map(kind=>listArtifacts(workspace,kind,taskId)))).flat().filter(a=>a.metadata.requirementVersion===(task.requirementVersion||1));
     return textResult({taskId,requirementVersion:task.requirementVersion||1,artifacts:artifacts.map(a=>({artifactId:a.artifactId,kind:a.kind,sessionId:a.metadata.sessionId,shadowPatchId:a.metadata.shadowPatchId??a.payload.candidateId,changedFiles:a.payload.changedFiles,status:a.payload.status,createdAt:a.createdAt}))});
   });
+
+  server.registerTool('shadow_materialize',{description:'Apply an exact implementation shadow candidate to the local real working tree with whole-baseline CAS and rollback. This is local-only staging: no validation claim, commit, push, PR or merge.',inputSchema:z.object({workspace:workspaceField,taskId:z.string(),candidateId:z.string()})},async({workspace,taskId,candidateId})=>textResult(await materializeShadow(workspace,candidateId,taskCapabilitySource(workspace,taskId,'implementation',[],(await loadArtifact(workspace,candidateId)).payload.sessionId))));
 
   server.registerTool('shadow_publish',{description:'Publish a validated exact shadow patch into the real repo. Requires current scope/policy, exact PatchGraph, passing Validator proof and whole-baseline CAS. No commit/push/PR implied.',inputSchema:z.object({workspace:workspaceField,taskId:z.string(),candidateId:z.string(),validationId:z.string(),patchGraphId:z.string()})},async({workspace,taskId,candidateId,validationId,patchGraphId})=>textResult(await publishShadow(workspace,candidateId,validationId,patchGraphId,taskCapabilitySource(workspace,taskId,'implementation',[],(await loadArtifact(workspace,candidateId)).payload.sessionId))));
 
