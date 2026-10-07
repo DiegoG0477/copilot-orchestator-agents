@@ -120,6 +120,7 @@ async function facadeCandidateState(workspace:string|undefined,task:any){
   const rejected=(await listArtifacts(workspace,'SHADOW_VALIDATION_REJECTED',task.id)).filter(a=>a.payload.candidateId===candidate.artifactId&&a.metadata.requirementVersion===version).at(-1)??null;
   const materialization=(await listArtifacts(workspace,'SHADOW_MATERIALIZATION',task.id)).filter(a=>a.payload.candidateId===candidate.artifactId&&a.metadata.requirementVersion===version).at(-1)??null;
   const materializationBlocked=(await listArtifacts(workspace,'SHADOW_MATERIALIZATION_BLOCKED',task.id)).filter(a=>a.payload.candidateId===candidate.artifactId&&a.metadata.requirementVersion===version).at(-1)??null;
+  const conflictFixPack=(await listArtifacts(workspace,'SHADOW_REBASE_FIX_PACK',task.id)).filter(a=>a.payload.seedCandidateId===candidate.artifactId&&a.metadata.requirementVersion===version).at(-1)??null;
   const publication=(await listArtifacts(workspace,'SHADOW_PUBLICATION',task.id)).filter(a=>a.payload.candidateId===candidate.artifactId&&a.metadata.requirementVersion===version).at(-1)??null;
   const validation=await latestCurrentPackForTask(workspace,'VALID',task);
   const finalCoverageReady=facadeFinalCoverageReady(validation,candidate,version);
@@ -139,6 +140,7 @@ async function facadeCandidateState(workspace:string|undefined,task:any){
     localApplied:Boolean(materialization),
     materializationId:materialization?.artifactId??null,
     materializationConflict:!materialization?materializationBlocked?.payload??null:null,
+    conflictFixPack:!materialization&&conflictFixPack?{fixPackId:conflictFixPack.artifactId,conflictPaths:conflictFixPack.payload.conflictPaths,seedCandidateId:candidate.artifactId}:null,
     published:Boolean(publication),
     publicationId:publication?.artifactId??null,
   };
@@ -240,7 +242,15 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     }catch(error){
       if(!String((error as any)?.message??error).includes('SHADOW_CONFLICT_FILES'))throw error;
       try{
-        const rebase=await invoke('shadow_rebase',input,extra,{candidateId});
+        const rebase=await invoke('shadow_rebase',input,extra,{candidateId,prepareConflicts:true});
+        if(rebase.needsConflictResolution===true){
+          return {blocked:true,reason:'local_conflict_repair_required',taskId:task.id,
+            originalCandidateId:candidateId,seedCandidateId:rebase.candidateId,
+            fixPackId:rebase.fixPackId,conflictPaths:rebase.conflictPaths??[],
+            localApplied:false,
+            next:{tool:'work_implement',instruction:'Resolve only the overlapping local rebase hunks described in SHADOW_REBASE_FIX_PACK '+rebase.fixPackId+'. Use the fresh host-based shadow, retain current host behavior, apply the intended original diagnostic changes, and run the compiler. Do not restart discovery or repeat the obsolete full-file patch.',parameters:{rebaseFixPackId:rebase.fixPackId}},
+            guidance:'The deterministic three-way merge exposed overlapping hunks. A fresh host-based shadow and exact FIX_PACK are READY. This is authorized bounded repair, not a new goal: invoke the supplied work_implement next; do not call work_publish or another Validator until the repaired candidate is applied locally. The original shadow and real local files remain untouched. No commit/push.'};
+        }
         const materialization=await invoke('shadow_materialize',input,extra,{candidateId:rebase.candidateId});
         return {candidateId:rebase.candidateId,materialization,localApplied:true,rebased:true,rebase};
       }catch(rebaseError){
@@ -341,6 +351,13 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const requestedProfile=input.profile??(typeof input.parameters?.profile==='string'?String(input.parameters.profile):undefined);
     const profileSelection=selectFacadeImplementationProfile({modelPreset:config?.modelPreset,evidenceProfile:evidence?.implementationProfile,requestedProfile,benchmarkReason:input.benchmarkReason,existingProfile:latest?.profile,availableProfiles:config?Object.keys(config.profiles):[]});
     const selectedProfile=profileSelection.profile;
+    const fixPackId=typeof input.parameters?.rebaseFixPackId==='string'?input.parameters.rebaseFixPackId.trim():null;
+    const currentCandidate=fixPackId?await facadeCandidateState(input.workspace,task!):null;
+    const conflictFixAuthorized=Boolean(fixPackId&&currentCandidate?.conflictFixPack?.fixPackId===fixPackId&&
+      currentCandidate?.candidateId===currentCandidate?.conflictFixPack?.seedCandidateId&&
+      ['mechanical','cheap'].includes(selectedProfile)&&!currentCandidate?.localApplied);
+    if(fixPackId&&!conflictFixAuthorized)
+      return bounded({blocked:true,reason:'rebase_fix_pack_invalid',taskId:input.taskId,next:{tool:'work_status'},guidance:'Rebase repair must reference the EXACT current unresolved FIX_PACK for this task and a bounded cheap/mechanical profile. Never guess or reuse an old pack.'},input);
     const sprint=await loadSprint(input.workspace);
     const explicitRoutingDecisionId=String(input.parameters?.resolvedRoutingDecisionId??input.parameters?.routingDecisionId??input.parameters?.routingDecision??'').trim()||null;
     const currentDecisions=(sprint?.pendingDecisions??[]).filter(d=>decisionIsCurrent(d,task!));
@@ -359,7 +376,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       }
       return bounded({blocked:true,reason:'user_decision_required',taskId:input.taskId,evidencePackId:evidence.id,openDecisions:fallbacks,pendingDecision,next:pendingDecision?{tool:'work_decide',action:'resolve',parameters:{decisionId:pendingDecision.id,answer:'<fresh user reply>',freshUserReply:true}}:{tool:'work_status'},guidance:pendingDecision?'Present the existing Scout material decision to the user. After a genuinely fresh reply, resolve that exact DEC. A later work_implement call auto-hydrates the resolved decision; do not guess resolvedRoutingDecisionId or create a model-tier token.':'Scout requires material user decisions. Use the durable openDecisions/pendingDecisions; do not synthesize an answer or probe implementation parameters.'},input);
     }
-    if(latest&&cheapGovernorValidationRequired(await listRuns(input.workspace),input.taskId)){
+    if(latest&&!conflictFixAuthorized&&cheapGovernorValidationRequired(await listRuns(input.workspace),input.taskId)){
       return bounded({blocked:true,reason:'validation_required_after_cheap_governor',taskId:input.taskId,next:{tool:'work_validate',instruction:'Validate the preserved bounded slice produced by CHEAP_TURN_GOVERNOR_HANDOFF before continuing or rolling over implementation.',parameters:{}},guidance:'Cheap Governor preserved repository edits and requires one bounded Validator pass before another implementation turn. Do not run Scout or call rollover_worker.'},input);
     }
     if(latest?.status==='running'){
@@ -374,9 +391,9 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       }
     }
     const candidateBefore=await facadeCandidateState(input.workspace,task!);
-    const useFreshRebaseLane=requiresRebasedImplementationLane(candidateBefore,latest);
+    const useFreshRebaseLane=conflictFixAuthorized||requiresRebasedImplementationLane(candidateBefore,latest);
     try{
-      const implementationResult=await invoke(useFreshRebaseLane||!latest?'spawn_worker':'continue_worker',input,extra,{...implementationParameters,...(!latest||useFreshRebaseLane?{task:input.instruction,currentUserRequestedImplementation:true,profile:selectedProfile,...(useFreshRebaseLane?{newLaneReason:'Continue from the exact deterministic rebased candidate on the current local repository; old implementation lane baseline is stale.'}:{})}:{sessionId:latest.sessionId,message:input.instruction}),objectiveKey:task!.objectiveKey});
+      const implementationResult=await invoke(useFreshRebaseLane||!latest?'spawn_worker':'continue_worker',input,extra,{...implementationParameters,...(!latest||useFreshRebaseLane?{task:input.instruction,currentUserRequestedImplementation:true,profile:selectedProfile,...(useFreshRebaseLane?{newLaneReason:'Bounded same-task rebase FIX_PACK repair on the current local repository; old implementation lane baseline is stale.'}:{})}:{sessionId:latest.sessionId,message:input.instruction}),objectiveKey:task!.objectiveKey});
       const candidateAfter=await facadeCandidateState(input.workspace,task!);
       let localMaterialization:any=null;
       if(candidateAfter?.candidateId&&candidateAfter.candidateId!==candidateBefore?.candidateId){
