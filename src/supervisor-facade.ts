@@ -729,12 +729,23 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     if(!input.taskId)return text({blocked:true,reason:'work_context_required',tool:'work_status',missing:['taskId'],next:{tool:'work_begin'},guidance:'Task status requires taskId from work_begin.workContext. If you only need a global/trace artifact, call work_status with workspace+artifactId instead.'});
     const task=await loadTask(input.workspace,input.taskId);if(!task)return text({blocked:true,reason:'work_context_invalid',tool:'work_status',invalid:['taskId'],next:{tool:'work_begin'},guidance:'Task not found in this workspace. Reacquire the current workContext with work_begin; do not guess another taskId.'});
     const pendingDecisions=(await loadSprint(input.workspace))?.pendingDecisions?.filter(d=>d.taskId===task.id&&d.status!=='resolved')??[];
+    const operationKey=implementationKey(input.workspace,task.id);
+    const liveImplementation=implementationInFlight.get(operationKey);
+    const accepted=(await listArtifacts(input.workspace,'WORK_IMPLEMENT_ACCEPTED',task.id)).at(-1);
+    const completed=accepted?(await listArtifacts(input.workspace,'WORK_IMPLEMENT_RESULT',task.id)).find(a=>a.payload.operationId===accepted.payload.operationId):null;
+    const implementationOperation=liveImplementation
+      ? {operationId:liveImplementation.operationId,state:'running',startedAt:liveImplementation.startedAt,transportDetached:true}
+      : completed?{operationId:completed.payload.operationId,state:completed.payload.outcome,finishedAt:completed.payload.finishedAt,result:completed.payload.result??null,error:completed.payload.error??null,transportDetached:true}
+      : accepted?{operationId:accepted.payload.operationId,state:'interrupted',startedAt:accepted.payload.startedAt,transportDetached:true}
+      : null;
     const selected=selectFacadeWorkerSession((await listWorkers(input.workspace)).filter(w=>w.taskId===task.id));
     const worker=compactFacadeWorkerStatus(selected?unpack(await dispatch('worker_status',{workspace:input.workspace,taskId:task.id,sessionId:selected.sessionId},extra)):{found:false});
     const waitSignature=selected?[selected.sessionId,selected.lastRunId??'',selected.updatedAt??''].join('|'):null;
     const noProgress=waitSignature?(await listArtifacts(input.workspace,'WORK_WAIT_NO_PROGRESS',task.id)).find(a=>a.payload.signature===waitSignature):null;
     const candidate=await facadeCandidateState(input.workspace,task);
-    const next=noProgress&&worker?.activeInProcess===true
+    const next=implementationOperation?.state==='running'
+      ? {reason:'implementation_running',awaitExternalContinuation:true,noAutomaticRetry:true}
+      : noProgress&&worker?.activeInProcess===true
       ? {reason:'worker_wait_no_progress',noAutomaticRetry:true,waitArtifactId:noProgress.artifactId}
       : worker?.activeInProcess===true&&worker?.worker?.status==='running'
       ? {tool:'work_wait',reason:'worker_live'}
@@ -753,7 +764,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       : worker?.orphanedRunning||worker?.staleRunning
       ? {reason:'worker_orphaned_running',recoveryRequired:true}
       : null;
-    return bounded({taskId:task.id,objectiveKey:task.objectiveKey??null,title:task.title,status:task.status,requirementVersion:task.requirementVersion||1,pendingDecisions,worker,candidate,next,guidance:noProgress&&worker?.activeInProcess===true?'This same live worker has already exhausted its bounded wait without observable progress. No repeated work_wait; inspect later after progress or completion. Do not spawn a duplicate.':worker?.activeInProcess===true?'A worker SDK turn is truly live; waits are bounded and duplicate no-progress waits are blocked.':candidate?.conflictFixPack&&!candidate.localApplied?'An exact REBASE_FIX_PACK is ready; run only the next bounded work_implement, not another Validator or publish.':candidate?.materializationConflict&&!candidate.localApplied?'Local target paths still conflict; preserve host changes and repair the specific files.':candidate?.validationBlocker?.classification==='infrastructure'?'Validation has a non-retriable toolchain blocker; do not loop.':candidate&&!candidate.publishReady?'Candidate is not fully published/validated; follow next.':worker?.orphanedRunning?'Persisted running worker has no active SDK turn; do not call work_wait again.':null},input);
+    return bounded({taskId:task.id,objectiveKey:task.objectiveKey??null,title:task.title,status:task.status,requirementVersion:task.requirementVersion||1,pendingDecisions,worker,candidate,implementationOperation,next,guidance:implementationOperation?.state==='running'?'An implementation operation is running independently of the MCP transport. Stop polling this user turn; inspect again later for the durable result. Do not repeat work_implement or spawn a second lane.':noProgress&&worker?.activeInProcess===true?'This same live worker has already exhausted its bounded wait without observable progress. No repeated work_wait; inspect later after progress or completion. Do not spawn a duplicate.':worker?.activeInProcess===true?'A worker SDK turn is truly live; waits are bounded and duplicate no-progress waits are blocked.':candidate?.conflictFixPack&&!candidate.localApplied?'An exact REBASE_FIX_PACK is ready; run only the next bounded work_implement, not another Validator or publish.':candidate?.materializationConflict&&!candidate.localApplied?'Local target paths still conflict; preserve host changes and repair the specific files.':candidate?.validationBlocker?.classification==='infrastructure'?'Validation has a non-retriable toolchain blocker; do not loop.':candidate&&!candidate.publishReady?'Candidate is not fully published/validated; follow next.':worker?.orphanedRunning?'Persisted running worker has no active SDK turn; do not call work_wait again.':null},input);
   });
   register('work_usage',{description:'Read usage or traces without creating boundaries, workers or paid calls. kind=global and kind=trace may run without workContext; task usage requires workspace+taskId from workContext. Missing/invalid report parameters return structured repair instead of transport/internal schema errors.',inputSchema:z.object({workspace:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_workspace__' as any),taskId:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_taskId__' as any),kind:z.enum(['task','global','trace']).default('task').catch('__WORK_ARGUMENT_INVALID_kind__' as any),parameters:z.record(z.string(),z.unknown()).default({}).catch('__WORK_ARGUMENT_INVALID_parameters__' as any)})},async(input,extra)=>{
     if(input.kind==='task'&&(!input.workspace||!input.taskId)){
