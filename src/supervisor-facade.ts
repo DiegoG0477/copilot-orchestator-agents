@@ -1,5 +1,5 @@
 import * as z from 'zod/v4';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { listRuns, listWorkers, loadTask, loadSprint, latestCurrentPackForTask, decisionIsCurrent, saveRun, resolveWorkspace } from './state.js';
 import { assertWorkTurn, type WorkTurn } from './turns.js';
 import { artifactRead, listArtifacts, loadArtifact, saveArtifact } from './artifacts.js';
@@ -472,10 +472,16 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     if(!task)return text({blocked:true,reason:'work_context_invalid',taskId:input.taskId});
     const key=implementationKey(input.workspace,input.taskId);
     const running=implementationInFlight.get(key);
-    if(running)return text({accepted:true,alreadyRunning:true,operationId:running.operationId,taskId:input.taskId,state:'running',startedAt:running.startedAt,next:{awaitExternalContinuation:true},guidance:'The same implementation is still running server-side; no duplicate was started. Stop automatic status polling. A later work_status will report its terminal result.'});
+    if(running)return text({accepted:true,alreadyRunning:true,operationId:running.operationId,taskId:input.taskId,state:'running',startedAt:running.startedAt,next:{awaitExternalContinuation:true,noAutomaticRetry:true},guidance:'The same implementation is running server-side. No duplicate was started. Stop automatic status polling in this turn; a later user request can read the durable result.'});
+    const instructionHash=createHash('sha256').update(JSON.stringify({instruction:input.instruction,profile:input.profile??null,parameters:input.parameters??{}})).digest('hex');
+    const prior=(await listArtifacts(input.workspace,'WORK_IMPLEMENT_ACCEPTED',task.id)).at(-1);
+    if(prior?.payload.requestId===input.requestId&&prior.payload.instructionHash===instructionHash){
+      const result=(await listArtifacts(input.workspace,'WORK_IMPLEMENT_RESULT',task.id)).find(a=>a.payload.operationId===prior.payload.operationId);
+      return bounded({accepted:true,alreadyAccepted:true,operationId:prior.payload.operationId,taskId:task.id,state:result?.payload.outcome??'interrupted',result:result?.payload.result??null,error:result?.payload.error??null,next:{noAutomaticRetry:true},guidance:'This exact instruction was already accepted in the current user boundary. Do not start it again. Inspect work_status after new progress or in a later request.'},input);
+    }
     const startedAt=new Date().toISOString(),operationId='IMPLEMENT-'+randomUUID();
     // Persist the accepted operation BEFORE starting asynchronous execution.
-    await saveArtifact(input.workspace,'WORK_IMPLEMENT_ACCEPTED',{operationId,taskId:input.taskId,startedAt,requestId:input.requestId},{taskId:input.taskId,requirementVersion:task.requirementVersion||1});
+    await saveArtifact(input.workspace,'WORK_IMPLEMENT_ACCEPTED',{operationId,taskId:input.taskId,startedAt,requestId:input.requestId,instructionHash},{taskId:input.taskId,requirementVersion:task.requirementVersion||1});
     const backgroundExtra={...extra,signal:new AbortController().signal};
     const job=(async()=>{
       try{
