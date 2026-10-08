@@ -8,6 +8,7 @@ import { listRuns, listTasks, loadTask, saveEvidencePack, saveValidationPack, li
 import { SUPERVISOR_TOOLS, SUPERVISOR_ARTIFACT_PAGE_DEFAULT, SUPERVISOR_ARTIFACT_PAGE_MAX, facadeAuthority, facadeAuthorizedRollover, facadeValidationStopTransition, facadeWorkerOutputRepair, compactFacadeWorkerStatus, parseShadowConflictFiles, facadeFinalCoverageReady, requiresRebasedImplementationLane, implementationHandoffState, selectFacadeFreshRoutingDecision, selectFacadeImplementationProfile, selectFacadeWorkerSession } from '../dist/supervisor-facade.js';
 import { parseScoutImplementationProfile } from '../dist/scout.js';
 import { cheapGovernorValidationRequired, facadeValidationRecheckEligibility } from '../dist/intelligence.js';
+import { evaluateFinalCoverageContract, currentShadowPublicationStatus } from '../dist/final-coverage.js';
 import { buildSessionTrace } from '../dist/trace.js';
 import { validateDeviceProfile, physicalCommand, executePhysical } from '../dist/physical-validator.js';
 const root=fileURLToPath(new URL('..',import.meta.url));
@@ -68,6 +69,28 @@ test('Facade wait/status never prioritize an older stale running record over the
  assert.equal(selectFacadeWorkerSession([{...workers[0],status:'completed'},workers[1]])?.sessionId,'validator-newer');
  assert.equal(selectFacadeWorkerSession([{sessionId:'validator-running',role:'validator',status:'running',createdAt:'2026-10-06T00:00:04Z'}])?.sessionId,'validator-running');
  assert.equal(selectFacadeWorkerSession([]),null);
+});
+
+test('Legacy zero-criteria FINAL coverage is valid only for an actually empty authoritative contract',()=>{
+ const task={id:'ORCH-009',requirementVersion:1,acceptanceCriteria:[],requirementItems:[]};
+ const candidate={createdAt:'2026-10-07T21:15:00.000Z'};
+ const validation={createdAt:'2026-10-07T21:16:00.000Z',recommendedAction:'stop',finalCoverage:{requirementVersion:1,criteria:[],requirements:[]}};
+ assert.equal(evaluateFinalCoverageContract(task,validation,candidate).ready,true);
+ assert.equal(evaluateFinalCoverageContract(task,validation,candidate).reason,'zero_authoritative_criteria_covered');
+ assert.equal(evaluateFinalCoverageContract({...task,acceptanceCriteria:['npm run check']},validation,candidate).ready,false);
+ assert.equal(evaluateFinalCoverageContract({...task,requirementItems:[{id:'REQ-1',status:'active',authority:'USER'}]},validation,candidate).ready,false);
+ assert.equal(evaluateFinalCoverageContract(task,{...validation,recommendedAction:'cheap'},candidate).ready,false);
+ assert.equal(evaluateFinalCoverageContract(task,{...validation,finalCoverage:{requirementVersion:0,criteria:[],requirements:[]}},candidate).ready,false);
+ assert.equal(evaluateFinalCoverageContract(task,{...validation,createdAt:'2026-10-07T21:14:00.000Z'},candidate).ready,false);
+});
+test('Current published candidate supersedes unpublished historic shadow lanes, never newer unvalidated edits',()=>{
+ const old={artifactId:'ART-old',createdAt:'2026-10-06T12:00:00Z',metadata:{requirementVersion:1},payload:{changedFiles:['main.ts']}};
+ const current={...old,artifactId:'ART-current',createdAt:'2026-10-07T12:00:00Z'};
+ const receipt={artifactId:'ART-publish',metadata:{requirementVersion:1},payload:{candidateId:'ART-current'}};
+ assert.equal(currentShadowPublicationStatus([old,current],[receipt],1).ready,true);
+ assert.equal(currentShadowPublicationStatus([old,current],[{...receipt,payload:{candidateId:'ART-old'}}],1).ready,false);
+ assert.equal(currentShadowPublicationStatus([old,current],[{...receipt,metadata:{requirementVersion:2}}],1).ready,false);
+ assert.equal(currentShadowPublicationStatus([old,current],[receipt],2).reason,'no_candidate');
 });
 
 test('FINAL validation coverage must refer to current candidate, never stale pre-rebase proof',()=>{
