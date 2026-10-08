@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -38,8 +39,7 @@ function sanitizeDiagnosticValue(value: unknown): unknown {
   const tokenLikePattern = /(ghp_[A-Za-z0-9]+|github_pat_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+|sk-[A-Za-z0-9]+|xox[baprs]-[A-Za-z0-9-]+|AIza[0-9A-Za-z\-._~+/]+|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+|Bearer\s+[A-Za-z0-9._~+/=-]+|token[:=]\s*['"]?[A-Za-z0-9._~+/=-]+|secret[:=]\s*['"]?[A-Za-z0-9._~+/=-]+|password[:=]\s*['"]?[A-Za-z0-9._~+/=-]+|authorization[:=]\s*['"]?[A-Za-z0-9._~+/=-]+|api[_-]?key[:=]\s*['"]?[A-Za-z0-9._~+/=-]+)/gi;
   if (typeof value === 'string') {
     const redacted = value.replace(tokenLikePattern, '[REDACTED]');
-    if (redacted !== value) return redacted;
-    return value.length > 4000 ? value.slice(0, 4000) : value;
+    return redacted.slice(0, 4000);
   }
   if (Array.isArray(value)) return value.map((entry) => sanitizeDiagnosticValue(entry));
   if (typeof value === 'object') {
@@ -107,31 +107,22 @@ export function recordDiagnosticCrash(type: string, error: unknown, data: Diagno
   recordDiagnosticEvent(type, { ...data, error: payload.error });
 }
 
+/** Strict public persistence: success is returned only after append succeeds. */
+export function writeDiagnosticIncident(incident: OrchestratorIncident) {
+  const dir = ensureDir();
+  const file = path.join(dir, "mcp-incidents.jsonl");
+  rotateIfNeeded(file);
+  const incidentId = randomUUID();
+  const record = sanitizeDiagnosticValue({...incident, incidentId,
+    timestamp: incident.timestamp || new Date().toISOString(),
+    recordedAt: new Date().toISOString()});
+  appendFileSync(file, JSON.stringify(record) + "\n", {encoding: "utf8", mode: 0o600});
+  return {recorded: true, incidentId};
+}
+
+/** Internal diagnostics must not interrupt the original operation. */
 export function recordDiagnosticIncident(incident: OrchestratorIncident): void {
-  try {
-    const dir = ensureDir();
-    const file = path.join(dir, "mcp-incidents.jsonl");
-    rotateIfNeeded(file);
-    const sanitizedMessage = String(sanitizeDiagnosticValue(incident.message) ?? "").replace(/\[REDACTED\]/g, "[REDACTED]");
-    const sanitizedDetails = sanitizeDiagnosticValue(incident.details ?? {}) as Record<string, unknown>;
-    const sanitizedSupervisorThought = sanitizeDiagnosticValue(incident.supervisorThought ?? null);
-    appendFileSync(file, JSON.stringify({
-      timestamp: incident.timestamp || new Date().toISOString(),
-      source: incident.source,
-      category: incident.category,
-      tool: sanitizeDiagnosticValue(incident.tool ?? null) ?? null,
-      severity: incident.severity ?? "info",
-      message: sanitizedMessage,
-      taskId: incident.taskId ?? null,
-      requestId: incident.requestId ?? null,
-      objectiveKey: incident.objectiveKey ?? null,
-      sessionId: incident.sessionId ?? null,
-      details: sanitizedDetails,
-      supervisorThought: sanitizedSupervisorThought ?? null,
-    }) + "\n", "utf8");
-  } catch {
-    // Fail-safe: never allow incident logging to crash the process.
-  }
+  try { writeDiagnosticIncident(incident); } catch {}
 }
 
 export function readMcpDiagnostics(limit = 80) {

@@ -19,7 +19,8 @@ work_begin({
   repo: "<repo actual si se conoce>",
   objectiveKey: "<slug estable del objetivo>",
   title: "<título corto>",
-  goal: "<resultado solicitado por el usuario>"
+  goal: "<resultado solicitado por el usuario>",
+  acceptanceCriteria: ["<cada comportamiento solicitado y cómo comprobarlo>"]
 })
 ```
 
@@ -106,3 +107,9 @@ Para varios commits, usa operaciones separadas y `expectedHead:"$commit:<key-ant
 `work_git(action:"history")` admite `operation:"amend"` (mensaje y/o paths/hunks) y `operation:"reset_soft"` (target SHA completo de un ancestro, sin message/paths/patches). Usa bundle `kind:"history"` con esos mismos bounds y source; requiere alcance `history` explícitamente pedido por el usuario, separado de commit/push. Reset soft conserva índice y working tree; después `commit_changes(source:"index")` puede combinar los cambios. Se guarda un backup ref, se comprueba HEAD mediante CAS y se rechaza reescribir HEAD contenido en refs remotas conocidas. No hay force-push.
 
 Contrato exacto de Git: `work_git(action:"bundle",parameters:{operations:[{key:"commit-1",kind:"commit",bounds:{repo:"<repo>",expectedHead:"<HEAD>",message:"<mensaje>",paths:["<archivo>"],strategy:"isolated",source:"worktree"}},{key:"push-1",kind:"push",bounds:{repo:"<repo>",remote:"origin",branch:"<rama>",expectedCommit:"$commit:commit-1"}}]})`. Sustituye los placeholders con valores revisados; incluye push sólo si fue pedido. **key** identifica cada elemento de operations. Al ejecutar usa **operationKey**: `work_git(action:"commit_changes",parameters:{bundleId:"<ID devuelto>",operationKey:"commit-1",expectedHead:"<HEAD>",message:"<mensaje>",paths:["<archivo>"],source:"worktree"})`. No hay un kind/type/bounds en la raíz del bundle. Los errores son inline y señalan el campo concreto; corrígelo una vez y comunica un bloqueo persistente, sin tantear otras acciones ni recurrir a usage/log para averiguar el contrato.
+
+### Acceptance and incident reporting
+
+For a new objective, supply nonempty `acceptanceCriteria` covering every requested behavior with observable checks (for a public MCP tool: discovery plus an actual call and its effects). Existing tasks resume by `resumeTaskId`; never rewrite historical evidence. `acceptanceAssurance.explicitContract=false` means functional completeness was not established. Nonempty coverage is model assessed, not a guarantee of semantics.
+
+Use `work_report_issue({category, message, tool?, severity?, incidentAt?, details?})` to record observed failures locally, including failures before `work_begin`. `details` is at most 20 short string fields. Do not send credentials or private reasoning. Only `recorded:true` acknowledges persistence; it does not mean the issue was fixed.

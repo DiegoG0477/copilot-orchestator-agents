@@ -89,7 +89,7 @@ test('real MCP advertises Git bounds, exposes historical workers and commits/pus
     await client.initialize();const tools=(await client.rpc('tools/list',{})).tools;
     const schema=tools.find(t=>t.name==='work_git').inputSchema;
     assert.match(JSON.stringify(schema),/expectedHead/);assert.match(JSON.stringify(schema),/operations/);assert.match(JSON.stringify(schema),/expectedCommit/);
-    const begin=await client.call('work_begin',{client:'codex',repo,objectiveKey:'git-sandbox',title:'Git sandbox',goal:'Commit exact fixture change'});let context=begin.workContext;workspace=context.workspace;
+    const begin=await client.call('work_begin',{client:'codex',repo,objectiveKey:'git-sandbox',title:'Git sandbox',goal:'Commit exact fixture change',acceptanceCriteria:['Only the exact fixture change is committed and pushed to the disposable remote']});let context=begin.workContext;workspace=context.workspace;
     await writeFile(path.join(repo,'value.txt'),'two\n');
     const status=await client.call('work_git',{...context,action:'status'});assert.equal(status.truncated,undefined);assert.equal(status.changes[0].path,'value.txt');assert.equal(status.worktreeBlobs,undefined);
     const missing=await client.call('work_git',{...context,action:'bundle'});assert.equal(missing.reason,'work_arguments_required');assert(missing.parameterSchema.properties.operations);

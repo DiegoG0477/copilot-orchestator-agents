@@ -67,7 +67,7 @@ test('real MCP facade routes planning separately and enforces mode across resume
  const server=path.join(root,'server.mjs');await writeFile(server,`import {serveStdio} from ${JSON.stringify(import.meta.resolve('@modelcontextprotocol/server/stdio'))};import {buildServer} from ${JSON.stringify(pathToFileURL(path.resolve('dist/index.js')).href)};serveStdio(()=>buildServer({surface:'supervisor',getClient:async()=>{throw Error('NO_SDK_ALLOWED')}}));`);
  const client=launchMcp(process.execPath,[server],{cwd:repo,env:{...process.env,ORCHESTRATOR_REPO:repo,ORCHESTRATOR_WORKSPACE:workspace,ORCHESTRATOR_AUTO_WORKSPACE:'0',ORCHESTRATOR_SPRINTS_ROOT:root,ORCHESTRATOR_DIAGNOSTICS_DIR:path.join(root,'diagnostics')}});
  try{
-  await client.initialize();const opened=await client.call('work_begin',{client:'fixture',repo,objectiveKey:'app-plan-fixture',title:'App plan',goal:'Design requested product',appMode:'plan',modeInstruction:'Use orch-plan'});
+  await client.initialize();const opened=await client.call('work_begin',{client:'fixture',repo,objectiveKey:'app-plan-fixture',title:'App plan',goal:'Design requested product',acceptanceCriteria:['Plan covers every imported source and requirement with ordered phases'],appMode:'plan',modeInstruction:'Use orch-plan'});
   assert.equal(opened.appMode.mode,'plan');assert.equal(opened.next.tool,'work_plan');
   assert.equal((await client.call('work_implement',{...opened.workContext,instruction:'Implement now'})).reason,'app_plan_read_only');
   assert.equal((await client.call('work_git',{...opened.workContext,action:'bundle',parameters:{}})).reason,'app_plan_read_only');

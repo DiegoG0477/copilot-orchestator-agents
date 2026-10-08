@@ -290,7 +290,7 @@ test('actual MCP facade lists advertised tools and preserves task, turn and Git 
   const staleWait=decoded(await call('work_wait',{workspace,taskId:staleWork.taskId,timeoutSeconds:60}));assert.equal(staleWait.recoveryRequired,true);assert.equal(staleWait.reason,'worker_orphaned_running');assert.equal(staleWait.next.tool,'work_status');
   const scoutCountBeforeStale=(await listRuns(workspace)).filter(r=>r.kind==='worker.scout'&&r.taskId===staleWork.taskId).length;const blockedScout=decoded(await call('work_investigate',{...staleWork.workContext,instruction:'Inspect work_implement internals'}));assert.equal(blockedScout.blocked,true);assert.equal(blockedScout.reason,'implementation_lane_exists');assert.equal(blockedScout.next.tool,'work_status');assert.equal((await listRuns(workspace)).filter(r=>r.kind==='worker.scout'&&r.taskId===staleWork.taskId).length,scoutCountBeforeStale);
   const recovered=await call('work_implement',{...staleWork.workContext,instruction:'Resume the same implementation lane'});assert(!recovered.isError,recovered.content?.[0]?.text);const recoveredEnvelope=decoded(recovered);assert.equal(recoveredEnvelope.accepted,true);const recoveredResult=recoveredEnvelope.result;assert.equal(recoveredResult.blocked,true);assert.equal(recoveredResult.reason,'worker_reconciliation_required');assert.equal(recoveredResult.next.noAutomaticRetry,true);
-  const sameInstanceGhost=decoded(await call('work_begin',{client:'codex',repo,objectiveKey:'same-instance-ghost',title:'Orphan fixture',goal:'Detect a fake running registry entry'}));
+  const sameInstanceGhost=decoded(await call('work_begin',{client:'codex',repo,objectiveKey:'same-instance-ghost',title:'Orphan fixture',goal:'Detect a fake running registry entry',acceptanceCriteria:['Report the orphaned worker without treating it as active']}));
   const ghostId='worker-same-mcp-but-inactive';
   await state.upsertWorker(workspace,{sessionId:ghostId,taskId:sameInstanceGhost.taskId,repo,role:'implementation',profile:'cheap',model:'fixture',maxAiCredits:30,targetAiCredits:12,status:'running',createdAt:now,updatedAt:now,lastRunId:'run-ghost',ownerInstanceId:'mcp-current-fixture'});
   await state.updateTask({workspace,id:sameInstanceGhost.taskId,workerSessionId:ghostId,status:'active'});
@@ -315,11 +315,14 @@ test('actual MCP facade lists advertised tools and preserves task, turn and Git 
   // Historical ORCH tasks can have ZERO explicit criteria and ZERO
   // authoritative requirement items. Empty FINAL coverage is complete in
   // that exact case, after the separate exact candidate proof passes.
-  const legacy=decoded(await call('work_begin',{client:'codex',repo,objectiveKey:'legacy-zero-criteria',title:'Legacy zero criteria fixture',goal:'Implement existing durable goal'}));
+  const legacyTask=await state.createTask({workspace,repo,objectiveKey:'legacy-zero-criteria',title:'Legacy zero criteria fixture',goal:'Implement existing durable goal'});
+  const legacy=decoded(await call('work_begin',{client:'codex',repo,resumeTaskId:legacyTask.id}));
+  assert.equal(legacy.acceptanceAssurance.explicitContract,false);
   const legacyCandidate=await candidateArtifacts.saveArtifact(workspace,'SHADOW_PATCH',{sessionId:'legacy-impl-fixture',changedFiles:['src/legacy.ts'],fingerprint:'legacy-fingerprint'},{taskId:legacy.taskId,sessionId:'legacy-impl-fixture',requirementVersion:1});
   const legacyProof=await candidateArtifacts.saveArtifact(workspace,'SHADOW_VALIDATION',{candidateId:legacyCandidate.artifactId,fingerprint:'legacy-fingerprint',status:'pass'},{taskId:legacy.taskId,sessionId:'legacy-validator',requirementVersion:1});
   await saveValidationPack(workspace,{taskId:legacy.taskId,sessionId:'legacy-validator',model:'fixture',profile:'validator',content:'FINAL_COVERAGE_JSON: {"requirementVersion":1,"criteria":[],"requirements":[]}\\nVALIDATION_DECISION: stop',recommendedAction:'stop',finalCoverage:{requirementVersion:1,criteria:[],requirements:[]}});
   const legacyStatus=decoded(await call('work_status',{workspace,taskId:legacy.taskId}));
+  assert.equal(legacyStatus.acceptanceAssurance.explicitContract,false);
   assert.equal(legacyStatus.candidate.candidateProofReady,true);
   assert.equal(legacyStatus.candidate.finalCoverageReady,true);
   assert.equal(legacyStatus.candidate.zeroExplicitContract,true);

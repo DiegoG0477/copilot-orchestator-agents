@@ -54,16 +54,16 @@ function aggregateSupervisorFacade(runs: AnyRun[]) {
     const operationClass=String(run.operationClass||"operation");
     if(operationClass==="artifact_pagination")artifactPaginationCalls+=1;
     if(operationClass==="polling")pollingCalls+=1;
-    const key=[tool,run.client??"",run.requestId??"",run.taskId??""].join("|");
+    const key=[tool,run.action??'',run.client??"",run.requestId??"",run.taskId??""].join("|");
     const prior=seen.get(key);
-    if(prior&&operationClass!=="artifact_pagination"&&operationClass!=="polling"){
+    if(prior?.success===false&&!(prior.operationKey&&run.operationKey&&prior.operationKey!==run.operationKey)&&operationClass!=="artifact_pagination"&&operationClass!=="polling"){
       retries+=1;
       if(prior.success===false)sameToolRepairs+=1;
       if(prior.failureClass==="contract")schemaProbeLikeRetries+=1;
     }
     seen.set(key,run);
   }
-  return {calls:runs.length,successes,failures,contractErrors,retries,schemaProbeLikeRetries,artifactPaginationCalls,pollingCalls,sameToolRepairs,byTool};
+  return {calls:runs.length,successes,failures,contractErrors,retries,schemaProbeLikeRetries,artifactPaginationCalls,pollingCalls,sameToolRepairs,byTool,retryIdentityCoverage:{actionObserved:runs.filter(r=>typeof r.action==="string").length,legacyWithoutAction:runs.filter(r=>r.action===undefined).length},retryDefinition:"Same tool/action after failure; distinct known operation keys excluded. Legacy records without action use tool-only inference."};
 }
 
 function quotaSnapshotUsed(snapshot: AnyRun | null | undefined) {

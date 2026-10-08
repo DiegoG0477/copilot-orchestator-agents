@@ -74,7 +74,7 @@ test('MCP facade performs granular commit and push with initial intent, without 
  const server=path.join(root,'server.mjs');await writeFile(server,`import {serveStdio} from ${JSON.stringify(import.meta.resolve('@modelcontextprotocol/server/stdio'))};import {buildServer} from ${JSON.stringify(pathToFileURL(path.resolve('dist/index.js')).href)};serveStdio(()=>buildServer({surface:'supervisor',getClient:async()=>{throw Error('NO_SDK_ALLOWED')}}));`);
  const client=launchMcp(process.execPath,[server],{cwd:repo,env:{...process.env,ORCHESTRATOR_REPO:repo,ORCHESTRATOR_WORKSPACE:workspace,ORCHESTRATOR_AUTO_WORKSPACE:'0',ORCHESTRATOR_SPRINTS_ROOT:root,ORCHESTRATOR_DIAGNOSTICS_DIR:path.join(root,'diagnostics')}});
  try{
-  await client.initialize();let opened=await client.call('work_begin',{client:'fixture',repo,objectiveKey:'git-granular',title:'Git granular',goal:'Commit and push prepared work',gitAuthorization:{source:'user_request',instruction:'Commit and push at the end',actions:['commit','push']}});
+  await client.initialize();let opened=await client.call('work_begin',{client:'fixture',repo,objectiveKey:'git-granular',title:'Git granular',goal:'Commit and push prepared work',acceptanceCriteria:['Selected changes reach the disposable remote and unrelated staging is preserved'],gitAuthorization:{source:'user_request',instruction:'Commit and push at the end',actions:['commit','push']}});
   assert.ok(opened.workContext,JSON.stringify(opened));
   const call=(action,parameters={})=>client.call('work_git',{...opened.workContext,action,parameters});
   const bounds={repo,expectedHead:git('rev-parse','HEAD'),message:'facade change',paths:['a'],patches:[],strategy:'isolated',source:'worktree'};
