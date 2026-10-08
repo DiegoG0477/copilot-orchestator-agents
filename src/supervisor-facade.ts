@@ -9,6 +9,7 @@ import { loadPlanHierarchy } from './plan-hierarchy.js';
 import { loadModelProfiles } from './models.js';
 import { validateHostExecutionPlan, executeApprovedHostPlan } from './host-exec.js';
 import { cheapGovernorValidationRequired, facadeValidationRecheckEligibility } from './intelligence.js';
+import { evaluateFinalCoverageContract } from './final-coverage.js';
 export const SUPERVISOR_TOOLS = ['work_begin','work_investigate','work_implement','work_wait','work_validate','work_publish','work_decide','work_git','work_exec','work_status','work_usage'] as const;
 export const SUPERVISOR_ARTIFACT_PAGE_DEFAULT=2000;
 export const SUPERVISOR_ARTIFACT_PAGE_MAX=2500;
@@ -90,12 +91,12 @@ export function facadeValidationStopTransition(validation:any,options:{publicati
   return {blocked:true,reason:'validation_stop_requires_final_check',validationPackId:validation.id,next:{tool:'work_validate',instruction:'Run FINAL validation on the current candidate with complete durable acceptance/requirement coverage.',parameters:{finalValidation:true}},guidance:'Validator says no further implementation is justified, but completion-grade coverage is not yet present. Run FINAL validation; do not start another implementation/Scout lane.'};
 }
 
-export function facadeFinalCoverageReady(validation:any,candidate:any,version:number){
-  if(!validation||!candidate||validation.recommendedAction!=='stop'||validation.finalCoverage?.requirementVersion!==version)return false;
-  const criteria=validation.finalCoverage.criteria;
-  if(!Array.isArray(criteria)||!criteria.length||criteria.some((c:any)=>!['pass','deferred'].includes(c.status)))return false;
-  const validationTime=Date.parse(String(validation.createdAt??'')),candidateTime=Date.parse(String(candidate.createdAt??''));
-  return Number.isFinite(validationTime)&&Number.isFinite(candidateTime)&&validationTime>=candidateTime;
+export function facadeFinalCoverageReady(validation:any,candidate:any,version:number,task:any=null){
+  // When task is unavailable (legacy tests only), require at least one
+  // explicit criterion; real task-specific paths MUST supply task.
+  if(!task)return Boolean(validation?.finalCoverage?.criteria?.length)&&
+    evaluateFinalCoverageContract({requirementVersion:version,acceptanceCriteria:validation.finalCoverage.criteria.map((c:any)=>c.criterion),requirementItems:[]},validation,candidate).ready;
+  return evaluateFinalCoverageContract(task,validation,candidate).ready;
 }
 export function compactFacadeWorkerStatus(value:any){
   const w=value?.worker;
@@ -131,7 +132,8 @@ async function facadeCandidateState(workspace:string|undefined,task:any){
   const conflictFixPack=(await listArtifacts(workspace,'SHADOW_REBASE_FIX_PACK',task.id)).filter(a=>a.payload.seedCandidateId===candidate.artifactId&&a.metadata.requirementVersion===version).at(-1)??null;
   const publication=(await listArtifacts(workspace,'SHADOW_PUBLICATION',task.id)).filter(a=>a.payload.candidateId===candidate.artifactId&&a.metadata.requirementVersion===version).at(-1)??null;
   const validation=await latestCurrentPackForTask(workspace,'VALID',task);
-  const finalCoverageReady=facadeFinalCoverageReady(validation,candidate,version);
+  const finalCoverageStatus=evaluateFinalCoverageContract(task,validation,candidate);
+  const finalCoverageReady=finalCoverageStatus.ready;
   return {
     candidateId:candidate.artifactId,
     sessionId:candidate.payload.sessionId??candidate.metadata.sessionId??null,
@@ -141,6 +143,10 @@ async function facadeCandidateState(workspace:string|undefined,task:any){
     shadowValidationId:proof?.artifactId??null,
     finalValidationPackId:validation?.id??null,
     finalCoverageReady,
+    finalCoverageReason:finalCoverageStatus.reason,
+    authoritativeCriteriaCount:finalCoverageStatus.criteriaCount,
+    authoritativeRequirementCount:finalCoverageStatus.requirementCount,
+    zeroExplicitContract:finalCoverageStatus.zeroExplicitContract,
     publishReady:Boolean(proof)&&finalCoverageReady,
     rejectedProofArtifactId:rejected?.artifactId??null,
     rejectedProofError:rejected?.payload?.error??null,
@@ -599,7 +605,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const localApplied=localAppliedNow||Boolean(before?.localApplied);
     const published=(await listArtifacts(input.workspace,'SHADOW_PUBLICATION',input.taskId)).find(a=>a.payload.candidateId===candidate.artifactId);
     const finalValidation=await latestCurrentPackForTask(input.workspace,'VALID',task!);
-    const finalValidationReady=facadeFinalCoverageReady(finalValidation,candidate,task!.requirementVersion||1);
+    const finalValidationReady=facadeFinalCoverageReady(finalValidation,candidate,task!.requirementVersion||1,task);
     if(!published&&!finalValidationReady){
       return bounded({blocked:true,reason:'final_validation_required',taskId:input.taskId,localApplied,next:{tool:'work_validate',instruction:'Run FINAL validation for the current candidate with complete acceptance/requirement coverage before publication.',parameters:{finalValidation:true}},guidance:'The implementation may already be visible in the LOCAL working tree, but work_publish requires current FINAL coverage before marking it validated/finalized. No commit or push is implied. Do not claim the task validated/complete yet.'},input);
     }

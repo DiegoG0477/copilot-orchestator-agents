@@ -1,0 +1,62 @@
+/**
+ * One shared, authoritative structural FINAL validation gate.
+ *
+ * The empty-set case is intentional: an old durable task may have NO explicit
+ * acceptanceCriteria AND NO active authoritative RequirementItems.  A STOP
+ * validation containing FINAL_COVERAGE_JSON with criteria:[]/requirements:[]
+ * covers exactly that empty contract; it does not mean the feature's behavior
+ * was independently proven. Exact SHADOW_VALIDATION and required source checks
+ * remain separate mandatory publication gates.
+ */
+export function evaluateFinalCoverageContract(task:any,validation:any,candidate:any=null){
+  const version=Number(task?.requirementVersion??1);
+  const expected:Array<string>=Array.isArray(task?.acceptanceCriteria)?task.acceptanceCriteria:[];
+  const active=Array.isArray(task?.requirementItems)
+    ?task.requirementItems.filter((r:any)=>r?.status==='active'&&r?.authority!=='DERIVED'):[];
+  const base={criteriaCount:expected.length,requirementCount:active.length,zeroExplicitContract:expected.length===0&&active.length===0};
+  const denied=(reason:string)=>({...base,ready:false,reason});
+  if(!task)return denied('task_missing');
+  if(!validation)return denied('validation_missing');
+  if(validation.recommendedAction!=='stop')return denied('validation_not_stop');
+  const coverage=validation.finalCoverage;
+  if(!coverage||coverage.requirementVersion!==version)return denied('final_coverage_version_missing_or_stale');
+  if(!Array.isArray(coverage.criteria)||coverage.criteria.length!==expected.length)return denied('acceptance_criterion_count_mismatch');
+  for(let index=0;index<expected.length;index++){
+    const matches=coverage.criteria.filter((c:any)=>c?.index===index+1);
+    if(matches.length!==1)return denied('acceptance_criterion_index_mismatch');
+    const item=matches[0];
+    if(item.criterion!==expected[index])return denied('acceptance_criterion_changed');
+    if(!['pass','deferred'].includes(item.status)||!String(item.evidence??'').trim())return denied('acceptance_criterion_not_proven');
+    if(item.status==='deferred'&&!String(item.reason??'').trim())return denied('acceptance_deferral_reason_missing');
+  }
+  const requirements=coverage.requirements??[];
+  if(!Array.isArray(requirements))return denied('requirement_coverage_invalid');
+  for(const req of active){
+    const matches=requirements.filter((c:any)=>c?.requirementId===req.id);
+    if(matches.length!==1)return denied('active_requirement_coverage_missing');
+    const item=matches[0];
+    if(!['pass','deferred'].includes(item.status)||!String(item.evidence??'').trim())return denied('active_requirement_not_proven');
+    if(item.status==='deferred'&&!String(item.reason??'').trim())return denied('requirement_deferral_reason_missing');
+  }
+  if(candidate){
+    const validationAt=Date.parse(String(validation.createdAt??''));
+    const candidateAt=Date.parse(String(candidate.createdAt??''));
+    if(!Number.isFinite(validationAt)||!Number.isFinite(candidateAt)||validationAt<candidateAt)return denied('validation_predates_candidate');
+  }
+  return {...base,ready:true,reason:base.zeroExplicitContract?'zero_authoritative_criteria_covered':'explicit_contract_covered'};
+}
+
+/** Historic shadow checkpoints are superseded only by a receipt for the exact
+ * newest candidate. Unpublished shadows from earlier worker sessions must not
+ * permanently block completion of a successfully published replacement.
+ */
+export function currentShadowPublicationStatus(candidates:any[],publications:any[],requirementVersion:number){
+  const current=(candidates??[]).filter(a=>a?.metadata?.requirementVersion===requirementVersion)
+    .sort((a,b)=>String(a.createdAt??'').localeCompare(String(b.createdAt??'')));
+  const latest=current.at(-1)??null;
+  if(!latest)return {ready:true,latestCandidateId:null,reason:'no_candidate'};
+  const published=(publications??[]).some(p=>p?.payload?.candidateId===latest.artifactId &&
+    p?.metadata?.requirementVersion===requirementVersion);
+  return {ready:published||!latest?.payload?.changedFiles?.length,latestCandidateId:latest.artifactId,
+    reason:published?'current_candidate_published':!latest?.payload?.changedFiles?.length?'no_source_changes':'latest_candidate_unpublished'};
+}

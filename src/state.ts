@@ -5,6 +5,7 @@ import { recordFailure, parseStopScope, serialized } from "./failures.js";
 
 import { type RequirementItem, type WorkflowConstraints, type BlockerPack, parseEvidenceClaims, rolloverAuthority } from "./intelligence.js";
 import { validateRequirements, assertDeferralAuthority } from "./requirements.js";
+import { evaluateFinalCoverageContract } from "./final-coverage.js";
 
 export type TaskStatus = "planned" | "active" | "blocked" | "completed" | "completed_with_deferred_validation" | "cancelled";
 export type TaskWorkKind = "investigation" | "validation" | "documentation" | "implementation" | "mixed";
@@ -900,7 +901,12 @@ export async function saveValidationPack(workspace: string | undefined, input: {
   const p = await ensureStateDirs(workspace);
   const validationId = `VALID-${randomUUID().slice(0, 8)}`;
   const createdAt = now();
-  const requirementVersion = input.requirementVersion ?? (await loadTask(workspace, input.taskId))?.requirementVersion ?? 1;
+  const currentTask=await loadTask(workspace,input.taskId);
+  const requirementVersion = input.requirementVersion ?? currentTask?.requirementVersion ?? 1;
+  const currentCoverageReady=Boolean(!input.failure&&currentTask&&evaluateFinalCoverageContract(currentTask,{
+    recommendedAction:input.recommendedAction,finalCoverage:input.finalCoverage
+  }).ready&&input.finalCoverage?.criteria.every(c=>c.status==='pass')&&
+    (input.finalCoverage?.requirements??[]).every(r=>r.status==='pass'));
   const value = {
     schemaVersion: 1,
     id: validationId,
@@ -919,7 +925,7 @@ export async function saveValidationPack(workspace: string | undefined, input: {
     planId: input.planId ?? null,
     planSliceKey: input.planSliceKey ?? null,
     requirementVersion,
-    failureRecord: await recordFailure(workspace, input.taskId, input.failure ? { ...input.failure, requirementVersion } : null, validationId, !input.failure && input.finalCoverage?.requirementVersion === requirementVersion && (!!input.finalCoverage?.criteria.length && input.finalCoverage.criteria.every(c => c.status === "pass")), requirementVersion),
+    failureRecord: await recordFailure(workspace, input.taskId, input.failure ? { ...input.failure, requirementVersion } : null, validationId, currentCoverageReady, requirementVersion),
     priorValidationPackId: input.priorValidationPackId ?? null,
     finalCoverage: input.finalCoverage ?? null,
   };
