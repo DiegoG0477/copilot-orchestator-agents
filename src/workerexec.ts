@@ -111,7 +111,7 @@ export async function protectedExec(repo: string, program: string, args: string[
     const caps=await resolveCapabilities(source);
     caps.supportRoots = (await resolveReadRoots(caps.supportRoots ?? [])).map((root) => root.path);
     if(caps.authorityKey&&revoking.has(caps.authorityKey))throw new Error("CAPABILITY_REVOKED: task policy is changing");
-    const executable=trustedProgram(program,repo,caps.sandboxMode), family=enforceCommandPolicy(executable,args,caps);
+    const executable=trustedProgram(program,repo,caps.sandboxMode,cwd,caps.supportRoots), family=enforceCommandPolicy(executable,args,caps);
     if (caps.internalReadonlyGit) args = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "submodule.recurse=false", ...args];
     if(!caps.sandboxMode&&family==="inspection"&&!executable.startsWith("/usr/")&&!executable.startsWith("/bin/"))throw new Error("EXECUTION_POLICY_DENIED: inspection executable must be trusted");
     if(args.reduce((n,a)=>n+Buffer.byteLength(a)+1,0)>256*1024)throw new Error("TOOL_ARGUMENT_INVALID: command argv exceeds bounded 256 KiB; write a shadow script instead");

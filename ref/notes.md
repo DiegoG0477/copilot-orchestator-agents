@@ -339,3 +339,41 @@ The first complete phase-three CI run exposed a historical fixture hardcoding th
 ## Model preset selector — 2026-10-06T01:00:59.123158+00:00
 
 Base 297973a / package 1.7.1. The interrupted previous turn left only a workspace export. Added installer menu legacy/new + Pro/Pro+, noninteractive options and durable selection before authentication. Legacy follows the former auto-config cheap Gemini route; pinned MAI is supported. All Sonnet5 roles upgraded to 5.5. New presets follow the user table, preserve explicit budgets/pins and never infer subscription from quota. Local node/bash syntax, typecheck and 43 model-free tests passed. Production credit savings are not claimed; prior incident time unknown.
+
+## Lab codex / 2026-10-08T01:37:09.343Z
+
+- Documentation timestamp: 2026-10-08T01:37:09.343Z; incident: 2026-10-08T01:35:59.798Z–2026-10-08T01:37:09.341Z.
+- Version: 1.7.12; target: source; source build SHA-256: d81a7771ed7c356d2293a7ea960b46a515fd6247063d4744fc284b2273f66d5a.
+- Evidence: /tmp/orchestrator-lab-ZJWTML/report.json, stdout.jsonl, stderr.log.
+- Observed: exit=0; timeout=false; checks={"deterministicCheck":false,"completed":false,"unchangedHead":true}; contract failures=1. Cause unknown until the evidence is inspected.
+
+## Lab codex / 2026-10-08T01:42:35.370Z
+
+- Documentation timestamp: 2026-10-08T01:42:35.370Z; incident: 2026-10-08T01:40:10.095Z–2026-10-08T01:42:35.368Z.
+- Version: 1.7.12; target: source; source build SHA-256: 76e71cb931a29c36150b8a37a9f6624093c58b985f95a55e72403ff1c6e19597.
+- Evidence: /tmp/orchestrator-lab-5aILRs/report.json, stdout.jsonl, stderr.log.
+- Observed: exit=0; timeout=false; checks={"deterministicCheck":true,"completed":false,"unchangedHead":true}; contract failures=2. Cause unknown until the evidence is inspected.
+
+## Auditoría y laboratorio reproducible — 2026-10-08T01:53:26.281338+00:00
+
+- Fecha de documentación: 2026-10-08T01:53:26.281338+00:00 (UTC). Versión del checkout: 1.7.12; Node v22.22.2; Copilot SDK 1.0.15; MCP server 2.2.0; codex-cli 0.161.0.
+- Evidencia original: `ref/fallos.md`, conservada sin editar. Fecha del incidente original: desconocida; no se infiere de la fecha de esta auditoría.
+- Shadow/finalización: el control revisaba workers históricos, mientras la fachada mostraba principalmente el último. Ahora status y wait exponen el bloqueador exacto; reconciliación exige último run terminal exacto, identidad de proceso verificable e inactividad probada. Otra instancia o metadatos ausentes no demuestran muerte. Los registros legacy ambiguos siguen bloqueados; no se modificó la tarea real del incidente.
+- Concurrencia: registro de workers protegido entre procesos, inicialización sin sobrescritura y exclusión por tarea para ejecución/publicación/reconciliación. Prueba con cuatro procesos y 32 registros, liberación tras matar al propietario y rechazo de doble aceptación de implementación. Esto no demuestra exclusión general para todos los registros del proyecto ni concurrencia Git entre repositorios/tareas.
+- Contrato Git: `work_git` no exponía los bounds de cada operación y status generaba snapshots voluminosos. Ahora anuncia esquemas derivados, status compacto y continuación `purpose:git` de tareas completadas con autorización independiente. Reproducción automatizada completa de bundle → confirm → prepare → commit → push contra remoto bare local desechable. No hubo commit/push del repositorio del usuario.
+- Ejecución genérica: resolución de ejecutables relativos desde cwd, invocación de symlinks de Python/venv conservada y herramientas explícitas de raíces de soporte montadas. Pruebas reales de namespace con wrapper tipo Gradle, Python, shell y ejecutable externo autorizado; no se afirma haber probado distribuciones completas Maven, Django, Gradle o Android. Políticas existentes y aislamiento permanecen activos.
+
+### Incidentes observados en el laboratorio
+
+1. 2026-10-08T01:35:59.798Z–01:37:09.341Z: el supervisor terminó al recibir la implementación asíncrona; la instrucción del protocolo le pedía esperar otro turno. Evidencia: `/tmp/orchestrator-lab-ZJWTML/report.json` y `stdout.jsonl`. Corrección: espera acotada por operationId dentro del mismo turno y reserva serializada para evitar duplicados. La misma ejecución intentó leer un artifact con limit=20000, superior al máximo2500; los resultados acotados ahora preservan el estado y la siguiente acción, con guía de paginación válida.
+2. 2026-10-08T01:40:10.095Z–01:42:35.368Z: cambio aplicado y check correcto, pero finalización bloqueada por `PLAN_INVALID_UNAUTHORIZED_DEFERRAL`. Evidencia: `/tmp/orchestrator-lab-5aILRs/`, criterio circular de propia finalización y autoridad inventada en la cobertura. Corrección: criterios de producto verificables antes de publicar, formas explícitas de autoridad y validación temprana del contrato. No se eliminan criterios persistidos ni se autorizan aplazamientos automáticamente.
+3. Limitación de catálogo observada 2026-10-08T01:26:34.325Z: la respuesta real SDK contenía34 entradas y no devolvía Gemini3.8/3.7 Flash; ambos candidatos aparecieron `not_returned_by_sdk`. Evidencia adicional: `/tmp/orchestrator-model-diagnosis.log`, comando reproducible `npm run models:diagnose`. La causa upstream de esa ausencia no está establecida. Preferencias cheap, MAI fallback y exclusiones deliberadas se conservaron; el diagnóstico no escribe configuración.
+4. Limitación de Antigravity: no se encontró override MCP por invocación en la ayuda CLI inspeccionada. El adaptador del banco exige `--target installed`, no altera configuración global y no se probó en vivo. Fecha de incidente: no aplica, limitación documentada en 2026-10-08T01:53:26.281338+00:00.
+
+### Verificación y alcance
+
+- `npm test` completo terminó con exit0; `/tmp/orchestrator-final-suite.log`. Incluye los cambios finales de machine-id e inicialización atómica. Después sólo se ampliaron pruebas/documentación y el informe del banco; el laboratorio offline volvió a pasar con esas ampliaciones.
+- Último banco offline: `/tmp/orchestrator-lab-xgdRmj/report.json`, `regressionsPassed=true`, HEAD sin cambios. Incluye siete regresiones nuevas y la suite real de sandbox.
+- Cliente Codex real: 2026-10-08T01:45:25.148Z–01:46:57.630Z, `/tmp/orchestrator-lab-hVPnzn/report.json`:92.5s,8 llamadas de fachada,0 fallos de contrato, Python check correcto, tarea completada, HEAD sin cambios. Relectura del transcript confirmó0 eventos `command_execution` y0 `file_change` nativos. Esta ejecución precedió únicamente los últimos endurecimientos de identidad/inicialización cubiertos por la batería offline. No es un benchmark comparativo de rendimiento.
+- Los hashes `sourceHash` de los informes identifican sólo `dist/index.js` del checkout, no todo el build ni la instalación global. Trazas en `/tmp` retenidas para inspección, no garantizadas tras limpieza del sistema.
+- Cambios compilados en el checkout, sin reinstalar clientes globales; Codex del laboratorio usa override local. Se preservaron las modificaciones preexistentes del usuario. Las pruebas reproducen clases concretas de fallos, no prueban ausencia universal de bugs.

@@ -43,7 +43,10 @@ test('A slow implementation yields a durable operation before MCP timeout and ne
    assert.equal(begin.taskId,task.id);
    const args={...begin.workContext,instruction:'Apply exact bounded cheap change',profile:'cheap'};
    const start=Date.now();
-   const accepted=decode(await handlers.get('work_implement')(args,{}));
+   const simultaneous=await Promise.all([handlers.get('work_implement')(args,{}),handlers.get('work_implement')(args,{})]);
+   const accepted=decode(simultaneous[0]);
+   assert.equal(decode(simultaneous[1]).operationId,accepted.operationId);
+   assert.equal(spawnCalls,1);
    assert.equal(accepted.accepted,true);assert.equal(accepted.state,'running');
    assert.match(accepted.operationId,/^IMPLEMENT-/);
    assert(Date.now()-start<4500,'MCP transport should not wait for worker completion');
@@ -52,8 +55,9 @@ test('A slow implementation yields a durable operation before MCP timeout and ne
    assert.equal(spawnCalls,1);
    const ongoing=decode(await handlers.get('work_status')({workspace,taskId:task.id},{}));
    assert.equal(ongoing.implementationOperation.state,'running');
-   assert.equal(ongoing.next.noAutomaticRetry,true);
-   await delay(2900);
+   assert.equal(ongoing.next.tool,'work_wait');assert.equal(ongoing.next.operationId,accepted.operationId);
+   const waited=decode(await handlers.get('work_wait')({workspace,taskId:task.id,operationId:accepted.operationId,timeoutSeconds:12},{}));
+   assert.equal(waited.completedWait,true);assert.equal(waited.result.result.result,'slow worker completed');
    const finished=decode(await handlers.get('work_status')({workspace,taskId:task.id},{}));
    assert.equal(finished.implementationOperation.state,'completed');
    assert.equal(finished.implementationOperation.resultSummary.blocked,false);

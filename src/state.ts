@@ -1,5 +1,7 @@
+import { processIdentity, workerRecovery, type ProcessIdentity } from './worker-lifecycle.js';
+import { withStateLock } from './state-lock.js';
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, readdir, writeFile, appendFile, stat, rename } from "node:fs/promises";
+import { mkdir, readFile, readdir, writeFile, appendFile, stat, rename, link, unlink } from "node:fs/promises";
 import path from "node:path";
 import { recordFailure, parseStopScope, serialized } from "./failures.js";
 
@@ -202,6 +204,7 @@ export type WorkerState = {
   lastCredits?: number | null;
   lastRunId?: string | null;
   ownerInstanceId?: string | null;
+  ownerProcess?: ProcessIdentity;
   role?: "scout" | "validator" | "writer" | "planner" | "implementation" | "reviewer" | "critic" | "advisor";
   allowedPaths?: string[];
   validatorCapabilities?: Array<"readonly" | "focused_tests" | "docker_readonly">;
@@ -277,6 +280,12 @@ async function readJson<T>(file: string): Promise<T> {
   return JSON.parse(await readFile(file, "utf8")) as T;
 }
 
+async function initializeStateFile(file:string,content:string){
+  const temporary=`${file}.${randomUUID()}.tmp`;
+  await writeFile(temporary,content,'utf8');
+  try{await link(temporary,file);}catch(error:any){if(error.code!=='EEXIST')throw error;}finally{await unlink(temporary);}
+}
+
 export async function ensureStateDirs(workspace?: string) {
   const p = statePaths(workspace);
   await mkdir(p.tasks, { recursive: true });
@@ -285,10 +294,10 @@ export async function ensureStateDirs(workspace?: string) {
   await mkdir(p.evidence, { recursive: true });
   await mkdir(p.validations, { recursive: true });
   await mkdir(p.premiumPlans, { recursive: true });
-  if (!(await exists(p.workers))) await writeJson(p.workers, { workers: [] });
-  if (!(await exists(p.taskEvents))) await writeFile(p.taskEvents, "", "utf8");
-  if (!(await exists(p.gitOps))) await writeFile(p.gitOps, "", "utf8");
-  if (!(await exists(p.decisions))) await writeFile(p.decisions, "# Sprint decisions\n\n", "utf8");
+  if (!(await exists(p.workers))) await initializeStateFile(p.workers, JSON.stringify({workers:[]}));
+  if (!(await exists(p.taskEvents))) await initializeStateFile(p.taskEvents, "");
+  if (!(await exists(p.gitOps))) await initializeStateFile(p.gitOps, "");
+  if (!(await exists(p.decisions))) await initializeStateFile(p.decisions, "# Sprint decisions\n\n");
   return p;
 }
 
@@ -753,6 +762,7 @@ async function upsertWorkerInternal(workspace: string | undefined, worker: Worke
   const p = await ensureStateDirs(workspace);
   const file = await readJson<WorkersFile>(p.workers);
   const index = file.workers.findIndex((w) => w.sessionId === worker.sessionId);
+  worker = {...worker, ownerProcess: worker.status === "running" ? processIdentity() : worker.ownerProcess ?? file.workers[index]?.ownerProcess};
   if(worker.taskId && worker.profile === "cheap") {
     const task=await loadTask(workspace,worker.taskId);
     if(task)worker.rolloverAuthority=worker.rolloverAuthority ?? file.workers[index]?.rolloverAuthority ?? rolloverAuthority(task,worker,await latestCurrentPackForTask(workspace,"PLAN",task));
@@ -1013,12 +1023,13 @@ export async function listRuns(workspace?: string) {
   await mkdir(p.runs,{recursive:true});
   const files = (await readdir(p.runs)).filter((f) => f.endsWith(".json")).sort();
   const runs: Record<string, any>[] = [];
-  for (const file of files) {
-    try {
-      runs.push(await readJson<Record<string, any>>(path.join(p.runs, file)));
-    } catch {
-      // Ignore a partially-written/corrupt historical run rather than breaking observability.
-    }
+  // Bounded parallel IO preserves ordering while avoiding one round trip per historical run.
+  for (let offset=0;offset<files.length;offset+=16) {
+    const batch=await Promise.all(files.slice(offset,offset+16).map(async file=>{
+      try { return await readJson<Record<string,any>>(path.join(p.runs,file)); }
+      catch { return null; } // A corrupt historical record must not break observability.
+    }));
+    runs.push(...batch.filter((run):run is Record<string,any>=>run!==null));
   }
   return runs.sort((a, b) => String(a.finishedAt || a.createdAt || "").localeCompare(String(b.finishedAt || b.createdAt || "")));
 }
@@ -1208,7 +1219,7 @@ async function resolveDecisionInternal(input: {
   return { decision, persistedAs: persistAs, persistedText: text || null };
 }
 
-export async function upsertWorker(workspace: string | undefined, worker: WorkerState) { return serialized(`workers:${resolveWorkspace(workspace)}`, () => upsertWorkerInternal(workspace, worker)); }
+export async function upsertWorker(workspace: string | undefined, worker: WorkerState) { return serialized(`workers:${resolveWorkspace(workspace)}`, () => withStateLock(resolveWorkspace(workspace), "workers", () => upsertWorkerInternal(workspace, worker))); }
 
 export async function createTask(input: Parameters<typeof createTaskInternal>[0]) { return serialized(`tasks:${resolveWorkspace(input.workspace)}`, () => createTaskInternal(input)); }
 
@@ -1273,5 +1284,31 @@ export async function consumeFreshAuthorizationDecision(input: {
     decision.consumedAt = now();
     await saveSprint(input.workspace, sprint);
     return decision;
+  }));
+}
+
+/** Retire only exact terminal runs whose recorded owner has demonstrably exited. */
+export async function reconcileTaskWorkers(workspace: string | undefined, taskId: string, live: Set<string>) {
+  return serialized(`workers:${resolveWorkspace(workspace)}`, () => withStateLock(resolveWorkspace(workspace), 'workers', async () => {
+    const p = await ensureStateDirs(workspace);
+    const file = await readJson<WorkersFile>(p.workers);
+    const task = await loadTask(workspace, taskId);
+    const runs = await listRuns(workspace);
+    const reconciled: string[] = [];
+    const blockers: any[] = [];
+    for (const worker of file.workers.filter(w => w.taskId === taskId || task?.workerSessions.includes(w.sessionId))) {
+      if (worker.status !== 'running') continue;
+      const recovery = workerRecovery(worker, runs, live.has(worker.sessionId));
+      if (recovery.recoverable) {
+        // Preserve the original execution timestamp: reconciliation is not a new implementation.
+        worker.status = 'failed';
+        reconciled.push(worker.sessionId);
+      } else blockers.push({sessionId:worker.sessionId,role:worker.role,lastRunId:worker.lastRunId,...recovery});
+    }
+    if (reconciled.length) {
+      await appendTaskEvent(workspace, {type:'workers.reconciled',taskId,sessionIds:reconciled,evidence:'exact_terminal_run_and_dead_owner'});
+      await writeJson(p.workers, file);
+    }
+    return {taskId,reconciled,blockers};
   }));
 }

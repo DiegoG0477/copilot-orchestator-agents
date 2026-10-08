@@ -20,7 +20,8 @@ try {
   try { previous = JSON.parse(await readFile(configPath, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') throw new Error(`Invalid existing models configuration; not modified: ${e.message}`); }
   const args=process.argv.slice(2);
   let requested=process.env.ORCHESTRATOR_MODEL_PRESET;
-  for(let i=0;i<args.length;i++){if(args[i]==='--model-preset'){requested=args[++i];if(!requested)throw new Error('--model-preset requires a value');}else if(args[i].startsWith('--model-preset='))requested=args[i].slice(15);else throw new Error(`Unknown configure-models option: ${args[i]}`);}
+  let dryRun=false;
+  for(let i=0;i<args.length;i++){if(args[i]==='--dry-run'){dryRun=true;}else if(args[i]==='--model-preset'){requested=args[++i];if(!requested)throw new Error('--model-preset requires a value');}else if(args[i].startsWith('--model-preset='))requested=args[i].slice(15);else throw new Error(`Unknown configure-models option: ${args[i]}`);}
   const modelPreset=normalizePreset(requested||await readSelection(configPath));
   await bounded('Copilot startup', () => client.start());
   const live = await bounded('Model catalog', () => client.rpc.models.list({}));
@@ -29,13 +30,16 @@ try {
     bounded('Account quota', () => client.rpc.account.getQuota({})).catch(() => ({})),
   ]);
   const out = buildModelConfiguration({ models: live.models, previous, env: {...process.env, ORCHESTRATOR_MODEL_PRESET:modelPreset}, auth, quota });
+  if(!dryRun){
   await mkdir(path.dirname(configPath), { recursive: true, mode: 0o700 });
   temp = `${configPath}.${randomUUID()}.tmp`;
   await writeFile(temp, JSON.stringify(out, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
   await rename(temp, configPath); temp = null;
-  console.log(`Configured ${configPath}; preset=${out.modelPreset}`);
+  }
+  console.log(`${dryRun?"Diagnosed (configuration unchanged)":"Configured"} ${configPath}; preset=${out.modelPreset}`);
   console.log(`Copilot plan: ${out.discovery.plan.plan} (${out.discovery.plan.source}; detected=${out.discovery.plan.detected})`);
   for (const [name, p] of Object.entries(out.profiles)) console.log(`  ${name} -> ${p.model}; SDK cap=${p.maxAiCredits}; soft target=${p.targetAiCredits}`);
+  for(const candidate of out.discovery.candidateDiagnostics?.cheap??[])console.log(`  cheap candidate ${candidate.id}: ${candidate.status}`);
   for (const warning of out.discovery.warnings) console.warn(`[WARN] ${warning}`);
 } catch (e) {
   console.error(`Could not configure model profiles: ${e.message}`);

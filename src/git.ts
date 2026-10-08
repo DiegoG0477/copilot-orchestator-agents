@@ -16,6 +16,22 @@ async function git(repo: string, args: string[]) {
   return stdout;
 }
 
+/** Status is an observation, not a new baseline with every repository blob. */
+export async function gitStatus(repo: string) {
+  const [head, branch, status] = await Promise.all([
+    git(repo, ['rev-parse','HEAD']), git(repo, ['branch','--show-current']),
+    git(repo, ['status','--porcelain=v1','-z','--untracked-files=all']),
+  ]);
+  const entries = status.split('\0');
+  const changes: Array<{path:string;index:string;worktree:string;from?:string}> = [];
+  for(let i=0;i<entries.length;i++){
+    const entry=entries[i]; if(!entry)continue;
+    const change={path:entry.slice(3),index:entry[0],worktree:entry[1],...(/[RC]/.test(entry.slice(0,2))?{from:entries[++i]}:{})};
+    changes.push(change);
+  }
+  return {repo,head:head.trim(),branch:branch.trim()||null,dirty:changes.length>0,changes};
+}
+
 export async function snapshotRepo(workspace: string | undefined, repoInput: string) {
   const repo = path.resolve(repoInput);
   const inside = (await git(repo, ["rev-parse", "--is-inside-work-tree"])).trim();

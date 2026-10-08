@@ -2,6 +2,15 @@ import { createHash } from "node:crypto";
 import { loadArtifact, saveCheckpoint, updateCheckpoint } from "./artifacts.js";
 import { loadTask, listGitOperations } from "./state.js";
 import { serialized } from "./failures.js";
+import * as z from 'zod/v4';
+const repoBound=z.string().min(1);
+const commitBound=z.string().min(4);
+export const bundleOperationSchema=z.discriminatedUnion('kind',[
+  z.object({key:z.string().min(1),kind:z.literal('commit'),bounds:z.object({repo:repoBound,message:z.string().min(1),expectedHead:commitBound,paths:z.array(z.string().min(1)).default([]),patches:z.array(z.object({path:z.string().min(1),patch:z.string().min(1)})).default([])})}),
+  z.object({key:z.string().min(1),kind:z.literal('push'),bounds:z.object({repo:repoBound,remote:z.string().min(1),branch:z.string().min(1),expectedCommit:commitBound.describe('Exact commit hash or $commit:<key> of a preceding commit in this bundle.'),tags:z.array(z.object({name:z.string().min(1),expectedCommit:commitBound})).default([]),fetchFirst:z.boolean().default(true),allowCreateBranch:z.boolean().default(false)})}),
+  z.object({key:z.string().min(1),kind:z.literal('tag'),bounds:z.object({repo:repoBound,tag:z.string().min(1),message:z.string().min(1),expectedCommit:commitBound})}),
+  z.object({key:z.string().min(1),kind:z.literal('pull_request'),bounds:z.object({repo:repoBound,remote:z.string().min(1),branch:z.string().min(1),base:z.string().min(1),title:z.string().min(1),body:z.string(),expectedCommit:commitBound})}),
+]);
 export type BundleOperation = { key: string; kind: "commit" | "tag" | "push" | "pull_request"; bounds: Record<string, unknown>; consumedAt?: string; receipt?: any };
 const canonical = (v: any): string => JSON.stringify(v, (_key,value) => value && typeof value === "object" && !Array.isArray(value) ? Object.fromEntries(Object.keys(value).sort().map(k=>[k,value[k]])) : value);
 export async function compileAuthorizationBundle(workspace: string | undefined, taskId: string, operations: BundleOperation[], expiresAt: string) {

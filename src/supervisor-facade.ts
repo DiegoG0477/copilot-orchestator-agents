@@ -1,4 +1,6 @@
 import * as z from 'zod/v4';
+import { serialized } from './failures.js';
+import { assertCoverageDeferrals } from './requirements.js';
 import { randomUUID, createHash } from 'node:crypto';
 import { listRuns, listWorkers, loadTask, loadSprint, latestCurrentPackForTask, decisionIsCurrent, saveRun, resolveWorkspace } from './state.js';
 import { assertWorkTurn, type WorkTurn } from './turns.js';
@@ -132,7 +134,7 @@ async function facadeCandidateState(workspace:string|undefined,task:any){
   const conflictFixPack=(await listArtifacts(workspace,'SHADOW_REBASE_FIX_PACK',task.id)).filter(a=>a.payload.seedCandidateId===candidate.artifactId&&a.metadata.requirementVersion===version).at(-1)??null;
   const publication=(await listArtifacts(workspace,'SHADOW_PUBLICATION',task.id)).filter(a=>a.payload.candidateId===candidate.artifactId&&a.metadata.requirementVersion===version).at(-1)??null;
   const validation=await latestCurrentPackForTask(workspace,'VALID',task);
-  const finalCoverageStatus=evaluateFinalCoverageContract(task,validation,candidate);
+  const finalCoverageStatus=await facadeCoverageStatus(workspace,task,validation,candidate);
   const finalCoverageReady=finalCoverageStatus.ready;
   return {
     candidateId:candidate.artifactId,
@@ -186,7 +188,7 @@ function facadeFailureClass(error:any){
   if(/(?:DENIED|REQUIRED|BLOCKED|STALE|MISMATCH|PLAN_|WORK_|AUTHORIZATION_|route_|evidence .* recommends)/i.test(message))return 'policy';
   return 'infrastructure';
 }
-export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch) {
+export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch,controlSchema?:(name:string)=>any) {
   const missingContextPrefix='__WORK_CONTEXT_MISSING_';
   const repairReasons=new Set(['work_context_required','work_arguments_required','work_arguments_invalid','work_begin_arguments_required','work_artifact_invalid','work_resume_task_invalid','work_resume_task_repo_mismatch','work_resume_task_mismatch']);
   const facadeOperationClass=(name:string,input:any)=>name==='work_status'&&input?.artifactId?'artifact_pagination':name==='work_status'||name==='work_wait'?'polling':'operation';
@@ -243,7 +245,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const task=input.taskId?await loadTask(effectiveWorkspace,input.taskId):null;
     const handle=await saveArtifact(effectiveWorkspace,'SUPERVISOR_RESULT',value,{taskId:input.taskId,requirementVersion:task?.requirementVersion||1});
     const taskBound=Boolean(input.taskId);
-    return text({workspace:effectiveWorkspace,...(taskBound?{taskId:input.taskId}:{}),resultArtifactId:handle.artifactId,truncated:true,summary:handle.summary.slice(0,1600),guidance:taskBound?'Read the full result with work_status({workspace,taskId,artifactId,offset}). Resolve any pending decision before continuing.':'Read the full diagnostic result with work_status({workspace,artifactId,offset}); no work_begin or task boundary is required.'});
+    return text({workspace:effectiveWorkspace,...(taskBound?{taskId:input.taskId}:{}),resultArtifactId:handle.artifactId,truncated:true,...Object.fromEntries(['blocked','reason','next','finalized','published','alreadyPublished','localApplied','sessionId','operationId','state','evidencePackId','validationPackId','recommendedAction','implementationProfile','candidateProofReady','finalCoverageReady'].filter(key=>value?.[key]!==undefined).map(key=>[key,value[key]])),summary:String(value?.guidance??value?.message??'Detailed result saved as an artifact.').slice(0,800),guidance:taskBound?'Use the routing fields and durable pack IDs above; the next worker receives those packs automatically. Read work_status({workspace,taskId,artifactId,offset,limit:2000}) only if a concrete detail is needed. Resolve pending decisions before continuing.':'Read diagnostic details with work_status({workspace,artifactId,offset,limit:2000}); no work_begin is required.'});
   };
   const invoke=async(name:string,input:any,extra:any,parameters:any={})=>{
     const {authority,task}=await facadeAuthority(input);
@@ -272,7 +274,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       }
     }
   };
-  register('work_begin',{description:'Start/reuse one objective OR resume an exact durable task for the current user request. REQUIRED: client. For a new objective also provide objectiveKey, title and goal. For an explicit continuation such as "continue ORCH-009", pass resumeTaskId="ORCH-009"; the facade loads its durable repo/objectiveKey/title/goal and MUST NOT create another task. requestId is legacy compatibility only; the server always issues a fresh authoritative requestId in workContext. No model.',inputSchema:z.object({client:beginRequired('client'),requestId:z.string().min(1).optional().catch(undefined),repo:z.string().optional().catch('__WORK_ARGUMENT_INVALID_repo__' as any),resumeTaskId:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_resumeTaskId__' as any),objectiveKey:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_objectiveKey__' as any),title:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_title__' as any),goal:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_goal__' as any),acceptanceCriteria:z.array(z.string()).default([]).catch('__WORK_ARGUMENT_INVALID_acceptanceCriteria__' as any),constraints:z.array(z.string()).default([]).catch('__WORK_ARGUMENT_INVALID_constraints__' as any)})},async(input,extra)=>{
+  register('work_begin',{description:'Start/reuse one objective OR resume an exact durable task for the current user request. REQUIRED: client. For a new objective also provide objectiveKey, title and goal. For an explicit continuation such as "continue ORCH-009", pass resumeTaskId="ORCH-009"; the facade loads its durable repo/objectiveKey/title/goal and MUST NOT create another task. requestId is legacy compatibility only; the server always issues a fresh authoritative requestId in workContext. No model.',inputSchema:z.object({client:beginRequired('client'),purpose:z.enum(['work','git']).default('work').describe('Use git to resume a completed task only for its separately authorized Git workflow.'),requestId:z.string().min(1).optional().catch(undefined),repo:z.string().optional().catch('__WORK_ARGUMENT_INVALID_repo__' as any),resumeTaskId:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_resumeTaskId__' as any),objectiveKey:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_objectiveKey__' as any),title:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_title__' as any),goal:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_goal__' as any),acceptanceCriteria:z.array(z.string()).describe('Product checks verifiable before publication. Do not add self-referential workflow state such as this task work_publish finalized=true: the control plane enforces completion after validation. Keep desired workflow completion in goal.').default([]).catch('__WORK_ARGUMENT_INVALID_acceptanceCriteria__' as any),constraints:z.array(z.string()).default([]).catch('__WORK_ARGUMENT_INVALID_constraints__' as any)})},async(input,extra)=>{
     const missing:string[]=[];
     if(String(input.client??'').startsWith('__WORK_BEGIN_MISSING_'))missing.push('client');
     if(!input.resumeTaskId){
@@ -288,7 +290,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     if(input.resumeTaskId){
       const task=await loadTask(boundary.workspace,input.resumeTaskId);
       if(!task)return text({blocked:true,reason:'work_resume_task_invalid',resumeTaskId:input.resumeTaskId,next:{tool:'work_begin'},guidance:'That task ID does not exist in the resolved workspace. Do not create a replacement objective or guess an objectiveKey; retry only with the correct repo/taskId.'});
-      if(['completed','completed_with_deferred_validation','cancelled'].includes(task.status))return text({blocked:true,reason:'work_resume_task_closed',resumeTaskId:task.id,status:task.status,objectiveKey:task.objectiveKey??null,guidance:'The exact durable task is closed. Do not silently create a replacement task. A genuinely new user objective may start a new work_begin; reopening this objective requires an explicit supported reopen flow.'});
+      if(task.status==='cancelled'||(['completed','completed_with_deferred_validation'].includes(task.status)&&input.purpose!=='git'))return text({blocked:true,reason:'work_resume_task_closed',resumeTaskId:task.id,status:task.status,objectiveKey:task.objectiveKey??null,next:task.status==='cancelled'?{tool:'work_status'}:{tool:'work_begin',client:input.client,resumeTaskId:task.id,purpose:'git'},guidance:'The exact durable task is closed. Do not silently create a replacement task. A genuinely new user objective may start a new work_begin; reopening this objective requires an explicit supported reopen flow.'});
       if(boundary.repo&&task.repo&&boundary.repo!==task.repo)return text({blocked:true,reason:'work_resume_task_repo_mismatch',resumeTaskId:task.id,taskRepo:task.repo,boundaryRepo:boundary.repo,next:{tool:'work_begin'},guidance:'The requested task belongs to a different repository. Retry work_begin with resumeTaskId plus the task repository; do not create a new task.'});
       if(input.objectiveKey&&task.objectiveKey&&input.objectiveKey.trim().toLowerCase()!==task.objectiveKey.trim().toLowerCase())return text({blocked:true,reason:'work_resume_task_mismatch',resumeTaskId:task.id,taskObjectiveKey:task.objectiveKey,providedObjectiveKey:input.objectiveKey,guidance:'resumeTaskId is authoritative. Do not override its durable objectiveKey.'});
       const candidate=await facadeCandidateState(boundary.workspace,task);
@@ -404,6 +406,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       const status=unpack(await dispatch('worker_status',{workspace:input.workspace,taskId:input.taskId,sessionId:latest.sessionId},extra));
       if(status?.staleRunning===true){
         const reconciliation=await invoke('state_reconcile',input,extra,{});
+        if(status?.recovery?.ownerActivity!=='dead')return bounded({blocked:true,reason:'worker_reconciliation_required',worker:compactFacadeWorkerStatus(status),reconciliation,next:{noAutomaticRetry:true,reason:'worker_termination_evidence_required'},guidance:'The recorded owner may still write. Preserve this lane and exact candidate; no automatic replacement or repeat validation.'},input);
         const recovered=await invoke('continue_worker',input,extra,{...implementationParameters,sessionId:latest.sessionId,message:input.instruction});
         return bounded({recovered:true,recoveredFromSessionId:latest.sessionId,reconciliationArtifactId:reconciliation?.artifactId??null,result:recovered,guidance:'Recovered the stale implementation lane through the facade. Continue using work_implement/work_validate/work_status only; do not call internal continue_worker or spawn a replacement lane.'},input);
       }
@@ -477,8 +480,9 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const {task}=await facadeAuthority(input);
     if(!task)return text({blocked:true,reason:'work_context_invalid',taskId:input.taskId});
     const key=implementationKey(input.workspace,input.taskId);
+    return serialized('implementation-accept:'+key,async()=>{
     const running=implementationInFlight.get(key);
-    if(running)return text({accepted:true,alreadyRunning:true,operationId:running.operationId,taskId:input.taskId,state:'running',startedAt:running.startedAt,next:{awaitExternalContinuation:true,noAutomaticRetry:true},guidance:'The same implementation is running server-side. No duplicate was started. Stop automatic status polling in this turn; a later user request can read the durable result.'});
+    if(running)return text({accepted:true,alreadyRunning:true,operationId:running.operationId,taskId:input.taskId,state:'running',startedAt:running.startedAt,next:{tool:'work_wait',operationId:running.operationId},guidance:'The same implementation is running server-side. Wait on this exact operation in the current turn; no duplicate was started.'});
     const instructionHash=createHash('sha256').update(JSON.stringify({instruction:input.instruction,profile:input.profile??null,parameters:input.parameters??{}})).digest('hex');
     const prior=(await listArtifacts(input.workspace,'WORK_IMPLEMENT_ACCEPTED',task.id)).at(-1);
     if(prior?.payload.requestId===input.requestId&&prior.payload.instructionHash===instructionHash){
@@ -509,12 +513,27 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     // durable and yield before the client's transport deadline.
     const immediate=await Promise.race([job.then(value=>({finished:true,value})),new Promise(resolve=>setTimeout(()=>resolve({finished:false}),3000))]) as any;
     if(immediate.finished)return bounded({accepted:true,operationId,taskId:input.taskId,state:immediate.value?.blocked?'blocked':'completed',result:immediate.value},input);
-    return text({accepted:true,operationId,taskId:input.taskId,state:'running',startedAt,next:{awaitExternalContinuation:true},guidance:'Implementation accepted and executing server-side. This MCP call is COMPLETE, not timed out. Do not call work_implement again or poll work_status repeatedly; check status in a later user turn to retrieve the persisted terminal result. No commit/push.'});
+    return text({accepted:true,operationId,taskId:input.taskId,state:'running',startedAt,next:{tool:'work_wait',operationId},guidance:'Implementation accepted and executing server-side. Use bounded work_wait on this exact operation in the SAME user turn, then validate/publish when ready. Do not restart work_implement or end the CLI while it is running. No commit/push.'});
+    });
   });
-  register('work_wait',{description:'Bounded wait for the LATEST durable worker turn only. No model, new lane or boundary. Never poll orphaned running records; one bounded no-progress wait is persisted and identical future waits return immediately.',inputSchema:z.object({...read,timeoutSeconds:z.number().int().min(1).max(300).default(12).catch('__WORK_ARGUMENT_INVALID_timeoutSeconds__' as any)})},async(input,extra)=>{
+  register('work_wait',{description:'Bounded wait for an exact sessionId or the first running task worker (otherwise the latest worker). No model, new lane or boundary. Never poll orphaned running records; one bounded no-progress wait is persisted and identical future waits return immediately.',inputSchema:z.object({...read,operationId:z.string().min(1).optional(),sessionId:z.string().min(1).optional(),timeoutSeconds:z.number().int().min(1).max(300).default(12).catch('__WORK_ARGUMENT_INVALID_timeoutSeconds__' as any)})},async(input,extra)=>{
     const task=await loadTask(input.workspace,input.taskId);if(!task)return text({blocked:true,reason:'work_context_invalid',tool:'work_wait',invalid:['taskId'],next:{tool:'work_begin'},guidance:'Task not found in this workspace. Reacquire the current workContext with work_begin; do not guess another taskId.'});
+    if(input.operationId){
+      const operation=implementationInFlight.get(implementationKey(input.workspace,task.id));
+      if(operation&&operation.operationId===input.operationId){
+        let timer:ReturnType<typeof setTimeout>|undefined;
+        try{
+          const result=await Promise.race([operation.promise.then(value=>({done:true,value})),new Promise<{done:false}>(resolve=>{timer=setTimeout(()=>resolve({done:false}),Math.min(input.timeoutSeconds??12,20)*1000);})]);
+          return result.done?bounded({operationId:input.operationId,completedWait:true,result:result.value,next:{tool:'work_status'}},input):text({operationId:input.operationId,completedWait:false,state:'running',next:{tool:'work_wait',operationId:input.operationId},guidance:'The exact server operation is still active. Continue bounded waits in this turn; do not launch duplicate work or infer completion.'});
+        }finally{clearTimeout(timer);}
+      }
+      const result=(await listArtifacts(input.workspace,'WORK_IMPLEMENT_RESULT',task.id)).find(a=>a.payload.operationId===input.operationId);
+      if(result)return bounded({operationId:input.operationId,completedWait:true,result:result.payload.result,error:result.payload.error??null,next:{tool:'work_status'}},input);
+      return text({blocked:true,reason:'work_operation_unavailable',operationId:input.operationId,next:{tool:'work_status'},guidance:'This exact operation is unknown or interrupted after restart; inspect durable status rather than waiting on another worker.'});
+    }
     const workers=(await listWorkers(input.workspace)).filter(w=>w.taskId===task.id);
-    const selected=selectFacadeWorkerSession(workers);
+    const selected=input.sessionId?workers.find(w=>w.sessionId===input.sessionId):selectFacadeWorkerSession(workers.filter(w=>w.status==='running'))??selectFacadeWorkerSession(workers);
+    if(input.sessionId&&!selected)return text({blocked:true,reason:'work_worker_invalid',sessionId:input.sessionId,next:{tool:'work_status'}});
     const sessionId=selected?.sessionId??null;
     if(!sessionId)return text({taskId:task.id,status:task.status,worker:null,completedWait:true});
     const status=unpack(await dispatch('worker_status',{workspace:input.workspace,taskId:task.id,sessionId},extra));
@@ -550,6 +569,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
         const rejected=candidate?(await listArtifacts(input.workspace,'SHADOW_VALIDATION_REJECTED',input.taskId)).filter(a=>a.payload.candidateId===candidate.artifactId&&a.metadata.requirementVersion===(task!.requirementVersion||1)).at(-1):null;
         const validation=await latestCurrentPackForTask(input.workspace,'VALID',task!);
         const state=await facadeCandidateState(input.workspace,task!);
+        if(state?.finalCoverageReason==='unauthorized_deferral')return bounded({blocked:true,reason:'validation_contract_invalid',validationPackId:validation?.id,candidateId:candidate?.artifactId,next:{tool:'work_status',noAutomaticRetry:true},guidance:'FINAL coverage contains an unauthorized deferral. Preserve completed checks. Correct the contract or supply real durable deferral authority; no automatic repeat Validator.'},input);
         if(state?.validationBlocker?.classification==='infrastructure'&&state.validationBlocker.retriable===false&&!proof){
           return bounded({blocked:true,reason:'validation_infrastructure_blocked',taskId:input.taskId,candidate:state,blocker:state.validationBlocker,result,next:{tool:'work_status'},guidance:'Validation reached a host/toolchain infrastructure blocker. The implementation remains applied locally when localApplied=true. Do not rerun Validator until the environment changes.'},input);
         }
@@ -605,7 +625,9 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const localApplied=localAppliedNow||Boolean(before?.localApplied);
     const published=(await listArtifacts(input.workspace,'SHADOW_PUBLICATION',input.taskId)).find(a=>a.payload.candidateId===candidate.artifactId);
     const finalValidation=await latestCurrentPackForTask(input.workspace,'VALID',task!);
-    const finalValidationReady=facadeFinalCoverageReady(finalValidation,candidate,task!.requirementVersion||1,task);
+    const finalCoverage=await facadeCoverageStatus(input.workspace,task,finalValidation,candidate);
+    const finalValidationReady=finalCoverage.ready;
+    if(finalCoverage.reason==='unauthorized_deferral')return bounded({blocked:true,reason:'validation_contract_invalid',message:finalCoverage.error,next:{tool:'work_status',noAutomaticRetry:true},guidance:'FINAL coverage contains an unauthorized deferral. Preserve command evidence and fix the contract/authority; a self-referential publication criterion cannot be deferred by inventing a blocker.'},input);
     if(!published&&!finalValidationReady){
       return bounded({blocked:true,reason:'final_validation_required',taskId:input.taskId,localApplied,next:{tool:'work_validate',instruction:'Run FINAL validation for the current candidate with complete acceptance/requirement coverage before publication.',parameters:{finalValidation:true}},guidance:'The implementation may already be visible in the LOCAL working tree, but work_publish requires current FINAL coverage before marking it validated/finalized. No commit or push is implied. Do not claim the task validated/complete yet.'},input);
     }
@@ -615,7 +637,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
         return bounded({alreadyPublished:true,receipt:published.artifactId,finalized:true,finalization},input);
       }catch(error){
         const message=String((error as any)?.message??error);
-        return bounded({blocked:true,alreadyPublished:true,receipt:published.artifactId,finalized:false,reason:'finalization_required',message:message.slice(0,1600),next:{tool:'work_validate',instruction:'Run FINAL validation for the current published candidate with complete acceptance/requirement coverage.',parameters:{finalValidation:true}},guidance:'The candidate is already published, but durable completion is blocked by FINAL validation/coverage. Do not claim completion until work_publish returns finalized=true.'},input);
+        return bounded({...facadeFinalizationFailure(message),alreadyPublished:true,receipt:published.artifactId},input);
       }
     }
     const proof=(await listArtifacts(input.workspace,'SHADOW_VALIDATION',input.taskId)).filter(a=>a.payload.candidateId===candidate.artifactId&&a.payload.status==='pass'&&a.metadata.requirementVersion===(task!.requirementVersion||1)).at(-1);
@@ -631,7 +653,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       return bounded({published:true,publication,finalized:true,finalization},input);
     }catch(error){
       const message=String((error as any)?.message??error);
-      return bounded({blocked:true,published:true,publication,finalized:false,reason:'finalization_required',message:message.slice(0,1600),next:{tool:'work_validate',instruction:'Run FINAL validation for the current published candidate with complete acceptance/requirement coverage.',parameters:{finalValidation:true}},guidance:'Publication succeeded, but durable completion is still blocked by final-validation/coverage requirements. Do not claim the engineering task is complete yet.'},input);
+      return bounded({...facadeFinalizationFailure(message),published:true,publication},input);
     }
   });
   const decisions={request:'request_decision',resolve:'resolve_decision',revise:'revise_task_requirements',write_scope:'set_write_scope',execution:'set_execution_policy',validation:'set_validation_authorization',rollover:'set_rollover_authorization',reconcile:'state_reconcile',device:'register_device_profile',complete_slice:'complete_plan_slice',finalize:'finalize_task'} as const;
@@ -698,15 +720,21 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     }
     return bounded(await invoke(decisions[input.action as keyof typeof decisions],input,extra,parameters),input);
   });
-  const git={status:'repo_snapshot',branch:'git_create_branch',prepare:'git_prepare_commit',commit:'git_commit_scoped',tag:'git_tag_annotated',push:'git_push_scoped',pull_request:'git_create_pull_request',receipt:'git_release_receipt',bundle:'authorization_bundle',confirm:'confirm_authorization_bundle'} as const;
-  register('work_git',{description:'Read deterministic Git state or run exactly authorized Git mutations/release operations. action=status is read-only and returns current HEAD/branch/status via repo_snapshot. For commit+push, prefer status -> bundle -> fresh confirm -> prepare -> commit -> push; bundle supports $commit:<operationKey> so push can bind to the commit created by the same authorization. Mutating actions retain fresh-user, expected-HEAD, scoped-path and bundle constraints; never force push.',inputSchema:z.object({...work,action:z.enum(Object.keys(git) as [keyof typeof git,...(keyof typeof git)[]]).catch('__WORK_ARGUMENT_MISSING_action__' as any),parameters:z.record(z.string(),z.unknown()).default({}).catch('__WORK_ARGUMENT_INVALID_parameters__' as any)})},async(input,extra)=>{
+  const git={status:'git_status',branch:'git_create_branch',prepare:'git_prepare_commit',commit:'git_commit_scoped',tag:'git_tag_annotated',push:'git_push_scoped',pull_request:'git_create_pull_request',receipt:'git_release_receipt',bundle:'authorization_bundle',confirm:'confirm_authorization_bundle'} as const;
+  const gitSchemas=Object.fromEntries(Object.entries(git).map(([action,name])=>[action,controlSchema?.(name) ? z.object(Object.fromEntries(Object.entries(controlSchema(name).shape).filter(([key])=>!['workspace','taskId','turnToken','client'].includes(key)))) : undefined]));
+  const gitFields:Record<string,any>={};
+  for(const schema of Object.values(gitSchemas) as any[])if(schema)for(const [key,value]of Object.entries(schema.shape))gitFields[key]=(value as any).optional();
+  const gitParameters=Object.keys(gitFields).length?z.object(gitFields).passthrough():z.record(z.string(),z.unknown());
+  register('work_git',{description:'Read deterministic Git state or run exactly authorized Git mutations/release operations. action=status is read-only and returns current HEAD/branch/status without capturing repository blobs. For commit+push, prefer status -> bundle -> fresh confirm -> prepare -> commit -> push; bundle supports $commit:<operationKey> so push can bind to the commit created by the same authorization. Mutating actions retain fresh-user, expected-HEAD, scoped-path and bundle constraints; never force push.',inputSchema:z.object({...work,action:z.enum(Object.keys(git) as [keyof typeof git,...(keyof typeof git)[]]).catch('__WORK_ARGUMENT_MISSING_action__' as any),parameters:gitParameters.default({}).catch('__WORK_ARGUMENT_INVALID_parameters__' as any)})},async(input,extra)=>{
+    const schema=gitSchemas[input.action];
+    if(schema){const {task}=await facadeAuthority(input);const parsed=schema.safeParse({...input.parameters,...(task?.repo?{repo:task.repo}:{})});if(!parsed.success)return text({blocked:true,reason:'work_arguments_required',tool:'work_git',action:input.action,issues:parsed.error.issues.map((issue:any)=>({path:['parameters',...issue.path],message:issue.message})),parameterSchema:z.toJSONSchema(schema,{unrepresentable:'any'}),next:{tool:'work_git',action:input.action},guidance:'Supply the documented fields under parameters. The schema describes this exact action; no probing is needed.'});}
     try{return bounded(await invoke(git[input.action as keyof typeof git],input,extra,input.action==='status'?{repo:input.parameters?.repo}:input.parameters),input);}
     catch(error){
       const message=String((error as any)?.message??error);
       if(/Exact DEC or bundle operation required|AUTHORIZATION_DENIED: requires one unused, current, fresh user decision/i.test(message)){
         return text({blocked:true,reason:'git_authorization_required',tool:'work_git',action:input.action,message:message.slice(0,1200),next:{tool:'work_git',action:'bundle'},guidance:'This Git mutation needs exact fresh authorization. For commit/tag/push/PR workflows prefer an authorization bundle: first call work_git(status) to obtain current HEAD/branch/paths, then work_git(bundle) with exact operation bounds, present that bundle to the user, and only after a NEW affirmative reply call work_git(confirm). Execute prepare/commit/push with bundleId+operationKey; do not invent DEC resolution codes.'});
       }
-      if(facadeFailureClass(error)==='contract')return text({blocked:true,reason:'work_arguments_required',tool:'work_git',action:input.action,message:message.slice(0,1200),next:{tool:'work_git',action:input.action},guidance:'Retry the same work_git action with its exact deterministic Git bounds. Use work_git(status) to obtain current HEAD/branch/status instead of probing schemas or guessing values.'});
+      if(facadeFailureClass(error)==='contract')return text({blocked:true,reason:'work_arguments_required',tool:'work_git',action:input.action,message:message.slice(0,1200),parameterSchema:schema?z.toJSONSchema(schema,{unrepresentable:'any'}):null,next:{tool:'work_git',action:input.action},guidance:'Retry the same work_git action with its exact deterministic Git bounds. Use work_git(status) to obtain current HEAD/branch/status instead of probing schemas or guessing values.'});
       throw error;
     }
   });
@@ -722,7 +750,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     try{return bounded(await executeApprovedHostPlan(input.workspace,input.taskId,input.decisionId,plan),input);}
     catch(error){return bounded({blocked:true,reason:'host_execution_denied',message:String(error).slice(0,1600),next:{tool:'work_status'},guidance:'Host command execution was not authorized or failed. No further host access was granted; do not retry with altered commands or fabricate the authorization.'},input);}
   });
-  register('work_status',{description:'Read task/worker/decision state or a bounded artifact. For task state, taskId is required. A taskless SUPERVISOR_RESULT returned by work_usage(kind=global|trace) may be paged with workspace+artifactId only, without opening a work boundary. Cross-task artifacts are rejected with structured repair.',inputSchema:z.object({workspace:contextRequired('workspace'),taskId:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_taskId__' as any),artifactId:z.string().optional().catch('__WORK_ARGUMENT_INVALID_artifactId__' as any),offset:z.number().int().min(0).default(0).catch('__WORK_ARGUMENT_INVALID_offset__' as any),limit:z.number().int().min(1).max(SUPERVISOR_ARTIFACT_PAGE_MAX).default(SUPERVISOR_ARTIFACT_PAGE_DEFAULT).catch('__WORK_ARGUMENT_INVALID_limit__' as any)})},async(input,extra)=>{
+  register('work_status',{description:'Read task/worker/decision state or a bounded artifact. For task state, taskId is required. A taskless SUPERVISOR_RESULT returned by work_usage(kind=global|trace) may be paged with workspace+artifactId only, without opening a work boundary. Cross-task artifacts are rejected with structured repair.',inputSchema:z.object({workspace:contextRequired('workspace'),taskId:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_taskId__' as any),sessionId:z.string().min(1).optional(),artifactId:z.string().optional().catch('__WORK_ARGUMENT_INVALID_artifactId__' as any),offset:z.number().int().min(0).default(0).catch('__WORK_ARGUMENT_INVALID_offset__' as any),limit:z.number().int().min(1).max(SUPERVISOR_ARTIFACT_PAGE_MAX).default(SUPERVISOR_ARTIFACT_PAGE_DEFAULT).catch('__WORK_ARGUMENT_INVALID_limit__' as any)})},async(input,extra)=>{
     if(input.artifactId){
       try{
         const artifact=await loadArtifact(input.workspace,input.artifactId);
@@ -760,13 +788,23 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
           error:completed.payload.error??null,transportDetached:true}
       : accepted?{operationId:accepted.payload.operationId,state:'interrupted',startedAt:accepted.payload.startedAt,transportDetached:true}
       : null;
-    const selected=selectFacadeWorkerSession((await listWorkers(input.workspace)).filter(w=>w.taskId===task.id));
+    const taskWorkers=(await listWorkers(input.workspace)).filter(w=>w.taskId===task.id||task.workerSessions.includes(w.sessionId));
+    const selected=input.sessionId?taskWorkers.find(w=>w.sessionId===input.sessionId):selectFacadeWorkerSession(taskWorkers);
+    if(input.sessionId&&!selected)return text({blocked:true,reason:'work_worker_invalid',sessionId:input.sessionId,next:{tool:'work_status'}});
+    const blockingWorkers=await Promise.all(taskWorkers.filter(w=>w.status==='running').map(async w=>compactFacadeWorkerStatus(unpack(await dispatch('worker_status',{workspace:input.workspace,taskId:task.id,sessionId:w.sessionId},extra)))));
     const worker=compactFacadeWorkerStatus(selected?unpack(await dispatch('worker_status',{workspace:input.workspace,taskId:task.id,sessionId:selected.sessionId},extra)):{found:false});
     const waitSignature=selected?[selected.sessionId,selected.lastRunId??'',selected.updatedAt??''].join('|'):null;
     const noProgress=waitSignature?(await listArtifacts(input.workspace,'WORK_WAIT_NO_PROGRESS',task.id)).find(a=>a.payload.signature===waitSignature):null;
     const candidate=await facadeCandidateState(input.workspace,task);
-    const next=implementationOperation?.state==='running'
-      ? {reason:'implementation_running',awaitExternalContinuation:true,noAutomaticRetry:true}
+    const activeBlocker=blockingWorkers.find(w=>w.activeInProcess);
+    const next=liveImplementation
+      ? {tool:'work_wait',operationId:liveImplementation.operationId,reason:'implementation_running'}
+      : activeBlocker
+      ? {tool:'work_wait',sessionId:activeBlocker.worker?.sessionId,reason:'worker_live'}
+      : blockingWorkers.length
+      ? {tool:'work_decide',action:'reconcile',parameters:{},reason:'worker_reconciliation_required',sessionIds:blockingWorkers.map(w=>w.worker?.sessionId)}
+      : implementationOperation?.state==='running'
+      ? {tool:'work_wait',operationId:implementationOperation.operationId,reason:'implementation_running'}
       : noProgress&&worker?.activeInProcess===true
       ? {reason:'worker_wait_no_progress',noAutomaticRetry:true,waitArtifactId:noProgress.artifactId}
       : worker?.activeInProcess===true&&worker?.worker?.status==='running'
@@ -779,14 +817,16 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       ? {tool:'work_publish',reason:'apply_existing_shadow_locally'}
       : candidate?.validationBlocker?.classification==='infrastructure'&&candidate.validationBlocker.retriable===false
       ? {reason:'validation_infrastructure_blocked'}
+      : candidate?.finalCoverageReason==='unauthorized_deferral'
+      ? {reason:'validation_contract_invalid',noAutomaticRetry:true}
       : candidate&&!candidate.publishReady
       ? {tool:'work_validate',reason:candidate.candidateProofReady?'final_coverage_required':'candidate_proof_required',parameters:{finalValidation:true}}
-      : candidate?.publishReady&&!candidate.published
+      : candidate?.publishReady&&!['completed','completed_with_deferred_validation'].includes(task.status)
       ? {tool:'work_publish',reason:'candidate_ready'}
       : worker?.orphanedRunning||worker?.staleRunning
       ? {reason:'worker_orphaned_running',recoveryRequired:true}
       : null;
-    return bounded({taskId:task.id,objectiveKey:task.objectiveKey??null,title:task.title,status:task.status,requirementVersion:task.requirementVersion||1,pendingDecisions,worker,candidate,implementationOperation,next,guidance:implementationOperation?.state==='running'?'An implementation operation is running independently of the MCP transport. Stop polling this user turn; inspect again later for the durable result. Do not repeat work_implement or spawn a second lane.':noProgress&&worker?.activeInProcess===true?'This same live worker has already exhausted its bounded wait without observable progress. No repeated work_wait; inspect later after progress or completion. Do not spawn a duplicate.':worker?.activeInProcess===true?'A worker SDK turn is truly live; waits are bounded and duplicate no-progress waits are blocked.':candidate?.conflictFixPack&&!candidate.localApplied?'An exact REBASE_FIX_PACK is ready; run only the next bounded work_implement, not another Validator or publish.':candidate?.materializationConflict&&!candidate.localApplied?'Local target paths still conflict; preserve host changes and repair the specific files.':candidate?.validationBlocker?.classification==='infrastructure'?'Validation has a non-retriable toolchain blocker; do not loop.':candidate&&!candidate.publishReady?'Candidate is not fully published/validated; follow next.':worker?.orphanedRunning?'Persisted running worker has no active SDK turn; do not call work_wait again.':null},input);
+    return bounded({taskId:task.id,objectiveKey:task.objectiveKey??null,title:task.title,status:task.status,requirementVersion:task.requirementVersion||1,pendingDecisions,worker,blockingWorkers,candidate,implementationOperation,next,guidance:implementationOperation?.state==='running'?'An implementation operation is running independently of the MCP transport. Use work_wait with its operationId in this turn to retrieve the durable result. Do not repeat work_implement or spawn a second lane.':noProgress&&worker?.activeInProcess===true?'This same live worker has already exhausted its bounded wait without observable progress. No repeated work_wait; inspect later after progress or completion. Do not spawn a duplicate.':worker?.activeInProcess===true?'A worker SDK turn is truly live; waits are bounded and duplicate no-progress waits are blocked.':candidate?.conflictFixPack&&!candidate.localApplied?'An exact REBASE_FIX_PACK is ready; run only the next bounded work_implement, not another Validator or publish.':candidate?.materializationConflict&&!candidate.localApplied?'Local target paths still conflict; preserve host changes and repair the specific files.':candidate?.validationBlocker?.classification==='infrastructure'?'Validation has a non-retriable toolchain blocker; do not loop.':candidate&&!candidate.publishReady?'Candidate is not fully published/validated; follow next.':worker?.orphanedRunning?'Persisted running worker has no active SDK turn; do not call work_wait again.':null},input);
   });
   register('work_usage',{description:'Read usage or traces without creating boundaries, workers or paid calls. kind=global and kind=trace may run without workContext; task usage requires workspace+taskId from workContext. Missing/invalid report parameters return structured repair instead of transport/internal schema errors.',inputSchema:z.object({workspace:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_workspace__' as any),taskId:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_taskId__' as any),kind:z.enum(['task','global','trace']).default('task').catch('__WORK_ARGUMENT_INVALID_kind__' as any),parameters:z.record(z.string(),z.unknown()).default({}).catch('__WORK_ARGUMENT_INVALID_parameters__' as any)})},async(input,extra)=>{
     if(input.kind==='task'&&(!input.workspace||!input.taskId)){
@@ -802,4 +842,22 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       throw error;
     }
   });
+}
+
+export function facadeFinalizationFailure(message:string) {
+  const base={blocked:true,finalized:false,message:message.slice(0,1600)};
+  if(/WORKER_RECONCILIATION_REQUIRED|workers are still running/.test(message))return {...base,reason:'worker_reconciliation_required',next:{tool:'work_decide',action:'reconcile',parameters:{}},guidance:'Keep the current candidate and FINAL proof. Reconcile all historical workers; do not repeat validation to repair worker state.'};
+  if(/TASK_OPERATION_IN_PROGRESS/.test(message))return {...base,reason:'task_operation_in_progress',next:{tool:'work_status'},guidance:'Another task operation owns execution. Inspect its state; do not launch another Validator.'};
+  if(/pending task decisions/.test(message))return {...base,reason:'pending_decisions_required',next:{tool:'work_status'}};
+  if(/validation|coverage|criterion|requirement/i.test(message))return {...base,reason:'final_validation_required',next:{tool:'work_validate',instruction:'Complete FINAL coverage for the exact current candidate.',parameters:{finalValidation:true}}};
+  return {...base,reason:'finalization_required',next:{tool:'work_status'},guidance:'Inspect this exact blocker. Repeating validation is not an established recovery action.'};
+}
+
+export async function facadeCoverageStatus(workspace:string|undefined,task:any,validation:any,candidate:any=null){
+  const structural=evaluateFinalCoverageContract(task,validation,candidate);
+  if(!structural.ready)return {...structural,error:null};
+  try{
+    await assertCoverageDeferrals(workspace,task,[...validation.finalCoverage.criteria,...(validation.finalCoverage.requirements??[])]);
+    return {...structural,error:null};
+  }catch(error){return {...structural,ready:false,reason:'unauthorized_deferral',error:String((error as any)?.message??error)};}
 }

@@ -1070,7 +1070,7 @@ ownerInstanceId: mcp-...
 `worker_status` distinguishes:
 
 - **running in the current MCP instance** → wait; do not respawn;
-- **persisted running from an older MCP instance** → `staleRunning=true`; the old turn is stale after restart and the same task lane can be recovered.
+- **persisted running from another MCP instance** → `staleRunning=true` is diagnostic only. Inspect `blockingWorkers` and `recovery`: automatic retirement requires the exact terminal run plus a demonstrably exited owner process. Unknown legacy owners remain blocked; never assume they are dead.
 
 ### Lost Copilot session recovery
 
@@ -2749,3 +2749,23 @@ Los contratos nuevos conservan negaciones del usuario, requieren evidencia para 
 `authorization_bundle` conserva bounds exactos y acepta confirmación humana normal. `git_operation_read` y los recibos inmutables hacen determinista la revisión staged. Planner reserva completion y reporta `plannerAbortWatchCredits` como umbral observable, con fallback durable; no promete un ceiling inferior al mínimo del SDK.
 
 La matriz de validación y límites operativos están en [docs/v5.0.2.md](docs/v5.0.2.md). Ejecuta `npm run smoke:v502` después de `npm run build`, o `npm test` para toda la suite.
+
+
+### Reproducible sandbox and client lab
+
+```bash
+npm run lab
+npm run lab -- --client codex --target source --timeout 300
+npm run lab -- --client agy --target installed --timeout 300
+npm run models:diagnose
+```
+
+The default lab uses no models: real namespace isolation, generic repo/support executables, worker lifecycle/locks, MCP schema discovery, and commit/push to a disposable local bare remote. Live modes invoke `codex-orchestrator` or `agy-orchestrator` with existing authentication and model calibration. They consume model usage. Codex overrides its MCP command for this invocation to test this checkout; Antigravity tests the installed server because its CLI does not advertise a per-invocation MCP override. No global client configuration is rewritten.
+
+Each run retains `/tmp/orchestrator-lab-*/report.json`, the fixture repository, prompt, stdout, stderr and local orchestration evidence. The live acceptance check independently executes `python3 check.py`, verifies durable completion, unchanged HEAD, and absence of Codex native-command events. A prose success message is insufficient. Failures append timestamped evidence pointers to `ref/notes.md`; inspect the trace, add an offline regression, fix the source, and rerun. Timeouts terminate only the lab's process group. The fixture directory isolates test data; worker security is enforced by the actual namespace tests, not by assuming a temporary directory confines a full-access CLI.
+
+`work_wait({workspace,taskId,operationId})` waits on asynchronous implementation in the same supervisor turn. `sessionId` separately selects an exact historical worker. `work_publish` preserves current FINAL proof when a worker or pending decision blocks finalization. `work_git` advertises action parameters from the control schemas; `status` returns changed paths instead of every repository blob. For separately authorized Git work after engineering completion, resume with `work_begin({client,repo,resumeTaskId,purpose:"git"})`.
+
+`worker_exec` remains the generic sandbox command entry point. Explicit relative executables resolve from `cwd`, virtualenv invocation paths are preserved, and explicit supporting tools must be inside mounted, authorized roots. Test/build prohibitions, credentials, host Git and namespace boundaries remain enforced. No Maven/Python/Gradle-specific permission is required. `models:diagnose` queries the actual SDK catalog and explains cheap candidates without changing the saved configuration; absent Gemini IDs cannot be enabled by renaming another model.
+
+Codex noninteractive event output follows the [official execution documentation](https://learn.chatgpt.com/docs/non-interactive-mode).

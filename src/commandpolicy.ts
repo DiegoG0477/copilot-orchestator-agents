@@ -53,8 +53,21 @@ export function enforceCommandPolicy(program: string, args: string[], caps: Work
   if ((policy?.runTests === false || policy?.runBuild === false) && family !== "inspection") throw new Error("EXECUTION_POLICY_DENIED: opaque execution cannot enforce the current tests/build restrictions; use repo_read/source_edit");
   return family;
 }
-export function trustedProgram(program: string, _repo: string, sandboxMode?:string) {
-  if(sandboxMode&&program.includes("/")){const candidate=path.resolve(_repo,program);if(candidate.startsWith(path.resolve(_repo)+path.sep)&&existsSync(candidate))return candidate;}
+export function trustedProgram(program: string, _repo: string, sandboxMode?:string, cwd='.', supportRoots:string[]=[]) {
+  if(!program || program.includes('\0'))throw new Error('EXECUTION_POLICY_DENIED: invalid executable');
+  if(sandboxMode){
+    const root=realpathSync(_repo), working=realpathSync(path.resolve(root,cwd));
+    const inside=(p:string,r:string)=>p===r||p.startsWith(r+path.sep);
+    if(!inside(working,root))throw new Error('EXECUTION_POLICY_DENIED: cwd escapes repository');
+    const roots=[root,...supportRoots.map(p=>realpathSync(p)),...['/usr','/bin','/sbin','/lib','/lib64'].filter(existsSync).map(p=>realpathSync(p))];
+    const candidates=program.includes('/')?[path.resolve(working,program)]:['/usr/local/bin','/usr/bin','/bin'].map(dir=>path.join(dir,program));
+    const found=candidates.find(p=>existsSync(p));
+    if(!found)throw new Error('EXECUTION_POLICY_DENIED: executable is absent from the mounted task environment; use an explicit repo-relative or support-root path');
+    const resolved=realpathSync(found);
+    if(!roots.some(r=>inside(resolved,r))||!roots.some(r=>inside(path.resolve(found),r))||!lstatSync(resolved).isFile())throw new Error('EXECUTION_POLICY_DENIED: executable resolves outside mounted task roots');
+    // Preserve the invocation path: virtualenv interpreters use it to locate pyvenv.cfg.
+    return found;
+  }
   // Resolve from the same fixed toolchain PATH exposed to the namespace. Repo
   // binaries (including renamed interpreters) never become trusted by basename.
   const locations = ["/usr/bin", "/bin", "/usr/local/bin"];

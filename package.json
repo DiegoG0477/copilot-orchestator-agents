@@ -21,7 +21,7 @@
     "smoke:v5:alpha2": "node scripts/smoke-v5-alpha2.mjs",
     "smoke:v5:alpha1": "node scripts/smoke-v5-alpha1.mjs",
     "smoke:v5:mcp": "node scripts/smoke-v5-mcp.mjs",
-    "test": "npm run check && npm run build && npm run smoke:v451 && npm run smoke:v452 && npm run smoke:v453 && npm run smoke:v4531 && npm run smoke:v454 && npm run smoke:v5 && npm run smoke:v5:mcp && npm run smoke:v5:alpha1 && npm run smoke:v5:alpha2 && npm run smoke:multirepo && npm run smoke:v502 && npm run smoke:v6 && npm run smoke:v6:mcp && npm run benchmark:v6 && npm run smoke:v601 && npm run smoke:v602 && npm run smoke:authz && npm run smoke:v61 && npm run smoke:v61:mcp && npm run smoke:v62 && npm run smoke:v62:core && npm run smoke:v62:facade && npm run smoke:v711:async && npm run smoke:v63:presets && npm run smoke:v63:copilot-cli",
+    "test": "npm run check && npm run build && npm run smoke:v451 && npm run smoke:v452 && npm run smoke:v453 && npm run smoke:v4531 && npm run smoke:v454 && npm run smoke:v5 && npm run smoke:v5:mcp && npm run smoke:v5:alpha1 && npm run smoke:v5:alpha2 && npm run smoke:multirepo && npm run smoke:v502 && npm run smoke:v6 && npm run smoke:v6:mcp && npm run benchmark:v6 && npm run smoke:v601 && npm run smoke:v602 && npm run smoke:authz && npm run smoke:v61 && npm run smoke:v61:mcp && npm run smoke:v62 && npm run smoke:v62:core && npm run smoke:v62:facade && npm run smoke:v711:async && npm run smoke:v63:presets && npm run smoke:v63:copilot-cli && npm run smoke:repairs",
     "smoke:authz": "npm run build && node scripts/smoke-authz-policy.mjs",
     "smoke:v502": "node scripts/smoke-v502-execution.mjs",
     "smoke:v6": "node scripts/smoke-v6-adaptive.mjs",
@@ -38,7 +38,10 @@
     "smoke:v711:async": "node --test scripts/smoke-v711-async.mjs",
     "smoke:v63:presets": "node --test scripts/smoke-v63-presets.mjs",
     "smoke:v63:copilot-cli": "node --test scripts/smoke-v63-copilot-cli.mjs",
-    "smoke:v63:copilot-cli:live": "node scripts/smoke-v63-copilot-cli-live.mjs"
+    "smoke:v63:copilot-cli:live": "node scripts/smoke-v63-copilot-cli-live.mjs",
+    "models:diagnose": "node scripts/configure-models.mjs --dry-run",
+    "smoke:repairs": "node --test scripts/smoke-repairs.mjs",
+    "lab": "npm run build && node scripts/orchestrator-lab.mjs"
   },
   "dependencies": {
     "@ast-grep/lang-java": "0.0.7",

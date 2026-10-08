@@ -325,7 +325,7 @@ VALIDATION_PACK
 6. Recommended next action
 
 When the prompt says FINAL VALIDATION, additionally cover EVERY numbered task acceptance criterion exactly once and include ONE minified JSON line before the routing decision:
-Final coverage must also include requirements:[{requirementId,status,evidence,reason?,deferralAuthority?}] for every active authoritative RequirementItem. Deferred criteria/requirements need explicit deferralAuthority referencing a real DEC, external BLOCKER_PACK or successor task.
+Final coverage must also include requirements:[{requirementId,status,evidence,reason?,deferralAuthority?}] for every active authoritative RequirementItem. Deferred criteria/requirements need an object deferralAuthority: {"type":"USER_DECISION","decisionId":"DEC-..."}, {"type":"EXTERNAL_BLOCKER","evidenceId":"ART-..."}, or {"type":"TASK_SPLIT","successorTaskId":"TASK-..."}, referencing existing durable authority. A prose BLOCKER_PACK_JSON or lack of work_publish tools is not deferral authority. If a criterion depends on this task already being finalized, report the circular contract explicitly; do not invent a PASS or deferral.
 FINAL_COVERAGE_JSON: {"requirementVersion":N,"criteria":[{"index":1,"status":"pass|deferred|fail","evidence":"concrete evidence","reason":"required for deferred/fail"}]}
 Rules:
 - index is 1-based and must match every current acceptance criterion exactly once;
