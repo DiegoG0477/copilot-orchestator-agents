@@ -56,7 +56,8 @@ test('A slow implementation yields a durable operation before MCP timeout and ne
    await delay(2900);
    const finished=decode(await handlers.get('work_status')({workspace,taskId:task.id},{}));
    assert.equal(finished.implementationOperation.state,'completed');
-   assert.equal(finished.implementationOperation.result.result.status,'completed');
+   assert.equal(finished.implementationOperation.resultSummary.blocked,false);
+   assert.ok(finished.implementationOperation.resultArtifactId);
    const repeated=decode(await handlers.get('work_implement')(args,{}));
    assert.equal(repeated.alreadyAccepted,true);
    assert.equal(repeated.operationId,accepted.operationId);
