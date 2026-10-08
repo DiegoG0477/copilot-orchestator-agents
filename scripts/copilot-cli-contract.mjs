@@ -3,6 +3,7 @@ import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 
 export const MIN_COPILOT_CLI_VERSION = '1.0.92';
+export const COPILOT_SUPERVISOR_TOOLS = Object.freeze(['work_begin','work_investigate','work_implement','work_wait','work_validate','work_publish','work_decide','work_git','work_exec','work_plan','work_status','work_usage']);
 
 export function parseCopilotCliVersion(value) {
   const match=String(value??'').match(/(?:^|[\s vV])(\d+)\.(\d+)\.(\d+)(?:[-+][0-9A-Za-z.-]+)?(?=$|[\s.,;:()[\]{}])/);
@@ -23,7 +24,8 @@ function readJson(file) {
 }
 function serverMap(value) {
   if(!value||typeof value!=='object'||Array.isArray(value))return null;
-  return value.mcpServers&&typeof value.mcpServers==='object'&&!Array.isArray(value.mcpServers)?value.mcpServers:value;
+  if('mcpServers' in value)return value.mcpServers&&typeof value.mcpServers==='object'&&!Array.isArray(value.mcpServers)?value.mcpServers:null;
+  return value;
 }
 function sameServer(actual,expected) {
   if(!actual||typeof actual!=='object')return false;
@@ -31,7 +33,9 @@ function sameServer(actual,expected) {
   const expectedCommand=path.resolve(String(expected.command??''));
   if(command!==expectedCommand)return false;
   if(actual.disabled===true)return false;
-  if(actual.env?.ORCHESTRATOR_API_SURFACE && actual.env.ORCHESTRATOR_API_SURFACE!=='supervisor')return false;
+  if(actual.env?.ORCHESTRATOR_API_SURFACE!=='supervisor')return false;
+  if(actual.type!==undefined&&actual.type!=='local')return false;
+  if(actual.args!==undefined&&(!Array.isArray(actual.args)||actual.args.length))return false;
   if(expected.disableToolCache===true&&actual.disableToolCache!==true)return false;
   const tools=Array.isArray(actual.tools)?actual.tools:[];
   return !expected.tools?.length || expected.tools.every(tool=>tools.includes(tool));
@@ -50,6 +54,7 @@ export function projectMcpOverrideStatus(startDir, expectedServer) {
   for(const file of candidates){
     if(!fs.existsSync(file))continue;
     const data=readJson(file),servers=serverMap(data);
+    if(!servers)return {found:true,path:file,compatible:false,server:null,reason:'invalid_workspace_mcp_config'};
     const server=servers?.['copilot-workers'];
     if(server!=null){
       return {found:true,path:file,compatible:sameServer(server,expectedServer),server};
@@ -73,7 +78,7 @@ export function runCopilotPreflight({binary='copilot',projectDir=process.cwd(),e
   if(version.status!==0)throw new Error(`COPILOT_CLI_NOT_AVAILABLE: ${String(version.stderr||version.error||'unknown error').trim()}`);
   const actualVersion=assertSupportedCopilotVersion(version.stdout||version.stderr);
   const override=projectMcpOverrideStatus(projectDir,expectedServer??{command:process.env.ORCHESTRATOR_COPILOT_MCP_BIN||path.join(process.env.HOME||'','.local/bin/copilot-workers-mcp'),tools:[]});
-  if(override.found&&!override.compatible)throw new Error(`COPILOT_PROJECT_MCP_OVERRIDE_CONFLICT: ${override.path} overrides user copilot-workers with a different/disabled server`);
+  if(override.found&&!override.compatible)throw new Error(`COPILOT_PROJECT_MCP_OVERRIDE_CONFLICT: ${override.path} overrides user copilot-workers with an incompatible server/config (${override.reason??'tools, cache or launch settings differ'})`);
   const auth=authPreflight();
   if(strictAuth&&!auth.usable)throw new Error('COPILOT_CLI_AUTH_UNVERIFIED: no BYOK/env/GitHub CLI/stored-login signal was observed; run copilot login or authenticate gh');
   return {version:actualVersion,minVersion:MIN_COPILOT_CLI_VERSION,projectOverride:override,auth};

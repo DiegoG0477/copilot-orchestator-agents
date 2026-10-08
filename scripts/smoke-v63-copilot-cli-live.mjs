@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { execFileSync, spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
-import { runCopilotPreflight } from './copilot-cli-contract.mjs';
+import { COPILOT_SUPERVISOR_TOOLS, runCopilotPreflight } from './copilot-cli-contract.mjs';
 
 if(process.env.ORCHESTRATOR_LIVE_COPILOT_E2E!=='1'){
   console.error('Live Copilot CLI E2E is opt-in. Set ORCHESTRATOR_LIVE_COPILOT_E2E=1; this test performs real authenticated model calls.');
@@ -21,8 +21,8 @@ try{
   execFileSync('git',['-C',root,'commit','-qm','fixture']);
   const home=process.env.HOME||os.homedir();
   const mcpCommand=path.join(home,'.local','bin','copilot-workers-mcp');
-  const tools=['work_begin','work_investigate','work_implement','work_wait','work_validate','work_publish','work_decide','work_git','work_exec','work_status','work_usage'];
-  const preflight=runCopilotPreflight({projectDir:root,expectedServer:{command:mcpCommand,tools},strictAuth:true});
+  const tools = COPILOT_SUPERVISOR_TOOLS;
+  const preflight=runCopilotPreflight({projectDir:root,expectedServer:{command:mcpCommand,tools,disableToolCache:true},strictAuth:true});
   const mcp=spawnSync('copilot',['mcp','get','copilot-workers','--json'],{cwd:root,encoding:'utf8',timeout:30000,env:{...process.env,ORCHESTRATOR_SESSION_CWD:root}});
   assert.equal(mcp.status,0,mcp.stderr||mcp.stdout);
   assert.match(String(mcp.stdout),/copilot-workers/i);

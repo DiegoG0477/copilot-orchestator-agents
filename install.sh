@@ -309,14 +309,16 @@ cp "$INSTALL_DIR/integrations/codex/usage/SKILL.md" "$CODEX_USAGE_SKILL"
 ok "Codex profile + \$orchestrate + \$orch-trace + \$orch-usage skills configured"
 
 log "7/10 Configuring GitHub Copilot CLI"
-COPILOT_HOME_DIR="$HOME/.copilot"
+COPILOT_HOME_DIR="${ORCHESTRATOR_COPILOT_HOME:-${COPILOT_HOME:-$HOME/.copilot}}"
 COPILOT_MCP_CONFIG="$COPILOT_HOME_DIR/mcp-config.json"
 COPILOT_AGENT="$COPILOT_HOME_DIR/agents/copilot-orchestrator.agent.md"
 backup "$COPILOT_MCP_CONFIG"; backup "$COPILOT_AGENT"; backup "$COPILOT_CLI_BIN"
 cat > "$COPILOT_CLI_BIN" <<EOM
 #!/usr/bin/env bash
 set -Eeuo pipefail
-export ORCHESTRATOR_SESSION_CWD="\${ORCHESTRATOR_SESSION_CWD:-\$PWD}"
+export ORCHESTRATOR_SESSION_CWD
+ORCHESTRATOR_SESSION_CWD="\$(node "$INSTALL_DIR/scripts/copilot-cli-cwd.mjs" "\$@")"
+export COPILOT_HOME="\${COPILOT_HOME:-$COPILOT_HOME_DIR}"
 export ORCHESTRATOR_COPILOT_MCP_BIN="$MCP_BIN"
 ORCHESTRATOR_COPILOT_STRICT_AUTH=1 node "$INSTALL_DIR/scripts/copilot-cli-preflight.mjs" --project "\$ORCHESTRATOR_SESSION_CWD"
 exec copilot --agent copilot-orchestrator "\$@"

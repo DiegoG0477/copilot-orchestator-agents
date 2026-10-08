@@ -448,3 +448,14 @@ Evidencia y límites:
 - Se conservan sin incluir en este commit los cambios previos del usuario en diagnostics/toolhealth/launcher/install, la sustitución previa de notes y ref/fallos.md.
 
 - Verificación adicional de la copia preparada sin modificaciones previas del usuario: npm test completo exit0, /tmp/orch-git-staged-full.log. Se amplió además la fixture de fachada con amend y reset_soft reales bajo alcance history explícito;10/10 focalizadas exit0, /tmp/orch-git-flex-final.log.
+
+## Auditoría Copilot CLI y correcciones del launcher — 2026-10-08T18:36:08.515534+00:00
+
+- Documentado 2026-10-08T18:36:08.515534+00:00 UTC; hallazgos observados durante esta auditoría. Versiones: proyecto1.7.12, Node22.22.2, Copilot CLI1.0.92. No se ejecutaron copilot-workers activo ni sesiones de generación con modelos.
+- Descubrimiento real de la CLI: mcp get copilot-workers --json devuelve servidor local habilitado, superficie supervisor, cache desactivada y12 tools; skill list --json reconoce orch-plan y orch-danger habilitadas. Agente instalado coincide con la fuente. Preflight local pasa con señal gh_auth y sin override de proyecto. Esto no certifica una tarea de codificación live del agente. Referencia contrastada: https://docs.github.com/en/copilot/how-tos/copilot-cli/use-copilot-cli/invoke-custom-agents .
+- Fallos encontrados: preflight y fixture live mantenían11 tools, omitiendo work_plan; preflight no exigía disableToolCache. El launcher conservaba ORCHESTRATOR_SESSION_CWD heredado y no consideraba -C, por lo que podía comprobar un repo distinto al usado por Copilot. El instalador fijaba ~/.copilot pese al soporte de COPILOT_HOME en el configurador. JSON de override inválido se ignoraba como si no existiera.
+- Corrección acotada: catálogo supervisor compartido, comprobación de cache/superficie/argv y JSON inválido, cálculo del cwd desde argv real sin cambiar prompt/argumentos, home configurable alineado entre instalación y launcher. Se preservan permisos nativos, routing y valores calibrados.
+- Evidencia: ocho pruebas Copilot pasan (/tmp/orch-copilot-launch-final.log), quince con app-modes (/tmp/orch-copilot-integration-final.log). La fixture genera el launcher desde el heredoc real del instalador y ejecuta un Copilot simulado en repos desechables con espacios, cwd heredado incorrecto, -C, perfil alternativo y overrides sin work_plan/cache/superficie o con argv distintos. bash -n y sintaxis JS pasan.
+- Límite explícito: la prueba live existente exige opt-in y hace llamadas reales a modelos/workers; no se ejecutó por la instrucción vigente de esta sesión. No se afirma ausencia universal de bugs ni una implementación live exitosa.
+
+- Verificación final del contenido exacto preparado, excluyendo cambios previos ajenos: build TypeScript y15/15 pruebas de integración pasan; /tmp/orch-copilot-staged-tests.log.

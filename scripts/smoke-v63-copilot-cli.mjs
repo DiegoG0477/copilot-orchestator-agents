@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, writeFile, chmod } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { beginSupervisorTurn } from '../dist/turns.js';
-import { MIN_COPILOT_CLI_VERSION, assertSupportedCopilotVersion, projectMcpOverrideStatus, authPreflight } from './copilot-cli-contract.mjs';
+import { COPILOT_SUPERVISOR_TOOLS, MIN_COPILOT_CLI_VERSION, assertSupportedCopilotVersion, projectMcpOverrideStatus, authPreflight } from './copilot-cli-contract.mjs';
 
 const root = path.resolve('.');
 async function fixture(run) {
@@ -14,7 +14,7 @@ async function fixture(run) {
 }
 
 test('Copilot CLI helper scripts and installer remain syntactically valid',()=>{
- for(const file of ['scripts/copilot-cli-contract.mjs','scripts/copilot-cli-preflight.mjs','scripts/configure-copilot-cli.mjs','scripts/smoke-v63-copilot-cli-live.mjs']){
+ for(const file of ['scripts/copilot-cli-cwd.mjs','scripts/copilot-cli-contract.mjs','scripts/copilot-cli-preflight.mjs','scripts/configure-copilot-cli.mjs','scripts/smoke-v63-copilot-cli-live.mjs']){
   const checked=spawnSync(process.execPath,['--check',file],{cwd:root,encoding:'utf8'});assert.equal(checked.status,0,checked.stderr);
  }
  const bash=spawnSync('bash',['-n','install.sh'],{cwd:root,encoding:'utf8'});assert.equal(bash.status,0,bash.stderr);
@@ -143,3 +143,28 @@ test('Invalid Copilot CLI config is left untouched', () => fixture(async dir => 
   assert.match(result.stderr, /not modified/);
   assert.equal(await readFile(configPath, 'utf8'), '{invalid json');
 }));
+
+
+test('generated launcher preflights the actual -C repository and overrides stale inherited cwd',()=>fixture(async dir=>{
+ const bin=path.join(dir,'bin'),target=path.join(dir,'target with spaces');await mkdir(bin);await mkdir(target);
+ const fake=path.join(bin,'copilot');await writeFile(fake,'#!/usr/bin/env node\nif(process.argv.includes("--version"))console.log("1.0.92");else console.log(JSON.stringify({args:process.argv.slice(2),sessionCwd:process.env.ORCHESTRATOR_SESSION_CWD,copilotHome:process.env.COPILOT_HOME}));\n');await chmod(fake,0o755);
+ const installer=await readFile(path.join(root,'install.sh'),'utf8'),block=installer.match(/cat > "\$COPILOT_CLI_BIN" <<EOM\n[\s\S]*?\nEOM/)[0];
+ const launcher=path.join(bin,'copilot-cli-orchestrator'),mcp=path.join(bin,'copilot-workers-mcp');const env={...process.env,PATH:bin+':'+process.env.PATH,COPILOT_GITHUB_TOKEN:'fixture-not-a-token',INSTALL_DIR:root,MCP_BIN:mcp,COPILOT_CLI_BIN:launcher,COPILOT_HOME:'',COPILOT_HOME_DIR:path.join(dir,'profile'),ORCHESTRATOR_SESSION_CWD:path.join(dir,'stale')};
+ const generated=spawnSync('bash',['-c',block],{env,encoding:'utf8'});assert.equal(generated.status,0,generated.stderr);await chmod(launcher,0o755);
+ const server={type:'local',command:mcp,args:[],tools:[...COPILOT_SUPERVISOR_TOOLS],disableToolCache:true,env:{ORCHESTRATOR_API_SURFACE:'supervisor'}};const config=path.join(target,'.mcp.json');await writeFile(config,JSON.stringify({mcpServers:{'copilot-workers':server}}));
+ const args=['-C','target with spaces','--interactive','literal -C is prompt text'];
+ const run=spawnSync(launcher,args,{cwd:dir,env,encoding:'utf8'});assert.equal(run.status,0,run.stderr);const observed=JSON.parse(run.stdout.trim().split('\n').at(-1));assert.equal(observed.sessionCwd,target);assert.equal(observed.copilotHome,env.COPILOT_HOME_DIR);assert.deepEqual(observed.args,['--agent','copilot-orchestrator',...args]);
+ for(const override of [{...server,tools:server.tools.filter(t=>t!=='work_plan')},{...server,disableToolCache:false},{...server,env:{}},{...server,args:['obsolete']}]){
+  await writeFile(config,JSON.stringify({mcpServers:{'copilot-workers':override}}));const blocked=spawnSync(launcher,args,{cwd:dir,env,encoding:'utf8'});assert.notEqual(blocked.status,0);assert.match(blocked.stderr,/MCP_OVERRIDE_CONFLICT/);assert.doesNotMatch(blocked.stdout,/sessionCwd/);
+ }
+ for(const invalid of ['{invalid',JSON.stringify({mcpServers:[]})]){await writeFile(config,invalid);assert.equal(projectMcpOverrideStatus(target,{command:mcp}).reason,'invalid_workspace_mcp_config');}
+}));
+
+test('Copilot cwd parsing preserves prompt values, spaces and option terminator',async()=>{
+ const {copilotLaunchCwd}=await import('./copilot-cli-cwd.mjs');
+ assert.equal(copilotLaunchCwd(['--prompt','-C','-C','selected repo'],'/tmp'),'/tmp/selected repo');
+ assert.equal(copilotLaunchCwd(['-C=selected repo'],'/tmp'),'/tmp/selected repo');
+ assert.equal(copilotLaunchCwd(['-Cselected'],'/tmp'),'/tmp/selected');
+ assert.equal(copilotLaunchCwd(['--','-C','ignored'],'/tmp'),'/tmp');
+ assert.throws(()=>copilotLaunchCwd(['-C']),/CWD_REQUIRED/);assert.throws(()=>copilotLaunchCwd(['-C','a','-Cb']),/CWD_DUPLICATE/);
+});

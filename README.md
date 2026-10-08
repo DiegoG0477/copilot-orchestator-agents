@@ -2818,3 +2818,9 @@ Para varios commits, usa operaciones separadas y `expectedHead:"$commit:<key-ant
 The granular path honors `pre-commit`, `prepare-commit-msg`, `commit-msg` and `commit.gpgsign`. Hooks run with the private index; changing the selected tree or exact message aborts before moving HEAD. Repository hooks can have their own working-tree side effects. Post-commit/post-rewrite notification hooks are not run by this path, and soft reset uses a named backup ref instead of updating ORIG_HEAD. Known remote refs are a local publication check, not proof about every remote.
 
 Run `npm run build && npm run smoke:git-flex` for disposable repository tests, including partial hunks, unrelated staging, amend/reset/recombine, lock conflicts, killed-process recovery, and a real MCP facade commit/push against a local bare remote without SDK calls.
+
+### Copilot CLI launcher verification
+
+Run `copilot-cli-orchestrator` from the repository, or `copilot-cli-orchestrator -C /path/to/repo`. It selects the `copilot-orchestrator` custom agent and preserves Copilot's native permission settings. The launcher computes the session root from the invocation and `-C`, ignoring stale inherited ORCHESTRATOR_SESSION_CWD. Before starting it checks CLI version/auth signals and workspace MCP overrides against the shared supervisor-tool list, including work_plan and disabled tool cache. Installation honors COPILOT_HOME (or ORCHESTRATOR_COPILOT_HOME).
+
+Read-only configuration checks are `copilot mcp get copilot-workers --json` and `copilot skill list --json`. In the interactive client, `/agent` and `/mcp` show the selected agent/server. `npm run smoke:v63:copilot-cli` verifies configuration preservation, tool contracts, and the generated launcher in disposable directories. The separate `smoke:v63:copilot-cli:live` script invokes models/workers and remains opt-in; passing offline checks does not claim a completed live coding session.
