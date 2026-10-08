@@ -10,12 +10,13 @@ const {version} = JSON.parse(await readFile(path.join(root, 'package.json'), 'ut
 const cmd = process.argv[2] || "help";
 const args = process.argv.slice(3);
 
-function run(script, extra = []) {
-  const child = spawn(process.execPath, [path.join(root, script), ...extra], { cwd: root, stdio: "inherit", env: process.env });
+function run(script, extra = [], cwd = root) {
+  const child = spawn(process.execPath, [path.join(root, script), ...extra], { cwd, stdio: "inherit", env: process.env });
   child.on("exit", (code) => process.exit(code ?? 1));
 }
 
 switch (cmd) {
+  case "plan": case "danger": run("scripts/app-mode-cli.mjs", [cmd,...args], process.cwd()); break;
   case "configure-models": run("scripts/configure-models.mjs", args); break;
   case "doctor": run("scripts/doctor.mjs", args); break;
   case "serve": run("bin/mcp-launcher.mjs", args); break;
@@ -29,5 +30,5 @@ switch (cmd) {
   }
   case "version": console.log(`copilot-orchestrator ${version}`); break;
   default:
-    console.log(`copilot-orchestrator ${version}\n\nCommands:\n  configure-models   Discover live Copilot model IDs and write logical profiles\n  doctor             Validate installation, profiles and Copilot quota\n  models             Print logical model profiles\n  serve              Run the MCP server on stdio\n  repair-antigravity Clear only the MCP schema cache before restarting agy\n  repair-workers     Preview or explicitly interrupt a legacy worker offline\n  version             Print version`);
+    console.log(`copilot-orchestrator ${version}\n\nCommands:\n  plan               Launch dedicated app planning (--client codex|agy|copilot)\n  danger             Launch explicit broad host permissions for one task\n  configure-models   Discover live Copilot model IDs and write logical profiles\n  doctor             Validate installation, profiles and Copilot quota\n  models             Print logical model profiles\n  serve              Run the MCP server on stdio\n  repair-antigravity Clear only the MCP schema cache before restarting agy\n  repair-workers     Preview or explicitly interrupt a legacy worker offline\n  version             Print version`);
 }

@@ -2791,3 +2791,18 @@ Installation now refuses to overwrite a runtime that is in use and never kills M
 When the user already requests commit/push, pass `gitAuthorization: {source:"user_request", instruction:"<verbatim user instruction>", actions:["commit","push"]}` in `work_begin`. This stores a supervisor-attested, 24-hour grant scoped to the task, canonical repository, requirement version, current branch and origin push destination (remote/branch can be supplied explicitly). It includes the requested post-finalization Git workflow. It is not inferred from repository documents. An empty actions list explicitly revokes it.
 
 `work_git(bundle)` narrows that grant to exact operation bounds and returns `status:approved` when covered: continue without asking again. Otherwise present the pending bundle and confirm with the subsequent user answer. Omit `expiresAt` for a server-generated 30-minute expiry. `bundle_read` exposes state; failures distinguish expiry, scope changes, revoked authority, consumed operations and unrecognized replies. Invalid replies leave the bundle pending. Revocation also blocks already-prepared commits.
+
+### Dedicated application modes
+
+Invoke `$orch-plan` / `$orch-danger` in Codex or `/orch-plan` / `/orch-danger` in Antigravity. The installer also supplies Copilot skills. Alternatively launch an interactive client:
+
+```bash
+copilot-orchestrator plan --client agy --repo . --source ref/spec.md --prompt "Plan the complete implementation"
+copilot-orchestrator danger --client codex --repo . --task ORCH-010 --prompt "Activate broad execution for this task"
+```
+
+`--client` accepts codex (default), agy or copilot. Repeat `--source` for multiple files. `--print` previews the invocation without launching any model.
+
+Plan mode belongs to the application: the supervisor reasons over imported source snapshots and saves an `APP_PLAN` using `work_plan(import|read|save)`. It preserves full text and image hashes, paginates text, requires source-linked requirements and acyclic phases, and blocks implementation/host/Git mutations. It never changes or invokes the calibrated internal Planner automatically. Explicitly exit with `work_begin(appMode:"standard",modeInstruction:"<user request to implement>")` to proceed through the normal pipeline.
+
+Danger mode is explicit, task-scoped, lasts four hours and expires on contract changes. `work_exec(run)` then accepts generic program/argv, shells and wrappers as the local OS user without per-command confirmation. It is **not an OS sandbox**: initial cwd is in the repo but invoked code can access other files and the network. Linux process groups are cleaned on timeout, cancellation and parent death; output is bounded and known secret patterns are redacted. `work_exec(cancel)` cancels the active task command. Explicit task prohibitions still block opaque execution. Mode activation does not authorize unrelated Git history changes or alter native/global client settings.

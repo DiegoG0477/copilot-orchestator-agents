@@ -195,7 +195,7 @@ test('physical log observations redact token-like credentials',async()=>{
  const result=await executePhysical(profile(),{kind:'docker.logs',container:'gateway'},async()=>Buffer.from('Authorization: Bearer secret-auth-token'));
  assert(!result.output.includes('secret-auth-token'));
 });
-test('actual MCP facade lists eleven tools and preserves task, turn and Git gates without an SDK',async()=>{
+test('actual MCP facade lists advertised tools and preserves task, turn and Git gates without an SDK',async()=>{
  const temp=await mkdtemp('/tmp/orch-facade-'),repo=path.join(temp,'repo');let workspace=path.join(temp,'state');await mkdir(repo);await mkdir(workspace);
  execFileSync('git',['init','-q',repo]);execFileSync('git',['-C',repo,'config','user.name','Fixture']);execFileSync('git',['-C',repo,'config','user.email','fixture@localhost']);execFileSync('git',['-C',repo,'commit','--allow-empty','-qm','fixture']);
  const models=path.join(temp,'models.json');await writeFile(models,JSON.stringify({profiles:{premium_probe:{model:'offline-planner-fixture',maxAiCredits:30,targetAiCredits:5},cheap:{model:'offline-fixture',maxAiCredits:30,targetAiCredits:12},validator:{model:'offline-validator-fixture',maxAiCredits:30,targetAiCredits:8}}}));

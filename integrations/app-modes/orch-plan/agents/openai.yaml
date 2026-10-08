@@ -1,0 +1,6 @@
+interface:
+  display_name: "Orchestrator Plan"
+  short_description: "Plan detallado con fuentes, fases y dependencias"
+  default_prompt: "Usa $orch-plan para elaborar el plan completo de este encargo."
+policy:
+  allow_implicit_invocation: false

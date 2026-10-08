@@ -335,6 +335,9 @@ else
   warn "Copilot CLI is not installed. Install/authenticate it before running copilot-cli-orchestrator."
 fi
 
+CODEX_HOME="$CODEX_HOME_DIR" ORCHESTRATOR_COPILOT_HOME="$COPILOT_HOME_DIR" \
+  node "$INSTALL_DIR/scripts/install-app-skills.mjs" --backup-root "$BACKUP_ROOT"
+
 log "8/10 Clearing copilot-workers schema cache"
 # A matching path does not prove a process is stale. SIGKILL here orphaned workers.
 rm -rf "$HOME/.gemini/antigravity-cli/mcp/copilot-workers" 2>/dev/null || true

@@ -10,6 +10,8 @@ tools:
   - copilot-workers/work_publish
   - copilot-workers/work_decide
   - copilot-workers/work_git
+  - copilot-workers/work_exec
+  - copilot-workers/work_plan
   - copilot-workers/work_status
   - copilot-workers/work_usage
 ---

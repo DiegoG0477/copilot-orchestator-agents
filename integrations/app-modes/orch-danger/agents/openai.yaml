@@ -1,0 +1,6 @@
+interface:
+  display_name: "Orchestrator Dangerous Permissions"
+  short_description: "Permisos amplios de shell para una tarea explícita"
+  default_prompt: "Usa $orch-danger para activar permisos amplios en esta tarea."
+policy:
+  allow_implicit_invocation: false
