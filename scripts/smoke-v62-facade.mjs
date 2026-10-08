@@ -72,7 +72,7 @@ test('Facade wait/status never prioritize an older stale running record over the
 
 test('FINAL validation coverage must refer to current candidate, never stale pre-rebase proof',()=>{
  const candidate={createdAt:'2026-10-07T21:15:00.000Z'};
- const validation={createdAt:'2026-10-07T21:14:00.000Z',recommendedAction:'stop',finalCoverage:{requirementVersion:1,criteria:[{status:'pass'}]}};
+ const validation={createdAt:'2026-10-07T21:14:00.000Z',recommendedAction:'stop',finalCoverage:{requirementVersion:1,criteria:[{index:1,criterion:'syntax',status:'pass',evidence:'PROCESS_RESULT-1'}]}};
  assert.equal(facadeFinalCoverageReady(validation,candidate,1),false);
  assert.equal(facadeFinalCoverageReady({...validation,createdAt:'2026-10-07T21:16:00.000Z'},candidate,1),true);
  assert.equal(facadeFinalCoverageReady({...validation,createdAt:'2026-10-07T21:16:00.000Z'},candidate,2),false);
@@ -283,12 +283,27 @@ test('actual MCP facade lists eleven tools and preserves task, turn and Git gate
   const shadowOnlyStatus=decoded(await call('work_status',{workspace,taskId:candidateWork.taskId}));assert.equal(shadowOnlyStatus.objectiveKey,'candidate-state-fixture');assert.equal(shadowOnlyStatus.candidate.candidateId,candidate.artifactId);assert.equal(shadowOnlyStatus.candidate.candidateProofReady,false);assert.equal(shadowOnlyStatus.next.tool,'work_publish');assert.equal(shadowOnlyStatus.next.reason,'apply_existing_shadow_locally');
   const proof=await candidateArtifacts.saveArtifact(workspace,'SHADOW_VALIDATION',{candidateId:candidate.artifactId,status:'pass'},{taskId:candidateWork.taskId,sessionId:'validator-fixture',requirementVersion:1});
   const proofOnlyStatus=decoded(await call('work_status',{workspace,taskId:candidateWork.taskId}));assert.equal(proofOnlyStatus.candidate.candidateProofReady,true);assert.equal(proofOnlyStatus.candidate.shadowValidationId,proof.artifactId);assert.equal(proofOnlyStatus.candidate.finalCoverageReady,false);assert.equal(proofOnlyStatus.candidate.publishReady,false);assert.equal(proofOnlyStatus.next.tool,'work_publish');assert.equal(proofOnlyStatus.next.reason,'apply_existing_shadow_locally');
-  const finalPack=await saveValidationPack(workspace,{taskId:candidateWork.taskId,sessionId:'validator-fixture',model:'fixture',profile:'validator',content:'FINAL coverage complete',recommendedAction:'stop',finalCoverage:{requirementVersion:1,criteria:[{index:0,criterion:'syntax',status:'pass',evidence:proof.artifactId}]}});
+  const finalPack=await saveValidationPack(workspace,{taskId:candidateWork.taskId,sessionId:'validator-fixture',model:'fixture',profile:'validator',content:'FINAL coverage complete',recommendedAction:'stop',finalCoverage:{requirementVersion:1,criteria:[{index:1,criterion:'syntax',status:'pass',evidence:proof.artifactId}]}});
   const certifiedStatus=decoded(await call('work_status',{workspace,taskId:candidateWork.taskId}));assert.equal(certifiedStatus.candidate.finalValidationPackId,finalPack.id);assert.equal(certifiedStatus.candidate.finalCoverageReady,true);assert.equal(certifiedStatus.candidate.publishReady,true);assert.equal(certifiedStatus.next.tool,'work_publish');assert.equal(certifiedStatus.next.reason,'apply_existing_shadow_locally');
   const taskCountBeforeResume=(await listTasks(workspace)).length;
   const resumed=decoded(await call('work_begin',{client:'codex',repo,resumeTaskId:candidateWork.taskId}));assert.equal(resumed.taskId,candidateWork.taskId);assert.equal(resumed.created,false);assert.equal(resumed.resumed,true);assert.equal(resumed.objectiveKey,'candidate-state-fixture');assert.equal(resumed.candidate.candidateId,candidate.artifactId);assert.equal(resumed.candidate.publishReady,true);assert.equal((await listTasks(workspace)).length,taskCountBeforeResume);
   const invalidResume=decoded(await call('work_begin',{client:'codex',repo,resumeTaskId:'ORCH-does-not-exist'}));assert.equal(invalidResume.blocked,true);assert.equal(invalidResume.reason,'work_resume_task_invalid');assert.equal((await listTasks(workspace)).length,taskCountBeforeResume);
   const mismatchedResume=decoded(await call('work_begin',{client:'codex',repo,resumeTaskId:candidateWork.taskId,objectiveKey:'wrong-objective'}));assert.equal(mismatchedResume.blocked,true);assert.equal(mismatchedResume.reason,'work_resume_task_mismatch');assert.equal((await listTasks(workspace)).length,taskCountBeforeResume);
+  // Historical ORCH tasks can have ZERO explicit criteria and ZERO
+  // authoritative requirement items. Empty FINAL coverage is complete in
+  // that exact case, after the separate exact candidate proof passes.
+  const legacy=decoded(await call('work_begin',{client:'codex',repo,objectiveKey:'legacy-zero-criteria',title:'Legacy zero criteria fixture',goal:'Implement existing durable goal'}));
+  const legacyCandidate=await candidateArtifacts.saveArtifact(workspace,'SHADOW_PATCH',{sessionId:'legacy-impl-fixture',changedFiles:['src/legacy.ts'],fingerprint:'legacy-fingerprint'},{taskId:legacy.taskId,sessionId:'legacy-impl-fixture',requirementVersion:1});
+  const legacyProof=await candidateArtifacts.saveArtifact(workspace,'SHADOW_VALIDATION',{candidateId:legacyCandidate.artifactId,status:'pass'},{taskId:legacy.taskId,sessionId:'legacy-validator',requirementVersion:1});
+  await saveValidationPack(workspace,{taskId:legacy.taskId,sessionId:'legacy-validator',model:'fixture',profile:'validator',content:'FINAL_COVERAGE_JSON: {"requirementVersion":1,"criteria":[],"requirements":[]}\\nVALIDATION_DECISION: stop',recommendedAction:'stop',finalCoverage:{requirementVersion:1,criteria:[],requirements:[]}});
+  const legacyStatus=decoded(await call('work_status',{workspace,taskId:legacy.taskId}));
+  assert.equal(legacyStatus.candidate.candidateProofReady,true);
+  assert.equal(legacyStatus.candidate.finalCoverageReady,true);
+  assert.equal(legacyStatus.candidate.zeroExplicitContract,true);
+  assert.equal(legacyStatus.candidate.finalCoverageReason,'zero_authoritative_criteria_covered');
+  assert.equal(legacyStatus.candidate.publishReady,true);
+  assert.equal(legacyStatus.next.reason,'apply_existing_shadow_locally');
+
 
  } finally {child.kill('SIGTERM');await new Promise(resolve=>child.once('exit',resolve));await rm(temp,{recursive:true,force:true});}
 });
