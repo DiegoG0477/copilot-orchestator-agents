@@ -1,0 +1,25 @@
+EVIDENCE_PACK
+
+1. **Scope answered:** Inspected the current incident-reporting implementation, its offline smoke test, the trace retry regression, the `ref/notes.md` history, and recent Git history.
+
+2. **Key findings:** The `work_report_issue` tool is checked in `tools/list` by `scripts/smoke-incidents.mjs:17`. The test uses synthetic fields containing private-looking values (`:18`); incident writing sanitizes the record, appends it to `mcp-incidents.jsonl`, creates an `incidentId`, and returns `recorded: true` (`src/diagnostics.ts:37,111-120`). The offline test is named to cover sanitized durable append and failed writes (`scripts/smoke-incidents.mjs:11`); the test was not run, so those behaviors are verified by source inspection only.
+
+3. **Relevant files/symbols:** `src/diagnostics.ts` contains sanitization and persistence; `src/supervisor-facade.ts` connects the facade to diagnostic reporting; `scripts/smoke-incidents.mjs` covers MCP discovery, reporting, failed writes, and trace behavior.
+
+4. **Git/history evidence:** The current HEAD is `b1237d3` (`fix: require acceptance criteria and expose verified incident reporting`); its smoke-test change adds `scripts/smoke-incidents.mjs`. The preceding `48b2805` commit is titled `docs: restore incident history removed by ORCH-009` and adds 356 lines to `ref/notes.md`. The current notes retain the ORCH-009 preservation marker at line 3 and historical entries thereafter. The worktree was clean at inspection.
+
+5. **Existing tests/log evidence by inspection only:** `package.json` registers `smoke:incidents` as `node --test scripts/smoke-incidents.mjs`, and includes it in `npm test`. The trace test is titled “Git sequence has one failed-push retry, not four repeated-tool retries” (`scripts/smoke-incidents.mjs:35`) and constructs `status`, `bundle`, `commit_changes`, `push`, `push` calls (`:37`). No test was executed under the read-only constraints.
+
+6. **Conclusions with confidence:** The requested fixes and regression coverage are present in the current source. Runtime pass/fail remains unverified.
+
+7. **Exact unresolved gaps:** Whether the offline tests pass in execution; no runtime evidence was collected.
+
+8. **Recommended next action:** Run the registered `smoke:incidents` test in an implementation/validation-capable role if runtime verification is required.
+
+9. **Suggested compact handoff:** Current source includes `work_report_issue` discovery, sanitized incident persistence with an ID, an offline failure-path test, and a named one-retry trace regression. `ref/notes.md` history was restored by `48b2805` and remains present. Tests were inspected but not run.
+
+CLAIMS_JSON: [{"id":"c1","statement":"The incident writer sanitizes report data, appends a JSONL record, and returns recorded=true with an incidentId.","confidence":"OBSERVED","evidence":["src/diagnostics.ts:37","src/diagnostics.ts:111-120"],"alternatives":[]},{"id":"c2","statement":"The offline smoke test checks MCP discovery and is named for sanitized persistence and failed-write coverage.","confidence":"OBSERVED","evidence":["scripts/smoke-incidents.mjs:11","scripts/smoke-incidents.mjs:17-18"],"alternatives":[]},{"id":"c3","statement":"A trace regression test names the one-failed-push retry behavior and constructs status, bundle, commit_changes, push, push calls.","confidence":"OBSERVED","evidence":["scripts/smoke-incidents.mjs:35","scripts/smoke-incidents.mjs:37"],"alternatives":[]},{"id":"c4","statement":"The ORCH-009 incident history restoration is present in the current notes and is recorded as a 356-line addition in commit 48b2805.","confidence":"OBSERVED","evidence":["ref/notes.md:3","git:48b2805"],"alternatives":[]}]
+
+SCOUT_OPEN_DECISIONS_JSON: {"decisions":[],"externalEvidence":[]}
+COORDINATION_RISK_JSON: {"schemaOrEntityChange":false,"apiContractChange":false,"serviceRepositoryContractChange":false,"eventOutboxSemantics":false,"migrationOrDdl":false,"testRestructure":false,"externalReadRoots":false,"contradictorySources":false,"commitPartitions":0,"architectureDecision":false,"crossSubsystemCount":2,"reason":"Read-only audit of MCP incident reporting and trace smoke coverage; no unresolved source conflict or implementation choice."}
+ROUTING_DECISION: stop

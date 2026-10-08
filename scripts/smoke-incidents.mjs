@@ -15,6 +15,7 @@ test('public issue discovery, sanitized durable append, failed write and explici
  const client=launchMcp(process.execPath,[server],{cwd:repo,env:{...process.env,ORCHESTRATOR_REPO:repo,ORCHESTRATOR_WORKSPACE:workspace,ORCHESTRATOR_AUTO_WORKSPACE:'0',ORCHESTRATOR_SPRINTS_ROOT:root,ORCHESTRATOR_DIAGNOSTICS_DIR:logs}});
  try {
   await client.initialize();assert((await client.rpc('tools/list',{})).tools.some(t=>t.name==='work_report_issue'));
+  const runtime=await client.call('work_usage',{kind:'runtime'});assert.equal(runtime.sourceMetadataOnly,true);assert.equal(runtime.loadedBytesAttested,false);assert.ok(runtime.tools.includes('work_report_issue'));assert.equal(path.resolve(runtime.moduleRoot),path.resolve('.'));assert.equal(typeof runtime.pid,'number');
   const input={category:'authorization=private',tool:'token=private',message:'failed Bearer secret123',details:{apiKey:'secretValue',evidence:'password=private'}};
   const result=await client.call('work_report_issue',input);assert.equal(result.recorded,true);assert.ok(result.incidentId);
   const content=await readFile(path.join(logs,'mcp-incidents.jsonl'),'utf8');assert(!/private|secret123|secretValue/.test(content));assert.equal(JSON.parse(content.trim()).incidentId,result.incidentId);

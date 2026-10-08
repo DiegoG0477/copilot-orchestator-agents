@@ -11,6 +11,7 @@ type TelemetryContext = { workspace?: string; taskId?: string; sessionId?: strin
 function resultExitCode(value: any): number | null {
   if (typeof value?.exitCode === "number" && Number.isFinite(value.exitCode)) return value.exitCode;
   if (value?.structuredContent) return resultExitCode(value.structuredContent);
+  if (typeof value?.content === "string") return resultExitCode(value.content);
   if (Array.isArray(value?.content)) {
     for (const item of value.content) {
       const found = resultExitCode(item?.text ?? item);
@@ -26,13 +27,22 @@ function resultExitCode(value: any): number | null {
 function resultTimedOut(value:any): boolean {
   if(value?.timedOut===true)return true;
   if(value?.structuredContent)return resultTimedOut(value.structuredContent);
+  if(typeof value?.content === "string")return resultTimedOut(value.content);
   if(Array.isArray(value?.content))return value.content.some((item:any)=>resultTimedOut(item?.text ?? item));
   if(typeof value === "string") {try{return resultTimedOut(JSON.parse(value));}catch{return false;}}
   return false;
 }
+function recoveredToolError(value:any,depth=0):any {
+  if(depth>8)return null;
+  if(typeof value==='string'){try{return recoveredToolError(JSON.parse(value),depth+1);}catch{return null;}}
+  if(value?.errorClass)return value;
+  if(value?.structuredContent)return recoveredToolError(value.structuredContent,depth+1);
+  if(typeof value?.content==='string')return recoveredToolError(value.content,depth+1);
+  if(Array.isArray(value?.content))return value.content.map((v:any)=>recoveredToolError(v?.text??v,depth+1)).find(Boolean)??null;
+  return null;
+}
 export function classifyToolFailure(toolName: string, eventData: any) {
-  let recovered=eventData?.result;
-  if(typeof recovered==='string'){try{recovered=JSON.parse(recovered);}catch{}}
+  const recovered=recoveredToolError(eventData?.result);
   if(recovered?.errorClass==='MODEL_ARGUMENT_ERROR'||recovered?.errorClass==='POLICY_DENIAL')return {timedOut:false,exitCode:null,classification:'contract',errorClass:recovered.errorClass} as const;
   if(recovered?.errorClass==='PRODUCT_COMMAND_FAILURE')return {timedOut:false,exitCode:resultExitCode(recovered),classification:'validation',errorClass:'PRODUCT_COMMAND_FAILURE'} as const;
   const message = eventData?.error?.message ?? eventData?.message ?? (typeof eventData?.error==="string"?eventData.error:"");
@@ -207,7 +217,7 @@ export function attachTurnTelemetry(session: any, context: TelemetryContext = {}
     if(d.success && !completedTimeout && timeToFirstUsefulExecutionMs == null &&
       (["source_edit","edit","apply_patch","docs_write_file","utility_write"].includes(toolName) ||
        (["worker_exec","validator_exec","utility_exec"].includes(toolName) && resultExitCode(d.result) != null)))timeToFirstUsefulExecutionMs=Date.now()-startedAtMs;
-    if (d.success && !completedTimeout && !["contract"].includes(classifyToolFailure(toolName,d).classification) && !["PRODUCT_COMMAND_FAILURE"].includes(d.result?.errorClass)) {
+    if (d.success && !completedTimeout && !["contract"].includes(classifyToolFailure(toolName,d).classification) && !["PRODUCT_COMMAND_FAILURE"].includes(recoveredToolError(d.result)?.errorClass)) {
       healthWindow.push({ infrastructure: false });
       live.toolSuccesses += 1;
       if (toolName === "validator_exec" && completedExitCode != null && completedExitCode !== 0) live.validationCheckFailures += 1;

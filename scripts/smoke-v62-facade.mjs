@@ -345,6 +345,15 @@ test('actual MCP facade lists advertised tools and preserves task, turn and Git 
 
 
 
+  const rejectedWork=decoded(await call('work_begin',{client:'codex',repo,objectiveKey:'rejected-claim-fixture',title:'Rejected claim',goal:'Inspect a failed static audit',acceptanceCriteria:['Preserve rejection without another Scout run']}));
+  const rejectedOutput=await candidateArtifacts.saveArtifact(workspace,'WORKER_OUTPUT_REJECTED',{content:'Tests passed.',trusted:false,reason:'COMPLETION_CLAIM_GUARD'},{taskId:rejectedWork.taskId,requirementVersion:1});
+  await state.saveRun(workspace,{runId:'rejected-facade-fixture',kind:'supervisor.facade.call',tool:'work_investigate',taskId:rejectedWork.taskId,requestId:rejectedWork.workContext.requestId,success:false,error:'COMPLETION_CLAIM_GUARD: unsupported claim; rejectedArtifactId='+rejectedOutput.artifactId,createdAt:new Date().toISOString()});
+  const workerCount=(await listWorkers(workspace)).length;
+  for(let attempt=0;attempt<2;attempt++){
+    const stopped=decoded(await call('work_investigate',{...rejectedWork.workContext,instruction:'Inspect again'}));
+    assert.equal(stopped.reason,'worker_output_invalid');assert.equal(stopped.next.stop,true);assert.equal(stopped.rejectedArtifactId,rejectedOutput.artifactId);
+  }
+  assert.equal((await listWorkers(workspace)).length,workerCount);
  } finally {child.kill('SIGTERM');await new Promise(resolve=>child.once('exit',resolve));await rm(temp,{recursive:true,force:true});}
 });
 test('adaptive planner separates target, abort watch and reserve within requirement-version budget',async()=>{

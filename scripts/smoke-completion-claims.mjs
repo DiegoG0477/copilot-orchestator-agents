@@ -1,0 +1,47 @@
+import {classifyToolFailure,attachTurnTelemetry} from '../dist/telemetry.js';
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {mkdtemp,mkdir,readFile,rm} from 'node:fs/promises';
+import {execFileSync} from 'node:child_process';
+import path from 'node:path';
+import os from 'node:os';
+import {assertCompletionClaims,assertCompletionClaimsPreservingOutput,sourceFingerprint} from '../dist/debug.js';
+import {saveArtifact,listArtifacts} from '../dist/artifacts.js';
+import {facadeCompletionClaimFailure} from '../dist/supervisor-facade.js';
+
+test('actual ORCH-011 Scout output is a static audit, not a runtime test success claim',async()=>{
+ const content=await readFile(new URL('./fixtures/scout-unverified-tests.txt',import.meta.url),'utf8');
+ // No repository or evidence is needed: this output never asserts execution success.
+ await assertCompletionClaims(undefined,{id:'fixture'},content);
+ for(const content of ['Whether the offline tests pass in execution; no runtime evidence was collected.','Verify that tests pass.','If tests pass, proceed.','No tests passed.','Do tests pass?','Comprobar si las pruebas pasan.'])await assertCompletionClaims(undefined,{id:'fixture'},content);
+});
+
+test('positive claims still need current exact execution evidence and rejected text is preserved',async()=>{
+ const root=await mkdtemp(path.join(os.tmpdir(),'orch-claims-'));const repo=path.join(root,'repo'),workspace=path.join(root,'state');await mkdir(repo);execFileSync('git',['init','-q',repo]);const task={id:'CLAIM-1',repo,requirementVersion:1};
+ try {
+  for(const text of ['Tests pass.','Tests passed. Other tests were not run.','Whether tests pass is unknown. Tests passed.','If cache is enabled, tests passed.','Verify the config, tests passed.','Build passed.'])await assert.rejects(assertCompletionClaims(workspace,task,text),/COMPLETION_CLAIM_GUARD/);
+  let failure;try{await assertCompletionClaimsPreservingOutput(workspace,task,'Tests passed.','scout-fixture');}catch(e){failure=e;}
+  assert(failure);const repair=facadeCompletionClaimFailure(String(failure));assert.equal(repair.next.stop,true);assert.equal(repair.next.noAutomaticRetry,true);
+  const rejected=await listArtifacts(workspace,'WORKER_OUTPUT_REJECTED',task.id);assert.equal(rejected.length,1);assert.equal(rejected[0].payload.trusted,false);assert.equal(rejected[0].payload.content,'Tests passed.');assert.equal(repair.rejectedArtifactId,rejected[0].artifactId);assert.equal((await listArtifacts(workspace,'WORKER_RESULT_PACK',task.id)).length,0);
+  const payload={family:'test',program:'npm',args:['test'],sourceHash:'stale',result:{exitCode:0}};
+  await saveArtifact(workspace,'PROCESS_RESULT',payload,{taskId:task.id,requirementVersion:1});await assert.rejects(assertCompletionClaims(workspace,task,'`npm test`: tests passed.'),/COMPLETION_CLAIM_GUARD/);
+  payload.sourceHash=await sourceFingerprint(repo);await saveArtifact(workspace,'PROCESS_RESULT',{...payload,sourceChangedDuringExecution:true},{taskId:task.id,requirementVersion:1});await assert.rejects(assertCompletionClaims(workspace,task,'Tests passed.'),/COMPLETION_CLAIM_GUARD/);
+  await saveArtifact(workspace,'PROCESS_RESULT',payload,{taskId:task.id,requirementVersion:1});await assertCompletionClaims(workspace,task,'`npm test`: tests passed.');
+ }finally{await rm(root,{recursive:true,force:true});}
+});
+
+test('SDK nested content errors remain failures despite transport success',()=>{
+ for(const result of [{content:JSON.stringify({ok:false,errorClass:'MODEL_ARGUMENT_ERROR'})},{content:[{type:'text',text:JSON.stringify({ok:false,errorClass:'POLICY_DENIAL'})}]},{structuredContent:{ok:false,errorClass:'MODEL_ARGUMENT_ERROR'}}])assert.equal(classifyToolFailure('git_inspect',{success:true,result}).classification,'contract');
+ assert.equal(classifyToolFailure('validator_exec',{success:true,result:{content:JSON.stringify({exitCode:1})}}).exitCode,1);
+ assert.equal(classifyToolFailure('worker_exec',{success:true,result:{content:JSON.stringify({timedOut:true})}}).timedOut,true);
+});
+
+test('nested SDK contract errors increment failure counters, never successes',async()=>{
+ const root=await mkdtemp(path.join(os.tmpdir(),'orch-nested-'));const handlers=new Map();
+ const telemetry=attachTurnTelemetry({sessionId:'nested-fixture',on:(name,handler)=>handlers.set(name,handler),abort:async()=>{}},{workspace:root,taskId:'T'});
+ try {
+  handlers.get('tool.execution_start')({data:{toolCallId:'nested',toolName:'git_inspect'}});
+  handlers.get('tool.execution_complete')({data:{toolCallId:'nested',success:true,result:{content:JSON.stringify({ok:false,errorClass:'MODEL_ARGUMENT_ERROR',reason:'path cannot be null'})}}});
+  const snapshot=telemetry.liveSnapshot();assert.equal(snapshot.toolFailures,1);assert.equal(snapshot.toolContractFailures,1);assert.equal(snapshot.toolCalls,1);
+ }finally{await telemetry.flushFailures();await rm(root,{recursive:true,force:true});}
+});

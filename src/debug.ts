@@ -66,15 +66,39 @@ export async function assertDebugEdit(workspace:string|undefined,task:any){if(!b
   if(!['reproduced','blocked'].includes(p.reproduction.status)||!p.recentChangesChecked||active.length!==1||!active[0].boundedTest||!['HYPOTHESIS','FIX','VERIFY'].includes(p.phase))throw new Error('DEBUG_REPRODUCTION_GATE: reproduce, inspect recent changes and isolate one bounded hypothesis before editing');
 }
 export async function sourceFingerprint(repo:string){return createHash('sha256').update(JSON.stringify(Object.entries(await captureWorktree(repo,{reuseHashes:true})).sort(([a],[b])=>a<b?-1:a>b?1:0))).digest('hex');}
+/** Scope nonassertion qualifiers to the matching clause, never the whole report. */
+function affirmativeClaim(content:string, pattern:RegExp) {
+  return content.split(/(?<=[.!?;])\s+|\r?\n/).some(sentence=>{
+    const matches=[...sentence.matchAll(new RegExp(pattern.source,'gi'))];
+    return matches.some(match=>{
+      const before=sentence.slice(0,match.index).split(/[,;]|\bbut\b|\bpero\b/i).at(-1)??'';
+      if (/\?\s*$/.test(sentence)) return false;
+      const conditional=/\b(?:whether|if|unless|when)\b[^.!?;]*$/i.test(before);
+      const verification=/\b(?:verify|check|determine|ensure|comprobar|verificar)\s+(?:that\s+|whether\s+|si\s+)?(?:(?:the|las|los|offline)\s+)*$/i.test(before);
+      const negated=/\b(?:no|not|ninguna?|sin)\s+$/i.test(before);
+      return !conditional&&!verification&&!negated;
+    });
+  });
+}
 export async function assertCompletionClaims(workspace:string|undefined,task:any,content:string){
   const claims:Array<{kind:string,pattern:RegExp}>=[{kind:'test',pattern:/\b(?:tests? (?:pass|passed|are passing)|pruebas (?:pasan|pasaron))\b/i},{kind:'build',pattern:/\b(?:build (?:passes|passed|succeeds|successful)|compilaci[oó]n (?:exitosa|correcta))\b/i}];
-  const needs=claims.filter(c=>c.pattern.test(content));const fixed=/\b(?:bug fixed|bug is fixed|regression fixed|fallo corregido)\b/i.test(content)&&!/static-only|unverified|not verified|sin verificar/i.test(content);
+  const needs=claims.filter(c=>affirmativeClaim(content,c.pattern));const fixed=/\b(?:bug fixed|bug is fixed|regression fixed|fallo corregido)\b/i.test(content)&&!/static-only|unverified|not verified|sin verificar/i.test(content);
   if(!needs.length&&!fixed)return;
   const sourceHash=task.repo?await sourceFingerprint(task.repo):null;
-  const results=(await listArtifacts(workspace,'PROCESS_RESULT',task.id)).filter(a=>a.metadata.requirementVersion===(task.requirementVersion||1)&&a.payload.sourceHash===sourceHash&&a.payload.result?.exitCode===0&&!a.payload.result?.timedOut);
+  const results=(await listArtifacts(workspace,'PROCESS_RESULT',task.id)).filter(a=>a.metadata.requirementVersion===(task.requirementVersion||1)&&a.payload.sourceHash===sourceHash&&a.payload.result?.exitCode===0&&!a.payload.result?.timedOut&&!a.payload.sourceChangedDuringExecution);
   const commands=[...content.matchAll(/`((?:npm|pnpm|yarn|mvn|gradle|go|cargo|pytest|jest|vitest) [^`\n]{1,200})`/g)].map(m=>m[1].trim().split(/\s+/));
   for(const command of commands){const family=commandFamily(command[0],command.slice(1));if(needs.some(c=>c.kind===family)&&!results.some(a=>path.basename(a.payload.program??'')===command[0]&&JSON.stringify(a.payload.args??[])===JSON.stringify(command.slice(1))))throw new Error('COMPLETION_CLAIM_GUARD: named command requires its own fresh result');}
   for(const claim of needs)if(!results.some(a=>a.payload.family===claim.kind))throw new Error('COMPLETION_CLAIM_GUARD: '+claim.kind+' success requires a fresh matching process result');
   if(fixed){const debug=await currentDebug(workspace,task);if(!debug||debug.payload.reproduction.status!=='reproduced'||!results.some(a=>JSON.stringify([a.payload.program,...(a.payload.args??[])])===JSON.stringify(debug.payload.reproduction.commandOrSteps)))throw new Error('COMPLETION_CLAIM_GUARD: reproduced failure and fresh post-fix verification required; otherwise qualify static-only');}
 }
 export function makeDebugTool(workspace:string|undefined,taskId:string){return defineTool('debug_record',{description:'Persist current reproduction, recent-change inspection and a single bounded hypothesis. References must be current task artifacts. Reproduce before edits; three failed fixes require architecture review.',parameters:debugSchema.omit({taskId:true,requirementVersion:true}),handler:async input=>{const task=await loadTask(workspace,taskId);if(!task)throw new Error('Unknown task');return recordDebugPack(workspace,{...input,taskId,requirementVersion:task.requirementVersion||1});}});}
+
+/** Rejected prose remains inspectable but never becomes a valid result pack. */
+export async function assertCompletionClaimsPreservingOutput(workspace:string|undefined,task:any,content:string,sessionId:string) {
+  try { await assertCompletionClaims(workspace,task,content); }
+  catch(error) {
+    if(!String(error).includes('COMPLETION_CLAIM_GUARD'))throw error;
+    const rejected=await saveArtifact(workspace,'WORKER_OUTPUT_REJECTED',{content,error:String(error),reason:'COMPLETION_CLAIM_GUARD',trusted:false},{taskId:task.id,sessionId,requirementVersion:task.requirementVersion||1});
+    throw new Error(String(error)+'; rejectedArtifactId='+rejected.artifactId);
+  }
+}
