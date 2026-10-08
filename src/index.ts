@@ -13,6 +13,7 @@ import { promptFrame } from './prompt-frame.js';
 import { commandFamily } from './commandpolicy.js';
 import { classifyExecution, EVIDENCE_DISCIPLINE, assertBlocker, assertOwnership, requiresUserDecision, validatorRequiredByControlPlane, automaticCheapRollover, cheapGovernorValidationRequired, facadeValidationRecheckEligibility, rolloverAuthority, parseEvidenceClaims, repairEvidenceClaims, claimRepairSessions, untrustedScoutOutput } from "./intelligence.js";
 import { assertCoverageDeferrals, assertDeferralAuthority } from "./requirements.js";
+import { evaluateFinalCoverageContract } from "./final-coverage.js";
 import { captureToolExceptions, redact } from "./toolhealth.js";
 import { registerUtilityTools } from "./utility.js";
 import { compileAuthorizationBundle, confirmAuthorizationBundle, consumeBundleOperation, recordBundleReceipt } from "./authorization.js";
@@ -1700,11 +1701,18 @@ When the user changes to a materially different technical objective (for example
     async ({ workspace, taskId, validationId, summary }) => {
       const task = await loadTask(workspace, taskId);
       if (!task) throw new Error(`Unknown task ${taskId}`);
-      const pendingShadows=await listArtifacts(workspace,'SHADOW_PATCH',taskId);
+      const pendingShadows=(await listArtifacts(workspace,'SHADOW_PATCH',taskId))
+        .filter(a=>a.metadata.requirementVersion===(task.requirementVersion||1))
+        .sort((a,b)=>String(a.createdAt??'').localeCompare(String(b.createdAt??'')));
       const publishedShadows=await listArtifacts(workspace,'SHADOW_PUBLICATION',taskId);
-      const unpublishedCandidates=pendingShadows.filter(a=>a.metadata.requirementVersion===(task.requirementVersion||1)&&a.payload.changedFiles?.length&&!publishedShadows.some(p=>p.payload.candidateId===a.artifactId));
-      // Earlier checkpoints are superseded by a publication from the same lane.
-      if(unpublishedCandidates.some(a=>!publishedShadows.some(p=>p.metadata.sessionId===a.metadata.sessionId&&p.createdAt>=a.createdAt)))throw new Error('SHADOW_PUBLICATION_REQUIRED: validate and publish the current shadow before finalizing real-repo work');
+      const latestCandidate=pendingShadows.at(-1);
+      // A final publication of the CURRENT exact candidate supersedes older
+      // shadow checkpoints from other worker lanes. Requiring every historical
+      // candidate to have its own receipt left ORCH-009 permanently unfinished.
+      if(latestCandidate?.payload.changedFiles?.length &&
+         !publishedShadows.some(p=>p.payload.candidateId===latestCandidate.artifactId &&
+           p.metadata.requirementVersion===(task.requirementVersion||1)))
+        throw new Error('SHADOW_PUBLICATION_REQUIRED: validate and publish the CURRENT exact shadow candidate before finalizing real-repo work');
       if (task.workKind === "documentation") {
         const completed = await updateTask({
           workspace,
@@ -1765,6 +1773,8 @@ When the user changes to a materially different technical objective (for example
         if(entries[0].status === "deferred" && !entries[0].reason?.trim())throw new Error(`FINAL_REQUIREMENT_COVERAGE_INCOMPLETE: ${requirement.id} deferred without reason`);
       }
       await assertCoverageDeferrals(workspace,task,requirementCoverage);
+      const coverageStatus=evaluateFinalCoverageContract(task,validation);
+      if(!coverageStatus.ready)throw new Error('FINAL_COVERAGE_INCOMPLETE: '+coverageStatus.reason);
       const workers = await listWorkers(workspace);
       const running = task.workerSessions
         .map((id) => workers.find((w) => w.sessionId === id))
