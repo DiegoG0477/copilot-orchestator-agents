@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { saveArtifact } from "./artifacts.js";
+import { recordDiagnosticIncident } from "./diagnostics.js";
 import { normalizeSignature } from "./failures.js";
 
 export function redact(value: unknown): any {
@@ -65,6 +66,20 @@ export function captureToolExceptions(tool: any, context: { workspace?: string; 
     catch (error: any) {
       const safe = redact({error,args:args[0]}).error, identity = toolFailureFingerprint(tool.name, error?.code, error?.stack ?? "", safe);
       const payload = { tool: tool.name, ...context, ...identity, invocationId:args[1]?.toolCallId ?? null, phase: "tool_handler", errorCode: error?.code ?? error?.name ?? null, message: safe, sanitizedArgs: redact(args[0]), failedAt: new Date().toISOString() };
+      const incidentMessage = String((safe && typeof safe === "object" && "message" in safe ? safe.message : safe) ?? "Tool handler failed");
+      recordDiagnosticIncident({
+        timestamp: new Date().toISOString(),
+        source: "mcp_internal",
+        category: /guard/i.test(incidentMessage) ? "guard_violation" : "tool_failure",
+        tool: tool.name,
+        severity: "error",
+        message: incidentMessage,
+        taskId: context.taskId ?? null,
+        requestId: null,
+        objectiveKey: null,
+        sessionId: context.sessionId ?? null,
+        details: { tool: tool.name, errorCode: error?.code ?? error?.name ?? null, args: redact(args[0]) },
+      });
       let artifactId: string | null = null;
       try { artifactId = (await saveArtifact(context.workspace, "TOOL_FAILURE_ARTIFACT", payload, { ...context, tool: tool.name })).artifactId; } catch {}
       const key = `${context.sessionId}:${tool.name}`, list = captured.get(key) ?? [];

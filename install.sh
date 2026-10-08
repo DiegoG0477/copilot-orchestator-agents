@@ -5,6 +5,9 @@ SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INSTALL_DIR="${ORCH_HOME:-$HOME/.local/share/copilot-orchestrator-v4}"
 SPRINTS_ROOT="${ORCHESTRATOR_SPRINTS_ROOT:-$HOME/ai-sprints}"
 MODELS_CONFIG="${ORCHESTRATOR_MODELS_CONFIG:-$HOME/.config/copilot-orchestrator/models.json}"
+DIAGNOSTICS_DIR="${ORCHESTRATOR_DIAGNOSTICS_DIR:-$HOME/.local/state/copilot-orchestrator/logs}"
+export ORCHESTRATOR_DIAGNOSTICS_DIR="$DIAGNOSTICS_DIR"
+mkdir -p "$DIAGNOSTICS_DIR"
 BIN_DIR="${BIN_DIR:-$HOME/.local/bin}"
 MCP_BIN="$BIN_DIR/copilot-workers-mcp"
 ORCH_BIN="$BIN_DIR/copilot-orchestrator"
@@ -128,11 +131,11 @@ AG_SKILL="$HOME/.gemini/antigravity-cli/skills/orchestrate/SKILL.md"
 AG_TRACE_SKILL="$HOME/.gemini/antigravity-cli/skills/orch-trace/SKILL.md"
 AG_USAGE_SKILL="$HOME/.gemini/antigravity-cli/skills/orch-usage/SKILL.md"
 AG_SETTINGS="$HOME/.gemini/antigravity-cli/settings.json"
-mkdir -p "$(dirname "$AG_MCP")" "$(dirname "$AG_AGENT")" "$(dirname "$AG_SKILL")" "$(dirname "$AG_TRACE_SKILL")" "$(dirname "$AG_USAGE_SKILL")" "$(dirname "$AG_SETTINGS")"
+mkdir -p "$(dirname "$AG_MCP")" "$(dirname "$AG_AGENT")" "$(dirname "$AG_SKILL")" "$(dirname "$AG_TRACE_SKILL")" "$(dirname "$AG_USAGE_SKILL")" "$(dirname "$AG_SETTINGS")" "$DIAGNOSTICS_DIR"
 backup "$AG_MCP"; backup "$AG_AGENT"; backup "$AG_SKILL"; backup "$AG_TRACE_SKILL"; backup "$AG_USAGE_SKILL"; backup "$AG_SETTINGS"
-python3 - "$AG_MCP" "$MCP_BIN" "$SPRINTS_ROOT" "$MODELS_CONFIG" <<'PY'
+python3 - "$AG_MCP" "$MCP_BIN" "$SPRINTS_ROOT" "$MODELS_CONFIG" "$DIAGNOSTICS_DIR" <<'PY'
 import json, os, sys
-p, command, sprints_root, models = sys.argv[1:]
+p, command, sprints_root, models, diagnostics_dir = sys.argv[1:]
 try:
     if not os.path.exists(p) or os.path.getsize(p) == 0:
         data={}
@@ -150,6 +153,7 @@ server.update({
     'ORCHESTRATOR_PLANNER_GOVERNOR':'adaptive',
     'ORCHESTRATOR_SPRINTS_ROOT':sprints_root,
     'ORCHESTRATOR_MODELS_CONFIG':models,
+    'ORCHESTRATOR_DIAGNOSTICS_DIR': diagnostics_dir,
     'ORCHESTRATOR_CODEGRAPH':'auto',
     'ORCHESTRATOR_CODEGRAPH_MAX_OUTPUT_CHARS':'24000',
     'ORCHESTRATOR_WORKER_TURN_TIMEOUT_MS':'3600000',
@@ -249,6 +253,7 @@ ORCHESTRATOR_API_SURFACE = "supervisor"
 ORCHESTRATOR_PLANNER_GOVERNOR = "adaptive"
 ORCHESTRATOR_SPRINTS_ROOT = "$SPRINTS_ROOT"
 ORCHESTRATOR_MODELS_CONFIG = "$MODELS_CONFIG"
+ORCHESTRATOR_DIAGNOSTICS_DIR = "$DIAGNOSTICS_DIR"
 ORCHESTRATOR_CODEGRAPH = "auto"
 ORCHESTRATOR_CODEGRAPH_MAX_OUTPUT_CHARS = "24000"
 ORCHESTRATOR_WORKER_TURN_TIMEOUT_MS = "3600000"

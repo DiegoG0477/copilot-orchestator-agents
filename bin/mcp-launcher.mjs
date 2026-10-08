@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import os from "node:os";
+import { mkdirSync } from "node:fs";
 import path from "node:path";
 
 function safe(value) {
@@ -61,5 +62,8 @@ if (detectedRepoRoot) {
 // terminating the configured process and currently requires its stdio channel
 // to close very quickly. Import the compiled server into this same Node process
 // so there is no grandchild that can keep stdin/stdout open after SIGKILL.
+const diagnosticsDir = process.env.ORCHESTRATOR_DIAGNOSTICS_DIR || path.join(os.homedir(), ".local", "state", "copilot-orchestrator", "logs");
+process.env.ORCHESTRATOR_DIAGNOSTICS_DIR = path.resolve(diagnosticsDir);
+mkdirSync(process.env.ORCHESTRATOR_DIAGNOSTICS_DIR, { recursive: true });
 const { startStdioServer } = await import(new URL("../dist/index.js", import.meta.url));
 startStdioServer();
