@@ -45,3 +45,18 @@ export function evaluateFinalCoverageContract(task:any,validation:any,candidate:
   }
   return {...base,ready:true,reason:base.zeroExplicitContract?'zero_authoritative_criteria_covered':'explicit_contract_covered'};
 }
+
+/** Historic shadow checkpoints are superseded only by a receipt for the exact
+ * newest candidate. Unpublished shadows from earlier worker sessions must not
+ * permanently block completion of a successfully published replacement.
+ */
+export function currentShadowPublicationStatus(candidates:any[],publications:any[],requirementVersion:number){
+  const current=(candidates??[]).filter(a=>a?.metadata?.requirementVersion===requirementVersion)
+    .sort((a,b)=>String(a.createdAt??'').localeCompare(String(b.createdAt??'')));
+  const latest=current.at(-1)??null;
+  if(!latest)return {ready:true,latestCandidateId:null,reason:'no_candidate'};
+  const published=(publications??[]).some(p=>p?.payload?.candidateId===latest.artifactId &&
+    p?.metadata?.requirementVersion===requirementVersion);
+  return {ready:published||!latest?.payload?.changedFiles?.length,latestCandidateId:latest.artifactId,
+    reason:published?'current_candidate_published':!latest?.payload?.changedFiles?.length?'no_source_changes':'latest_candidate_unpublished'};
+}
