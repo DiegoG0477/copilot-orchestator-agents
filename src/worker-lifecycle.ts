@@ -30,3 +30,15 @@ export function workerRecovery(worker: WorkerState, runs: Record<string, any>[],
   return {ownerActivity: owner, recoverable, terminalRunId: terminal?.runId ?? null,
     reason: live ? 'active_in_process' : owner === 'alive' ? 'owner_process_alive' : owner === 'unknown' ? 'owner_activity_unverifiable' : !terminal ? 'terminal_run_evidence_missing' : 'terminal_run_owner_exited'};
 }
+
+/** One deterministic recovery outcome; unknown ownership must not form a status/reconcile loop. */
+export function workerBlockerNext(workspace:string,taskId:string,workers:Array<{sessionId:string;activeInProcess?:boolean;ownerActivity?:string;recoverable?:boolean}>) {
+  const live=workers.find(w=>w.activeInProcess);
+  if(live)return {tool:'work_wait',sessionId:live.sessionId,reason:'worker_live'};
+  if(workers.some(w=>w.recoverable))return {tool:'work_decide',action:'reconcile',parameters:{},reason:'worker_reconciliation_required'};
+  const active=workers.find(w=>w.ownerActivity==='alive');
+  if(active)return {reason:'worker_active_in_other_process',noAutomaticRetry:true,sessionId:active.sessionId,guidance:'Wait for the owning client to finish; inspect status only after new progress. Do not reconcile, duplicate a lane, or repeat FINAL validation.'};
+  return {reason:'worker_maintenance_required',noAutomaticRetry:true,stop:true,
+    maintenance:{command:'copilot-orchestrator repair-workers',arguments:['--workspace',workspace,'--task',taskId,'--session',workers[0]?.sessionId??''],mode:'read_only_preview',applyRequires:'An operator must stop all clients/descendants and explicitly attest exclusive local workspace access; the supervisor must not invent that attestation.'},
+    guidance:'Automatic recovery lacks evidence. Stop this turn and report the blocker and maintenance preview command. Do not repeat reconcile/status, guess force/terminate parameters, request another Validator, or call unlisted tools.'};
+}

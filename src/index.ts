@@ -1,5 +1,5 @@
 import { withStateLock } from './state-lock.js';
-import { workerRecovery } from './worker-lifecycle.js';
+import { workerRecovery, workerBlockerNext } from './worker-lifecycle.js';
 import { registerPhysicalTools } from './physical-validator.js';
 import { registerSupervisorFacade, implementationHandoffState } from './supervisor-facade.js';
 import { ensureShadow, loadShadow, stageShadow, certifyShadow, publishShadow, materializeShadow, rebaseShadowCandidate, shadowFingerprint, detectMandatoryChecks } from './shadow.js';
@@ -1291,7 +1291,7 @@ When the user changes to a materially different technical objective (for example
   const nativeRegister = server.registerTool.bind(server) as any;
   const surface = runtime.surface ?? process.env.ORCHESTRATOR_API_SURFACE ?? "admin";
   const controlHandlers = new Map<string,{schema:any;handler:any}>();
-  const taskExclusive = new Set(['spawn_worker','spawn_scout','spawn_validator','spawn_writer','spawn_premium_probe','continue_worker','rollover_worker','finalize_task','state_reconcile','shadow_materialize','shadow_publish','shadow_rebase']);
+  const taskExclusive = new Set(['spawn_worker','spawn_scout','spawn_validator','spawn_writer','spawn_premium_probe','run_sparse_supervision','continue_worker','rollover_worker','finalize_task','state_reconcile','shadow_materialize','shadow_publish','shadow_rebase']);
   const register = (name:string,config:any,handler:any) => {
     const original = handler;
     if(taskExclusive.has(name)) handler = async (input:any, extra:any) => {
@@ -5588,8 +5588,8 @@ ${message}`, {
     const task=await loadTask(workspace,taskId);if(!task)throw new Error("Unknown task");
     const result=await reconcileTaskWorkers(workspace,taskId,new Set(liveWorkerSessions.keys()));
     const receipt=await saveArtifact(workspace,"STATE_RECONCILIATION",result,{taskId,requirementVersion:task.requirementVersion||1});
-    return textResult({...result,artifactId:receipt.artifactId,blocked:result.blockers.length>0,
-      next:result.blockers.length?{noAutomaticRetry:true,reason:'worker_termination_evidence_required'}:{tool:'work_publish'}});
+    return textResult({...result,artifactId:receipt.artifactId,blocked:result.blockers.length>0,reason:result.blockers.length?'worker_reconciliation_required':undefined,
+      next:result.blockers.length?workerBlockerNext(resolveWorkspace(workspace),taskId,result.blockers):{tool:'work_publish'}});
   });
 
   server.registerTool(

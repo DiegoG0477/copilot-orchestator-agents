@@ -1303,7 +1303,7 @@ export async function reconcileTaskWorkers(workspace: string | undefined, taskId
         // Preserve the original execution timestamp: reconciliation is not a new implementation.
         worker.status = 'failed';
         reconciled.push(worker.sessionId);
-      } else blockers.push({sessionId:worker.sessionId,role:worker.role,lastRunId:worker.lastRunId,...recovery});
+      } else blockers.push({sessionId:worker.sessionId,role:worker.role,lastRunId:worker.lastRunId,activeInProcess:live.has(worker.sessionId),...recovery});
     }
     if (reconciled.length) {
       await appendTaskEvent(workspace, {type:'workers.reconciled',taskId,sessionIds:reconciled,evidence:'exact_terminal_run_and_dead_owner'});

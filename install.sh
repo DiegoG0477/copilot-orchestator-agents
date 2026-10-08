@@ -33,6 +33,8 @@ ORCHESTRATOR_MODEL_PRESET="$(node "$SRC_DIR/scripts/select-model-preset.mjs" "$@
 export ORCHESTRATOR_MODEL_PRESET
 mkdir -p "$BACKUP_ROOT" "$BIN_DIR" "$SPRINTS_ROOT" "$(dirname "$MODELS_CONFIG")"
 
+node "$SRC_DIR/scripts/install-process-check.mjs" "$INSTALL_DIR" || die "Installation aborted before replacing code; existing sessions were preserved."
+
 log "1/10 Installing Copilot Orchestrator V6 ($VERSION)"
 if [[ "$SRC_DIR" != "$INSTALL_DIR" ]]; then
   mkdir -p "$INSTALL_DIR"
@@ -40,18 +42,25 @@ if [[ "$SRC_DIR" != "$INSTALL_DIR" ]]; then
 fi
 (
   cd "$INSTALL_DIR"
-  npm install
+  if [[ -f package-lock.json ]]; then npm ci; else npm install; fi
   npm run build
   npm run check >/dev/null
 )
+SOURCE_CONTENT_SHA="$(node "$SRC_DIR/scripts/build-fingerprint.mjs" "$SRC_DIR")"
+INSTALLED_CONTENT_SHA="$(node "$INSTALL_DIR/scripts/build-fingerprint.mjs" "$INSTALL_DIR")"
+SOURCE_DIRTY="$(git -C "$SRC_DIR" status --porcelain --untracked-files=normal 2>/dev/null | wc -l | tr -d ' ')" || SOURCE_DIRTY=unknown
 cat > "$INSTALL_DIR/BUILD_INFO" <<EOM
 version=$VERSION
 source_git_sha=$SOURCE_GIT_SHA
+source_dirty_entries=$SOURCE_DIRTY
+source_content_sha256=$SOURCE_CONTENT_SHA
+installed_inputs_sha256=$INSTALLED_CONTENT_SHA
 installed_at=$(date -Iseconds)
 source_dir=$SRC_DIR
 EOM
 ok "Installed and compiled at $INSTALL_DIR"
-ok "Build fingerprint: $VERSION @ $SOURCE_GIT_SHA"
+ok "Build inputs SHA-256: $INSTALLED_CONTENT_SHA (Git $SOURCE_GIT_SHA; dirty entries=$SOURCE_DIRTY)"
+if [[ "$SOURCE_CONTENT_SHA" != "$INSTALLED_CONTENT_SHA" ]]; then warn "Installed build inputs differ from source; the installation may contain files from an older release."; fi
 
 log "2/10 Installing stable launchers"
 backup "$MCP_BIN"; backup "$ORCH_BIN"; backup "$CODEX_BIN"; backup "$AGY_BIN"; backup "$COPILOT_CLI_BIN"
@@ -326,15 +335,11 @@ else
   warn "Copilot CLI is not installed. Install/authenticate it before running copilot-cli-orchestrator."
 fi
 
-log "8/10 Cleaning old live MCP workers"
-# Do not kill Antigravity/Codex themselves; only old orchestrator children.
-pkill -KILL -f 'copilot-orchestrator-demo-v2.*src/index\.ts' 2>/dev/null || true
-pkill -KILL -f 'copilot-orchestrator-v3.*bin/mcp-launcher\.mjs' 2>/dev/null || true
-pkill -KILL -f 'copilot-orchestrator-v3.*dist/index\.js' 2>/dev/null || true
-pkill -KILL -f 'copilot-orchestrator-v4.*bin/mcp-launcher\.mjs' 2>/dev/null || true
-pkill -KILL -f 'copilot-orchestrator-v4.*dist/index\.js' 2>/dev/null || true
+log "8/10 Clearing copilot-workers schema cache"
+# A matching path does not prove a process is stale. SIGKILL here orphaned workers.
 rm -rf "$HOME/.gemini/antigravity-cli/mcp/copilot-workers" 2>/dev/null || true
-ok "Killed stale orchestrator MCP processes and cleared only the copilot-workers Antigravity schema cache"
+ok "Cleared only the copilot-workers Antigravity schema cache; active processes were preserved"
+warn "Restart client sessions after their work finishes to load the installed build."
 
 log "9/10 Local smoke checks"
 python3 -m json.tool "$AG_MCP" >/dev/null

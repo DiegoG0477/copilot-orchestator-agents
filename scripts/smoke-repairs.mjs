@@ -73,7 +73,7 @@ test('independent processes initialize and update one worker registry without lo
 }));
 
 test('publication errors preserve proof and route to the actual blocker',()=>{
-  assert.equal(facadeFinalizationFailure('Cannot finalize while workers are still running: old').next.action,'reconcile');
+  assert.equal(facadeFinalizationFailure('Cannot finalize while workers are still running: old').next.tool,'work_status');
   assert.equal(facadeFinalizationFailure('Cannot finalize with pending task decisions: DEC-1').next.tool,'work_status');
   assert.equal(facadeFinalizationFailure('FINAL_COVERAGE_INCOMPLETE: criterion').next.tool,'work_validate');
   assert.equal(facadeFinalizationFailure('disk unavailable').next.tool,'work_status');

@@ -1,3 +1,4 @@
+import { workerBlockerNext } from './worker-lifecycle.js';
 import * as z from 'zod/v4';
 import { serialized } from './failures.js';
 import { assertCoverageDeferrals } from './requirements.js';
@@ -206,7 +207,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     }
     const missingArguments=Object.entries(input??{}).filter(([,value])=>typeof value==='string'&&value.startsWith('__WORK_ARGUMENT_MISSING_')).map(([key])=>key);
     if(missingArguments.length){
-      return persistRepair({blocked:true,reason:'work_arguments_required',tool:name,missing:missingArguments,next:{tool:name},guidance:'Retry this same facade tool once with the missing semantic arguments. Do not probe internal tools or schemas.'});
+      return persistRepair({blocked:true,reason:'work_arguments_required',tool:name,missing:missingArguments,allowedActions:z.toJSONSchema(config.inputSchema,{unrepresentable:'any'}).properties?.action,next:{tool:name},guidance:'Retry this same facade tool once with the missing semantic arguments. Do not probe internal tools or schemas.'});
     }
     const invalidArguments=Object.entries(input??{}).filter(([,value])=>typeof value==='string'&&value.startsWith('__WORK_ARGUMENT_INVALID_')).map(([key])=>key);
     if(invalidArguments.length){
@@ -220,7 +221,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       const structuredFailureClass=parsed?.blocked===true
         ? repairReasons.has(String(parsed?.reason??''))?'contract'
           : ['worker_output_invalid','validator_output_invalid','worker_output_invalid_but_candidate_preserved','validator_output_invalid_but_evidence_preserved','implementation_interrupted_candidate_preserved'].includes(String(parsed?.reason??''))?'worker_output'
-          : ['final_validation_required','finalization_required','current_evidence_stop','validation_required_after_cheap_governor','validation_recheck_required','validation_slice_complete','validation_user_decision_required','validation_ready_to_publish','validation_stop_requires_final_check','candidate_proof_required','planning_not_required','user_decision_required','validation_route_not_authorized','fresh_user_reply_required','git_authorization_required','work_resume_task_closed','prior_stop_override_not_consumed','validation_infrastructure_blocked','local_materialization_conflict'].includes(String(parsed?.reason??''))?'policy'
+          : ['final_validation_required','finalization_required','current_evidence_stop','validation_required_after_cheap_governor','validation_recheck_required','validation_slice_complete','validation_user_decision_required','validation_ready_to_publish','validation_stop_requires_final_check','candidate_proof_required','planning_not_required','user_decision_required','validation_route_not_authorized','fresh_user_reply_required','git_authorization_required','work_resume_task_closed','prior_stop_override_not_consumed','validation_infrastructure_blocked','local_materialization_conflict','worker_reconciliation_required','worker_orphaned_running','worker_maintenance_required','worker_active_in_other_process','validation_contract_invalid'].includes(String(parsed?.reason??''))?'policy'
           : null
         : null;
       if(workspace)await saveRun(workspace,{runId:`facade-${randomUUID()}`,kind:'supervisor.facade.call',tool:name,operationClass:facadeOperationClass(name,input),taskId:input?.taskId??parsed?.taskId??null,client:input?.client??null,requestId:effectiveRequestId,success:!structuredFailureClass,failureClass:structuredFailureClass,...(structuredFailureClass?{error:`${parsed.reason}:${JSON.stringify(parsed.missing??parsed.invalid??parsed.issues??parsed.message??[])}`.slice(0,1200)}:{}),durationMs:Date.now()-started,createdAt,finishedAt:new Date().toISOString()}).catch(()=>{});
@@ -405,8 +406,8 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     if(latest?.status==='running'&&!conflictFixAuthorized){
       const status=unpack(await dispatch('worker_status',{workspace:input.workspace,taskId:input.taskId,sessionId:latest.sessionId},extra));
       if(status?.staleRunning===true){
+        if(status?.recovery?.ownerActivity!=='dead')return bounded({blocked:true,reason:'worker_reconciliation_required',worker:compactFacadeWorkerStatus(status),next:workerBlockerNext(input.workspace,input.taskId,[{sessionId:latest.sessionId,...status.recovery}]),guidance:'Preserve this lane and exact candidate. Follow the terminal recovery guidance; no automatic replacement or repeat validation.'},input);
         const reconciliation=await invoke('state_reconcile',input,extra,{});
-        if(status?.recovery?.ownerActivity!=='dead')return bounded({blocked:true,reason:'worker_reconciliation_required',worker:compactFacadeWorkerStatus(status),reconciliation,next:{noAutomaticRetry:true,reason:'worker_termination_evidence_required'},guidance:'The recorded owner may still write. Preserve this lane and exact candidate; no automatic replacement or repeat validation.'},input);
         const recovered=await invoke('continue_worker',input,extra,{...implementationParameters,sessionId:latest.sessionId,message:input.instruction});
         return bounded({recovered:true,recoveredFromSessionId:latest.sessionId,reconciliationArtifactId:reconciliation?.artifactId??null,result:recovered,guidance:'Recovered the stale implementation lane through the facade. Continue using work_implement/work_validate/work_status only; do not call internal continue_worker or spawn a replacement lane.'},input);
       }
@@ -681,7 +682,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     execution:z.object({decisionId:z.string().optional(),editProduction:z.boolean(),editTests:z.boolean(),runTests:z.boolean(),runBuild:z.boolean(),commit:z.boolean(),outputDirs:z.array(z.string()).max(8).optional(),caches:z.array(z.enum(['maven','gradle','npm','go','cargo'])).max(5).default([]),networkPolicy:z.enum(['none','localhost','unrestricted']).default('none'),registryDownloads:z.boolean().optional(),networkDomains:z.array(z.string()).max(32).optional(),note:z.string().optional()}),
     validation:z.object({decisionId:z.string().optional(),enabled:z.boolean().default(true),maxTaskAiCredits:z.number().min(1).max(100).default(15),capabilities:z.array(z.enum(['readonly','focused_tests','docker_readonly'])).min(1).default(['readonly','focused_tests']),note:z.string().min(1)}),
     rollover:z.object({decisionId:z.string().min(1),maxRollovers:z.number().int().min(1).max(20).default(4),maxTaskAiCredits:z.number().min(1).max(300).default(60),until:z.string().min(1),note:z.string().min(1)}),
-    reconcile:z.object({}).default({}),
+    reconcile:z.object({}).strict().default({}),
     complete_slice:z.object({planId:z.string().min(1),sliceKey:z.string().min(1),validationPackId:z.string().min(1)}),
     finalize:z.object({validationId:z.string().optional(),summary:z.string().optional()}),
     revise:z.record(z.string(),z.unknown()),
@@ -692,7 +693,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     parameters:z.record(z.string(),z.unknown()).default({}).catch('__WORK_ARGUMENT_INVALID_parameters__' as any),
     decisionId:z.string().optional(),answer:z.string().optional(),
     resolutionCode:z.string().optional(),freshUserReply:z.boolean().optional()});
-  register('work_decide',{description:'Persist a human decision or explicit scope/policy change. action is required; parameters are validated inside the facade so incomplete calls return a structured repair instead of transport/schema errors. action=request needs category+question; action=resolve needs decisionId+answer. Fresh-reply and exact authorization checks remain enforced.',inputSchema:decisionInput},async(input:any,extra)=>{
+  register('work_decide',{description:'Persist a human decision or explicit scope/policy change. action is required; parameters are validated inside the facade so incomplete calls return a structured repair instead of transport/schema errors. action=request needs category+question; action=resolve needs decisionId+answer. action=reconcile accepts only parameters={}; no force, terminate, sessionId or operator attestation is accepted. A noAutomaticRetry/stop outcome ends automatic recovery. Fresh-reply and exact authorization checks remain enforced.',inputSchema:decisionInput},async(input:any,extra)=>{
     const schema=decisionParameterSchemas[input.action as keyof typeof decisionParameterSchemas];
     // Accept both the documented nested parameters object and natural
     // top-level decision fields. Never manufacture approval or override a
@@ -703,7 +704,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const parsed=schema.safeParse(supplied);
     if(!parsed.success){
       const missing=[...new Set(parsed.error.issues.map((issue:any)=>String(issue.path?.[0]??'parameters')))];
-      return text({blocked:true,reason:'work_arguments_required',tool:'work_decide',action:input.action,missing,issues:parsed.error.issues.map((issue:any)=>({path:issue.path,message:issue.message})).slice(0,8),next:{tool:'work_decide',action:input.action,parameters:input.action==='resolve'?{decisionId:input.parameters?.decisionId??input.decisionId??'<exact DEC id>',answer:input.parameters?.answer??input.answer??'<exact resolution answer>'}:input.action==='request'?{category:'<scope|architecture|workflow>',question:'<specific question>'}:{}},guidance:'Retry work_decide once with next.parameters nested under parameters, or top-level decisionId/answer aliases for resolve. Preserve the existing DEC and exact answer. Do not probe alternate actions or internal tools.'});
+      return text({blocked:true,reason:'work_arguments_required',tool:'work_decide',action:input.action,missing,issues:parsed.error.issues.map((issue:any)=>({path:issue.path,message:issue.message})).slice(0,8),parameterSchema:z.toJSONSchema(schema,{unrepresentable:'any'}),next:{tool:'work_decide',action:input.action,parameters:input.action==='resolve'?{decisionId:input.parameters?.decisionId??input.decisionId??'<exact DEC id>',answer:input.parameters?.answer??input.answer??'<exact resolution answer>'}:input.action==='request'?{category:'<scope|architecture|workflow>',question:'<specific question>'}:{}},guidance:'Retry work_decide once with next.parameters nested under parameters, or top-level decisionId/answer aliases for resolve. Preserve the existing DEC and exact answer. Do not probe alternate actions or internal tools.'});
     }
     let parameters:any=parsed.data;
     if(input.action==='request'&&parameters.requiresFreshUserReply===true){
@@ -792,7 +793,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const selected=input.sessionId?taskWorkers.find(w=>w.sessionId===input.sessionId):selectFacadeWorkerSession(taskWorkers);
     if(input.sessionId&&!selected)return text({blocked:true,reason:'work_worker_invalid',sessionId:input.sessionId,next:{tool:'work_status'}});
     const blockingWorkers=await Promise.all(taskWorkers.filter(w=>w.status==='running').map(async w=>compactFacadeWorkerStatus(unpack(await dispatch('worker_status',{workspace:input.workspace,taskId:task.id,sessionId:w.sessionId},extra)))));
-    const worker=compactFacadeWorkerStatus(selected?unpack(await dispatch('worker_status',{workspace:input.workspace,taskId:task.id,sessionId:selected.sessionId},extra)):{found:false});
+    const worker=blockingWorkers.find(w=>w.worker?.sessionId===selected?.sessionId)??compactFacadeWorkerStatus(selected?unpack(await dispatch('worker_status',{workspace:input.workspace,taskId:task.id,sessionId:selected.sessionId},extra)):{found:false});
     const waitSignature=selected?[selected.sessionId,selected.lastRunId??'',selected.updatedAt??''].join('|'):null;
     const noProgress=waitSignature?(await listArtifacts(input.workspace,'WORK_WAIT_NO_PROGRESS',task.id)).find(a=>a.payload.signature===waitSignature):null;
     const candidate=await facadeCandidateState(input.workspace,task);
@@ -802,7 +803,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       : activeBlocker
       ? {tool:'work_wait',sessionId:activeBlocker.worker?.sessionId,reason:'worker_live'}
       : blockingWorkers.length
-      ? {tool:'work_decide',action:'reconcile',parameters:{},reason:'worker_reconciliation_required',sessionIds:blockingWorkers.map(w=>w.worker?.sessionId)}
+      ? workerBlockerNext(input.workspace,task.id,blockingWorkers.map(w=>({sessionId:w.worker!.sessionId,...w.recovery,activeInProcess:w.activeInProcess})))
       : implementationOperation?.state==='running'
       ? {tool:'work_wait',operationId:implementationOperation.operationId,reason:'implementation_running'}
       : noProgress&&worker?.activeInProcess===true
@@ -838,7 +839,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     }
     try{return bounded(unpack(await dispatch(input.kind==='trace'?'session_trace':input.kind==='global'?'global_usage':'task_usage',{...input.parameters,...(input.workspace?{workspace:input.workspace}:{}),...(input.taskId?{taskId:input.taskId}:{})},extra)),input);}
     catch(error){
-      if(facadeFailureClass(error)==='contract')return text({blocked:true,reason:'work_arguments_required',tool:'work_usage',kind:input.kind,message:String((error as any)?.message??error).slice(0,1200),next:{tool:'work_usage',kind:input.kind},guidance:'Retry the same usage query with valid report parameters; do not create a work boundary or probe internal usage tools.'});
+      if(facadeFailureClass(error)==='contract')return text({blocked:true,reason:'work_arguments_required',tool:'work_usage',kind:input.kind,parameterSchema:controlSchema?.(input.kind==='trace'?'session_trace':input.kind==='global'?'global_usage':'task_usage')?z.toJSONSchema(controlSchema(input.kind==='trace'?'session_trace':input.kind==='global'?'global_usage':'task_usage'),{unrepresentable:'any'}):undefined,message:String((error as any)?.message??error).slice(0,1200),next:{tool:'work_usage',kind:input.kind},guidance:'Retry the same usage query with valid report parameters; do not create a work boundary or probe internal usage tools.'});
       throw error;
     }
   });
@@ -846,7 +847,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
 
 export function facadeFinalizationFailure(message:string) {
   const base={blocked:true,finalized:false,message:message.slice(0,1600)};
-  if(/WORKER_RECONCILIATION_REQUIRED|workers are still running/.test(message))return {...base,reason:'worker_reconciliation_required',next:{tool:'work_decide',action:'reconcile',parameters:{}},guidance:'Keep the current candidate and FINAL proof. Reconcile all historical workers; do not repeat validation to repair worker state.'};
+  if(/WORKER_RECONCILIATION_REQUIRED|workers are still running/.test(message))return {...base,reason:'worker_reconciliation_required',next:{tool:'work_status'},guidance:'Keep the current candidate and FINAL proof. Inspect the exact historical blockers and follow their recovery outcome; do not repeat validation to repair worker state.'};
   if(/TASK_OPERATION_IN_PROGRESS/.test(message))return {...base,reason:'task_operation_in_progress',next:{tool:'work_status'},guidance:'Another task operation owns execution. Inspect its state; do not launch another Validator.'};
   if(/pending task decisions/.test(message))return {...base,reason:'pending_decisions_required',next:{tool:'work_status'}};
   if(/validation|coverage|criterion|requirement/i.test(message))return {...base,reason:'final_validation_required',next:{tool:'work_validate',instruction:'Complete FINAL coverage for the exact current candidate.',parameters:{finalValidation:true}}};

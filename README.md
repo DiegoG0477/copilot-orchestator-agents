@@ -2769,3 +2769,19 @@ Each run retains `/tmp/orchestrator-lab-*/report.json`, the fixture repository, 
 `worker_exec` remains the generic sandbox command entry point. Explicit relative executables resolve from `cwd`, virtualenv invocation paths are preserved, and explicit supporting tools must be inside mounted, authorized roots. Test/build prohibitions, credentials, host Git and namespace boundaries remain enforced. No Maven/Python/Gradle-specific permission is required. `models:diagnose` queries the actual SDK catalog and explains cheap candidates without changing the saved configuration; absent Gemini IDs cannot be enabled by renaming another model.
 
 Codex noninteractive event output follows the [official execution documentation](https://learn.chatgpt.com/docs/non-interactive-mode).
+
+### Legacy worker maintenance and installation safety
+
+A published candidate can still be blocked by a historical `running` worker. `publishReady` describes validation readiness, not proof that every finalization gate has passed. Status now returns one recovery outcome: wait for the live owner, reconcile a provably recoverable record, or stop for offline maintenance. Extra reconciliation parameters are rejected rather than silently ignored.
+
+For legacy records without process identity or a terminal run, use the local operator command (no models or MCP connection):
+
+```bash
+node bin/orchestrator-cli.mjs repair-workers --workspace /absolute/sprint --task TASK-ID --session WORKER-ID
+```
+
+Preview prints a digest, active runtimes and the required attestation without changing task state. After stopping all orchestration clients and worker descendants, an operator with **exclusive access to a local workspace** may repeat the command with `--apply --expected-digest <preview-digest> --exclusive-local-workspace`. The last flag explicitly asserts the full attestation printed by preview; never infer it from a general request to continue a task. Shared/remote workspaces and concurrent legacy launchers are outside this maintenance contract. Current task execution and worker-registry locks exclude supported concurrent mutations. Known live owners, ambiguous nonlegacy identities, active runtimes, incomplete process enumeration and changed snapshots block application.
+
+Maintenance archives the exact prior worker in `.orchestrator/maintenance/`, marks only that execution failed and preserves its execution timestamp. It neither publishes nor finalizes a task, alters source files, fabricates run evidence or waives candidate freshness. Resume normally afterward to reuse proof only if it remains current. Do not manually edit `workers.json`.
+
+Installation now refuses to overwrite a runtime that is in use and never kills MCP processes. Finish active work and close its clients before reinstalling. `BUILD_INFO` records separate Git revision, dirty-file count and SHA-256 digests of source/installed build inputs; an unchanged HEAD no longer hides different local code. Dependency installation uses the existing lockfile via `npm ci` when available. An overlay containing obsolete files is reported as an input-fingerprint mismatch.
