@@ -1,3 +1,4 @@
+import { assertBundleCurrent } from './authorization.js';
 import { saveArtifact } from "./artifacts.js";
 import { readFile, mkdtemp, writeFile, rm } from "node:fs/promises";
 import os from "node:os";
@@ -188,6 +189,7 @@ function validateBranch(repo: string, branch: string) {
 }
 
 async function prepareScopedCommitInternal(input: {
+  bundleId?:string;
   workspace?: string;
   taskId: string;
   repo: string;
@@ -244,6 +246,7 @@ async function prepareScopedCommitInternal(input: {
     repo,
     data: {
       expectedHead,
+      bundleId:input.bundleId,
       message: input.message,
       paths: stagedPaths,
       stagedNameStatus,
@@ -276,6 +279,7 @@ async function commitScopedInternal(input: {
   if (!prep) throw new Error(`Unknown prepare receipt ${input.prepareId} for task ${input.taskId}`);
   if (path.normalize(prep.repo) !== repo) throw new Error("Prepare receipt belongs to a different repository.");
 
+  if(prep.data.bundleId)await assertBundleCurrent(input.workspace,await loadTask(input.workspace,input.taskId),String(prep.data.bundleId));
   const expectedHead = String(prep.data.expectedHead || "");
   requireExpectedHead(repo, expectedHead);
   const current = patchHash(repo);
