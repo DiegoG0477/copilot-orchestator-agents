@@ -62,3 +62,5 @@ Always surface `coverage.supervisorTransportValidationObserved`. When it is fals
 For progressive plans, when present also render `efficiency.progressiveRootRuns`, `groupExpansionRuns`, `groupExpansionAiCredits`, `timeToFirstReadyGroupMs`, `plannerCreditsUntilFirstReadyGroup`, `plannerImplementationOverlapMs` and `pipeliningObserved`. These are observed metrics, not targets or guarantees.
 
 `includeQuota=false` keeps the trace offline. Diagnostics never create a boundary.
+
+Los tokens/créditos registrados corresponden a workers observados. Cero workers es normal en Git determinista o reutilización de FINAL: no prueba un fallo de captura ni coste total cero. La latencia/tokens/créditos del modelo supervisor externo (Agy/Codex/Copilot) no se miden aquí; decláralos no observados, sin sumarlos como cero.

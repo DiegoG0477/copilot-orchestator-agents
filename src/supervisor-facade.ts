@@ -1,3 +1,4 @@
+import { gitContractRepair } from './git-contract.js';
 import { currentAppMode, setAppMode, assertAppModeAllows } from './app-mode.js';
 import { importAppPlanSources, readAppPlanSource, saveAppPlan, appPlanSourceSchema, appPlanSchema } from './app-plan.js';
 import { executeDangerousHostPlan, cancelDangerousHostPlan } from './danger-exec.js';
@@ -753,9 +754,24 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
   const gitFields:Record<string,any>={};
   for(const schema of Object.values(gitSchemas) as any[])if(schema)for(const [key,value]of Object.entries(schema.shape))gitFields[key]=(value as any).optional();
   const gitParameters=Object.keys(gitFields).length?z.object(gitFields).passthrough():z.record(z.string(),z.unknown());
-  register('work_git',{description:'Read deterministic Git state or run exactly authorized Git mutations/release operations. action=status is read-only and returns current HEAD/branch/status without capturing repository blobs. For commit+push, prefer status -> bundle -> (confirm only if pending) -> commit_changes -> push; legacy prepare/commit remain supported; bundle supports $commit:<operationKey> so push can bind to the commit created by the same authorization. For granular commits prefer commit_changes with an isolated-strategy commit bundle: it preserves unrelated staging. history supports amend/reset_soft under separate history authority. diff/log read details. Mutations retain expected-HEAD, scoped-path and bundle bounds; never force push.',inputSchema:z.object({...work,action:z.enum(Object.keys(git) as [keyof typeof git,...(keyof typeof git)[]]).catch('__WORK_ARGUMENT_MISSING_action__' as any),parameters:gitParameters.default({}).catch('__WORK_ARGUMENT_INVALID_parameters__' as any)})},async(input,extra)=>{
+  const gitRepairs=new Map<string,number>();
+  const gitRepairKey=(input:any)=>JSON.stringify([input.workspace,input.taskId,input.requestId,input.action]);
+  const repairGit=(input:any,schema:any,issues:any[])=>{
+    const key=gitRepairKey(input),attempt=(gitRepairs.get(key)??0)+1;
+    if(gitRepairs.size>=512)gitRepairs.delete(gitRepairs.keys().next().value!);
+    gitRepairs.set(key,attempt);
+    const response=gitContractRepair(input.action,schema,input.parameters,issues);
+    return text({...response,repairAttempt:attempt,...(attempt>1?{next:{...response.next,stop:true,noAutomaticRetry:true},guidance:response.guidance+' Repeated contract failure: stop automatic probes and report these exact issues. A correctly formed call remains valid; no new user authorization is required.'}:{})});
+  };
+  register('work_git',{description:'Read deterministic Git state or run exactly authorized Git mutations/release operations. action=status is read-only and returns current HEAD/branch/status without capturing repository blobs. For commit+push, prefer status -> bundle -> (confirm only if pending) -> commit_changes -> push; legacy prepare/commit remain supported; Create bundle with parameters.operations=[{key:"commit-1",kind:"commit",bounds:{repo,expectedHead,message,paths,strategy:"isolated"}},{key:"push-1",kind:"push",bounds:{repo,remote,branch,expectedCommit:"$commit:commit-1"}}]. Use key inside operations, operationKey only to execute. bundle supports $commit:<operationKey> so push can bind to the commit created by the same authorization. For granular commits prefer commit_changes with an isolated-strategy commit bundle: it preserves unrelated staging. history supports amend/reset_soft under separate history authority. diff/log read details. Mutations retain expected-HEAD, scoped-path and bundle bounds; never force push.',inputSchema:z.object({...work,action:z.enum(Object.keys(git) as [keyof typeof git,...(keyof typeof git)[]]).catch('__WORK_ARGUMENT_MISSING_action__' as any),parameters:z.union([z.record(z.string(),z.unknown()),gitParameters]).default({}).catch('__WORK_ARGUMENT_INVALID_parameters__' as any)})},async(input,extra)=>{
     const schema=gitSchemas[input.action];
-    if(schema){const {task}=await facadeAuthority(input);const parsed=schema.safeParse({...input.parameters,...(task?.repo?{repo:task.repo}:{})});if(!parsed.success)return text({blocked:true,reason:'work_arguments_required',tool:'work_git',action:input.action,issues:parsed.error.issues.map((issue:any)=>({path:['parameters',...issue.path],message:issue.message})),parameterSchema:z.toJSONSchema(schema,{unrepresentable:'any'}),next:{tool:'work_git',action:input.action},guidance:'Supply the documented fields under parameters. The schema describes this exact action; no probing is needed.'});}
+    if(schema){
+      const {task}=await facadeAuthority(input);
+      if(!input.parameters||typeof input.parameters!=='object'||Array.isArray(input.parameters))return repairGit(input,schema,[{path:[],code:'invalid_type',message:'parameters must be an object'}]);
+      const parsed=schema.safeParse({...input.parameters,...(task?.repo?{repo:task.repo}:{})});
+      if(!parsed.success)return repairGit(input,schema,parsed.error.issues);
+      gitRepairs.delete(gitRepairKey(input));
+    }
     try{return bounded(await invoke(git[input.action as keyof typeof git],input,extra,input.action==='status'?{repo:input.parameters?.repo}:input.parameters),input);}
     catch(error){
       const message=String((error as any)?.message??error);
@@ -764,7 +780,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
         return text({blocked:true,reason:'git_authorization_required',tool:'work_git',action:input.action,message:message.slice(0,1200),next:{tool:'work_git',action:'bundle'},guidance:'This Git mutation needs exact fresh authorization. For commit/tag/push/PR workflows prefer an authorization bundle: first call work_git(status) to obtain current HEAD/branch/paths, then work_git(bundle) with exact operation bounds, if the bundle is already approved by the recorded user request, continue without another question. Otherwise present the exact pending bundle and confirm after a new reply. Execute prepare/commit/push with bundleId+operationKey; do not invent DEC resolution codes.'});
       }
       if(/GIT_(?:EDIT|INDEX|TRANSACTION|HOOK|RESET)/.test(message))return text({blocked:true,reason:'git_state_conflict',message,transactionId:(error as any).transactionId??null,next:{tool:'work_git',action:(error as any).transactionId?'bundle_read':'diff',parameters:(error as any).transactionId?{bundleId:input.parameters?.bundleId}:{},noAutomaticRetry:true},guidance:'Preserve current index/worktree. Inspect the reported conflict or transaction; do not repeat mutations or ask the user to reauthorize unchanged scope.'});
-      if(facadeFailureClass(error)==='contract')return text({blocked:true,reason:'work_arguments_required',tool:'work_git',action:input.action,message:message.slice(0,1200),parameterSchema:schema?z.toJSONSchema(schema,{unrepresentable:'any'}):null,next:{tool:'work_git',action:input.action},guidance:'Retry the same work_git action with its exact deterministic Git bounds. Use work_git(status) to obtain current HEAD/branch/status instead of probing schemas or guessing values.'});
+      if(facadeFailureClass(error)==='contract')return repairGit(input,schema,(error as any)?.issues??[{path:[],message:message.slice(0,220)}]);
       throw error;
     }
   });

@@ -80,6 +80,11 @@ test('MCP facade performs granular commit and push with initial intent, without 
   const bounds={repo,expectedHead:git('rev-parse','HEAD'),message:'facade change',paths:['a'],patches:[],strategy:'isolated',source:'worktree'};
   const push={repo,remote:'origin',branch:'main',expectedCommit:'$commit:c',tags:[],fetchFirst:true,allowCreateBranch:false};
   await writeFile(path.join(repo,'a'),'facade\n');await writeFile(path.join(repo,'b'),'unrelated staged\n');git('add','b');
+  const noOperations=await call('bundle');assert.equal(noOperations.reason,'work_arguments_required');assert.ok(noOperations.inputTemplate.operations[0].key);assert.ok(Buffer.byteLength(JSON.stringify(noOperations))<6000);
+  const wrongKey=await call('bundle',{operations:[{operationKey:'c',kind:'commit',bounds}]});assert.equal(wrongKey.reason,'work_arguments_invalid');assert.ok(wrongKey.issues.some(i=>i.path.join('.')==='parameters.operations.0.key'),JSON.stringify(wrongKey));assert.equal(wrongKey.next.stop,true);assert.ok(Buffer.byteLength(JSON.stringify(wrongKey))<6000);assert.equal(git('rev-parse','HEAD'),bounds.expectedHead);
+  for(const parameters of [{kind:'commit',bounds},{operations:[]},{operations:[{key:'c',kind:'wrong',bounds}]},{operations:[{key:'c',kind:'commit',bounds:{...bounds,paths:'not an array',message:'x'.repeat(20000)}}]}]){
+    const repair=await call('bundle',parameters);assert.equal(repair.blocked,true);assert.ok(repair.issues.length);assert.ok(Buffer.byteLength(JSON.stringify(repair))<6000);assert.equal(git('rev-parse','HEAD'),bounds.expectedHead);
+  }
   const bundle=await call('bundle',{operations:[{key:'c',kind:'commit',bounds},{key:'p',kind:'push',bounds:push}]});assert.equal(bundle.status,'approved',JSON.stringify(bundle));
   await writeFile(path.join(repo,'.git/index.lock'),'foreign');const blocked=await call('commit_changes',{...bounds,bundleId:bundle.bundleId,operationKey:'c'});assert.equal(blocked.reason,'git_state_conflict');await rm(path.join(repo,'.git/index.lock'));
   const result=await call('commit_changes',{...bounds,bundleId:bundle.bundleId,operationKey:'c'});assert.equal(result.verified,true,JSON.stringify(result));assert.equal(git('show',':b'),'unrelated staged');
