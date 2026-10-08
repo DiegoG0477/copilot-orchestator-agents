@@ -16,20 +16,21 @@ export function makeReadonlyGitTool(repo: string, workspace?: string, source?: C
     description: "Read-only Git history/diff/status inspection for scout workers. Cannot commit, checkout, reset, rebase, clean, push, or modify the working tree.",
     parameters: z.object({
       operation: z.enum(["status", "log", "show", "diff"]),
-      ref: z.string().optional().describe("Commit/ref for show, or revision/range for log/diff. Examples: HEAD, abc123, main..HEAD."),
-      path: z.string().optional().describe("Optional repo-relative path to narrow show/diff/log."),
+      ref: z.string().nullish().describe("Commit/ref for show, or revision/range for log/diff. Examples: HEAD, abc123, main..HEAD. Never put options such as -8 here; use maxCount:8 for log."),
+      path: z.string().nullish().describe("Optional repo-relative path to narrow show/diff/log."),
+      maxCount: z.number().int().min(1).max(200).default(80).describe("Number of commits for log; separate from maxLines output bound."),
       maxLines: z.number().int().min(20).max(1200).default(300),
     }),
     skipPermission: true,
     defer: "never",
-    handler: async ({ operation, ref, path, maxLines }) => {
+    handler: async ({ operation, ref, path, maxLines, maxCount }) => {
       if(secretPath(path??".")||ref?.includes(":")&&secretPath(ref.slice(ref.indexOf(":")+1)))throw new Error("READ_SCOPE_DENIED: credential paths cannot be inspected through Git");
-      if (ref?.startsWith("-")) throw new Error("Git ref cannot be an option");
+      if (ref?.startsWith("-")) throw new Error("TOOL_ARGUMENT_INVALID: Git ref cannot be an option; for log use maxCount:8 instead of ref:-8");
       const args: string[] = ["-C", repo];
       if (operation === "status") {
         args.push("status", "--short", "--branch");
       } else if (operation === "log") {
-        args.push("log", "--oneline", "--decorate", "--no-color", "-n", "80");
+        args.push("log", "--oneline", "--decorate", "--no-color", "-n", String(maxCount??80));
         if (ref) args.push(ref);
         if (path) args.push("--", path);
       } else if (operation === "show") {

@@ -903,6 +903,7 @@ Do not restart broad discovery. Run Validator/read-only diff inspection on the c
     if (result?.data?.content) {
       const worker = (await listWorkers(options.workspace)).find(w => w.sessionId === sessionId);
       let content=String(result.data.content);
+      await saveArtifact(options.workspace,'WORKER_OUTPUT_RAW',{content,role:worker?.role??null,trusted:false},{taskId:worker?.taskId,sessionId,requirementVersion:activeTask?.requirementVersion||1});
       let rejectedArtifact:any=null;
       try{parseEvidenceClaims(content);}catch(error){
         rejectedArtifact=await saveArtifact(options.workspace,'WORKER_OUTPUT_REJECTED',{content,error:String(error),reason:'CLAIM_CONFIDENCE_GUARD',repairLimit:1},{taskId:worker?.taskId,sessionId,requirementVersion:activeTask?.requirementVersion||1});
@@ -2158,7 +2159,7 @@ When the user changes to a materially different technical objective (for example
   };
   server.registerTool('git_commit_changes',{description:'Commit selected paths or exact hunks using an isolated index, preserving unrelated staged/unstaged changes. One exact bundle operation, one receipt; repeated calls recover/read that transaction. No blanket git reset or git add dot.',inputSchema:z.object(editFields)},editHandler('commit'));
   server.registerTool('git_edit_history',{description:'Exact local amend (message and/or selected content) or reset_soft keeping index/worktree bytes. Requires separate history authority, expected HEAD, backup ref and CAS. Known published HEADs are rejected; no force push.',inputSchema:z.object({...editFields,operation:z.enum(['amend','reset_soft'])})},editHandler('history'));
-  for(const action of ['diff','log'] as const)server.registerTool('git_'+action,{description:'Read paginated Git '+action+' without modifying the repository.',inputSchema:z.object({workspace:workspaceField,taskId:z.string(),repo:z.string(),cached:z.boolean().default(false),paths:z.array(z.string()).default([]),offset:z.number().int().min(0).default(0),limit:z.number().int().min(1).max(12000).default(6000)})},async(input)=>textResult(gitReadDetail(resolveRepoPath(input.repo),action,input)));
+  for(const action of ['diff','log'] as const)server.registerTool('git_'+action,{description:'Read Git '+action+'. limit/offset count CHARACTERS; maxCount counts log commits. ref selects a revision/range; paths narrows files.',inputSchema:z.object({workspace:workspaceField,taskId:z.string(),repo:z.string(),cached:z.boolean().default(false),paths:z.array(z.string()).default([]),ref:z.string().min(1).optional(),maxCount:z.number().int().min(1).max(200).default(30).describe('Log commit count; use this instead of limit:5 for five commits'),offset:z.number().int().min(0).default(0),limit:z.number().int().min(1).max(12000).default(6000).describe('Page size in CHARACTERS, not commits; normally omit')})},async(input)=>textResult(gitReadDetail(resolveRepoPath(input.repo),action,input)));
 
   server.registerTool(
     "git_prepare_commit",

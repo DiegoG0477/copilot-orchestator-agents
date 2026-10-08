@@ -130,10 +130,10 @@ test('Facade auto-hydrates exactly one fresh resolved material decision',()=>{
  assert.equal(selectFacadeFreshRoutingDecision([{...eligible,category:'budget'}]),null);
 });
 
-test('Facade converts execution ownership failures into same-tool repairs',()=>{
+test('Facade repairs implementation ownership output but stops redundant Validator retries',()=>{
  const msg='EXECUTION_OWNERSHIP_GUARD: valid structured reason required';
  const implementation=facadeWorkerOutputRepair('work_implement',msg,{});assert.equal(implementation.reason,'worker_output_invalid');assert.equal(implementation.next.tool,'work_implement');
- const validator=facadeWorkerOutputRepair('work_validate',msg,{finalValidation:true});assert.equal(validator.reason,'validator_output_invalid');assert.equal(validator.next.tool,'work_validate');assert.equal(validator.next.parameters.finalValidation,true);
+ const validator=facadeWorkerOutputRepair('work_validate',msg,{finalValidation:true});assert.equal(validator.reason,'validator_output_invalid');assert.equal(validator.next.stop,true);assert.equal(validator.next.noAutomaticRetry,true);assert.equal(validator.next.tool,undefined);
  assert.equal(facadeWorkerOutputRepair('work_validate','other error',{}),null);
 });
 
@@ -354,6 +354,15 @@ test('actual MCP facade lists advertised tools and preserves task, turn and Git 
     assert.equal(stopped.reason,'worker_output_invalid');assert.equal(stopped.next.stop,true);assert.equal(stopped.rejectedArtifactId,rejectedOutput.artifactId);
   }
   assert.equal((await listWorkers(workspace)).length,workerCount);
+  const rawValidator=await candidateArtifacts.saveArtifact(workspace,'WORKER_OUTPUT_RAW',{role:'validator',content:'Tests executed; malformed user handoff',trusted:false},{taskId:rejectedWork.taskId,sessionId:'validator-output',requirementVersion:1});
+  const processEvidence=await candidateArtifacts.saveArtifact(workspace,'PROCESS_RESULT',{result:{exitCode:0}},{taskId:rejectedWork.taskId,sessionId:'validator-output',requirementVersion:1});
+  await state.saveRun(workspace,{runId:'validator-output-rejected',kind:'supervisor.facade.call',tool:'work_validate',taskId:rejectedWork.taskId,requestId:rejectedWork.workContext.requestId,success:false,error:'EXECUTION_OWNERSHIP_GUARD: valid structured reason required',createdAt:new Date().toISOString()});
+  for(let attempt=0;attempt<2;attempt++){
+    const stopped=decoded(await call('work_validate',{...rejectedWork.workContext,instruction:'Verify again'}));
+    assert.equal(stopped.next.stop,true);assert.equal(stopped.next.noAutomaticRetry,true);assert.equal(stopped.rawOutputArtifactId,rawValidator.artifactId);assert(stopped.processResultArtifactIds.includes(processEvidence.artifactId));
+  }
+  assert.equal((await listWorkers(workspace)).length,workerCount);
+
  } finally {child.kill('SIGTERM');await new Promise(resolve=>child.once('exit',resolve));await rm(temp,{recursive:true,force:true});}
 });
 test('adaptive planner separates target, abort watch and reserve within requirement-version budget',async()=>{
