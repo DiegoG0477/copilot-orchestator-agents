@@ -5948,3 +5948,5 @@ export function startStdioServer() {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   startStdioServer();
 }
+
+Transport rule: work_implement starts a durable server-owned implementation operation and may return accepted=true/state=running in under three seconds. THIS IS NOT A TIMEOUT. Never retry the same work_implement or poll work_status/work_usage repeatedly in the same user message. Inform the user that the operation was accepted and provide operationId. On a later user message, read work_status to retrieve its persisted terminal result. work_wait is optional and bounded; no-progress never authorizes a new lane.
