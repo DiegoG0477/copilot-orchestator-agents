@@ -60,3 +60,14 @@ export function currentShadowPublicationStatus(candidates:any[],publications:any
   return {ready:published||!latest?.payload?.changedFiles?.length,latestCandidateId:latest.artifactId,
     reason:published?'current_candidate_published':!latest?.payload?.changedFiles?.length?'no_source_changes':'latest_candidate_unpublished'};
 }
+
+/** Shared execution/Git freshness check used by both readiness and finalization. */
+export function finalValidationFreshness(validation:any,runs:any[],gitOps:any[]){
+  const validationAt=Date.parse(String(validation?.createdAt??''));
+  if(!Number.isFinite(validationAt))return {ready:false,reason:'validation_timestamp_missing',message:'Final validation has no valid creation timestamp.'};
+  const implementation=[...runs].filter(run=>run.role==='implementation'||String(run.kind||'').startsWith('worker.spawn')||['worker.continue','worker.rollover'].includes(String(run.kind||''))).sort((a,b)=>Date.parse(String(b.finishedAt||b.createdAt||''))-Date.parse(String(a.finishedAt||a.createdAt||'')))[0];
+  if(implementation&&validationAt<Date.parse(String(implementation.finishedAt||implementation.createdAt||'')))return {ready:false,reason:'validation_predates_implementation',message:`Validation ${validation.id} predates the latest implementation run ${implementation.runId}. Revalidate current code before finalizing.`};
+  const mutation=[...gitOps].filter(op=>['prepare_commit','commit','tag','push'].includes(op.kind)).sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt))[0];
+  if(mutation&&validationAt<Date.parse(mutation.createdAt))return {ready:false,reason:'validation_predates_git',message:`Validation ${validation.id} predates Git operation ${mutation.id} (${mutation.kind}). Run a final integration validation after all scoped commit/tag/push mutations.`};
+  return {ready:true,reason:'validation_current',message:null};
+}

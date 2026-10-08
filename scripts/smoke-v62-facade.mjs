@@ -304,7 +304,7 @@ test('actual MCP facade lists eleven tools and preserves task, turn and Git gate
   const candidateArtifacts=await import('../dist/artifacts.js');
   const candidate=await candidateArtifacts.saveArtifact(workspace,'SHADOW_PATCH',{sessionId:'impl-fixture',changedFiles:['src/example.ts'],fingerprint:'fixture-fingerprint'},{taskId:candidateWork.taskId,sessionId:'impl-fixture',requirementVersion:1});
   const shadowOnlyStatus=decoded(await call('work_status',{workspace,taskId:candidateWork.taskId}));assert.equal(shadowOnlyStatus.objectiveKey,'candidate-state-fixture');assert.equal(shadowOnlyStatus.candidate.candidateId,candidate.artifactId);assert.equal(shadowOnlyStatus.candidate.candidateProofReady,false);assert.equal(shadowOnlyStatus.next.tool,'work_publish');assert.equal(shadowOnlyStatus.next.reason,'apply_existing_shadow_locally');
-  const proof=await candidateArtifacts.saveArtifact(workspace,'SHADOW_VALIDATION',{candidateId:candidate.artifactId,status:'pass'},{taskId:candidateWork.taskId,sessionId:'validator-fixture',requirementVersion:1});
+  const proof=await candidateArtifacts.saveArtifact(workspace,'SHADOW_VALIDATION',{candidateId:candidate.artifactId,fingerprint:'fixture-fingerprint',status:'pass'},{taskId:candidateWork.taskId,sessionId:'validator-fixture',requirementVersion:1});
   const proofOnlyStatus=decoded(await call('work_status',{workspace,taskId:candidateWork.taskId}));assert.equal(proofOnlyStatus.candidate.candidateProofReady,true);assert.equal(proofOnlyStatus.candidate.shadowValidationId,proof.artifactId);assert.equal(proofOnlyStatus.candidate.finalCoverageReady,false);assert.equal(proofOnlyStatus.candidate.publishReady,false);assert.equal(proofOnlyStatus.next.tool,'work_publish');assert.equal(proofOnlyStatus.next.reason,'apply_existing_shadow_locally');
   const finalPack=await saveValidationPack(workspace,{taskId:candidateWork.taskId,sessionId:'validator-fixture',model:'fixture',profile:'validator',content:'FINAL coverage complete',recommendedAction:'stop',finalCoverage:{requirementVersion:1,criteria:[{index:1,criterion:'syntax',status:'pass',evidence:proof.artifactId}]}});
   const certifiedStatus=decoded(await call('work_status',{workspace,taskId:candidateWork.taskId}));assert.equal(certifiedStatus.candidate.finalValidationPackId,finalPack.id);assert.equal(certifiedStatus.candidate.finalCoverageReady,true);assert.equal(certifiedStatus.candidate.publishReady,true);assert.equal(certifiedStatus.next.tool,'work_publish');assert.equal(certifiedStatus.next.reason,'apply_existing_shadow_locally');
@@ -317,7 +317,7 @@ test('actual MCP facade lists eleven tools and preserves task, turn and Git gate
   // that exact case, after the separate exact candidate proof passes.
   const legacy=decoded(await call('work_begin',{client:'codex',repo,objectiveKey:'legacy-zero-criteria',title:'Legacy zero criteria fixture',goal:'Implement existing durable goal'}));
   const legacyCandidate=await candidateArtifacts.saveArtifact(workspace,'SHADOW_PATCH',{sessionId:'legacy-impl-fixture',changedFiles:['src/legacy.ts'],fingerprint:'legacy-fingerprint'},{taskId:legacy.taskId,sessionId:'legacy-impl-fixture',requirementVersion:1});
-  const legacyProof=await candidateArtifacts.saveArtifact(workspace,'SHADOW_VALIDATION',{candidateId:legacyCandidate.artifactId,status:'pass'},{taskId:legacy.taskId,sessionId:'legacy-validator',requirementVersion:1});
+  const legacyProof=await candidateArtifacts.saveArtifact(workspace,'SHADOW_VALIDATION',{candidateId:legacyCandidate.artifactId,fingerprint:'legacy-fingerprint',status:'pass'},{taskId:legacy.taskId,sessionId:'legacy-validator',requirementVersion:1});
   await saveValidationPack(workspace,{taskId:legacy.taskId,sessionId:'legacy-validator',model:'fixture',profile:'validator',content:'FINAL_COVERAGE_JSON: {"requirementVersion":1,"criteria":[],"requirements":[]}\\nVALIDATION_DECISION: stop',recommendedAction:'stop',finalCoverage:{requirementVersion:1,criteria:[],requirements:[]}});
   const legacyStatus=decoded(await call('work_status',{workspace,taskId:legacy.taskId}));
   assert.equal(legacyStatus.candidate.candidateProofReady,true);
@@ -326,6 +326,20 @@ test('actual MCP facade lists eleven tools and preserves task, turn and Git gate
   assert.equal(legacyStatus.candidate.finalCoverageReason,'zero_authoritative_criteria_covered');
   assert.equal(legacyStatus.candidate.publishReady,true);
   assert.equal(legacyStatus.next.reason,'apply_existing_shadow_locally');
+  // A published and validated legacy candidate must return the same terminal
+  // maintenance instruction from status and publish, without revalidation.
+  await candidateArtifacts.saveArtifact(workspace,'SHADOW_PUBLICATION',{candidateId:legacyCandidate.artifactId},{taskId:legacy.taskId,requirementVersion:1});
+  const workersBeforeLegacy=await listWorkers(workspace);
+  await writeFile(state.statePaths(workspace).workers,JSON.stringify({workers:[...workersBeforeLegacy,{sessionId:'unowned-legacy',taskId:legacy.taskId,role:'implementation',status:'running',updatedAt:'2026-01-01T00:00:00Z',ownerInstanceId:'gone'}]}));
+  const legacyBlocked=decoded(await call('work_status',{workspace,taskId:legacy.taskId}));
+  assert.equal(legacyBlocked.candidate.validationReady,true);assert.equal(legacyBlocked.candidate.publishReady,false);
+  const blockedPublication=decoded(await call('work_publish',legacy.workContext));
+  assert.equal(blockedPublication.reason,'worker_reconciliation_required');assert.equal(blockedPublication.finalized,false);
+  assert.equal(blockedPublication.next.stop,true);assert.equal(blockedPublication.next.noAutomaticRetry,true);
+  assert.deepEqual(blockedPublication.next,legacyBlocked.next);
+  assert.equal(blockedPublication.candidate.shadowValidationId,legacyProof.artifactId);
+  await writeFile(state.statePaths(workspace).workers,JSON.stringify({workers:workersBeforeLegacy}));
+
 
 
  } finally {child.kill('SIGTERM');await new Promise(resolve=>child.once('exit',resolve));await rm(temp,{recursive:true,force:true});}

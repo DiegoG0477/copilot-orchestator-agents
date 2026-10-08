@@ -83,3 +83,42 @@ test('structured reconciliation blockages are failures in facade telemetry',()=>
  const files=await readdir(path.join(workspace,'.orchestrator','runs'));
  const call=JSON.parse(await readFile(path.join(workspace,'.orchestrator','runs',files[0]),'utf8'));assert.equal(call.success,false);assert.equal(call.failureClass,'policy');
 }));
+
+test('published legacy candidate retains proof but cannot advertise publishReady with a running worker',()=>fixture(async workspace=>{
+ const {ensureSprint,createTask,saveValidationPack,loadTask,statePaths}=await import('../dist/state.js');
+ const {saveArtifact}=await import('../dist/artifacts.js');const {facadeCandidateState}=await import('../dist/supervisor-facade.js');
+ await ensureSprint({workspace});const task=await createTask({workspace,id:'T',title:'Legacy',goal:'Existing task',repo:workspace});
+ const candidate=await saveArtifact(workspace,'SHADOW_PATCH',{sessionId:'impl',fingerprint:'exact',changedFiles:['a']},{taskId:task.id,requirementVersion:1});
+ await saveArtifact(workspace,'SHADOW_VALIDATION',{candidateId:candidate.artifactId,status:'pass',fingerprint:'wrong'},{taskId:task.id,requirementVersion:1});
+ const validation=await saveValidationPack(workspace,{taskId:task.id,sessionId:'validator',model:'fixture',profile:'validator',content:'FINAL',recommendedAction:'stop',finalCoverage:{requirementVersion:1,criteria:[],requirements:[]}});
+ const current=await loadTask(workspace,task.id);assert.equal((await facadeCandidateState(workspace,current)).candidateProofReady,false);
+ const proof=await saveArtifact(workspace,'SHADOW_VALIDATION',{candidateId:candidate.artifactId,status:'pass',fingerprint:'exact'},{taskId:task.id,requirementVersion:1});
+ await saveArtifact(workspace,'SHADOW_PUBLICATION',{candidateId:candidate.artifactId},{taskId:task.id,requirementVersion:1});
+ const worker={sessionId:'legacy',taskId:task.id,status:'running',updatedAt:'2026-01-01T00:00:00Z'};
+ await writeFile(statePaths(workspace).workers,JSON.stringify({workers:[worker]}));
+ const blocked=await facadeCandidateState(workspace,current);assert.equal(blocked.published,true);assert.equal(blocked.validationReady,true);assert.equal(blocked.publishReady,false);assert.equal(blocked.finalized,false);assert.equal(blocked.finalizationBlockers[0].sessionId,'legacy');
+ await writeFile(statePaths(workspace).workers,JSON.stringify({workers:[{...worker,status:'failed'}]}));
+ const recovered=await facadeCandidateState(workspace,current);assert.equal(recovered.publishReady,true);assert.equal(recovered.shadowValidationId,proof.artifactId);assert.equal(recovered.finalValidationPackId,validation.id);assert.equal(recovered.finalized,false);
+ const {finalizeTask}=await import('../dist/task-finalization.js');
+ await withStateLock(workspace,'execution:T',()=>assert.rejects(finalizeTask({workspace,taskId:task.id}),/IN_PROGRESS/));
+ const {requestDecision,resolveDecision}=await import('../dist/state.js');
+ const decision=await requestDecision({workspace,taskId:task.id,category:'workflow',question:'Fixture pending decision',requiresFreshUserReply:false});
+ const pending=await facadeCandidateState(workspace,current);
+ assert.equal(pending.validationReady,true);assert.equal(pending.publishReady,false);
+ assert(pending.finalizationBlockers.some(b=>b.decisionId===decision.id));
+ await assert.rejects(finalizeTask({workspace,taskId:task.id,validationId:validation.id}),/pending task decisions/);
+ await resolveDecision({workspace,decisionId:decision.id,answer:'Resolved fixture decision'});
+ assert.equal((await facadeCandidateState(workspace,current)).publishReady,true);
+ const finalized=await finalizeTask({workspace,taskId:task.id,validationId:validation.id});
+ assert.equal(finalized.task.status,'completed');assert.equal(finalized.validationId,validation.id);
+ assert.equal((await facadeCandidateState(workspace,await loadTask(workspace,task.id))).finalized,true);
+
+}));
+test('readiness and finalization share the same implementation and Git freshness rules',async()=>{
+ const {finalValidationFreshness}=await import('../dist/final-coverage.js');
+ const validation={id:'V',createdAt:'2026-10-08T01:00:00Z'};
+ assert.equal(finalValidationFreshness(validation,[],[]).ready,true);
+ assert.equal(finalValidationFreshness(validation,[{role:'implementation',runId:'R',finishedAt:'2026-10-08T02:00:00Z'}],[]).reason,'validation_predates_implementation');
+ assert.equal(finalValidationFreshness(validation,[],[{id:'G',kind:'commit',createdAt:'2026-10-08T02:00:00Z'}]).reason,'validation_predates_git');
+ assert.equal(finalValidationFreshness({createdAt:'invalid'},[],[]).ready,false);
+});

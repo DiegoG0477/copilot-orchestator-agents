@@ -2772,7 +2772,7 @@ Codex noninteractive event output follows the [official execution documentation]
 
 ### Legacy worker maintenance and installation safety
 
-A published candidate can still be blocked by a historical `running` worker. `publishReady` describes validation readiness, not proof that every finalization gate has passed. Status now returns one recovery outcome: wait for the live owner, reconcile a provably recoverable record, or stop for offline maintenance. Extra reconciliation parameters are rejected rather than silently ignored.
+A published candidate can still be blocked by a historical `running` worker. `validationReady` reports an exact candidate proof plus current FINAL coverage and mutation freshness. `publishReady` additionally requires no running task workers or current pending decisions. `finalized` reports durable task completion; publication and local materialization alone do not imply completion. Status now returns one recovery outcome: wait for the live owner, reconcile a provably recoverable record, or stop for offline maintenance. Extra reconciliation parameters are rejected rather than silently ignored.
 
 For legacy records without process identity or a terminal run, use the local operator command (no models or MCP connection):
 
