@@ -741,7 +741,17 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const completed=accepted?(await listArtifacts(input.workspace,'WORK_IMPLEMENT_RESULT',task.id)).find(a=>a.payload.operationId===accepted.payload.operationId):null;
     const implementationOperation=liveImplementation
       ? {operationId:liveImplementation.operationId,state:'running',startedAt:liveImplementation.startedAt,transportDetached:true}
-      : completed?{operationId:completed.payload.operationId,state:completed.payload.outcome,finishedAt:completed.payload.finishedAt,result:completed.payload.result??null,error:completed.payload.error??null,transportDetached:true}
+      : completed?{operationId:completed.payload.operationId,state:completed.payload.outcome,finishedAt:completed.payload.finishedAt,
+          resultArtifactId:completed.artifactId,
+          resultSummary:completed.payload.result?{
+            blocked:Boolean(completed.payload.result.blocked),
+            reason:completed.payload.result.reason??null,
+            next:completed.payload.result.next??null,
+            localApplied:Boolean(completed.payload.result.localApplied),
+            candidateId:completed.payload.result.activeCandidateId??completed.payload.result.candidateId??null,
+            finalized:Boolean(completed.payload.result.finalized),
+          }:null,
+          error:completed.payload.error??null,transportDetached:true}
       : accepted?{operationId:accepted.payload.operationId,state:'interrupted',startedAt:accepted.payload.startedAt,transportDetached:true}
       : null;
     const selected=selectFacadeWorkerSession((await listWorkers(input.workspace)).filter(w=>w.taskId===task.id));
