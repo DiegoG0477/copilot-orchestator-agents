@@ -1,3 +1,4 @@
+import { flexGitEdit, gitReadDetail } from './git-flex.js';
 import { assertAppModeAllows } from './app-mode.js';
 import { finalizeTask } from './task-finalization.js';
 import { withStateLock } from './state-lock.js';
@@ -19,7 +20,7 @@ import { classifyExecution, EVIDENCE_DISCIPLINE, assertBlocker, assertOwnership,
 import { assertCoverageDeferrals, assertDeferralAuthority } from "./requirements.js";
 import { captureToolExceptions, redact } from "./toolhealth.js";
 import { registerUtilityTools } from "./utility.js";
-import { bundleOperationSchema, compileAuthorizationBundle, confirmAuthorizationBundle, consumeBundleOperation, recordBundleReceipt } from "./authorization.js";
+import { bundleOperationSchema, compileAuthorizationBundle, confirmAuthorizationBundle, consumeBundleOperation, recordBundleReceipt, executeBundleOperation } from "./authorization.js";
 import { beginRunProgress, finishRunProgress } from "./progress.js";
 import { latestCurrentPackForTask, packIsCurrent, decisionIsCurrent, consumeFreshAuthorizationDecision } from "./state.js";
 import { createHash, randomUUID } from "node:crypto";
@@ -1257,7 +1258,7 @@ Scout follow-ups are incremental by default: latest EVID/VALID/PLAN packs are pr
 Routing codes describe the actual tier: route_cheap=cheap, route_validator=Validator, route_default=default/Sonnet, route_deep=deep. A fresh scope/architecture/workflow answer that resolved a Scout user_decision may be passed directly; do not create a fake route_default token for cheap.
 In multi-repo objectives, keep one primary edit repo and attach specs/sibling repos as supportingReadRoots/readRoots. Those roots are exposed only through read-only context_read and never imply edit permission.
 When the user authorizes a repeated bounded validation phase, prefer set_validation_authorization with exact capabilities and a task-level credit ceiling rather than repeated micro-decisions.
-When the user explicitly requests Git commit/tag/push operations, use the deterministic Git tools instead of free-form supervisor shell or an AI worker: git_prepare_commit -> Validator/staged checks -> git_commit_scoped -> git_tag_annotated -> git_push_scoped -> git_release_receipt. Never use git add . or force push. The Git tools require durable task authorization and record an audit ledger without AI calls.
+When the user explicitly requests Git commit/tag/push operations, use the deterministic Git tools instead of free-form supervisor shell or an AI worker: authorization_bundle -> git_commit_changes -> git_tag_annotated -> git_push_scoped -> git_release_receipt. Use isolated-strategy commit bounds; the legacy git_prepare_commit/git_commit_scoped pair remains supported. git_edit_history supports separately authorized local amend/reset_soft. Never use git add . or force push. The Git tools require durable task authorization and record an audit ledger without AI calls.
 Before finalize_task on non-documentation work, run spawn_validator(finalValidation=true). A narrow STOP pack is insufficient: every current durable acceptance criterion must be PASS or explicitly DEFERRED with evidence/reason, and the final pack must be newer than implementation/Git mutations.
 V6 capabilities route deterministically before any body loads. Default capabilityMode=auto; use capability_route/capability_explain for metadata-only diagnostics, set_capabilities for task preferences, plugins as the legacy overlay alias. ui-core handles UI invariants, exactly one design driver may be active, and web guidelines belong to Validator. code_search routes scoped text/AST/graph without shell or creating an index. Bugs require DEBUG_PACK and reproduction/recent Git evidence before non-deterministic edits; three failed fixes require a fresh architecture diagnosis, available through run_sparse_supervision(role=critic). Test/build/fix claims require current PROCESS_RESULT evidence. Image workflows use visual_spec/visual_compare; unavailable evidence remains DEFERRED_VISUAL. Skill Workbench candidates are disabled except explicit isolated trials; promotion requires native comparison and a fresh exact human DEC. No worker fetches upstream instruction updates.
 Use engineering plugins only when relevant. repo-style should normally be enabled for implementation after scan_code_profile has created a durable CODE_PROFILE; do not rescan style every task.
@@ -1292,7 +1293,7 @@ When the user changes to a materially different technical objective (for example
   const nativeRegister = server.registerTool.bind(server) as any;
   const surface = runtime.surface ?? process.env.ORCHESTRATOR_API_SURFACE ?? "admin";
   const controlHandlers = new Map<string,{schema:any;handler:any}>();
-  const taskExclusive = new Set(['spawn_worker','spawn_scout','spawn_validator','spawn_writer','spawn_premium_probe','run_sparse_supervision','continue_worker','rollover_worker','state_reconcile','shadow_materialize','shadow_publish','shadow_rebase']);
+  const taskExclusive = new Set(['spawn_worker','spawn_scout','spawn_validator','spawn_writer','spawn_premium_probe','run_sparse_supervision','continue_worker','rollover_worker','state_reconcile','shadow_materialize','shadow_publish','shadow_rebase','git_commit_changes','git_edit_history','git_prepare_commit','git_commit_scoped','git_tag_annotated','git_push_scoped','git_create_pull_request','git_history_operation','git_create_branch','revise_task_requirements','approve_scope_change','update_task']);
   const register = (name:string,config:any,handler:any) => {
     const rawHandler=handler;
     handler=async(input:any,extra:any)=>{
@@ -2147,6 +2148,17 @@ When the user changes to a materially different technical objective (for example
     },
     async (input) => textResult(await resolveDecision(input)),
   );
+
+  const editFields={workspace:workspaceField,taskId:z.string(),repo:z.string(),bundleId:z.string(),operationKey:z.string(),expectedHead:z.string(),message:z.string().optional(),target:z.string().optional(),paths:z.array(z.string()).default([]),patches:z.array(z.object({path:z.string(),patch:z.string()})).default([]),source:z.enum(['worktree','index']).default('worktree')};
+  const editHandler=(operation:'commit'|'history')=>async(input:any)=>{
+    const task=await loadTask(input.workspace,input.taskId);if(!task)throw Error('Unknown task');
+    const repo=resolveRepoPath(input.repo);
+    const bounds=operation==='commit'?{repo,expectedHead:input.expectedHead,message:input.message??'',paths:input.paths,patches:input.patches,source:input.source,strategy:'isolated'}:{repo,operation:input.operation,expectedHead:input.expectedHead,message:input.message,target:input.target,paths:input.paths,patches:input.patches,source:input.source};
+    return textResult(await executeBundleOperation(resolveWorkspace(input.workspace),task,input.bundleId,input.operationKey,operation,bounds,(resolved,transactionKey,check)=>flexGitEdit({workspace:resolveWorkspace(input.workspace),taskId:task.id,repo,operation:operation==='commit'?'commit':input.operation,expectedHead:String(resolved.expectedHead),message:input.message,target:input.target,paths:input.paths,patches:input.patches,source:input.source,transactionKey},check)));
+  };
+  server.registerTool('git_commit_changes',{description:'Commit selected paths or exact hunks using an isolated index, preserving unrelated staged/unstaged changes. One exact bundle operation, one receipt; repeated calls recover/read that transaction. No blanket git reset or git add dot.',inputSchema:z.object(editFields)},editHandler('commit'));
+  server.registerTool('git_edit_history',{description:'Exact local amend (message and/or selected content) or reset_soft keeping index/worktree bytes. Requires separate history authority, expected HEAD, backup ref and CAS. Known published HEADs are rejected; no force push.',inputSchema:z.object({...editFields,operation:z.enum(['amend','reset_soft'])})},editHandler('history'));
+  for(const action of ['diff','log'] as const)server.registerTool('git_'+action,{description:'Read paginated Git '+action+' without modifying the repository.',inputSchema:z.object({workspace:workspaceField,taskId:z.string(),repo:z.string(),cached:z.boolean().default(false),paths:z.array(z.string()).default([]),offset:z.number().int().min(0).default(0),limit:z.number().int().min(1).max(12000).default(6000)})},async(input)=>textResult(gitReadDetail(resolveRepoPath(input.repo),action,input)));
 
   server.registerTool(
     "git_prepare_commit",

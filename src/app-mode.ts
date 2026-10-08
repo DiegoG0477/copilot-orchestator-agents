@@ -20,7 +20,7 @@ export async function setAppMode(workspace:string,taskId:string,mode:AppMode,ins
     const r=await saveCheckpoint(workspace,payload,{taskId});return {...payload,activationId:r.artifactId};
   },0);
 }
-const planReads=new Set(['work_begin','work_plan','work_status','work_wait','work_usage','begin_supervisor_turn','project_context','ensure_sprint','start_objective','sprint_context','task_capsule','artifact_read','git_status','git_release_receipt','git_operation_read','authorization_bundle_read','worker_status','worker_registry','session_trace','task_trace','task_usage','global_usage','shadow_status','read_app_plan']);
+const planReads=new Set(['work_begin','work_plan','work_status','work_wait','work_usage','begin_supervisor_turn','project_context','ensure_sprint','start_objective','sprint_context','task_capsule','artifact_read','git_status','git_diff','git_log','git_release_receipt','git_operation_read','authorization_bundle_read','worker_status','worker_registry','session_trace','task_trace','task_usage','global_usage','shadow_status','read_app_plan']);
 export async function assertAppModeAllows(workspace:string|undefined,taskId:string|undefined,tool:string,action?:string){
   if(!taskId)return;
   const mode=await currentAppMode(workspace,taskId);

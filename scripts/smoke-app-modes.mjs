@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,writeFile,readFile,rm,readdir} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import {execFileSync} from 'node:child_process';
+import {execFileSync,spawn} from 'node:child_process';
+import {once} from 'node:events';
 import {ensureSprint,createTask,loadTask,updateTask} from '../dist/state.js';
 import {setAppMode,currentAppMode,assertAppModeAllows} from '../dist/app-mode.js';
 import {importAppPlanSources,readAppPlanSource,saveAppPlan} from '../dist/app-plan.js';
@@ -76,4 +77,19 @@ test('real MCP facade routes planning separately and enforces mode across resume
   assert.equal(enabled.appMode.mode,'dangerously-skip-permissions');
   const result=await client.call('work_exec',{...enabled.workContext,action:'run',parameters:{commands:[{program:'bash',args:['-c','printf fixture']}],maxDurationMs:1000}});assert.equal(result.complete,true);assert.equal(result.sandbox,false);
  }finally{await client.close();}
+}));
+
+test('danger parent death kills the broker, ordinary child and grandchild without waiting for timeout',()=>fixture(async({repo,workspace})=>{
+ await setAppMode(workspace,'T','dangerously-skip-permissions','Activate orch-danger','request1','fixture');
+ const module=new URL('../dist/danger-exec.js',import.meta.url).href;
+ const plan={commands:[{program:'bash',args:['-c','printf "%s %s\\n" "$$" "$PPID" > pids; sleep 60 & echo $! >> pids; wait']}],maxDurationMs:60000};
+ const parent=spawn(process.execPath,['--input-type=module','-e',`import {executeDangerousHostPlan} from ${JSON.stringify(module)};await executeDangerousHostPlan(${JSON.stringify(workspace)},'T',${JSON.stringify(plan)});`],{stdio:'ignore'});
+ let pids=[];const exited=once(parent,'exit');
+ try{
+  for(let i=0;i<150;i++){try{pids=(await readFile(path.join(repo,'pids'),'utf8')).trim().split(/\s+/).map(Number);}catch(e){if(e.code!=='ENOENT')throw e;}if(pids.length===3)break;await new Promise(r=>setTimeout(r,20));}
+  assert.equal(pids.length,3);parent.kill('SIGKILL');await exited;
+  const live=async(pid)=>{try{return !/\) Z /.test(await readFile(`/proc/${pid}/stat`,'utf8'));}catch(e){if(e.code==='ENOENT')return false;throw e;}};
+  let running=pids;for(let i=0;i<100&&running.length;i++){running=(await Promise.all(pids.map(async p=>await live(p)?p:null))).filter(Boolean);if(running.length)await new Promise(r=>setTimeout(r,20));}
+  assert.deepEqual(running,[],'No ordinary descendant remains running after parent death');
+ }finally{if(parent.exitCode===null&&!parent.signalCode){parent.kill('SIGKILL');await exited;}if(pids[1])try{process.kill(-pids[1],'SIGKILL');}catch{}}
 }));

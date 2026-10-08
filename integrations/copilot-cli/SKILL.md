@@ -43,3 +43,11 @@ Official setup references:
 - https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/create-custom-agents-for-cli
 - https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-programmatic-reference
 - https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/authenticate-copilot-cli
+
+### Git granular sin tocar staging ajeno
+
+Prefiere `work_git(action:"commit_changes")` para commits nuevos: bundle de tipo `commit` con `bounds:{repo,expectedHead,message,paths,patches,strategy:"isolated",source:"worktree"}`. Ejecuta con los mismos bounds más `bundleId` y `operationKey`. `source:"index"` selecciona el contenido staged; `patches:[{path,patch}]` selecciona hunks exactos contra HEAD. Usa rutas de archivos concretos (para renombrar, antigua y nueva), nunca `.` ni directorios. El índice aislado conserva staging ajeno; si dos selecciones se solapan de forma incompatible, devuelve conflicto sin reemplazar el índice real. `diff` (opcional `cached:true`) y `log` permiten revisar sin workers.
+
+Para varios commits, usa operaciones separadas y `expectedHead:"$commit:<key-anterior>"`; push puede usar el mismo vínculo en expectedCommit. Cada `commit_changes` produce un recibo y puede recuperarse/releerse con el mismo bundle/key tras una interrupción. No recrees el bundle mientras exista una transacción pendiente.
+
+`work_git(action:"history")` admite `operation:"amend"` (mensaje y/o paths/hunks) y `operation:"reset_soft"` (target SHA completo de un ancestro, sin message/paths/patches). Usa bundle `kind:"history"` con esos mismos bounds y source; requiere alcance `history` explícitamente pedido por el usuario, separado de commit/push. Reset soft conserva índice y working tree; después `commit_changes(source:"index")` puede combinar los cambios. Se guarda un backup ref, se comprueba HEAD mediante CAS y se rechaza reescribir HEAD contenido en refs remotas conocidas. No hay force-push.

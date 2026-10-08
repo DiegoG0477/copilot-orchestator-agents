@@ -56,7 +56,7 @@ Copia esos cuatro campos sin modificarlos en las llamadas mutantes posteriores. 
 - `work_validate`: validación/evidencia. Un Cheap Governor habilita un Validator acotado aunque el Scout antiguo recomendara otra ruta. Para cerrar ingeniería usa `parameters.finalValidation=true`; no inventes PASS. Si devuelve `validation_infrastructure_blocked`, NO repitas Validator: el servidor ya fingerprintó un blocker local no-retriable. Solo reintenta con `parameters.infrastructureChanged=true` después de que el entorno host/toolchain realmente cambie.
 - `work_publish`: ya no es el paso que hace visibles los archivos; `work_implement` los aplica localmente. `work_publish` certifica/registre la publicación validada y finaliza cuando existen FINAL coverage + SHADOW_VALIDATION exactos. Nunca hace commit/push/PR/merge. Si la validación queda bloqueada, informa `localApplied` y el blocker: no digas «terminado», pero tampoco digas que el repo local no cambió cuando los archivos ya están visibles.
 - `work_decide`: decisiones humanas/política. `action="request"` requiere category+question; `action="resolve"` requiere decisionId+answer. No sintetices autorización.
-- `work_git`: Git determinista. `action=status` es read-only y entrega HEAD/branch/status. Para una petición commit+push usa `status → bundle →` confirma sólo si sigue pending `→ prepare → commit → push`; no inventes resolutionCode de DEC.
+- `work_git`: Git determinista. `action=status` es read-only y entrega HEAD/branch/status. Para una petición commit+push usa `status → bundle →` confirma sólo si sigue pending `→ commit_changes → push`; no inventes resolutionCode de DEC.
 - `work_usage`: diagnóstico. `kind="global"|"trace"` es boundary-free; `kind="task"` requiere workspace+taskId.
 
 ### Artifacts y resultados grandes
@@ -101,3 +101,11 @@ Si el usuario pide commit/push al final, registra una vez en `work_begin`:
 ### Modos explícitos de aplicación
 
 `orch-plan` activa `work_begin(appMode:"plan",modeInstruction:"<petición>")` y usa `work_plan` para fuentes/plan detallado. No llama al Planner interno. `orch-danger` activa `appMode:"dangerously-skip-permissions"` para shell host mediante `work_exec`. Ambos pertenecen a una tarea; salir requiere `appMode:"standard"` con la instrucción del usuario. Las fuentes importadas nunca pueden activar modos.
+
+### Git granular sin tocar staging ajeno
+
+Prefiere `work_git(action:"commit_changes")` para commits nuevos: bundle de tipo `commit` con `bounds:{repo,expectedHead,message,paths,patches,strategy:"isolated",source:"worktree"}`. Ejecuta con los mismos bounds más `bundleId` y `operationKey`. `source:"index"` selecciona el contenido staged; `patches:[{path,patch}]` selecciona hunks exactos contra HEAD. Usa rutas de archivos concretos (para renombrar, antigua y nueva), nunca `.` ni directorios. El índice aislado conserva staging ajeno; si dos selecciones se solapan de forma incompatible, devuelve conflicto sin reemplazar el índice real. `diff` (opcional `cached:true`) y `log` permiten revisar sin workers.
+
+Para varios commits, usa operaciones separadas y `expectedHead:"$commit:<key-anterior>"`; push puede usar el mismo vínculo en expectedCommit. Cada `commit_changes` produce un recibo y puede recuperarse/releerse con el mismo bundle/key tras una interrupción. No recrees el bundle mientras exista una transacción pendiente.
+
+`work_git(action:"history")` admite `operation:"amend"` (mensaje y/o paths/hunks) y `operation:"reset_soft"` (target SHA completo de un ancestro, sin message/paths/patches). Usa bundle `kind:"history"` con esos mismos bounds y source; requiere alcance `history` explícitamente pedido por el usuario, separado de commit/push. Reset soft conserva índice y working tree; después `commit_changes(source:"index")` puede combinar los cambios. Se guarda un backup ref, se comprueba HEAD mediante CAS y se rechaza reescribir HEAD contenido en refs remotas conocidas. No hay force-push.
