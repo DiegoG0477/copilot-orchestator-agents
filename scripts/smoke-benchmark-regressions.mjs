@@ -42,7 +42,7 @@ test('nested Scout inspects a diagnostic snapshot and finishes without host writ
  const {spawn,execFileSync}=await import('node:child_process');const {mkdir}=await import('node:fs/promises');const {once}=await import('node:events');const {listWorkers}=await import('../dist/state.js');
  const dir=await mkdtemp(path.join(os.tmpdir(),'orch-nested-prep-')),repo=path.join(dir,'repo'),nested=path.join(repo,'service'),models=path.join(dir,'models.json');await mkdir(nested,{recursive:true});
  const git=(cwd,...args)=>execFileSync('git',['-C',cwd,...args],{encoding:'utf8',stdio:['ignore','pipe','pipe']});
- for(const cwd of [repo,nested]){git(cwd,'init','-q');git(cwd,'config','user.name','Fixture');git(cwd,'config','user.email','fixture@localhost');await writeFile(path.join(cwd,'file.txt'),'fixture');git(cwd,'add','file.txt');git(cwd,'commit','-qm','baseline');}git(repo,'add','service');git(repo,'commit','-qm','nested');
+ for(const cwd of [repo,nested]){git(cwd,'init','-q');git(cwd,'config','user.name','Fixture');git(cwd,'config','user.email','fixture@localhost');await writeFile(path.join(cwd,'file.txt'),'fixture');if(cwd===nested){await writeFile(path.join(cwd,'reference.png'),Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64'));git(cwd,'add','reference.png');}git(cwd,'add','file.txt');git(cwd,'commit','-qm','baseline');}git(repo,'add','service');git(repo,'commit','-qm','nested');
  await writeFile(models,JSON.stringify({profiles:{scout:{model:'fixture',maxAiCredits:30}}}));
  const child=spawn(process.execPath,['scripts/smoke-v502-execution.mjs','--serve'],{cwd:process.cwd(),env:{...process.env,ORCHESTRATOR_MODELS_CONFIG:models,ORCHESTRATOR_API_SURFACE:'supervisor',ORCHESTRATOR_SESSION_CWD:repo,ORCHESTRATOR_LAUNCH_CWD:repo,ORCHESTRATOR_CONTEXT_ROOT:repo,ORCHESTRATOR_SPRINTS_ROOT:path.join(dir,'sprints'),ORCHESTRATOR_WORKSPACE:path.join(dir,'workspace')},stdio:['pipe','pipe','pipe']});
  let buffer='',id=0;const pending=new Map();child.stderr.resume();child.stdout.on('data',chunk=>{buffer+=chunk;let at;while((at=buffer.indexOf('\n'))>=0){const line=buffer.slice(0,at);buffer=buffer.slice(at+1);try{const message=JSON.parse(line);pending.get(message.id)?.(message);}catch{}}});
@@ -97,4 +97,14 @@ test('source ranges reach large-file symbols with complete hash and bounded resu
 test('a missing search path does not erase valid scoped results or masquerade as a complete search',async()=>{
  const {codeSearch}=await import('../dist/code-search.js');const root=await mkdtemp(path.join(os.tmpdir(),'orch-search-missing-'));
  try{await writeFile(path.join(root,'source.py'),'def relevant():\n    return True\n');const r=await codeSearch(root,root,{query:'relevant',mode:'text',root:'repo',paths:['missing','source.py'],maxResults:10,contextLines:1});assert.equal(r.totalMatches,1);assert.deepEqual(r.missingPaths,['missing']);assert.equal(r.scopeBounded,true);assert.match(r.guidance,/only existing/);await assert.rejects(codeSearch(root,root,{query:'relevant',mode:'text',root:'repo',paths:['../escape','source.py'],maxResults:10,contextLines:1}),/SEARCH_SCOPE_DENIED/);}finally{await rm(root,{recursive:true,force:true});}
+});
+
+test('literal source fragments search without regex guessing; invalid regex returns bounded repair guidance',async()=>{
+ const {codeSearch,codeSearchSchema}=await import('../dist/code-search.js');const root=await mkdtemp(path.join(os.tmpdir(),'orch-search-literal-'));
+ try{await writeFile(path.join(root,'source.py'),'require_finding_access(db, user, finding_uuid)\nother_call(db)\n');
+  const input=codeSearchSchema.parse({query:'require_finding_access(db, user',mode:'text',paths:['source.py'],fixedStrings:true});
+  const r=await codeSearch(root,root,input);assert.equal(r.totalMatches,1);assert.equal(r.queryInterpretation,'literal');
+  await assert.rejects(codeSearch(root,root,{...input,fixedStrings:false}),error=>error.message.includes('fixedStrings=true')&&error.message.length<1000&&!error.message.includes('Command failed:'));
+  assert.equal((await codeSearch(root,root,{...input,fixedStrings:false,query:'require_finding_access\\('})).totalMatches,1);
+ }finally{await rm(root,{recursive:true,force:true});}
 });

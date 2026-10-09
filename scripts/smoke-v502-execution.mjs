@@ -53,6 +53,7 @@ if (process.argv.includes('--serve')) {
         assert.ok(!options.availableTools.includes('source_edit'));
         assert.equal((await options.hooks.onPreToolUse({toolName:'bash',toolArgs:{command:'touch x'}})).permissionDecision,'deny');
         const read=await use('repo_read',{operation:'read',path:'service/file.txt',maxLines:30});assert.ok(read.evidenceArtifactId);
+        const picture=await use('repo_read',{operation:'image',path:'service/reference.png'});assert.ok(picture.evidenceArtifactId);assert.equal(picture.binaryResultsForLlm[0].mimeType,'image/png');
         return {data:{content:'EVIDENCE_PACK\nNested source inspected.\nCLAIMS_JSON: '+JSON.stringify([{statement:'Nested file inspected',confidence:'OBSERVED',evidence:[read.evidenceArtifactId]}])+'\nSCOUT_OPEN_DECISIONS_JSON: {"decisions":[],"externalEvidence":[]}\nROUTING_DECISION: stop'}};
       }
       if(prompt.includes('HANDOFF_FIXTURE'))return {data:{content:'Ejecuta esto en tu terminal y dime listo'}};

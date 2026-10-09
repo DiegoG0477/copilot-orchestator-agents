@@ -440,7 +440,7 @@ async function workerSessionTools(
     if(tool.name === "artifact_read")args[0]={...args[0],limit:Math.min(args[0]?.limit??2000,3000)};
     const beforeEditHash=taskId&&tool.name==="source_edit"?await observedFingerprint():null;
     const beforeProcessHash=taskId&&["worker_exec","validator_exec"].includes(tool.name)?await observedFingerprint():null;
-    const beforeReadHash=taskId&&tool.name==="repo_read"&&args[0].operation==="read"?await observedFingerprint():null;
+    const beforeReadHash=taskId&&tool.name==="repo_read"&&["read","cat","image"].includes(args[0].operation)?await observedFingerprint():null;
     const result = await tool.handler(...args);
     if(beforeReadHash&&taskId){const afterReadHash=await observedFingerprint();const receipt=await saveArtifact(workspace,"SOURCE_INSPECTION",{path:args[0].path,result:result?.binaryResultsForLlm?{textResultForLlm:result.textResultForLlm,imageCount:result.binaryResultsForLlm.length}:result,sourceHash:beforeReadHash===afterReadHash?afterReadHash:null},{taskId,sessionId,requirementVersion});if(result&&typeof result==='object')result.evidenceArtifactId=receipt.artifactId;}
     if (taskId && ["worker_exec", "validator_exec"].includes(tool.name)) {

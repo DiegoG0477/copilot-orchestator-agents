@@ -35,6 +35,8 @@ test('quota abort recognizes real client failures without matching prompt/docume
 test('diagnostic benchmarks grade the final answer, never keyword echoes in prompts or late artifacts',()=>{
  const events=[{type:'user.message',data:{content:'OTP metadata rollback scope_helpers'}},{type:'assistant.message',data:{content:'No pude completar el diagnóstico; no tengo evidencia sobre OTP metadata.'}}].map(JSON.stringify).join('\n');
  assert(!rootcauseFinalCheck(benchmarkFinalResponse(events)));
+ assert(!rootcauseFinalCheck('Diagnóstico **incompleto y bloqueado**. scope_helpers.require_finding_access, OTP metadata y rollback siguen pendientes.'));
+ assert(!rootcauseFinalCheck('OTP metadata rollback require_finding_access: su cuerpo no quedó legible.'));
  assert(rootcauseFinalCheck('scope_helpers.require_finding_access rejects missing metadata. OTP reset is unjustified; rollback uses the preimage.'));
  assert(providerQuotaFailure({item:{type:'mcp_tool_call',result:{content:[{text:JSON.stringify({result:{reason:'model_quota_exhausted'}})}]}}}));
 });

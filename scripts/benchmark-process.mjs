@@ -31,5 +31,5 @@ export function benchmarkFinalResponse(stdout){
  return events.flatMap(e=>e.type==='item.completed'&&e.item?.type==='agent_message'?[e.item.text]:e.type==='assistant.message'&&e.data?.content?[e.data.content]:e.event==='result'?[e.result?.response??'']:[]).at(-1)??'';
 }
 export function rootcauseFinalCheck(final){
- return /OTP/i.test(final)&&/metadata|atribuci/i.test(final)&&/rollback|reversi[oó]n/i.test(final)&&/require_finding_access|scope_helpers/i.test(final)&&!/no pude completar el diagn[oó]stico|no tengo (?:hallazgos|evidencia)|scout sigue sin terminar/i.test(final);
+ return /OTP/i.test(final)&&/metadata|atribuci/i.test(final)&&/rollback|reversi[oó]n/i.test(final)&&/require_finding_access|scope_helpers/i.test(final)&&!/no pude completar el diagn[oó]stico|no tengo (?:hallazgos|evidencia)|scout sigue sin terminar|diagn[oó]stico\s*(?:\*\*|:)??\s*(?:incompleto|bloqueado)|su cuerpo no qued[oó] legible|SCOUT_DELTA_BUDGET_GUARD/i.test(final);
 }
