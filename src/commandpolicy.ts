@@ -6,6 +6,9 @@ const hosts = /^(?:ba|da|a|k|z|fi|tc|c)?sh$|^(?:busybox|env|xargs|find|parallel|
 const toolchains = /^(mvn|gradle|make|npm|npm-cli\.js|pnpm|pnpm\.cjs|yarn|yarn\.js|go|cargo|dotnet|cmake|javac|gofmt)$/;
 export function commandFamily(program: string, args: string[]) {
   const name = path.basename(program).toLowerCase();
+  // Direct test runners hosted by an interpreter still produce test evidence.
+  if (/^node(?:js)?(?:-\d+(?:\.\d+)*)?$/.test(name) && (args[0]==='--test'||args.length===1&&/(?:^|\/)[^/]+\.(?:test|spec)\.[cm]?js$/.test(args[0]))) return "test";
+  if (/^python[\d.]*$/.test(name)&&args[0]==='-m'&&['pytest','unittest'].includes(args[1])) return "test";
   if (hosts.test(name)||name==='sed') return "host";
   if (name === "git") return "git";
   if (/^(kubectl|helm|terraform|ansible|aws|gcloud|ssh|scp|curl|wget|docker|podman)$/.test(name)) return "deploy";

@@ -440,7 +440,7 @@ async function workerSessionTools(
     const beforeProcessHash=taskId&&["worker_exec","validator_exec"].includes(tool.name)?await observedFingerprint():null;
     const beforeReadHash=taskId&&tool.name==="repo_read"&&args[0].operation==="read"?await observedFingerprint():null;
     const result = await tool.handler(...args);
-    if(beforeReadHash&&taskId){const afterReadHash=await observedFingerprint();const receipt=await saveArtifact(workspace,"SOURCE_INSPECTION",{path:args[0].path,result,sourceHash:beforeReadHash===afterReadHash?afterReadHash:null},{taskId,sessionId,requirementVersion});if(result&&typeof result==='object')result.evidenceArtifactId=receipt.artifactId;}
+    if(beforeReadHash&&taskId){const afterReadHash=await observedFingerprint();const receipt=await saveArtifact(workspace,"SOURCE_INSPECTION",{path:args[0].path,result:result?.binaryResultsForLlm?{textResultForLlm:result.textResultForLlm,imageCount:result.binaryResultsForLlm.length}:result,sourceHash:beforeReadHash===afterReadHash?afterReadHash:null},{taskId,sessionId,requirementVersion});if(result&&typeof result==='object')result.evidenceArtifactId=receipt.artifactId;}
     if (taskId && ["worker_exec", "validator_exec"].includes(tool.name)) {
       const task = await loadTask(workspace, taskId);
       const afterProcessHash=await observedFingerprint();
@@ -458,6 +458,7 @@ async function workerSessionTools(
     }
     if(tool.name === "source_edit")manager.progress++;
     if (taskId && tool.name === "source_edit" && beforeEditHash!==await observedFingerprint()) {const task=await loadTask(workspace,taskId);const debug=task&&await currentDebug(workspace,task);if(debug&&debug.payload.phase!=="ARCHITECTURE_REVIEW")await recordDebugPack(workspace,{...debug.payload,phase:"FIX",fixSourceHash:await observedFingerprint()});}
+    if(result?.binaryResultsForLlm){await manager.observation(workspace,{taskId,sessionId,requirementVersion},tool.name,{textResultForLlm:result.textResultForLlm,imageCount:result.binaryResultsForLlm.length});return result;}
     return ["debug_record","source_edit"].includes(tool.name) ? result : manager.observation(workspace,{taskId,sessionId,requirementVersion},tool.name,result);
   } }, {workspace, taskId, sessionId, requirementVersion,recoverable:true,repo,originalRepo:realRepo});
   const readTools = [makeRepoReadTool(repo), makeArtifactReadTool(workspace, taskId), makeCodeSearchTool(repo,workspace,source,readRoots), ...(taskId ? [makeDebugTool(workspace,taskId),makeCapabilityResourceTool(workspace,taskId,role)] : []), ...(readRoots.length ? [makeContextReadTool(readRoots)] : [])];
@@ -2436,6 +2437,10 @@ When the user changes to a materially different technical objective (for example
       const runId = `run-${randomUUID()}`;
       const createdAt = new Date().toISOString();
 
+      // No durable running worker exists until snapshot/tool preparation succeeds.
+      const capability = await workerSessionTools("scout", resolvedRepo, [], [], true, attachedReadRoots, workspace, durableTask.id, sessionId, durableTask.requirementVersion || 1);
+      const copilot = await getClient();
+
       await upsertWorker(workspace, {
         sessionId,
         taskId: durableTask.id,
@@ -2456,8 +2461,6 @@ When the user changes to a materially different technical objective (for example
       });
       await updateTask({ workspace, id: durableTask.id, workerSessionId: sessionId, status: "active" });
 
-      const copilot = await getClient();
-      const capability = await workerSessionTools("scout", resolvedRepo, [], [], true, attachedReadRoots, workspace, durableTask.id, sessionId, durableTask.requirementVersion || 1);
       const session = await copilot.createSession({
         sessionId,
         model: resolvedScout.model,

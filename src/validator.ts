@@ -305,6 +305,7 @@ Negative-claim contract:
 Efficiency:
 - Treat the supplied EVIDENCE_PACK as prior discovery.
 - Do not repeat broad code navigation.
+- For PNG/JPEG/WebP references use repo_read(operation="image",path=...). This returns actual visual input. Do not substitute ASCII art, file metadata or sampled pixels for image inspection.
 - Batch related deterministic checks where the tool permits.
 - Run only focused tests named by the task/acceptance criteria.
 - Stop once the requested evidence is established.

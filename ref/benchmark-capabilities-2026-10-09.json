@@ -1,0 +1,748 @@
+{
+  "capturedAt": "2026-10-09T19:25:20.096Z",
+  "records": [
+    {
+      "id": "code-search",
+      "kind": "builtin",
+      "pinnedExternal": false,
+      "bodyCharacters": 0,
+      "routeAndIntegrity": "passed",
+      "durationMs": 17.076792999999952,
+      "attempts": [
+        {
+          "role": "implementation",
+          "selected": true,
+          "phase": "implementation"
+        },
+        {
+          "role": "validator",
+          "selected": true,
+          "phase": "validation"
+        },
+        {
+          "role": "scout",
+          "selected": true,
+          "phase": "discovery"
+        },
+        {
+          "role": "planner",
+          "selected": true,
+          "phase": "planning"
+        },
+        {
+          "role": "reviewer",
+          "selected": true,
+          "phase": "validation"
+        },
+        {
+          "role": "writer",
+          "selected": true,
+          "phase": "documentation"
+        }
+      ],
+      "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
+      "liveUse": "must be demonstrated from individual benchmark artifacts"
+    },
+    {
+      "id": "context-budget",
+      "kind": "builtin",
+      "pinnedExternal": false,
+      "bodyCharacters": 0,
+      "routeAndIntegrity": "passed",
+      "durationMs": 0.6261469999999463,
+      "attempts": [
+        {
+          "role": "implementation",
+          "selected": true,
+          "phase": "implementation"
+        },
+        {
+          "role": "validator",
+          "selected": true,
+          "phase": "validation"
+        },
+        {
+          "role": "scout",
+          "selected": true,
+          "phase": "discovery"
+        },
+        {
+          "role": "planner",
+          "selected": true,
+          "phase": "planning"
+        },
+        {
+          "role": "reviewer",
+          "selected": true,
+          "phase": "validation"
+        },
+        {
+          "role": "writer",
+          "selected": true,
+          "phase": "documentation"
+        },
+        {
+          "role": "critic",
+          "selected": true,
+          "phase": "supervision"
+        },
+        {
+          "role": "advisor",
+          "selected": true,
+          "phase": "supervision"
+        }
+      ],
+      "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
+      "liveUse": "must be demonstrated from individual benchmark artifacts"
+    },
+    {
+      "id": "debug-pack",
+      "kind": "builtin",
+      "pinnedExternal": false,
+      "bodyCharacters": 0,
+      "routeAndIntegrity": "passed",
+      "durationMs": 3.761942999999974,
+      "attempts": [
+        {
+          "role": "implementation",
+          "selected": true,
+          "phase": "implementation"
+        },
+        {
+          "role": "validator",
+          "selected": true,
+          "phase": "validation"
+        },
+        {
+          "role": "scout",
+          "selected": true,
+          "phase": "discovery"
+        },
+        {
+          "role": "planner",
+          "selected": true,
+          "phase": "planning"
+        },
+        {
+          "role": "reviewer",
+          "selected": true,
+          "phase": "validation"
+        }
+      ],
+      "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
+      "liveUse": "must be demonstrated from individual benchmark artifacts"
+    },
+    {
+      "id": "design-profile",
+      "kind": "resource",
+      "pinnedExternal": false,
+      "bodyCharacters": 0,
+      "routeAndIntegrity": "passed",
+      "durationMs": 0.48754699999994955,
+      "attempts": [
+        {
+          "role": "implementation",
+          "selected": true,
+          "phase": "implementation"
+        },
+        {
+          "role": "validator",
+          "selected": true,
+          "phase": "validation"
+        },
+        {
+          "role": "scout",
+          "selected": true,
+          "phase": "discovery"
+        },
+        {
+          "role": "planner",
+          "selected": true,
+          "phase": "planning"
+        },
+        {
+          "role": "reviewer",
+          "selected": true,
+          "phase": "validation"
+        }
+      ],
+      "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
+      "liveUse": "must be demonstrated from individual benchmark artifacts"
+    },
+    {
+      "id": "skill-workbench",
+      "kind": "workflow",
+      "pinnedExternal": false,
+      "bodyCharacters": 0,
+      "routeAndIntegrity": "passed",
+      "durationMs": 0.26648099999999886,
+      "attempts": [
+        {
+          "role": "implementation",
+          "selected": true,
+          "phase": "implementation"
+        },
+        {
+          "role": "validator",
+          "selected": true,
+          "phase": "validation"
+        },
+        {
+          "role": "scout",
+          "selected": true,
+          "phase": "discovery"
+        },
+        {
+          "role": "planner",
+          "selected": true,
+          "phase": "planning"
+        },
+        {
+          "role": "reviewer",
+          "selected": true,
+          "phase": "validation"
+        }
+      ],
+      "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
+      "liveUse": "must be demonstrated from individual benchmark artifacts"
+    },
+    {
+      "id": "theme-factory",
+      "kind": "resource",
+      "pinnedExternal": false,
+      "bodyCharacters": 0,
+      "routeAndIntegrity": "passed",
+      "durationMs": 0.28891199999998207,
+      "attempts": [
+        {
+          "role": "implementation",
+          "selected": true,
+          "phase": "implementation"
+        },
+        {
+          "role": "validator",
+          "selected": true,
+          "phase": "validation"
+        },
+        {
+          "role": "scout",
+          "selected": true,
+          "phase": "discovery"
+        },
+        {
+          "role": "planner",
+          "selected": true,
+          "phase": "planning"
+        },
+        {
+          "role": "reviewer",
+          "selected": true,
+          "phase": "validation"
+        }
+      ],
+      "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
+      "liveUse": "must be demonstrated from individual benchmark artifacts"
+    },
+    {
+      "id": "repo-style",
+      "kind": "overlay",
+      "pinnedExternal": false,
+      "bodyCharacters": 561,
+      "routeAndIntegrity": "passed",
+      "durationMs": 1.7314329999999245,
+      "attempts": [
+        {
+          "role": "implementation",
+          "selected": true,
+          "phase": "implementation"
+        },
+        {
+          "role": "validator",
+          "selected": true,
+          "phase": "validation"
+        },
+        {
+          "role": "scout",
+          "selected": true,
+          "phase": "discovery"
+        },
+        {
+          "role": "writer",
+          "selected": true,
+          "phase": "documentation"
+        },
+        {
+          "role": "reviewer",
+          "selected": true,
+          "phase": "validation"
+        },
+        {
+          "role": "critic",
+          "selected": true,
+          "phase": "supervision"
+        },
+        {
+          "role": "advisor",
+          "selected": true,
+          "phase": "supervision"
+        },
+        {
+          "role": "planner",
+          "selected": true,
+          "phase": "planning"
+        }
+      ],
+      "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
+      "liveUse": "must be demonstrated from individual benchmark artifacts"
+    },
+    {
+      "id": "ui-core",
+      "kind": "overlay",
+      "pinnedExternal": false,
+      "bodyCharacters": 714,
+      "routeAndIntegrity": "passed",
+      "durationMs": 0.6090409999999338,
+      "attempts": [
+        {
+          "role": "implementation",
+          "selected": true,
+          "phase": "implementation"
+        },
+        {
+          "role": "validator",
+          "selected": true,
+          "phase": "validation"
+        },
+        {
+          "role": "reviewer",
+          "selected": true,
+          "phase": "validation"
+        }
+      ],
+      "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
+      "liveUse": "must be demonstrated from individual benchmark artifacts"
+    },
+    {
+      "id": "dry",
+      "kind": "overlay",
+      "pinnedExternal": false,
+      "bodyCharacters": 445,
+      "routeAndIntegrity": "passed",
+      "durationMs": 0.7100510000000213,
+      "attempts": [
+        {
+          "role": "implementation",
+          "selected": true,
+          "phase": "implementation"
+        },
+        {
+          "role": "validator",
+          "selected": true,
+          "phase": "validation"
+        },
+        {
+          "role": "scout",
+          "selected": true,
+          "phase": "discovery"
+        },
+        {
+          "role": "writer",
+          "selected": true,
+          "phase": "documentation"
+        },
+        {
+          "role": "reviewer",
+          "selected": true,
+          "phase": "validation"
+        },
+        {
+          "role": "critic",
+          "selected": true,
+          "phase": "supervision"
+        },
+        {
+          "role": "advisor",
+          "selected": true,
+          "phase": "supervision"
+        },
+        {
+          "role": "planner",
+          "selected": true,
+          "phase": "planning"
+        }
+      ],
+      "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
+      "liveUse": "must be demonstrated from individual benchmark artifacts"
+    },
+    {
+      "id": "functional",
+      "kind": "overlay",
+      "pinnedExternal": false,
+      "bodyCharacters": 504,
+      "routeAndIntegrity": "passed",
+      "durationMs": 0.6319809999999961,
+      "attempts": [
+        {
+          "role": "implementation",
+          "selected": true,
+          "phase": "implementation"
+        },
+        {
+          "role": "validator",
+          "selected": true,
+          "phase": "validation"
+        },
+        {
+          "role": "scout",
+          "selected": true,
+          "phase": "discovery"
+        },
+        {
+          "role": "writer",
+          "selected": true,
+          "phase": "documentation"
+        },
+        {
+          "role": "reviewer",
+          "selected": true,
+          "phase": "validation"
+        },
+        {
+          "role": "critic",
+          "selected": true,
+          "phase": "supervision"
+        },
+        {
+          "role": "advisor",
+          "selected": true,
+          "phase": "supervision"
+        },
+        {
+          "role": "planner",
+          "selected": true,
+          "phase": "planning"
+        }
+      ],
+      "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
+      "liveUse": "must be demonstrated from individual benchmark artifacts"
+    },
+    {
+      "id": "performance",
+      "kind": "overlay",
+      "pinnedExternal": false,
+      "bodyCharacters": 594,
+      "routeAndIntegrity": "passed",
+      "durationMs": 0.7859180000000379,
+      "attempts": [
+        {
+          "role": "implementation",
+          "selected": true,
+          "phase": "implementation"
+        },
+        {
+          "role": "validator",
+          "selected": true,
+          "phase": "validation"
+        },
+        {
+          "role": "scout",
+          "selected": true,
+          "phase": "discovery"
+        },
+        {
+          "role": "writer",
+          "selected": true,
+          "phase": "documentation"
+        },
+        {
+          "role": "reviewer",
+          "selected": true,
+          "phase": "validation"
+        },
+        {
+          "role": "critic",
+          "selected": true,
+          "phase": "supervision"
+        },
+        {
+          "role": "advisor",
+          "selected": true,
+          "phase": "supervision"
+        },
+        {
+          "role": "planner",
+          "selected": true,
+          "phase": "planning"
+        }
+      ],
+      "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
+      "liveUse": "must be demonstrated from individual benchmark artifacts"
+    },
+    {
+      "id": "security-owasp",
+      "kind": "overlay",
+      "pinnedExternal": false,
+      "bodyCharacters": 1286,
+      "routeAndIntegrity": "passed",
+      "durationMs": 0.5708759999999984,
+      "attempts": [
+        {
+          "role": "implementation",
+          "selected": true,
+          "phase": "implementation"
+        },
+        {
+          "role": "validator",
+          "selected": true,
+          "phase": "validation"
+        },
+        {
+          "role": "scout",
+          "selected": true,
+          "phase": "discovery"
+        },
+        {
+          "role": "writer",
+          "selected": true,
+          "phase": "documentation"
+        },
+        {
+          "role": "reviewer",
+          "selected": true,
+          "phase": "validation"
+        },
+        {
+          "role": "critic",
+          "selected": true,
+          "phase": "supervision"
+        },
+        {
+          "role": "advisor",
+          "selected": true,
+          "phase": "supervision"
+        },
+        {
+          "role": "planner",
+          "selected": true,
+          "phase": "planning"
+        }
+      ],
+      "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
+      "liveUse": "must be demonstrated from individual benchmark artifacts"
+    },
+    {
+      "id": "solid",
+      "kind": "overlay",
+      "pinnedExternal": false,
+      "bodyCharacters": 558,
+      "routeAndIntegrity": "passed",
+      "durationMs": 0.716081000000031,
+      "attempts": [
+        {
+          "role": "implementation",
+          "selected": true,
+          "phase": "implementation"
+        },
+        {
+          "role": "validator",
+          "selected": true,
+          "phase": "validation"
+        },
+        {
+          "role": "scout",
+          "selected": true,
+          "phase": "discovery"
+        },
+        {
+          "role": "writer",
+          "selected": true,
+          "phase": "documentation"
+        },
+        {
+          "role": "reviewer",
+          "selected": true,
+          "phase": "validation"
+        },
+        {
+          "role": "critic",
+          "selected": true,
+          "phase": "supervision"
+        },
+        {
+          "role": "advisor",
+          "selected": true,
+          "phase": "supervision"
+        },
+        {
+          "role": "planner",
+          "selected": true,
+          "phase": "planning"
+        }
+      ],
+      "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
+      "liveUse": "must be demonstrated from individual benchmark artifacts"
+    },
+    {
+      "id": "tdd",
+      "kind": "overlay",
+      "pinnedExternal": false,
+      "bodyCharacters": 246,
+      "routeAndIntegrity": "passed",
+      "durationMs": 0.5249669999999469,
+      "attempts": [
+        {
+          "role": "implementation",
+          "selected": true,
+          "phase": "implementation"
+        }
+      ],
+      "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
+      "liveUse": "must be demonstrated from individual benchmark artifacts"
+    },
+    {
+      "id": "brainstorming",
+      "kind": "workflow",
+      "pinnedExternal": false,
+      "bodyCharacters": 963,
+      "routeAndIntegrity": "passed",
+      "durationMs": 0.7683789999999817,
+      "attempts": [
+        {
+          "role": "implementation",
+          "selected": false,
+          "phase": "implementation"
+        },
+        {
+          "role": "planner",
+          "selected": true,
+          "phase": "planning"
+        },
+        {
+          "role": "scout",
+          "selected": false,
+          "phase": "discovery"
+        }
+      ],
+      "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
+      "liveUse": "must be demonstrated from individual benchmark artifacts"
+    },
+    {
+      "id": "frontend-quality",
+      "kind": "workflow",
+      "pinnedExternal": true,
+      "bodyCharacters": 31802,
+      "routeAndIntegrity": "passed",
+      "durationMs": 1.7054200000000037,
+      "attempts": [
+        {
+          "role": "implementation",
+          "selected": true,
+          "phase": "implementation"
+        }
+      ],
+      "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
+      "liveUse": "must be demonstrated from individual benchmark artifacts"
+    },
+    {
+      "id": "gpt-taste",
+      "kind": "overlay",
+      "pinnedExternal": true,
+      "bodyCharacters": 7857,
+      "routeAndIntegrity": "passed",
+      "durationMs": 1.674137000000087,
+      "attempts": [
+        {
+          "role": "implementation",
+          "selected": true,
+          "phase": "implementation"
+        }
+      ],
+      "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
+      "liveUse": "must be demonstrated from individual benchmark artifacts"
+    },
+    {
+      "id": "image-to-code",
+      "kind": "workflow",
+      "pinnedExternal": true,
+      "bodyCharacters": 36361,
+      "routeAndIntegrity": "passed",
+      "durationMs": 1.3796310000000176,
+      "attempts": [
+        {
+          "role": "implementation",
+          "selected": true,
+          "phase": "implementation"
+        }
+      ],
+      "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
+      "liveUse": "must be demonstrated from individual benchmark artifacts"
+    },
+    {
+      "id": "react-best-practices",
+      "kind": "overlay",
+      "pinnedExternal": true,
+      "bodyCharacters": 7251,
+      "routeAndIntegrity": "passed",
+      "durationMs": 4.629697999999962,
+      "attempts": [
+        {
+          "role": "implementation",
+          "selected": true,
+          "phase": "implementation"
+        },
+        {
+          "role": "validator",
+          "selected": true,
+          "phase": "validation"
+        }
+      ],
+      "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
+      "liveUse": "must be demonstrated from individual benchmark artifacts"
+    },
+    {
+      "id": "taste",
+      "kind": "overlay",
+      "pinnedExternal": true,
+      "bodyCharacters": 21190,
+      "routeAndIntegrity": "passed",
+      "durationMs": 1.2249080000000276,
+      "attempts": [
+        {
+          "role": "implementation",
+          "selected": true,
+          "phase": "implementation"
+        }
+      ],
+      "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
+      "liveUse": "must be demonstrated from individual benchmark artifacts"
+    },
+    {
+      "id": "web-design-guidelines",
+      "kind": "overlay",
+      "pinnedExternal": true,
+      "bodyCharacters": 7637,
+      "routeAndIntegrity": "passed",
+      "durationMs": 0.7879090000000133,
+      "attempts": [
+        {
+          "role": "validator",
+          "selected": true,
+          "phase": "validation"
+        },
+        {
+          "role": "reviewer",
+          "selected": true,
+          "phase": "validation"
+        }
+      ],
+      "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
+      "liveUse": "must be demonstrated from individual benchmark artifacts"
+    }
+  ],
+  "scope": "All registered capabilities, individually routed and pinned bodies checked; not all are independent tools or live model benchmarks",
+  "behavioralSuites": [
+    "scripts/smoke-v6-adaptive.mjs",
+    "scripts/smoke-v601-patch.mjs",
+    "scripts/smoke-v602-patch.mjs"
+  ]
+}

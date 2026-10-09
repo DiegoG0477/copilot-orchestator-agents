@@ -7,7 +7,7 @@ function jsonLines(text){return text.split('\n').flatMap(l=>{try{return[JSON.par
 const sum=(rows,key)=>rows.reduce((a,x)=>a+(Number(x?.[key])||0),0);
 for(const root of roots)for(const entry of await readdir(root,{withFileTypes:true})){
  if(!entry.isDirectory())continue;const dir=path.join(root,entry.name);let report;try{report=JSON.parse(await readFile(path.join(dir,'report.json'),'utf8'))}catch{continue}
- const events=jsonLines(await readFile(path.join(dir,'stdout.jsonl'),'utf8')),runs=await listRuns(report.workspace),artifacts=await listArtifacts(report.workspace);
+ const events=jsonLines(await readFile(path.join(dir,'stdout.jsonl'),'utf8')),runs=(await Promise.all((report.workspaces??[report.workspace]).map(w=>listRuns(w)))).flat(),artifacts=(await Promise.all((report.workspaces??[report.workspace]).map(w=>listArtifacts(w)))).flat();
  const finals=events.flatMap(e=>e.type==='item.completed'&&e.item?.type==='agent_message'?[e.item.text]:e.type==='assistant.message'&&e.data?.content?[e.data.content]:e.event==='result'?[e.result?.response??'']:[]);
  const final=finals.at(-1)??'';
  if(report.scenario==='review'&&/tenant/i.test(final)&&/page|pagin/i.test(final)&&artifacts.some(a=>a.kind==='WORKER_RESULT_PACK')){
@@ -38,7 +38,13 @@ for(const root of roots)for(const entry of await readdir(root,{withFileTypes:tru
  const nativeCalls=events.filter(e=>e.type==='item.completed'&&['command_execution','file_change'].includes(e.item?.type)).map(e=>e.item.type);
  const agyNative=events.filter(e=>e.event==='step_update'&&e.step_update?.state==='DONE'&&e.step_update?.step_type==='tool'&&e.step_update.tool_name!=='call_mcp_tool').map(e=>e.step_update.tool_name);
  const copilotNative=events.filter(e=>e.type==='tool.execution_start'&&!String(e.data.toolName).startsWith('copilot-workers')).map(e=>e.data.toolName);
- const review={...report,supervisorTokens,supervisorCredits,supervisorModel,observedWorkerModels:[...workerModels],byTool,workerTools,workerRunDetails:workerRuns,largestGapBetweenFacadeCallsMs:largestGapMs,nativeCalls:[...nativeCalls,...agyNative,...copilotNative],finalResponse:final,artifactKinds:artifacts.reduce((a,x)=>(a[x.kind]=(a[x.kind]??0)+1,a),{}),outcomeGrade:'mechanical checks only; human outcome review required'};
+ const clientToolErrors=[];
+ for(const e of events){
+  if(e.type==='item.completed'&&e.item?.type==='mcp_tool_call'&&(e.item.status==='failed'||e.item.error))clientToolErrors.push({tool:e.item.tool,action:e.item.arguments?.action,transportObserved:true,message:JSON.stringify(e.item.error??e.item.result).slice(0,1000)});
+  if(e.type==='tool.execution_complete'&&e.data?.success===false)clientToolErrors.push({toolCallId:e.data.toolCallId,transportObserved:true,message:JSON.stringify(e.data.error??e.data.result).slice(0,1000)});
+  const step=e.step_update;if(step?.step_type==='tool'&&step.state==='DONE'){const out=step.tool_info?.output??'';if(step.error||step.tool_info?.error||/^(?:Error:|Input validation error:)/.test(String(out)))clientToolErrors.push({tool:step.tool_info?.parameters?.ToolName??step.tool_name,transportObserved:true,message:String(step.error??step.tool_info?.error??out).slice(0,1000)});}
+ }
+ const review={...report,clientToolErrors,supervisorTokens,supervisorCredits,supervisorModel,observedWorkerModels:[...workerModels],byTool,workerTools,workerRunDetails:workerRuns,largestGapBetweenFacadeCallsMs:largestGapMs,nativeCalls:[...nativeCalls,...agyNative,...copilotNative],finalResponse:final,artifactKinds:artifacts.reduce((a,x)=>(a[x.kind]=(a[x.kind]??0)+1,a),{}),outcomeGrade:'mechanical checks only; human outcome review required'};
  await writeFile(path.join(dir,'analysis.json'),JSON.stringify(review,null,2));records.push(review);
 }
 const summary={generatedAt:new Date().toISOString(),roots,records,byClient:{}};

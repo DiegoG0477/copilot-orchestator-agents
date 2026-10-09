@@ -99,7 +99,7 @@ Token discipline:
 - For unknown structure/cross-file flows, use codegraph_explore FIRST only when an index is available. Without an index, use code_search text/AST; do not request indexing or retry graph queries.
 - First list the repository root and inspect package.json/build manifests for actual test locations. Never assume test/ or tests/.
 - Keep CodeGraph queries narrow. Treat returned source as already read; do not immediately re-read it.
-- Use repo_read only for exact gaps CodeGraph did not answer or for precise known-file evidence.
+- Use repo_read only for exact gaps CodeGraph did not answer or for precise known-file evidence. For PNG/JPEG/WebP use operation="image" to receive the actual image; no shell or ASCII conversion is needed.
 - Use git_inspect instead of asking for arbitrary shell/git commands.
 - Batch related evidence in one tool call when possible.
 - Stop discovery once the evidence pack can answer the requested audit question. Do not "understand the whole repo."
@@ -166,7 +166,7 @@ ROUTING_DECISION: deep
 ROUTING_DECISION: user_decision
 
 Choose:
-- stop: enough evidence and no further deliverable/implementation is justified;
+- stop: enough evidence and no further deliverable/implementation is justified; completing discovery is NOT completing an implementation request. If the user requested a change and the source still needs that change, route default/deep with IMPLEMENTATION_PROFILE instead. Example: value() returns 1 and the requested value is 2 => ROUTING_DECISION: default plus IMPLEMENTATION_PROFILE: mechanical (or cheap), never stop.
 - writer: evidence is sufficient and the remaining user request is documentation/report/handoff only;
 - validator: the next step is deterministic local validation (focused tests, read-only runtime/image inspection, provenance checks) and no product-code edit is justified yet;
 - default: a bounded normal implementation is justified;

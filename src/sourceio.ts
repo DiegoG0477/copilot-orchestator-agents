@@ -1,4 +1,5 @@
 import { secretPath } from "./shadow.js";
+import { boundedFile } from "./code-search.js";
 import { isUtf8 } from "node:buffer";
 import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
@@ -98,7 +99,7 @@ export function makeSourceEditTool(repo: string, source: CapabilitySource) {
 }
 export function makeRepoReadTool(repo: string) {
   const delegate = makeContextReadTool([{id:"repo",path:path.resolve(repo),kind:"directory"}]);
-  return defineTool("repo_read", { description: "Bounded read/list/grep within the assigned repository. Symlinks cannot escape; read returns sha256 for source_edit. Absolute paths within the assigned repo are normalized; external host paths are unavailable. Read a directory to list it. Discover test paths from package.json and a root listing.", parameters: z.object({ operation: z.string().describe("read/list/grep; safe aliases cat/ls/search are normalized"), path: z.string().optional(), pattern: z.string().optional(), maxLines: z.number().int().default(300) }), handler: async input => {
+  return defineTool("repo_read", { description: "Bounded read/list/grep/image within the assigned repository. PNG/JPEG/WebP reads return actual image content to the model, not text or pixel sampling. Symlinks cannot escape; read returns sha256 for source_edit. Absolute paths within the assigned repo are normalized; external host paths are unavailable. Read a directory to list it. Discover test paths from package.json and a root listing.", parameters: z.object({ operation: z.string().describe("read/list/grep/image; safe aliases cat/ls/search are normalized"), path: z.string().optional(), pattern: z.string().optional(), maxLines: z.number().int().default(300) }), handler: async input => {
     if(input.path&&path.isAbsolute(input.path)){
       const relative=path.relative(path.resolve(repo),input.path);
       if(relative==='..'||relative.startsWith('..'+path.sep)||path.isAbsolute(relative))throw new Error('READ_SCOPE_DENIED: absolute path outside assigned repository; use repo-relative paths');
@@ -106,6 +107,12 @@ export function makeRepoReadTool(repo: string) {
     }
     if(secretPath(input.path??""))throw new Error("READ_SCOPE_DENIED: credentials require broker");
     if (/(?:^|\/)(?:\.git|\.orchestrator)(?:\/|$)/.test(path.posix.normalize(input.path ?? "."))) throw new Error("READ_SCOPE_DENIED: protected metadata");
+    if(['read','cat','image'].includes(input.operation)&&/\.(png|jpe?g|webp)$/i.test(input.path??'')){
+      const bytes=await boundedFile(repo,input.path!);
+      const mime=bytes.subarray(0,8).toString('hex')==='89504e470d0a1a0a'?'image/png':bytes[0]===255&&bytes[1]===216&&bytes[2]===255?'image/jpeg':bytes.toString('ascii',0,4)==='RIFF'&&bytes.toString('ascii',8,12)==='WEBP'?'image/webp':null;
+      if(!mime)throw new Error('TOOL_ARGUMENT_INVALID: image extension does not match PNG/JPEG/WebP bytes');
+      return {resultType:'success' as const,textResultForLlm:JSON.stringify({path:input.path,sha256:hash(bytes),bytes:bytes.length,evidence:'Actual source image; viewing it alone does not prove implemented visual fidelity.'}),binaryResultsForLlm:[{type:'image' as const,mimeType:mime,data:bytes.toString('base64')}]};
+    }
     let result;
     try{result=await (delegate as any).handler({ ...input, root:"repo" }, {});}
     catch(error:any){

@@ -7,7 +7,7 @@ import {once} from 'node:events';
 import path from 'node:path';
 import os from 'node:os';
 import {createHash} from 'node:crypto';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath,pathToFileURL} from 'node:url';
 import {listRuns,listTasks} from '../dist/state.js';
 import {listArtifacts} from '../dist/artifacts.js';
 import {buildSessionTrace} from '../dist/trace.js';
@@ -22,6 +22,7 @@ if(!clients.every(x=>['codex','copilot','agy'].includes(x)))throw Error('Invalid
 const root=await mkdtemp(path.join(os.tmpdir(),'orch-matrix-'));
 const runGit=(repo,...a)=>execFileSync('git',['-C',repo,...a],{encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
 const original=option('project',null);
+if(runtimeRoot){const {vendorStatus}=await import(pathToFileURL(path.join(path.resolve(runtimeRoot),'dist/capability-registry.js')));if(vendorStatus().some(x=>x.status!=='verified'))throw Error('BENCHMARK_RUNTIME_INCOMPLETE: pinned third-party capability assets must be present before any paid run');}
 const reports=[];
 console.log(JSON.stringify({root,clients,scenarios,timeout,project:original}));
 await writeFile(path.join(root,'manifest.json'),JSON.stringify({root,clients,scenarios,timeout,project:original,variant,runtimeRoot,modelsConfig,startedAt:new Date().toISOString(),sourceHead:runGit(source,'rev-parse','HEAD')},null,2));
@@ -70,6 +71,7 @@ async function run(client,scenario){
  const env={...process.env,ORCHESTRATOR_SESSION_CWD:repo};
  const cli=client==='codex'?'codex-orchestrator':client==='copilot'?'copilot-cli-orchestrator':'agy-orchestrator';
  const argv=client==='codex'?['exec','--json','--cd',repo,prompt]:client==='copilot'?['--prompt',prompt,'--output-format','json','--allow-all-tools','--no-ask-user','--max-ai-credits','30','--disable-builtin-mcps']:['--print',prompt,'--output-format','stream-json','--print-timeout',timeout+'s'];
+ const resourceStart={loadAverage:os.loadavg(),freeMemoryBytes:os.freemem(),totalMemoryBytes:os.totalmem()};
  const startedAt=new Date().toISOString(),start=Date.now();console.log(JSON.stringify({event:'start',client,scenario,dir}));
  const installed=path.join(os.homedir(),'.local/share/copilot-orchestrator-v4'),activeModels=path.join(os.homedir(),'.config/copilot-orchestrator/models.json');
  // Per-process mount view: unchanged real launchers, isolated fixed runtime/config; no global install replacement.
@@ -78,11 +80,13 @@ async function run(client,scenario){
  const out=createWriteStream(path.join(dir,'stdout.jsonl')),err=createWriteStream(path.join(dir,'stderr.log'));child.stdout.pipe(out);child.stderr.pipe(err);
  let timedOut=false,killTimer;const kill=s=>{try{process.kill(-child.pid,s)}catch{}};
  const timer=setTimeout(()=>{timedOut=true;kill('SIGTERM');killTimer=setTimeout(()=>kill('SIGKILL'),3000);},timeout*1000);
- const [exitCode,signal]=await once(child,'exit');clearTimeout(timer);if(killTimer){await new Promise(r=>setTimeout(r,3100));clearTimeout(killTimer);}
+ const [exitCode,signal]=await once(child,'exit');const clientDurationMs=Date.now()-start;clearTimeout(timer);if(killTimer){await new Promise(r=>setTimeout(r,3100));clearTimeout(killTimer);}
  await Promise.all([out,err].map(s=>s.writableFinished?Promise.resolve():once(s,'finish')));
  const branch=runGit(repo,'branch','--show-current').replace(/[^a-zA-Z0-9._-]+/g,'-'),hash=createHash('sha256').update(repo).digest('hex').slice(0,8);
  const workspace=path.join(os.homedir(),'ai-sprints',`repo-${branch}-${hash}`);
- const runs=await listRuns(workspace),tasks=await listTasks(workspace),artifacts=await listArtifacts(workspace);
+ const workspaces=[workspace];
+ if(scenario==='multirepo')for(const service of JSON.parse(await readFile(path.join(dir,'services.json'),'utf8'))){const b=runGit(service,'branch','--show-current').replace(/[^a-zA-Z0-9._-]+/g,'-'),h=createHash('sha256').update(service).digest('hex').slice(0,8);workspaces.push(path.join(os.homedir(),'ai-sprints',`${path.basename(service)}-${b}-${h}`));}
+ const runs=(await Promise.all(workspaces.map(w=>listRuns(w)))).flat(),tasks=(await Promise.all(workspaces.map(w=>listTasks(w)))).flat(),artifacts=(await Promise.all(workspaces.map(w=>listArtifacts(w)))).flat();
  const trace=buildSessionTrace(runs,1,'full',false,null);await writeFile(path.join(dir,'trace.json'),JSON.stringify(trace,null,2));
  const stdout=await readFile(path.join(dir,'stdout.jsonl'),'utf8');let check=false;
  const unchanged=runGit(repo,'rev-parse','HEAD')===baseline&&runGit(repo,'status','--porcelain')==='';
@@ -95,9 +99,9 @@ async function run(client,scenario){
  if(scenario==='visual'){try{const f=await import('file://'+path.join(repo,'bench/filter.mjs'));const records=[{title:'Alpha',status:'pending'},{title:'beta',status:'done'}];check=f.filterRecords(records,{status:'all',query:''}).length===2&&f.filterRecords(records,{status:'pending',query:'ALP'}).length===1&&f.filterRecords(records,{status:'done',query:'alpha'}).length===0&&(await readFile(path.join(repo,'bench/dashboard.html'),'utf8')).includes('Pendientes')&&tasks.some(t=>t.status==='completed')}catch{}}
  const modelRuns=runs.filter(r=>r.telemetry);const observations=modelRuns.filter(r=>r.telemetry.usage?.creditsObserved!==false&&typeof r.telemetry.usage?.aiCredits==='number');
  const modelUsage={};for(const r of modelRuns){const k=r.model??'unknown',u=r.telemetry.usage??{},a=modelUsage[k]??={runs:0,modelCalls:0,inputTokens:0,outputTokens:0,aiCredits:0,creditsSamples:0,toolCalls:0};a.runs++;for(const key of ['modelCalls','inputTokens','outputTokens'])a[key]+=u[key]??0;a.toolCalls+=r.telemetry.tools?.total??0;if(u.creditsObserved!==false&&typeof u.aiCredits==='number'){a.aiCredits+=u.aiCredits;a.creditsSamples++;}}
- const report={client,scenario,variant,runtimeRoot,modelsConfig,repo,workspace,startedAt,finishedAt:new Date().toISOString(),durationMs:Date.now()-start,exitCode,signal,timedOut,deterministicCheck:check,ok:exitCode===0&&!timedOut&&check,tasks:tasks.map(t=>({id:t.id,status:t.status})),facadeCalls:runs.filter(r=>r.kind==='supervisor.facade.call').length,failures:runs.filter(r=>r.kind==='supervisor.facade.call'&&r.success===false).map(r=>({tool:r.tool,action:r.action,error:r.error})),modelUsage,workerAiCredits:observations.length?observations.reduce((a,r)=>a+r.telemetry.usage.aiCredits,0):modelRuns.length?null:0,workerRuns:modelRuns.length,supervisorUsage:'unobserved unless client JSON includes usage; raw transcript retained',limits:['One sample per client/scenario; no statistical reliability claim','Review/rootcause semantic findings require human inspection beyond automatic check','Installed configuration may enable unrelated native/client tools; inspect transcript for bypass']};
+ const report={client,scenario,variant,runtimeRoot,modelsConfig,resourceStart,repo,workspace,workspaces,startedAt,finishedAt:new Date().toISOString(),durationMs:Date.now()-start,clientDurationMs,exitCode,signal,timedOut,deterministicCheck:check,ok:exitCode===0&&!timedOut&&check,tasks:tasks.map(t=>({id:t.id,status:t.status})),facadeCalls:runs.filter(r=>r.kind==='supervisor.facade.call').length,failures:runs.filter(r=>r.kind==='supervisor.facade.call'&&r.success===false).map(r=>({tool:r.tool,action:r.action,error:r.error})),modelUsage,workerAiCredits:observations.length?observations.reduce((a,r)=>a+r.telemetry.usage.aiCredits,0):modelRuns.length?null:0,workerRuns:modelRuns.length,supervisorUsage:'unobserved unless client JSON includes usage; raw transcript retained',limits:['One sample per client/scenario; no statistical reliability claim','Review/rootcause semantic findings require human inspection beyond automatic check','Installed configuration may enable unrelated native/client tools; inspect transcript for bypass']};
  await writeFile(path.join(dir,'report.json'),JSON.stringify(report,null,2));reports.push(report);await writeFile(path.join(root,'results.json'),JSON.stringify(reports,null,2));console.log(JSON.stringify({event:'done',client,scenario,ok:report.ok,durationMs:report.durationMs,credits:report.workerAiCredits,failures:report.failures.length,dir}));
 }
-for(const scenario of scenarios)await Promise.all(clients.map(client=>run(client,scenario)));
+for(const scenario of scenarios){if(args.includes('--parallel-clients'))await Promise.all(clients.map(client=>run(client,scenario)));else for(const client of clients)await run(client,scenario);}
 const summary=Object.fromEntries(clients.map(client=>{const r=reports.filter(x=>x.client===client),c=r.filter(x=>x.workerAiCredits!==null);return [client,{samples:r.length,passed:r.filter(x=>x.ok).length,meanMs:r.reduce((s,x)=>s+x.durationMs,0)/r.length,meanWorkerAiCredits:c.length?c.reduce((s,x)=>s+x.workerAiCredits,0)/c.length:null,creditSamples:c.length}]}));
 await writeFile(path.join(root,'summary.json'),JSON.stringify(summary,null,2));console.log(JSON.stringify({root,summary}));
