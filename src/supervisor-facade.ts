@@ -1,4 +1,9 @@
 import { publicationAcceptanceIssues } from './acceptance-contract.js';
+export function facadeModelQuotaStop(error:unknown){
+  const message=String((error as any)?.message??error);
+  if((error as any)?.code!=='quota_exceeded'&&!/^You have exceeded your monthly quota(?:\s*\(|$)/i.test(message))return null;
+  return {blocked:true,reason:'model_quota_exhausted',failureClass:'quota',message:message.slice(0,1200),next:{stop:true,noAutomaticRetry:true},guidance:'The model service rejected this call for exhausted quota. Preserve task/candidate/evidence. Do not retry workers, switch profiles, rerun validation or diagnose healthy tools to bypass it. Resume after account quota is actually restored; a quota metadata snapshot alone is not proof of availability.'};
+}
 import { assertNoShadowMaintenance, previewShadowCleanup } from './shadow-cleanup.js';
 import { runtimeIdentity } from './runtime-identity.js';
 import { recordDiagnosticIncident, writeDiagnosticIncident } from './diagnostics.js';
@@ -204,13 +209,14 @@ function resultObject(result:any){
 }
 function facadeFailureClass(error:any){
   const message=String(error?.message??error??'');
+  if(facadeModelQuotaStop(error))return 'quota';
   if(error?.name==='ZodError'||Array.isArray(error?.issues)||/Invalid arguments|Invalid input|expected (?:string|number|boolean|one of)|unrecognized key/i.test(message))return 'contract';
   if(/(?:DENIED|REQUIRED|BLOCKED|STALE|MISMATCH|PLAN_|WORK_|AUTHORIZATION_|route_|evidence .* recommends)/i.test(message))return 'policy';
   return 'infrastructure';
 }
 export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch,controlSchema?:(name:string)=>any) {
   const missingContextPrefix='__WORK_CONTEXT_MISSING_';
-  const repairReasons=new Set(['work_context_required','work_arguments_required','work_arguments_invalid','work_begin_arguments_required','work_artifact_invalid','work_resume_task_invalid','work_resume_task_repo_mismatch','work_resume_task_mismatch']);
+  const repairReasons=new Set(['publication_acceptance_scope_required','work_context_required','work_arguments_required','work_arguments_invalid','work_begin_arguments_required','work_artifact_invalid','work_resume_task_invalid','work_resume_task_repo_mismatch','work_resume_task_mismatch']);
   const facadeOperationClass=(name:string,input:any)=>name==='work_status'&&input?.artifactId?'artifact_pagination':name==='work_status'||name==='work_wait'?'polling':'operation';
   const register:Register=(name,config,handler)=>registerBase(name,config,async(input:any,extra:any)=>{
     const started=Date.now(),createdAt=new Date().toISOString();
@@ -236,7 +242,9 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     try{
       if(workspace)await assertNoShadowMaintenance(workspace);
       await assertAppModeAllows(workspace??undefined,input.taskId,name,input.action);
-      let result=await handler(input,extra);
+      const priorQuota=workspace&&input.requestId&&['work_investigate','work_implement','work_validate'].includes(name)
+        ? (await listRuns(workspace)).find(run=>run.kind==='supervisor.facade.call'&&run.requestId===input.requestId&&run.taskId===input.taskId&&run.success===false&&(run.failureClass==='quota'||facadeModelQuotaStop(run.error))) : undefined;
+      let result=priorQuota?text({...facadeModelQuotaStop({code:'quota_exceeded',message:priorQuota.error})!,reusedFailure:true}):await handler(input,extra);
       const parsed=resultObject(result);
       if (parsed?.blocked && name !== 'work_report_issue') recordDiagnosticIncident({timestamp:new Date().toISOString(),source:'supervisor',category:'facade_blocked',tool:name,message:String(parsed.reason??'blocked'),taskId:input.taskId,requestId:input.requestId});
       const assuranceTaskId = input.taskId ?? parsed?.taskId;
@@ -253,7 +261,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       if(!workspace&&name==='work_begin')workspace=parsed?.workspace??null;
       const effectiveRequestId=name==='work_begin'?(parsed?.workContext?.requestId??input?.requestId??null):(input?.requestId??null);
       const structuredFailureClass=parsed?.blocked===true
-        ? parsed.reason==='incident_persistence_failed'?'infrastructure':repairReasons.has(String(parsed?.reason??''))?'contract'
+        ? parsed.reason==='model_quota_exhausted'?'quota':parsed.reason==='incident_persistence_failed'?'infrastructure':repairReasons.has(String(parsed?.reason??''))?'contract'
           : ['worker_output_invalid','validator_output_invalid','worker_output_invalid_but_candidate_preserved','validator_output_invalid_but_evidence_preserved','implementation_interrupted_candidate_preserved'].includes(String(parsed?.reason??''))?'worker_output'
           : ['final_validation_required','finalization_required','current_evidence_stop','validation_required_after_cheap_governor','validation_recheck_required','validation_slice_complete','validation_user_decision_required','validation_ready_to_publish','validation_stop_requires_final_check','candidate_proof_required','planning_not_required','user_decision_required','validation_route_not_authorized','fresh_user_reply_required','git_authorization_required','work_resume_task_closed','prior_stop_override_not_consumed','validation_infrastructure_blocked','local_materialization_conflict','worker_reconciliation_required','worker_orphaned_running','worker_maintenance_required','worker_active_in_other_process','validation_contract_invalid','validation_evidence_required'].includes(String(parsed?.reason??''))?'policy'
           : null
@@ -266,6 +274,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       const contextInvalid=/(?:WORK_BEGIN_REQUIRED|TURN_TOKEN_INVALID|WORK_TASK_MISMATCH|WORK_BOUNDARY_RECOVERY_FAILED|WORK_MESSAGE_SUPERSEDED)/.test(message);
       const failureClass=contextInvalid?'contract':facadeFailureClass(error);
       if(workspace)await saveRun(workspace,{runId:`facade-${randomUUID()}`,kind:'supervisor.facade.call',tool:name,action:typeof input?.action==='string'?input.action:null,operationKey:typeof input?.parameters?.operationKey==='string'?input.parameters.operationKey:null,operationClass:facadeOperationClass(name,input),taskId:input?.taskId??null,client:input?.client??null,requestId:input?.requestId??null,success:false,failureClass,error:message.slice(0,1200),durationMs:Date.now()-started,createdAt,finishedAt:new Date().toISOString()}).catch(()=>{});
+      const quotaStop=facadeModelQuotaStop(error);if(quotaStop)return text(quotaStop);
       if(message.startsWith('APP_PLAN_READ_ONLY'))return text({blocked:true,reason:'app_plan_read_only',message,next:{awaitUser:true},guidance:'Stay in the dedicated application planning workflow. Do not call the internal Planner or implement. Switch appMode only when explicitly requested by the user.'});
       if(message.startsWith('SHADOW_COPY_DENIED: nested repository/submodule '))return text({blocked:true,reason:'nested_repository_boundary',message:message.slice(0,1200),next:{stop:true,noAutomaticRetry:true},guidance:'This repository contains an independent repository/submodule that cannot enter a writable snapshot. Do not retry Scout, Validator or implementation on this same root. Report the exact blocked repository. A separately scoped service objective must select its own Git root; no production mutation or recursive snapshot bypass is authorized.'});
       if(contextInvalid)return text({blocked:true,reason:'work_context_invalid',tool:name,message:message.slice(0,1200),next:{tool:'work_begin'},guidance:'The supplied workContext is stale, cross-client, cross-workspace, or no longer authoritative. Call work_begin for the current user request and copy the newly returned workContext unchanged. Do not probe internal tools.'});
@@ -842,8 +851,8 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
   });
   register('work_cleanup',{description:'Read-only shadow lifecycle inventory; no workers or paid calls. Preserves live/unknown owners, current proof/candidate, ignored files and unmerged work. Deletion is never available through this tool; offline CLI quarantine and separate purge require exclusive operator control.',inputSchema:z.object({workspace:z.string().min(1),mode:z.literal('dry-run').default('dry-run'),olderThanDays:z.number().finite().min(0).default(7),onlyTerminalRuns:z.literal(true).default(true),preserveUncommittedChanges:z.literal(true).default(true)})},async(input)=>bounded(await previewShadowCleanup(input.workspace,input),input));
 
-  register('work_report_issue',{description:'Persist a sanitized local incident without workers or paid calls. Works without work_begin, including startup failures. Provide category and message describing observed behavior/evidence; never send private reasoning or credentials. recorded=true means the JSONL append succeeded, not that the issue is fixed.',inputSchema:z.object({category:z.string().trim().min(1).max(120),message:z.string().trim().min(1).max(4000),tool:z.string().max(120).optional(),severity:z.enum(['info','warning','error']).default('error'),incidentAt:z.string().datetime().optional(),details:z.record(z.string(),z.string().max(4000)).refine(v=>Object.keys(v).length<=20,'At most 20 detail fields').optional()})},async(input)=>{
-    try { return text(writeDiagnosticIncident({timestamp:input.incidentAt??new Date().toISOString(),source:'supervisor_report',category:input.category,message:input.message,tool:input.tool,severity:input.severity,details:input.details})); }
+  register('work_report_issue',{description:'Persist a sanitized local incident without workers or paid calls. Works without work_begin, including startup failures. Provide category and message describing observed behavior/evidence; never send private reasoning or credentials. recorded=true means the JSONL append succeeded, not that the issue is fixed.',inputSchema:z.object({category:z.string().trim().min(1).max(120),message:z.string().trim().min(1).max(4000),tool:z.string().max(120).optional(),severity:z.enum(['info','warning','error','warn','fatal','critical']).default('error').describe('warn is stored as warning; fatal/critical are stored as error.'),incidentAt:z.string().datetime().optional(),details:z.record(z.string(),z.string().max(4000)).refine(v=>Object.keys(v).length<=20,'At most 20 detail fields').optional()})},async(input)=>{
+    try { return text(writeDiagnosticIncident({timestamp:input.incidentAt??new Date().toISOString(),source:'supervisor_report',category:input.category,message:input.message,tool:input.tool,severity:input.severity==='warn'?'warning':['fatal','critical'].includes(input.severity)?'error':input.severity,details:input.details})); }
     catch { return text({blocked:true,recorded:false,reason:'incident_persistence_failed',next:{stop:true,noAutomaticRetry:true},guidance:'Local diagnostics could not be written. Inspect diagnostics directory permissions/storage; do not claim the incident was recorded.'}); }
   });
 

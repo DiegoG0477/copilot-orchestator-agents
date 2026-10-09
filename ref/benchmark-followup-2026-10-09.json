@@ -1,0 +1,755 @@
+{
+  "documentedAt": "2026-10-09T21:34:07.416070+00:00",
+  "runtimeCommit": "14c3f7db6f391bf5a29af430ae87da70c0fdc209",
+  "sdk": "1.0.19",
+  "cli": "1.0.95",
+  "status": "blocked_by_provider_quota",
+  "requestedLivePassesPerVariant": 3,
+  "liveAccepted": 0,
+  "visual": "not_started_after_provider_quota_rejection",
+  "roots": [
+    "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-W6xvA9",
+    "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-xTyKeg",
+    "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-26lq3W",
+    "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-trHUiX"
+  ],
+  "cases": [
+    {
+      "client": "agy",
+      "scenario": "small",
+      "variant": "gemini-followup",
+      "repo": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-W6xvA9/agy-small/repo",
+      "workspace": "/home/diego/ai-sprints/repo-main-9c239f3c",
+      "startedAt": "2026-10-09T21:26:36.031Z",
+      "finishedAt": "2026-10-09T21:28:05.535Z",
+      "durationMs": 89504,
+      "clientDurationMs": 89335,
+      "timedOut": false,
+      "exitCode": 0,
+      "ok": false,
+      "facadeCalls": 6,
+      "failures": [
+        {
+          "tool": "work_investigate",
+          "action": null,
+          "error": "You have exceeded your monthly quota (Request ID: 8C46:2EF6F5:BB0BB:E3B13:6AC95C2C)"
+        },
+        {
+          "tool": "work_investigate",
+          "action": null,
+          "error": "You have exceeded your monthly quota (Request ID: DE0C:A2FC9:BD65D:E732D:6AC95C46)"
+        }
+      ],
+      "byTool": {
+        "work_begin": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 132,
+          "maxMs": 132,
+          "meanMs": 132
+        },
+        "work_investigate": {
+          "calls": 2,
+          "failures": 2,
+          "totalMs": 4590,
+          "maxMs": 3051,
+          "meanMs": 2295
+        },
+        "work_status": {
+          "calls": 2,
+          "failures": 0,
+          "totalMs": 31,
+          "maxMs": 20,
+          "meanMs": 15.5
+        },
+        "work_implement": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 117,
+          "maxMs": 117,
+          "meanMs": 117
+        }
+      },
+      "clientToolErrors": [
+        {
+          "tool": "work_investigate",
+          "transportObserved": true,
+          "message": "[object Object]"
+        },
+        {
+          "tool": "work_investigate",
+          "transportObserved": true,
+          "message": "[object Object]"
+        }
+      ],
+      "nativeCalls": [],
+      "workerAiCredits": 0,
+      "workerRuns": 2,
+      "observedWorkerModels": [],
+      "unobservedWorkerSessions": [],
+      "supervisorModel": null,
+      "supervisorTokens": {
+        "input_tokens": 112353,
+        "output_tokens": 6952,
+        "thinking_tokens": 4930,
+        "cache_read_tokens": 29637,
+        "total_tokens": 119305
+      },
+      "supervisorCredits": null,
+      "largestGapBetweenFacadeCallsMs": 9374
+    },
+    {
+      "client": "codex",
+      "scenario": "small",
+      "variant": "gemini-followup",
+      "repo": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-W6xvA9/codex-small/repo",
+      "workspace": "/home/diego/ai-sprints/repo-main-f8f6e1b5",
+      "startedAt": "2026-10-09T21:26:36.004Z",
+      "finishedAt": "2026-10-09T21:27:04.745Z",
+      "durationMs": 28741,
+      "clientDurationMs": 28565,
+      "timedOut": false,
+      "exitCode": 0,
+      "ok": false,
+      "facadeCalls": 2,
+      "failures": [
+        {
+          "tool": "work_investigate",
+          "action": null,
+          "error": "You have exceeded your monthly quota (Request ID: F8AE:3FFD03:7BD8F:87FFA:6AC95C21)"
+        }
+      ],
+      "byTool": {
+        "work_begin": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 332,
+          "maxMs": 332,
+          "meanMs": 332
+        },
+        "work_investigate": {
+          "calls": 1,
+          "failures": 1,
+          "totalMs": 3083,
+          "maxMs": 3083,
+          "meanMs": 3083
+        }
+      },
+      "clientToolErrors": [
+        {
+          "tool": "work_investigate",
+          "transportObserved": true,
+          "message": "{\"content\":[{\"type\":\"text\",\"text\":\"You have exceeded your monthly quota (Request ID: F8AE:3FFD03:7BD8F:87FFA:6AC95C21)\"}],\"structured_content\":null}"
+        }
+      ],
+      "nativeCalls": [],
+      "workerAiCredits": 0,
+      "workerRuns": 1,
+      "observedWorkerModels": [],
+      "unobservedWorkerSessions": [],
+      "supervisorModel": null,
+      "supervisorTokens": {
+        "input_tokens": 121278,
+        "cached_input_tokens": 100864,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 610,
+        "reasoning_output_tokens": 11
+      },
+      "supervisorCredits": null,
+      "largestGapBetweenFacadeCallsMs": 4744
+    },
+    {
+      "client": "copilot",
+      "scenario": "small",
+      "variant": "gemini-followup",
+      "repo": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-W6xvA9/copilot-small/repo",
+      "workspace": "/home/diego/ai-sprints/repo-main-62838769",
+      "startedAt": "2026-10-09T21:26:36.021Z",
+      "finishedAt": "2026-10-09T21:26:42.131Z",
+      "durationMs": 6110,
+      "clientDurationMs": 5847,
+      "timedOut": false,
+      "exitCode": 1,
+      "ok": false,
+      "facadeCalls": 0,
+      "failures": [],
+      "byTool": {},
+      "clientToolErrors": [],
+      "nativeCalls": [],
+      "workerAiCredits": 0,
+      "workerRuns": 0,
+      "observedWorkerModels": [],
+      "unobservedWorkerSessions": [],
+      "supervisorModel": null,
+      "supervisorTokens": {
+        "premiumRequests": 0,
+        "totalApiDurationMs": 0,
+        "sessionDurationMs": 3392,
+        "codeChanges": {
+          "linesAdded": 0,
+          "linesRemoved": 0,
+          "filesModified": []
+        }
+      },
+      "supervisorCredits": null,
+      "largestGapBetweenFacadeCallsMs": 0
+    },
+    {
+      "client": "agy",
+      "scenario": "small",
+      "variant": "mai-followup",
+      "repo": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-xTyKeg/agy-small/repo",
+      "workspace": "/home/diego/ai-sprints/repo-main-067a5feb",
+      "startedAt": "2026-10-09T21:26:37.356Z",
+      "finishedAt": "2026-10-09T21:28:02.010Z",
+      "durationMs": 84654,
+      "clientDurationMs": 84475,
+      "timedOut": false,
+      "exitCode": 0,
+      "ok": false,
+      "facadeCalls": 6,
+      "failures": [
+        {
+          "tool": "work_investigate",
+          "action": null,
+          "error": "You have exceeded your monthly quota (Request ID: EADC:C9C42:C286F:EB1C5:6AC95C28)"
+        },
+        {
+          "tool": "work_investigate",
+          "action": null,
+          "error": "You have exceeded your monthly quota (Request ID: AB4F:3DFC70:C4EF7:EED42:6AC95C4E)"
+        }
+      ],
+      "byTool": {
+        "work_begin": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 143,
+          "maxMs": 143,
+          "meanMs": 143
+        },
+        "work_investigate": {
+          "calls": 2,
+          "failures": 2,
+          "totalMs": 5437,
+          "maxMs": 3891,
+          "meanMs": 2718.5
+        },
+        "work_status": {
+          "calls": 2,
+          "failures": 0,
+          "totalMs": 30,
+          "maxMs": 19,
+          "meanMs": 15
+        },
+        "work_implement": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 96,
+          "maxMs": 96,
+          "meanMs": 96
+        }
+      },
+      "clientToolErrors": [
+        {
+          "tool": "work_investigate",
+          "transportObserved": true,
+          "message": "[object Object]"
+        },
+        {
+          "tool": "work_report_issue",
+          "transportObserved": true,
+          "message": "[object Object]"
+        },
+        {
+          "tool": "work_investigate",
+          "transportObserved": true,
+          "message": "[object Object]"
+        }
+      ],
+      "nativeCalls": [],
+      "workerAiCredits": 0,
+      "workerRuns": 2,
+      "observedWorkerModels": [],
+      "unobservedWorkerSessions": [],
+      "supervisorModel": null,
+      "supervisorTokens": {
+        "input_tokens": 125607,
+        "output_tokens": 6842,
+        "thinking_tokens": 4693,
+        "cache_read_tokens": 29504,
+        "total_tokens": 132449
+      },
+      "supervisorCredits": null,
+      "largestGapBetweenFacadeCallsMs": 17771
+    },
+    {
+      "client": "codex",
+      "scenario": "small",
+      "variant": "mai-followup",
+      "repo": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-xTyKeg/codex-small/repo",
+      "workspace": "/home/diego/ai-sprints/repo-main-7dbd41b3",
+      "startedAt": "2026-10-09T21:26:37.328Z",
+      "finishedAt": "2026-10-09T21:27:05.830Z",
+      "durationMs": 28501,
+      "clientDurationMs": 28279,
+      "timedOut": false,
+      "exitCode": 0,
+      "ok": false,
+      "facadeCalls": 2,
+      "failures": [
+        {
+          "tool": "work_investigate",
+          "action": null,
+          "error": "You have exceeded your monthly quota (Request ID: 382B:20447A:7F885:8BC74:6AC95C22)"
+        }
+      ],
+      "byTool": {
+        "work_begin": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 158,
+          "maxMs": 158,
+          "meanMs": 158
+        },
+        "work_investigate": {
+          "calls": 1,
+          "failures": 1,
+          "totalMs": 3081,
+          "maxMs": 3081,
+          "meanMs": 3081
+        }
+      },
+      "clientToolErrors": [
+        {
+          "tool": "work_investigate",
+          "transportObserved": true,
+          "message": "{\"content\":[{\"type\":\"text\",\"text\":\"You have exceeded your monthly quota (Request ID: 382B:20447A:7F885:8BC74:6AC95C22)\"}],\"structured_content\":null}"
+        }
+      ],
+      "nativeCalls": [],
+      "workerAiCredits": 0,
+      "workerRuns": 1,
+      "observedWorkerModels": [],
+      "unobservedWorkerSessions": [],
+      "supervisorModel": null,
+      "supervisorTokens": {
+        "input_tokens": 115211,
+        "cached_input_tokens": 96256,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 668,
+        "reasoning_output_tokens": 17
+      },
+      "supervisorCredits": null,
+      "largestGapBetweenFacadeCallsMs": 4757
+    },
+    {
+      "client": "copilot",
+      "scenario": "small",
+      "variant": "mai-followup",
+      "repo": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-xTyKeg/copilot-small/repo",
+      "workspace": "/home/diego/ai-sprints/repo-main-42410401",
+      "startedAt": "2026-10-09T21:26:37.344Z",
+      "finishedAt": "2026-10-09T21:26:42.808Z",
+      "durationMs": 5464,
+      "clientDurationMs": 5287,
+      "timedOut": false,
+      "exitCode": 1,
+      "ok": false,
+      "facadeCalls": 0,
+      "failures": [],
+      "byTool": {},
+      "clientToolErrors": [],
+      "nativeCalls": [],
+      "workerAiCredits": 0,
+      "workerRuns": 0,
+      "observedWorkerModels": [],
+      "unobservedWorkerSessions": [],
+      "supervisorModel": null,
+      "supervisorTokens": {
+        "premiumRequests": 0,
+        "totalApiDurationMs": 0,
+        "sessionDurationMs": 2414,
+        "codeChanges": {
+          "linesAdded": 0,
+          "linesRemoved": 0,
+          "filesModified": []
+        }
+      },
+      "supervisorCredits": null,
+      "largestGapBetweenFacadeCallsMs": 0
+    },
+    {
+      "client": "agy",
+      "scenario": "rootcause",
+      "variant": "gemini-followup",
+      "repo": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-26lq3W/agy-rootcause/repo",
+      "workspace": "/home/diego/ai-sprints/repo-master-714528e6",
+      "startedAt": "2026-10-09T21:26:49.550Z",
+      "finishedAt": "2026-10-09T21:31:52.699Z",
+      "durationMs": 303149,
+      "clientDurationMs": 300017,
+      "timedOut": true,
+      "exitCode": null,
+      "ok": false,
+      "facadeCalls": 19,
+      "failures": [
+        {
+          "tool": "work_investigate",
+          "action": null,
+          "error": "You have exceeded your monthly quota (Request ID: 2D84:198DE9:C6002:EF826:6AC95C40)"
+        }
+      ],
+      "byTool": {
+        "work_begin": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 107,
+          "maxMs": 107,
+          "meanMs": 107
+        },
+        "work_investigate": {
+          "calls": 1,
+          "failures": 1,
+          "totalMs": 13765,
+          "maxMs": 13765,
+          "meanMs": 13765
+        },
+        "work_status": {
+          "calls": 7,
+          "failures": 0,
+          "totalMs": 31,
+          "maxMs": 13,
+          "meanMs": 4.428571428571429
+        },
+        "work_git:status": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 31,
+          "maxMs": 31,
+          "meanMs": 31
+        },
+        "work_git:log": {
+          "calls": 3,
+          "failures": 0,
+          "totalMs": 120,
+          "maxMs": 48,
+          "meanMs": 40
+        },
+        "work_git:diff": {
+          "calls": 6,
+          "failures": 0,
+          "totalMs": 282,
+          "maxMs": 60,
+          "meanMs": 47
+        }
+      },
+      "clientToolErrors": [
+        {
+          "tool": "work_investigate",
+          "transportObserved": true,
+          "message": "[object Object]"
+        },
+        {
+          "tool": "work_report_issue",
+          "transportObserved": true,
+          "message": "[object Object]"
+        }
+      ],
+      "nativeCalls": [],
+      "workerAiCredits": 0,
+      "workerRuns": 1,
+      "observedWorkerModels": [],
+      "unobservedWorkerSessions": [],
+      "supervisorModel": null,
+      "supervisorTokens": null,
+      "supervisorCredits": null,
+      "largestGapBetweenFacadeCallsMs": 28222
+    },
+    {
+      "client": "codex",
+      "scenario": "rootcause",
+      "variant": "gemini-followup",
+      "repo": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-26lq3W/codex-rootcause/repo",
+      "workspace": "/home/diego/ai-sprints/repo-master-3a07d109",
+      "startedAt": "2026-10-09T21:26:49.528Z",
+      "finishedAt": "2026-10-09T21:27:30.274Z",
+      "durationMs": 40746,
+      "clientDurationMs": 40695,
+      "timedOut": false,
+      "exitCode": 0,
+      "ok": false,
+      "facadeCalls": 2,
+      "failures": [
+        {
+          "tool": "work_investigate",
+          "action": null,
+          "error": "You have exceeded your monthly quota (Request ID: CC11:17C0F8:C3D73:ED2FB:6AC95C36)"
+        }
+      ],
+      "byTool": {
+        "work_begin": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 127,
+          "maxMs": 127,
+          "meanMs": 127
+        },
+        "work_investigate": {
+          "calls": 1,
+          "failures": 1,
+          "totalMs": 11840,
+          "maxMs": 11840,
+          "meanMs": 11840
+        }
+      },
+      "clientToolErrors": [
+        {
+          "tool": "work_investigate",
+          "transportObserved": true,
+          "message": "{\"content\":[{\"type\":\"text\",\"text\":\"You have exceeded your monthly quota (Request ID: CC11:17C0F8:C3D73:ED2FB:6AC95C36)\"}],\"structured_content\":null}"
+        }
+      ],
+      "nativeCalls": [],
+      "workerAiCredits": 0,
+      "workerRuns": 1,
+      "observedWorkerModels": [],
+      "unobservedWorkerSessions": [],
+      "supervisorModel": null,
+      "supervisorTokens": {
+        "input_tokens": 111333,
+        "cached_input_tokens": 96640,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 864,
+        "reasoning_output_tokens": 13
+      },
+      "supervisorCredits": null,
+      "largestGapBetweenFacadeCallsMs": 8001
+    },
+    {
+      "client": "copilot",
+      "scenario": "rootcause",
+      "variant": "gemini-followup",
+      "repo": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-26lq3W/copilot-rootcause/repo",
+      "workspace": "/home/diego/ai-sprints/repo-master-40545c71",
+      "startedAt": "2026-10-09T21:26:49.567Z",
+      "finishedAt": "2026-10-09T21:26:55.581Z",
+      "durationMs": 6014,
+      "clientDurationMs": 5926,
+      "timedOut": false,
+      "exitCode": 1,
+      "ok": false,
+      "facadeCalls": 0,
+      "failures": [],
+      "byTool": {},
+      "clientToolErrors": [],
+      "nativeCalls": [],
+      "workerAiCredits": 0,
+      "workerRuns": 0,
+      "observedWorkerModels": [],
+      "unobservedWorkerSessions": [],
+      "supervisorModel": null,
+      "supervisorTokens": {
+        "premiumRequests": 0,
+        "totalApiDurationMs": 0,
+        "sessionDurationMs": 2923,
+        "codeChanges": {
+          "linesAdded": 0,
+          "linesRemoved": 0,
+          "filesModified": []
+        }
+      },
+      "supervisorCredits": null,
+      "largestGapBetweenFacadeCallsMs": 0
+    },
+    {
+      "client": "agy",
+      "scenario": "rootcause",
+      "variant": "mai-followup",
+      "repo": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-trHUiX/agy-rootcause/repo",
+      "workspace": "/home/diego/ai-sprints/repo-master-ccf9f521",
+      "startedAt": "2026-10-09T21:26:51.773Z",
+      "finishedAt": "2026-10-09T21:31:54.925Z",
+      "durationMs": 303152,
+      "clientDurationMs": 300014,
+      "timedOut": true,
+      "exitCode": null,
+      "ok": false,
+      "facadeCalls": 49,
+      "failures": [
+        {
+          "tool": "work_investigate",
+          "action": null,
+          "error": "You have exceeded your monthly quota (Request ID: 3592:A2FC9:BD0C1:E6C45:6AC95C41)"
+        }
+      ],
+      "byTool": {
+        "work_begin": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 145,
+          "maxMs": 145,
+          "meanMs": 145
+        },
+        "work_investigate": {
+          "calls": 1,
+          "failures": 1,
+          "totalMs": 12825,
+          "maxMs": 12825,
+          "meanMs": 12825
+        },
+        "work_status": {
+          "calls": 24,
+          "failures": 0,
+          "totalMs": 68,
+          "maxMs": 11,
+          "meanMs": 2.8333333333333335
+        },
+        "work_git:status": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 29,
+          "maxMs": 29,
+          "meanMs": 29
+        },
+        "work_git:log": {
+          "calls": 8,
+          "failures": 0,
+          "totalMs": 419,
+          "maxMs": 73,
+          "meanMs": 52.375
+        },
+        "work_git:diff": {
+          "calls": 14,
+          "failures": 0,
+          "totalMs": 819,
+          "maxMs": 75,
+          "meanMs": 58.5
+        }
+      },
+      "clientToolErrors": [
+        {
+          "tool": "work_investigate",
+          "transportObserved": true,
+          "message": "[object Object]"
+        },
+        {
+          "tool": "work_report_issue",
+          "transportObserved": true,
+          "message": "[object Object]"
+        }
+      ],
+      "nativeCalls": [],
+      "workerAiCredits": 0,
+      "workerRuns": 1,
+      "observedWorkerModels": [],
+      "unobservedWorkerSessions": [],
+      "supervisorModel": null,
+      "supervisorTokens": null,
+      "supervisorCredits": null,
+      "largestGapBetweenFacadeCallsMs": 18411
+    },
+    {
+      "client": "codex",
+      "scenario": "rootcause",
+      "variant": "mai-followup",
+      "repo": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-trHUiX/codex-rootcause/repo",
+      "workspace": "/home/diego/ai-sprints/repo-master-424eff57",
+      "startedAt": "2026-10-09T21:26:51.753Z",
+      "finishedAt": "2026-10-09T21:27:35.886Z",
+      "durationMs": 44132,
+      "clientDurationMs": 44100,
+      "timedOut": false,
+      "exitCode": 0,
+      "ok": false,
+      "facadeCalls": 2,
+      "failures": [
+        {
+          "tool": "work_investigate",
+          "action": null,
+          "error": "You have exceeded your monthly quota (Request ID: 8B10:38E5D4:C5D5B:EF3CE:6AC95C3D)"
+        }
+      ],
+      "byTool": {
+        "work_begin": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 102,
+          "maxMs": 102,
+          "meanMs": 102
+        },
+        "work_investigate": {
+          "calls": 1,
+          "failures": 1,
+          "totalMs": 13901,
+          "maxMs": 13901,
+          "meanMs": 13901
+        }
+      },
+      "clientToolErrors": [
+        {
+          "tool": "work_investigate",
+          "transportObserved": true,
+          "message": "{\"content\":[{\"type\":\"text\",\"text\":\"You have exceeded your monthly quota (Request ID: 8B10:38E5D4:C5D5B:EF3CE:6AC95C3D)\"}],\"structured_content\":null}"
+        }
+      ],
+      "nativeCalls": [],
+      "workerAiCredits": 0,
+      "workerRuns": 1,
+      "observedWorkerModels": [],
+      "unobservedWorkerSessions": [],
+      "supervisorModel": null,
+      "supervisorTokens": {
+        "input_tokens": 111367,
+        "cached_input_tokens": 96640,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 909,
+        "reasoning_output_tokens": 18
+      },
+      "supervisorCredits": null,
+      "largestGapBetweenFacadeCallsMs": 9018
+    },
+    {
+      "client": "copilot",
+      "scenario": "rootcause",
+      "variant": "mai-followup",
+      "repo": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-trHUiX/copilot-rootcause/repo",
+      "workspace": "/home/diego/ai-sprints/repo-master-de911029",
+      "startedAt": "2026-10-09T21:26:51.787Z",
+      "finishedAt": "2026-10-09T21:26:57.081Z",
+      "durationMs": 5294,
+      "clientDurationMs": 5226,
+      "timedOut": false,
+      "exitCode": 1,
+      "ok": false,
+      "facadeCalls": 0,
+      "failures": [],
+      "byTool": {},
+      "clientToolErrors": [],
+      "nativeCalls": [],
+      "workerAiCredits": 0,
+      "workerRuns": 0,
+      "observedWorkerModels": [],
+      "unobservedWorkerSessions": [],
+      "supervisorModel": null,
+      "supervisorTokens": {
+        "premiumRequests": 0,
+        "totalApiDurationMs": 0,
+        "sessionDurationMs": 2433,
+        "codeChanges": {
+          "linesAdded": 0,
+          "linesRemoved": 0,
+          "filesModified": []
+        }
+      },
+      "supervisorCredits": null,
+      "largestGapBetweenFacadeCallsMs": 0
+    }
+  ],
+  "limitations": [
+    "These are rejection/timeout timings, not successful-task performance comparisons.",
+    "Neither cheap model was invoked; no comparative cheap cost inference is possible.",
+    "Zero recorded worker credits does not imply zero supervisor use; interrupted supervisor usage may be unobserved.",
+    "The quota/incident-stop patch was written after these attempts; no live efficacy claim is made for that patch."
+  ]
+}

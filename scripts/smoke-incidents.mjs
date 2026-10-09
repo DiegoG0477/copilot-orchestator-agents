@@ -27,6 +27,10 @@ test('public issue discovery, sanitized durable append, failed write and explici
   const criteria=['tools/list includes work_report_issue; calling it persists a sanitized incident'];
   const opened=await client.call('work_begin',{...begin,acceptanceCriteria:criteria});assert.ok(opened.taskId,JSON.stringify(opened));assert.equal(opened.acceptanceAssurance.explicitContract,true);
   const task=JSON.parse(await readFile(path.join(opened.workspace,'.orchestrator/tasks',opened.taskId+'.json'),'utf8'));assert.deepEqual(task.acceptanceCriteria,criteria);
+  for(const severity of ['fatal','critical','warn']){
+   const result=await client.call('work_report_issue',{category:'synthetic-severity',message:'fixture',severity});assert.equal(result.recorded,true);
+   const saved=(await readFile(path.join(logs,'mcp-incidents.jsonl'),'utf8')).trim().split('\n').map(JSON.parse).find(row=>row.incidentId===result.incidentId);assert.equal(saved.severity,severity==='warn'?'warning':'error');
+  }
   // A failed public append cannot be acknowledged as success, even though internal logging is fail-safe.
   await rm(logs,{recursive:true});await writeFile(logs,'not a directory');
   const failed=await client.call('work_report_issue',{category:'storage',message:'cannot write'});assert.equal(failed.recorded,false);assert.equal(failed.reason,'incident_persistence_failed');assert.equal(failed.next.stop,true);

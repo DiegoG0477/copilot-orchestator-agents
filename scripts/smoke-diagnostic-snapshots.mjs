@@ -7,7 +7,7 @@ import {execFileSync} from 'node:child_process';
 import {ensureShadow,stageShadow,certifyShadow} from '../dist/shadow.js';
 import {protectedExec} from '../dist/workerexec.js';
 import {publicationAcceptanceIssues} from '../dist/acceptance-contract.js';
-import {registerSupervisorFacade} from '../dist/supervisor-facade.js';
+import {registerSupervisorFacade,facadeModelQuotaStop} from '../dist/supervisor-facade.js';
 const git=(repo,...args)=>execFileSync('git',['-C',repo,...args],{encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
 test('nested diagnostic snapshots are isolated, secret-free and cannot become writable candidates',async()=>{
  const base=await mkdtemp(path.join(os.tmpdir(),'orch-diag-')),repo=path.join(base,'repo'),nested=path.join(repo,'service'),workspace=path.join(base,'workspace');
@@ -52,4 +52,27 @@ test('circular ambiguity stops work_begin before boundary/task/worker side effec
  const result=JSON.parse((await tool.handler(input,{})).content[0].text);
  assert.equal(result.reason,'publication_acceptance_scope_required');assert.equal(result.issues[0].path,'acceptanceCriteria.1');assert.equal(dispatched,0);
  assert.equal(result.next.productRegression.publicationAcceptance,'product-test');
+});
+
+test('provider quota errors return an explicit stop instead of a tool-repair loop',async()=>{
+ assert.equal(facadeModelQuotaStop(Error('a local quota file is missing')),null);
+ assert.equal(facadeModelQuotaStop({code:'quota_exceeded',message:'provider refusal'}).next.noAutomaticRetry,true);
+ const handlers=new Map();registerSupervisorFacade((name,config,handler)=>handlers.set(name,{config,handler}),async()=>{throw Error('You have exceeded your monthly quota (Request ID: synthetic)')});
+ const tool=handlers.get('work_begin'),input=tool.config.inputSchema.parse({client:'codex',objectiveKey:'quota',title:'Fixture',goal:'Fixture',acceptanceCriteria:['Fixture output']});
+ const result=JSON.parse((await tool.handler(input,{})).content[0].text);assert.equal(result.reason,'model_quota_exhausted');assert.equal(result.next.stop,true);assert.equal(result.next.noAutomaticRetry,true);
+});
+
+test('the same work boundary cannot spend another worker after provider quota rejection',async()=>{
+ const {saveRun}=await import('../dist/state.js');const workspace=await mkdtemp(path.join(os.tmpdir(),'orch-quota-boundary-'));
+ try{
+  await saveRun(workspace,{runId:'quota-fixture',kind:'supervisor.facade.call',requestId:'request',taskId:'T',success:false,error:'You have exceeded your monthly quota (Request ID: fixture)'});
+  const handlers=new Map();let dispatches=0;registerSupervisorFacade((name,config,handler)=>handlers.set(name,{config,handler}),async()=>{dispatches++;throw Error('must not start another worker')});
+  for(const name of ['work_investigate','work_implement','work_validate']){
+   const tool=handlers.get(name),input=tool.config.inputSchema.parse({workspace,client:'codex',taskId:'T',requestId:'request',instruction:'retry'});
+   const result=JSON.parse((await tool.handler(input,{})).content[0].text);assert.equal(result.reason,'model_quota_exhausted');assert.equal(result.reusedFailure,true);
+  }
+  const tool=handlers.get('work_investigate');
+  const fresh=JSON.parse((await tool.handler(tool.config.inputSchema.parse({workspace,client:'codex',taskId:'T',requestId:'new-request',instruction:'fresh request'}),{})).content[0].text);assert.notEqual(fresh.reason,'model_quota_exhausted');
+  assert.equal(dispatches,0);
+ }finally{await rm(workspace,{recursive:true,force:true});}
 });
