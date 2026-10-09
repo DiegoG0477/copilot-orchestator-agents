@@ -1,5 +1,5 @@
 {
-  "capturedAt": "2026-10-09T22:57:15.927Z",
+  "capturedAt": "2026-10-09T23:45:10.326Z",
   "records": [
     {
       "id": "code-search",
@@ -7,7 +7,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 0,
       "routeAndIntegrity": "passed",
-      "durationMs": 5.344192000000021,
+      "durationMs": 3.5007280000000094,
       "attempts": [
         {
           "role": "implementation",
@@ -41,7 +41,28 @@
         }
       ],
       "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
-      "liveUse": "must be demonstrated from individual benchmark artifacts"
+      "liveUse": "Selected in actual worker context; behavior and result quality require separate evidence",
+      "liveRoutingSamples": 145,
+      "liveRoutingEvidence": [
+        {
+          "runId": "run-6186dbb3-9610-438d-9ecd-32a68b32e6d0",
+          "role": "scout",
+          "phase": "discovery",
+          "designDriver": "none"
+        },
+        {
+          "runId": "run-90589afc-d5a7-4ab6-a7af-c0b538602a80",
+          "role": "validator",
+          "phase": "validation",
+          "designDriver": "none"
+        },
+        {
+          "runId": "run-ef6aec06-9ae7-4933-856c-b66aa2f4807f",
+          "role": "implementation",
+          "phase": "implementation",
+          "designDriver": "none"
+        }
+      ]
     },
     {
       "id": "context-budget",
@@ -49,7 +70,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 0,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.7616290000000276,
+      "durationMs": 1.4693589999999972,
       "attempts": [
         {
           "role": "implementation",
@@ -93,7 +114,28 @@
         }
       ],
       "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
-      "liveUse": "must be demonstrated from individual benchmark artifacts"
+      "liveUse": "Selected in actual worker context; behavior and result quality require separate evidence",
+      "liveRoutingSamples": 145,
+      "liveRoutingEvidence": [
+        {
+          "runId": "run-6186dbb3-9610-438d-9ecd-32a68b32e6d0",
+          "role": "scout",
+          "phase": "discovery",
+          "designDriver": "none"
+        },
+        {
+          "runId": "run-90589afc-d5a7-4ab6-a7af-c0b538602a80",
+          "role": "validator",
+          "phase": "validation",
+          "designDriver": "none"
+        },
+        {
+          "runId": "run-ef6aec06-9ae7-4933-856c-b66aa2f4807f",
+          "role": "implementation",
+          "phase": "implementation",
+          "designDriver": "none"
+        }
+      ]
     },
     {
       "id": "debug-pack",
@@ -101,7 +143,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 0,
       "routeAndIntegrity": "passed",
-      "durationMs": 1.214100999999971,
+      "durationMs": 0.4977969999999914,
       "attempts": [
         {
           "role": "implementation",
@@ -130,7 +172,9 @@
         }
       ],
       "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
-      "liveUse": "must be demonstrated from individual benchmark artifacts"
+      "liveUse": "No live routing selection observed in retained benchmark runs",
+      "liveRoutingSamples": 0,
+      "liveRoutingEvidence": []
     },
     {
       "id": "design-profile",
@@ -138,7 +182,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 0,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.47339899999997215,
+      "durationMs": 0.2533480000000168,
       "attempts": [
         {
           "role": "implementation",
@@ -167,7 +211,9 @@
         }
       ],
       "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
-      "liveUse": "must be demonstrated from individual benchmark artifacts"
+      "liveUse": "No live routing selection observed in retained benchmark runs",
+      "liveRoutingSamples": 0,
+      "liveRoutingEvidence": []
     },
     {
       "id": "skill-workbench",
@@ -175,7 +221,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 0,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.25550299999997605,
+      "durationMs": 0.251529000000005,
       "attempts": [
         {
           "role": "implementation",
@@ -204,7 +250,9 @@
         }
       ],
       "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
-      "liveUse": "must be demonstrated from individual benchmark artifacts"
+      "liveUse": "No live routing selection observed in retained benchmark runs",
+      "liveRoutingSamples": 0,
+      "liveRoutingEvidence": []
     },
     {
       "id": "theme-factory",
@@ -212,7 +260,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 0,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.15158599999995204,
+      "durationMs": 0.14464800000001787,
       "attempts": [
         {
           "role": "implementation",
@@ -241,7 +289,9 @@
         }
       ],
       "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
-      "liveUse": "must be demonstrated from individual benchmark artifacts"
+      "liveUse": "No live routing selection observed in retained benchmark runs",
+      "liveRoutingSamples": 0,
+      "liveRoutingEvidence": []
     },
     {
       "id": "repo-style",
@@ -249,7 +299,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 561,
       "routeAndIntegrity": "passed",
-      "durationMs": 1.6938650000000166,
+      "durationMs": 0.5022020000000111,
       "attempts": [
         {
           "role": "implementation",
@@ -293,7 +343,9 @@
         }
       ],
       "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
-      "liveUse": "must be demonstrated from individual benchmark artifacts"
+      "liveUse": "No live routing selection observed in retained benchmark runs",
+      "liveRoutingSamples": 0,
+      "liveRoutingEvidence": []
     },
     {
       "id": "ui-core",
@@ -301,7 +353,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 714,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.1623679999999581,
+      "durationMs": 0.501560999999981,
       "attempts": [
         {
           "role": "implementation",
@@ -320,7 +372,28 @@
         }
       ],
       "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
-      "liveUse": "must be demonstrated from individual benchmark artifacts"
+      "liveUse": "Selected in actual worker context; behavior and result quality require separate evidence",
+      "liveRoutingSamples": 50,
+      "liveRoutingEvidence": [
+        {
+          "runId": "run-a0c0556a-b4c6-482c-84b1-cd5e4d70f1c6",
+          "role": "validator",
+          "phase": "validation",
+          "designDriver": "none"
+        },
+        {
+          "runId": "run-b79b0838-186a-4bc0-b510-e5bfdc6236ac",
+          "role": "implementation",
+          "phase": "implementation",
+          "designDriver": "none"
+        },
+        {
+          "runId": "run-de21e51d-fcf3-4ec3-b3c4-dfe8f1038449",
+          "role": "implementation",
+          "phase": "implementation",
+          "designDriver": "none"
+        }
+      ]
     },
     {
       "id": "dry",
@@ -328,7 +401,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 445,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.258262000000002,
+      "durationMs": 0.2777320000000145,
       "attempts": [
         {
           "role": "implementation",
@@ -372,7 +445,9 @@
         }
       ],
       "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
-      "liveUse": "must be demonstrated from individual benchmark artifacts"
+      "liveUse": "No live routing selection observed in retained benchmark runs",
+      "liveRoutingSamples": 0,
+      "liveRoutingEvidence": []
     },
     {
       "id": "functional",
@@ -380,7 +455,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 504,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.22309699999999566,
+      "durationMs": 0.26217200000002094,
       "attempts": [
         {
           "role": "implementation",
@@ -424,7 +499,9 @@
         }
       ],
       "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
-      "liveUse": "must be demonstrated from individual benchmark artifacts"
+      "liveUse": "No live routing selection observed in retained benchmark runs",
+      "liveRoutingSamples": 0,
+      "liveRoutingEvidence": []
     },
     {
       "id": "performance",
@@ -432,7 +509,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 594,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.3159090000000333,
+      "durationMs": 0.28295600000001286,
       "attempts": [
         {
           "role": "implementation",
@@ -476,7 +553,9 @@
         }
       ],
       "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
-      "liveUse": "must be demonstrated from individual benchmark artifacts"
+      "liveUse": "No live routing selection observed in retained benchmark runs",
+      "liveRoutingSamples": 0,
+      "liveRoutingEvidence": []
     },
     {
       "id": "security-owasp",
@@ -484,7 +563,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 1286,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.2369160000000079,
+      "durationMs": 0.28812799999997196,
       "attempts": [
         {
           "role": "implementation",
@@ -528,7 +607,9 @@
         }
       ],
       "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
-      "liveUse": "must be demonstrated from individual benchmark artifacts"
+      "liveUse": "No live routing selection observed in retained benchmark runs",
+      "liveRoutingSamples": 0,
+      "liveRoutingEvidence": []
     },
     {
       "id": "solid",
@@ -536,7 +617,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 558,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.3080449999999928,
+      "durationMs": 0.2271949999999947,
       "attempts": [
         {
           "role": "implementation",
@@ -580,7 +661,9 @@
         }
       ],
       "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
-      "liveUse": "must be demonstrated from individual benchmark artifacts"
+      "liveUse": "No live routing selection observed in retained benchmark runs",
+      "liveRoutingSamples": 0,
+      "liveRoutingEvidence": []
     },
     {
       "id": "tdd",
@@ -588,7 +671,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 246,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.47812099999998736,
+      "durationMs": 0.16566999999997734,
       "attempts": [
         {
           "role": "implementation",
@@ -597,7 +680,9 @@
         }
       ],
       "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
-      "liveUse": "must be demonstrated from individual benchmark artifacts"
+      "liveUse": "No live routing selection observed in retained benchmark runs",
+      "liveRoutingSamples": 0,
+      "liveRoutingEvidence": []
     },
     {
       "id": "brainstorming",
@@ -605,7 +690,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 963,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.4289999999999736,
+      "durationMs": 0.36603500000001077,
       "attempts": [
         {
           "role": "implementation",
@@ -624,7 +709,9 @@
         }
       ],
       "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
-      "liveUse": "must be demonstrated from individual benchmark artifacts"
+      "liveUse": "No live routing selection observed in retained benchmark runs",
+      "liveRoutingSamples": 0,
+      "liveRoutingEvidence": []
     },
     {
       "id": "frontend-quality",
@@ -632,7 +719,7 @@
       "pinnedExternal": true,
       "bodyCharacters": 31802,
       "routeAndIntegrity": "passed",
-      "durationMs": 1.2127909999999815,
+      "durationMs": 0.6598240000000146,
       "attempts": [
         {
           "role": "implementation",
@@ -641,7 +728,9 @@
         }
       ],
       "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
-      "liveUse": "must be demonstrated from individual benchmark artifacts"
+      "liveUse": "No live routing selection observed in retained benchmark runs",
+      "liveRoutingSamples": 0,
+      "liveRoutingEvidence": []
     },
     {
       "id": "gpt-taste",
@@ -649,7 +738,7 @@
       "pinnedExternal": true,
       "bodyCharacters": 7857,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.8396129999999857,
+      "durationMs": 0.5717620000000352,
       "attempts": [
         {
           "role": "implementation",
@@ -658,7 +747,9 @@
         }
       ],
       "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
-      "liveUse": "must be demonstrated from individual benchmark artifacts"
+      "liveUse": "No live routing selection observed in retained benchmark runs",
+      "liveRoutingSamples": 0,
+      "liveRoutingEvidence": []
     },
     {
       "id": "image-to-code",
@@ -666,7 +757,7 @@
       "pinnedExternal": true,
       "bodyCharacters": 36361,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.6975830000000087,
+      "durationMs": 0.39165300000001935,
       "attempts": [
         {
           "role": "implementation",
@@ -675,7 +766,9 @@
         }
       ],
       "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
-      "liveUse": "must be demonstrated from individual benchmark artifacts"
+      "liveUse": "No live routing selection observed in retained benchmark runs",
+      "liveRoutingSamples": 0,
+      "liveRoutingEvidence": []
     },
     {
       "id": "react-best-practices",
@@ -683,7 +776,7 @@
       "pinnedExternal": true,
       "bodyCharacters": 7251,
       "routeAndIntegrity": "passed",
-      "durationMs": 1.5623890000000529,
+      "durationMs": 1.0271420000000262,
       "attempts": [
         {
           "role": "implementation",
@@ -697,7 +790,9 @@
         }
       ],
       "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
-      "liveUse": "must be demonstrated from individual benchmark artifacts"
+      "liveUse": "No live routing selection observed in retained benchmark runs",
+      "liveRoutingSamples": 0,
+      "liveRoutingEvidence": []
     },
     {
       "id": "taste",
@@ -705,7 +800,7 @@
       "pinnedExternal": true,
       "bodyCharacters": 21190,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.6674639999999954,
+      "durationMs": 0.358558999999957,
       "attempts": [
         {
           "role": "implementation",
@@ -714,7 +809,9 @@
         }
       ],
       "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
-      "liveUse": "must be demonstrated from individual benchmark artifacts"
+      "liveUse": "No live routing selection observed in retained benchmark runs",
+      "liveRoutingSamples": 0,
+      "liveRoutingEvidence": []
     },
     {
       "id": "web-design-guidelines",
@@ -722,7 +819,7 @@
       "pinnedExternal": true,
       "bodyCharacters": 7637,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.46722400000004427,
+      "durationMs": 0.21051299999999173,
       "attempts": [
         {
           "role": "validator",
@@ -736,10 +833,32 @@
         }
       ],
       "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
-      "liveUse": "must be demonstrated from individual benchmark artifacts"
+      "liveUse": "Selected in actual worker context; behavior and result quality require separate evidence",
+      "liveRoutingSamples": 28,
+      "liveRoutingEvidence": [
+        {
+          "runId": "run-a0c0556a-b4c6-482c-84b1-cd5e4d70f1c6",
+          "role": "validator",
+          "phase": "validation",
+          "designDriver": "none"
+        },
+        {
+          "runId": "run-e3b5a0e4-528a-4242-87a5-f92962c16182",
+          "role": "validator",
+          "phase": "validation",
+          "designDriver": "none"
+        },
+        {
+          "runId": "run-271a7094-c194-4a6d-857a-283764bf1ff7",
+          "role": "validator",
+          "phase": "validation",
+          "designDriver": "none"
+        }
+      ]
     }
   ],
   "scope": "All registered capabilities, individually routed and pinned bodies checked; not all are independent tools or live model benchmarks",
+  "liveEvidenceScope": "Persisted adaptive.context routing metadata only; selecting an overlay/workflow is not proof that it executed or worked. No per-capability AI credit attribution: capabilities share worker turns and must not be double-counted.",
   "behavioralSuites": [
     "scripts/smoke-v6-adaptive.mjs",
     "scripts/smoke-v601-patch.mjs",
