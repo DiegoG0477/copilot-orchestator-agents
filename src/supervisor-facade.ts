@@ -777,7 +777,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     if(published){
       try{
         const finalization=await invoke('finalize_task',input,extra,{summary:'Already published; finalized through work_publish.'});
-        return bounded({alreadyPublished:true,receipt:published.artifactId,finalized:true,finalization},input);
+        return text({alreadyPublished:true,receipt:published.artifactId,candidateId:candidate.artifactId,finalized:true,finalization:{task:{id:task!.id,status:finalization?.task?.status??'completed'}},next:null,guidance:'Engineering is finalized. Continue work_git only for Git operations authorized by the current user request; otherwise return the result. Do not repeat status, validation or artifact reads just to reconfirm this receipt.'});
       }catch(error){
         const message=String((error as any)?.message??error);
         return bounded({...facadeFinalizationFailure(message),alreadyPublished:true,receipt:published.artifactId},input);
@@ -793,7 +793,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const publication=await invoke('shadow_publish',input,extra,{candidateId:candidate.artifactId,validationId:proof.artifactId,patchGraphId:graph.patchGraphId});
     try{
       const finalization=await invoke('finalize_task',input,extra,{summary:'Published and finalized through work_publish.'});
-      return bounded({published:true,publication,finalized:true,finalization},input);
+      return text({published:true,publication:{artifactId:publication?.artifactId??null},receipt:publication?.artifactId??null,candidateId:candidate.artifactId,shadowValidationId:proof.artifactId,finalValidationPackId:finalValidation?.id??null,localApplied:true,finalized:true,finalization:{task:{id:task!.id,status:finalization?.task?.status??'completed'}},next:null,guidance:'Engineering is finalized. Continue work_git only for Git operations authorized by the current user request; otherwise return the result. Do not repeat status, validation or artifact reads just to reconfirm this receipt.'});
     }catch(error){
       const message=String((error as any)?.message??error);
       return bounded({...facadeFinalizationFailure(message),published:true,publication},input);

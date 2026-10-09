@@ -66,7 +66,7 @@ export function assertClaims(claims: Claim[], content = "") {
   }
   // Explicit local denials are not promotions. Remove only the bounded denied
   // phrase, never its surrounding sentence (which may assert a different cause).
-  const confidenceText=content.replace(/[*_`]/g, '').replace(/\bno (?:declaro|afirmo|confirmo|se (?:declara|afirma|ha confirmado))\s+(?:(?:una?|la)\s+)?causa (?:exacta|ra[ií]z confirmada)\b/gi, '[denied cause]').replace(/\b(?:not (?:a |the )?|no )(?:confirmed root cause|exact cause)\b/gi, '[denied cause]');
+  const confidenceText=content.replace(/[*_`]/g, '').replace(/\bno (?:declaro|afirmo|confirmo|hay|existe|tenemos|se (?:declara|afirma|ha confirmado))\s+(?:(?:una?|la)\s+)?causa (?:exacta|ra[ií]z confirmada)\b/gi, '[denied cause]').replace(/\b(?:not (?:a |the )?|no )(?:confirmed root cause|exact cause)\b/gi, '[denied cause]');
   if (/(?:root cause confirmed|confirmed root cause|exact cause|definitively caused by|causa (?:exacta|ra[ií]z confirmada))/i.test(confidenceText) && !claims.some(c => c.confidence === "CONFIRMED_ROOT_CAUSE")) throw new Error("CLAIM_CONFIDENCE_GUARD: language promotes an unconfirmed cause");
 }
 function claimsArray(content:string):unknown {

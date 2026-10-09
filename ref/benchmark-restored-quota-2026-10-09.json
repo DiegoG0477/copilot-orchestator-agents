@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-09T22:27:35.556Z",
+  "generatedAt": "2026-10-09T22:56:06.311Z",
   "status": "in_progress",
   "records": [
     {
@@ -12034,10 +12034,138 @@
           "outcome": "see receipt"
         }
       ]
+    },
+    {
+      "client": "codex",
+      "scenario": "rootcause",
+      "variant": "mai",
+      "durationMs": 269991,
+      "ok": false,
+      "timedOut": false,
+      "workerAiCredits": 1.925466,
+      "supervisorCredits": null,
+      "workerRuns": 1,
+      "facadeCalls": 16,
+      "workerToolFailures": 2,
+      "observedWorkerModels": [
+        "gpt-6-luna"
+      ],
+      "nativeCalls": [],
+      "workerCreditCoverage": "persisted runs only",
+      "workerTools": {
+        "repo_read": {
+          "calls": 16,
+          "reportedFailures": 1,
+          "totalMs": 10988,
+          "meanMs": 686.75
+        },
+        "code_search": {
+          "calls": 42,
+          "reportedFailures": 1,
+          "totalMs": 30029,
+          "meanMs": 714.9761904761905
+        },
+        "artifact_read": {
+          "calls": 9,
+          "reportedFailures": 0,
+          "totalMs": 603,
+          "meanMs": 67
+        }
+      },
+      "supervisorTokens": {
+        "input_tokens": 644782,
+        "cached_input_tokens": 609536,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 3402,
+        "reasoning_output_tokens": 436
+      },
+      "clientToolErrors": [],
+      "largestGapBetweenFacadeCallsMs": 10451,
+      "matrix": "orch-matrix-O3jUKX",
+      "sourceGitSha": "5f57e45",
+      "facadeFailures": 0,
+      "qualityGrade": "Incomplete diagnosis; exception route inspected, types declared unknown despite retained source receipts",
+      "fixtureVersion": 1
+    },
+    {
+      "client": "agy",
+      "scenario": "visual",
+      "variant": "mai",
+      "durationMs": 484983,
+      "ok": false,
+      "timedOut": true,
+      "workerAiCredits": 6.596493000000001,
+      "supervisorCredits": null,
+      "workerRuns": 5,
+      "facadeCalls": 35,
+      "workerToolFailures": 5,
+      "observedWorkerModels": [
+        "gpt-6-luna",
+        "mai-code-1.1-flash"
+      ],
+      "nativeCalls": [],
+      "workerCreditCoverage": "persisted runs only",
+      "workerTools": {
+        "repo_read": {
+          "calls": 38,
+          "reportedFailures": 2,
+          "totalMs": 4852,
+          "meanMs": 127.6842105263158
+        },
+        "git_inspect": {
+          "calls": 1,
+          "reportedFailures": 0,
+          "totalMs": 197,
+          "meanMs": 197
+        },
+        "artifact_read": {
+          "calls": 19,
+          "reportedFailures": 0,
+          "totalMs": 1395,
+          "meanMs": 73.42105263157895
+        },
+        "worker_exec": {
+          "calls": 12,
+          "reportedFailures": 2,
+          "totalMs": 5413,
+          "meanMs": 451.0833333333333
+        },
+        "source_edit": {
+          "calls": 4,
+          "reportedFailures": 0,
+          "totalMs": 292,
+          "meanMs": 73
+        },
+        "validator_exec": {
+          "calls": 6,
+          "reportedFailures": 1,
+          "totalMs": 6707,
+          "meanMs": 1117.8333333333333
+        },
+        "code_search": {
+          "calls": 5,
+          "reportedFailures": 0,
+          "totalMs": 639,
+          "meanMs": 127.8
+        }
+      },
+      "supervisorTokens": null,
+      "clientToolErrors": [],
+      "largestGapBetweenFacadeCallsMs": 8842,
+      "matrix": "orch-matrix-NKCrjs",
+      "sourceGitSha": "5f57e45",
+      "facadeFailures": 0,
+      "qualityGrade": "Finalized with independently checked reference layout, but client deadline exceeded after redundant receipt/status pagination",
+      "fixtureVersion": 3
     }
   ],
   "costCoverage": "Worker persisted telemetry plus observed Copilot supervisor cumulative checkpoints. External Codex/Agy supervisor credits and missing Copilot checkpoints remain unknown; no conversion to USD inferred from a screenshot without column headers.",
   "observedWorkerCredits": 113.967425,
   "observedCopilotSupervisorCredits": 132.1312,
-  "samples": 37
+  "samples": 37,
+  "observedTotals": {
+    "workerCredits": 122.489384,
+    "copilotSupervisorCredits": 132.13119999999998,
+    "records": 39
+  }
 }

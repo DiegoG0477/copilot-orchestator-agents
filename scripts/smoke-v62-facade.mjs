@@ -324,6 +324,14 @@ test('actual MCP facade lists advertised tools and preserves task, turn and Git 
   const repeatValidation=decoded(await call('work_validate',{...repairTask.workContext,instruction:'Repeat FINAL on same failed candidate',parameters:{finalValidation:true}}));assert.equal(repeatValidation.reason,'validation_product_repair_required');assert.equal(repeatValidation.validatorStarted,false);assert.equal(repeatValidation.next.tool,'work_implement');
   const repairedCandidate=await candidateArtifacts.saveArtifact(workspace,'SHADOW_PATCH',{sessionId:'repair-impl',changedFiles:['src/repair.ts'],fingerprint:'repair-new'},{taskId:repairTask.taskId,requirementVersion:1});await candidateArtifacts.saveArtifact(workspace,'SHADOW_MATERIALIZATION',{candidateId:repairedCandidate.artifactId},{taskId:repairTask.taskId,requirementVersion:1});
   const repairedStatus=decoded(await call('work_status',repairTask.workContext));assert.equal(repairedStatus.candidate.validationRepair,null);assert.equal(repairedStatus.next.tool,'work_validate');
+  // Existing publication closes with a usable receipt, without returning the
+  // full task contract or forcing artifact pagination just to confirm closure.
+  const receiptWork=decoded(await call('work_begin',{client:'codex',repo,objectiveKey:'compact-receipt',title:'Compact receipt',goal:'Close a published candidate',acceptanceCriteria:['syntax']}));
+  const receiptCandidate=await candidateArtifacts.saveArtifact(workspace,'SHADOW_PATCH',{sessionId:'receipt-impl',changedFiles:['src/receipt.ts'],fingerprint:'receipt-fingerprint'},{taskId:receiptWork.taskId,requirementVersion:1});
+  await candidateArtifacts.saveArtifact(workspace,'SHADOW_MATERIALIZATION',{candidateId:receiptCandidate.artifactId},{taskId:receiptWork.taskId,requirementVersion:1});
+  const receiptPublication=await candidateArtifacts.saveArtifact(workspace,'SHADOW_PUBLICATION',{candidateId:receiptCandidate.artifactId},{taskId:receiptWork.taskId,requirementVersion:1});
+  await saveValidationPack(workspace,{taskId:receiptWork.taskId,sessionId:'receipt-validator',model:'fixture',profile:'validator',content:'Verified syntax',recommendedAction:'stop',finalCoverage:{requirementVersion:1,criteria:[{index:1,criterion:'syntax',status:'pass',evidence:'Fixture syntax check'}]}});
+  const closure=decoded(await call('work_publish',receiptWork.workContext));assert.equal(closure.finalized,true);assert.equal(closure.receipt,receiptPublication.artifactId);assert.equal(closure.candidateId,receiptCandidate.artifactId);assert.equal(closure.finalization.task.status,'completed');assert.equal(closure.next,null);assert.equal(closure.resultArtifactId,undefined);assert(JSON.stringify(closure).length<1000);
   // Historical ORCH tasks can have ZERO explicit criteria and ZERO
   // authoritative requirement items. Empty FINAL coverage is complete in
   // that exact case, after the separate exact candidate proof passes.

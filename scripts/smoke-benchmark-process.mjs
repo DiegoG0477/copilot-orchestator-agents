@@ -42,3 +42,16 @@ test('diagnostic benchmarks grade the final answer, never keyword echoes in prom
 });
 
  test("Copilot nested MCP quota errors stop the matrix",()=>{assert(providerQuotaFailure({type:"tool.execution_complete",data:{result:{content:[{text:JSON.stringify({result:{reason:"model_quota_exhausted"}})}]}}}));});
+
+test('browser viewport checks isolate persisted search preferences without changing source',async t=>{
+ const {execFile}=await import('node:child_process'),{promisify}=await import('node:util'),{mkdtemp,mkdir,writeFile,readFile,rm}=await import('node:fs/promises'),os=await import('node:os'),path=await import('node:path');
+ const run=promisify(execFile);try{await run('chromium-browser',['--version']);}catch{t.skip('local Chromium unavailable');return;}
+ const dir=await mkdtemp(path.join(os.tmpdir(),'orch-ui-prefs-'));await mkdir(path.join(dir,'bench'));
+ const html=`<!doctype html><meta charset="utf-8"><title>Fixture</title><style>*{box-sizing:border-box}body{margin:0;display:flex;font:14px sans-serif}aside{width:146px;min-height:100vh;flex-shrink:0}main{flex:1;min-width:0;padding:8px}.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}input,select{max-width:100%}@media(max-width:719px){body{display:block}aside{width:100%;min-height:0}}</style><aside>EXPEDIENTES</aside><main><div class="cards"><div>Pendientes</div><div>En proceso</div><div>Completados</div></div><label for="q">Buscar</label><input id="q" type="search"><label for="s">Estado</label><select id="s"><option>Todos</option></select><table><tbody id="rows"></tbody></table><p id="empty"></p></main><script type="module">const q=document.querySelector('#q');q.value=localStorage.getItem('q')||'';function render(){const values=['Alpha','Beta'].filter(x=>x.toLowerCase().includes(q.value.toLowerCase()));document.querySelector('#rows').innerHTML=values.map(x=>'<tr><td>'+x+'</td></tr>').join('');document.querySelector('#empty').textContent=values.length?'':'Sin resultados';}q.addEventListener('input',()=>{localStorage.setItem('q',q.value);render()});render();</script>`;
+ try{
+  await writeFile(path.join(dir,'bench/dashboard.html'),html);
+  const {stdout}=await run(process.execPath,['scripts/audit-benchmark-ui.mjs','--assert','--assert-reference','--read-only',dir],{timeout:30000});
+  const rows=JSON.parse(stdout)[0].viewports;assert.equal(rows.length,2);assert(rows.every(r=>r.initialDemoRecordsPresent&&r.filterConnected));assert(rows.every(r=>r.rows===2));
+  assert.equal(await readFile(path.join(dir,'bench/dashboard.html'),'utf8'),html);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});

@@ -18,7 +18,11 @@ try{
  for(const [i,repo] of repos.entries()){
   const row={repo,viewports:[]};
   for(const width of [720,375]){
-   await call('Emulation.setDeviceMetricsOverride',{width,height:600,deviceScaleFactor:1,mobile:false});const url=`http://127.0.0.1:${port}/${i}/bench/dashboard.html`;const nav=await call('Page.navigate',{url});if(nav.errorText)throw Error(nav.errorText);
+   await call('Emulation.setDeviceMetricsOverride',{width,height:600,deviceScaleFactor:1,mobile:false});const url=`http://127.0.0.1:${port}/${i}/bench/dashboard.html`;
+   // Each viewport starts a fresh test. Persisted display preferences from the
+   // preceding no-match query must not masquerade as missing records on mobile.
+   await call('Storage.clearDataForOrigin',{origin:new URL(url).origin,storageTypes:'all'});
+   const nav=await call('Page.navigate',{url});if(nav.errorText)throw Error(nav.errorText);
    const evaluate=async expression=>(await call('Runtime.evaluate',{expression,returnByValue:true})).result.value;
    let loaded=false;for(let attempt=0;attempt<50;attempt++){const state=await evaluate('JSON.stringify({url:document.URL,state:document.readyState})');const value=JSON.parse(state);if(value.url===url&&value.state==='complete'){loaded=true;break;}await new Promise(r=>setTimeout(r,100));}if(!loaded)throw Error('UI navigation did not complete: '+url);
    const before=await evaluate(`JSON.stringify({title:document.title,initialDemoRecordsPresent:/Alpha/.test(document.body.innerText)&&/Beta/.test(document.body.innerText),overflow:document.documentElement.scrollWidth>innerWidth,labels:[...document.querySelectorAll('input,select')].map(e=>({tag:e.tagName,label:e.labels?.length||Boolean(e.getAttribute('aria-label'))})),rows:document.querySelectorAll('tbody tr').length,clickableNonKeyboard:[...document.querySelectorAll('[onclick],.status-card')].filter(e=>e.tagName!=='BUTTON'&&e.tabIndex<0).length})`);
