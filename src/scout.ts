@@ -98,7 +98,7 @@ Rules:
 
 Token discipline:
 - For unknown structure/cross-file flows, use codegraph_explore FIRST only when an index is available. Without an index, use code_search text/AST; do not request indexing or retry graph queries.
-- First list the repository root and inspect package.json/build manifests for actual test locations. Never assume test/ or tests/.
+- First list the repository root and inspect only build manifests actually present for test locations; package.json is optional. Never assume test/ or tests/.
 - Keep CodeGraph queries narrow. Treat returned source as already read; do not immediately re-read it.
 - Use repo_read only for exact gaps CodeGraph did not answer or for precise known-file evidence. For PNG/JPEG/WebP use operation="image" to receive the actual image; no shell or ASCII conversion is needed.
 - Use git_inspect instead of asking for arbitrary shell/git commands.

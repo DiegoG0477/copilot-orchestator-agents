@@ -64,7 +64,7 @@ try{
   const directory=await read.handler({operation:'read',path:'.github/workflows',maxLines:30},{});assert.equal(directory.operation,'list');assert.ok(directory.entries.some(e=>e.name==='ci.yml'));
   await assert.rejects(read.handler({operation:'list',path:'tests',maxLines:30},{}),/TOOL_ARGUMENT_INVALID.*nearest existing parent/);
   assert.equal(codeSearchSchema.parse({query:'value',maxResults:200}).maxResults,200);assert.doesNotThrow(()=>codeSearchSchema.toJSONSchema());
-  const search=await makeCodeSearchTool(repo,workspace).handler({query:'value',mode:'text',root:'repo',paths:['src'],maxResults:200,contextLines:0},{});assert.equal(search.maxResults,100);assert.ok(search.matches.length>0);
+  const search=await makeCodeSearchTool(repo,workspace).handler({query:'value',mode:'text',root:'repo',paths:['src'],maxResults:200,contextLines:10},{});assert.equal(search.contextLines,8);assert.equal(search.maxResults,100);assert.ok(search.matches.length>0);
   // Real captured schema/path failures feed telemetry without opening an infrastructure breaker.
   const listeners=new Map();let aborts=0;
   const session={sessionId:'v602-tools',on:(name,cb)=>{const a=listeners.get(name)??[];a.push(cb);listeners.set(name,a);},abort:async()=>{aborts++;}};
@@ -82,6 +82,8 @@ try{
   assert.equal(failureCircuit(Array.from({length:3},()=>({infrastructure:true,fingerprint:'current'}))).open,true);
   const claim={id:'C1',statement:'Inspected src/value.js',confidence:'OBSERVED',evidence:['src/value.js:1'],alternatives:[]};
   assert.deepEqual(parseEvidenceClaims('EVIDENCE_PACK\nCLAIMS_JSON:\n'+JSON.stringify([claim],null,2)+'\nROUTING_DECISION: default'),[claim]);
+  for(const denial of ['Por eso no declaro una causa raíz confirmada.','This is not a confirmed root cause.','No afirmo la causa exacta.'])assert.deepEqual(parseEvidenceClaims(denial+'\nCLAIMS_JSON: []'),[]);
+  for(const promotion of ['confirmed root cause','causa raíz confirmada','No declaro una causa raíz confirmada antes; ahora es la causa exacta.'])assert.throws(()=>parseEvidenceClaims(promotion+'\nCLAIMS_JSON: []'),/language promotes/);
   assert.throws(()=>parseEvidenceClaims('CLAIMS_JSON: [null]'),/claim\[0\].*malformed/);
   assert.throws(()=>parseEvidenceClaims('CLAIMS_JSON: []\nCLAIMS_JSON: []'),/exactly one/);
   assert.throws(()=>parseEvidenceClaims('CLAIMS_JSON: [{]'),/invalid CLAIMS_JSON/);

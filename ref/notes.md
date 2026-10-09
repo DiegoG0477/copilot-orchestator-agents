@@ -628,3 +628,14 @@ Gemini small-task completed 1/3 on this version: Agy stopped before cheap after 
 Codex and Copilot validators ran git diff HEAD^ in synthetic one-commit candidate histories after passing product checks; Copilot recovered with another Validator while Codex stopped. No failed command evidence was discarded. Validator tool guidance now explicitly describes absent parent history and directs changed-path inspection to the candidate manifest. Candidate-proof recovery response explicitly distinguishes the worker's STOP from the control-plane Validator continuation. Evidence: ART-639d2d95f158145816b34b43 and ART-283ce6d20b3557f1f29643d2 in their respective workspaces.
 
 Validation: TypeScript build and 31 targeted offline tests pass, including real MCP suppression response and flat edit conflict cases. New live validation is in progress; no claim of Gemini 3/3 on these changes yet.
+
+
+### 2026-10-09T21:52:19.805676+00:00 — PT diagnosis confidence false positive and bounded tool ergonomics
+
+Incident: 2026-10-09T21:46–21:50Z, matrix orch-matrix-08HlGg, Agy / runtime cab5bbb / SDK 1.0.19. Nested diagnostic snapshot succeeded (pt-infra, PT-auth_service, devsev-gateway). Scout took 146.9s facade time and 1.433331 worker credits, then supervisor paged 14 artifacts/pages; harness stopped at 243.240s before final answer. This is NOT a successful end-to-end PT benchmark.
+
+Root evidence: ART-96ab6435674bb6b1c54163d9 rejected the explicit disclaimer “no declaro una causa raíz confirmada” as promoted confidence. A bounded local-negation exception now avoids that false positive without removing nearby affirmative claims; positive root-cause claims still require discriminating reproduction. Tests cover denial and a denial followed by an unsupported affirmative claim.
+
+Other worker errors: guessed absent package.json (removed unconditional Node manifest language from common and Scout contracts); whole shell command placed in program (documented argv/shell form at the schema field); code_search contextLines=10 exceeded 8 (clamp to existing maximum 8, preserving the output ceiling). No calibrated model, credit, timeout or context budget changed. Two sandbox/source regression suites pass.
+
+New Gemini small-task matrix aI3gpi + Ut7QB3 on the identical frozen v42kvn runtime: 3/3 finalization and independent code checks. Codex 86.890s / 2.3781255 worker credits; Copilot 67.889s / 2.7553325; Agy 120.294s / 2.437568. Agy had one recoverable facade contract error (parameters sent as escaped text instead of an object) and one guessed manifest read; Codex/Copilot zero worker/facade tool errors. MAI is being rerun on that same runtime.
