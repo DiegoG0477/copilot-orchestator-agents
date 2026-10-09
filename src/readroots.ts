@@ -164,17 +164,19 @@ async function readBounded(root: string, target: string) {
 export function makeContextReadTool(roots: ReadRootSpec[]) {
   const byId = new Map(roots.map((r) => [r.id, r]));
   return defineTool("context_read", {
-    description: "Read/search explicitly attached READ-ONLY supporting files or sibling repositories outside the primary worker repo. Cannot edit, execute commands, inspect secrets beyond explicitly attached paths, or traverse outside the allowlist.",
+    description: "Read/search explicitly attached READ-ONLY supporting files (read accepts 1-based startLine/endLine and returns nextStartLine) or sibling repositories outside the primary worker repo. Cannot edit, execute commands, inspect secrets beyond explicitly attached paths, or traverse outside the allowlist.",
     parameters: z.object({
       root: z.string().min(1).describe("Attached root id such as ctx1."),
       operation: z.string(),
       path: z.string().optional().describe("Path relative to the selected root. Omit for the root itself."),
       pattern: z.string().optional().describe("Regex pattern for grep only."),
       maxLines: z.number().int().default(300),
+      startLine: z.number().int().min(1).default(1).describe("First line to read, 1-based. Use a search match line to inspect its body."),
+      endLine: z.number().int().min(1).optional().describe("Inclusive last line; output and maxLines caps still apply."),
     }),
     skipPermission: true,
     defer: "never",
-    handler: async ({ root: rootId, operation, path: rel, pattern, maxLines }) => {
+    handler: async ({ root: rootId, operation, path: rel, pattern, maxLines=300, startLine=1, endLine }) => {
       maxLines=Math.min(1200,Math.max(10,maxLines));
       operation=({cat:"read",ls:"list",search:"grep"} as any)[operation]??operation;
       if(!["read","list","grep"].includes(operation))throw new Error("TOOL_ARGUMENT_INVALID: operation read/list/grep required");
@@ -193,12 +195,21 @@ export function makeContextReadTool(roots: ReadRootSpec[]) {
         const buf = await readBounded(root.kind === "file" ? path.dirname(root.path) : root.path, target);
         if (looksBinary(buf)) throw new Error("Binary files are not rendered by context_read");
         const lines = buf.toString("utf8").split(/\r?\n/);
+        if(!Number.isSafeInteger(startLine)||startLine<1||(endLine!==undefined&&(!Number.isSafeInteger(endLine)||endLine<startLine)))throw new Error("TOOL_ARGUMENT_INVALID: use 1-based startLine <= endLine");
+        const requestedEnd=Math.min(lines.length,endLine??lines.length);
+        const selected=lines.slice(startLine-1,Math.min(requestedEnd,startLine-1+maxLines));
+        const outputLines:string[]=[];let characters=0;
+        for(const line of selected){const size=line.length+(outputLines.length?1:0);if(outputLines.length&&characters+size>MAX_READ_BYTES)break;outputLines.push(line);characters+=size;if(characters>MAX_READ_BYTES)break;}
+        const lastLine=outputLines.length?startLine+outputLines.length-1:startLine-1;
+        const truncatedByCharacters=characters>MAX_READ_BYTES||outputLines.length<selected.length;
         return {
           sha256: createHash("sha256").update(buf).digest("hex"),
           root: root.id,
           path: path.relative(root.path, target) || path.basename(target),
-          output: clip(lines.slice(0, maxLines).join("\n")),
-          truncatedByLines: lines.length > maxLines,
+          output: clip(outputLines.join("\n")),startLine,endLine:lastLine,totalLines:lines.length,
+          nextStartLine:lastLine<requestedEnd?lastLine+1:null,
+          truncatedByLines:lastLine<requestedEnd,truncatedByCharacters,
+          ...(characters>MAX_READ_BYTES?{partialLine:startLine,guidance:'This single line exceeds the output limit; use a targeted grep. A next page starts after this partially displayed line.'}:{}),
         };
       }
 

@@ -96,3 +96,27 @@ test('slow investigation survives request cancellation, deduplicates, and return
   const repeated=decode(await handlers.get('work_investigate')(args,{}));assert.equal(repeated.reused,true);assert.equal(calls,1);assert.equal((await listArtifacts(workspace,'WORK_INVESTIGATE_RESULT',task.id)).length,1);
  }finally{await rm(root,{recursive:true,force:true});}
 });
+
+for(const operation of ['work_investigate','work_implement'])test(operation+' preserves late quota denial across waits and blocks another model dispatch',async()=>{
+ const root=await mkdtemp(path.join(os.tmpdir(),'orch-late-quota-'));
+ try{
+  const repo=path.join(root,'repo'),workspace=path.join(root,'workspace');await mkdir(repo);await mkdir(workspace);execFileSync('git',['-C',repo,'init','-q']);
+  await ensureSprint({workspace,title:'Quota fixture',projectKey:'QUOTA'});
+  const task=await createTask({workspace,repo,title:'Quota',objectiveKey:'late-quota',goal:'Implement bounded change',acceptanceCriteria:['change works']});
+  await saveEvidencePack(workspace,{taskId:task.id,sessionId:'prior-scout',model:'fixture',profile:'scout',content:'Bounded change',recommendedAction:'cheap',implementationProfile:'cheap'});
+  const handlers=new Map();let calls=0;
+  const dispatch=async(name,input)=>{
+   if(name==='begin_supervisor_turn'){const token='turn-quota-fixture';await saveRun(workspace,{runId:token,kind:'supervisor.turn',boundarySource:'begin_supervisor_turn',client:input.client,requestId:input.requestId,repo,createdAt:new Date().toISOString()});return wrap({workspace,repo,turnToken:token,active:true});}
+   if(name==='ensure_sprint')return wrap({ok:true});if(name==='start_objective')return wrap({task,created:false});
+   if(['spawn_scout','spawn_worker'].includes(name)){calls++;await delay(3500);throw Object.assign(Error('You have exceeded your monthly quota (fixture)'),{code:'quota_exceeded'});}
+   throw Error('UNEXPECTED '+name);
+  };
+  registerSupervisorFacade((name,config,handler)=>handlers.set(name,handler),dispatch);
+  const begin=decode(await handlers.get('work_begin')({client:'copilot',repo,objectiveKey:'late-quota',title:'Quota',goal:'Implement bounded change'},{}));
+  const args={...begin.workContext,instruction:'Implement bounded change',...(operation==='work_implement'?{profile:'cheap'}:{mode:'scout'})};
+  const first=decode(await handlers.get(operation)(args,{}));assert.equal(first.state,'running');
+  for(let n=0;n<2;n++){const result=decode(await handlers.get('work_wait')({workspace,taskId:task.id,operationId:first.operationId,timeoutSeconds:12},{}));assert.equal(result.reason,'model_quota_exhausted');assert.equal(result.next.noAutomaticRetry,true);assert.equal(result.blocked,true);}
+  for(const tool of ['work_investigate','work_implement','work_validate']){const result=decode(await handlers.get(tool)({...args,instruction:'Different text must not bypass quota',parameters:{}},{}));assert.equal(result.reason,'model_quota_exhausted');assert.equal(result.reusedFailure,true);}
+  assert.equal(calls,1);
+ }finally{await rm(root,{recursive:true,force:true});}
+});

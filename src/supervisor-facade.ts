@@ -243,9 +243,15 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       if(workspace)await assertNoShadowMaintenance(workspace);
       await assertAppModeAllows(workspace??undefined,input.taskId,name,input.action);
       const priorQuota=workspace&&input.requestId&&['work_investigate','work_implement','work_validate'].includes(name)
-        ? (await listRuns(workspace)).find(run=>run.kind==='supervisor.facade.call'&&run.requestId===input.requestId&&run.taskId===input.taskId&&run.success===false&&(run.failureClass==='quota'||facadeModelQuotaStop(run.error))) : undefined;
+        ? (await listRuns(workspace)).find(run=>['supervisor.facade.call','supervisor.operation.result'].includes(run.kind)&&run.requestId===input.requestId&&run.taskId===input.taskId&&run.success===false&&(run.failureClass==='quota'||facadeModelQuotaStop(run.error))) : undefined;
       let result=priorQuota?text({...facadeModelQuotaStop({code:'quota_exceeded',message:priorQuota.error})!,reusedFailure:true}):await handler(input,extra);
       const parsed=resultObject(result);
+      // Accepted operations can fail later. Surface the nested failure without
+      // conflating a completed wait with successful work or hiding its stop route.
+      if(parsed?.result?.blocked===true&&['work_wait','work_implement'].includes(name)){
+        Object.assign(parsed,{blocked:true,reason:parsed.result.reason,message:parsed.result.message,failureClass:parsed.result.failureClass,next:parsed.result.next??parsed.next});
+        result=text(parsed);
+      }
       if (parsed?.blocked && name !== 'work_report_issue') recordDiagnosticIncident({timestamp:new Date().toISOString(),source:'supervisor',category:'facade_blocked',tool:name,message:String(parsed.reason??'blocked'),taskId:input.taskId,requestId:input.requestId});
       const assuranceTaskId = input.taskId ?? parsed?.taskId;
       const assuranceWorkspace = workspace ?? parsed?.workspace;
@@ -261,7 +267,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       if(!workspace&&name==='work_begin')workspace=parsed?.workspace??null;
       const effectiveRequestId=name==='work_begin'?(parsed?.workContext?.requestId??input?.requestId??null):(input?.requestId??null);
       const structuredFailureClass=parsed?.blocked===true
-        ? parsed.reason==='model_quota_exhausted'?'quota':parsed.reason==='incident_persistence_failed'?'infrastructure':repairReasons.has(String(parsed?.reason??''))?'contract'
+        ? parsed.reason==='model_quota_exhausted'?'quota':['incident_persistence_failed','investigation_background_failure','implementation_background_failure'].includes(parsed.reason)?'infrastructure':repairReasons.has(String(parsed?.reason??''))?'contract'
           : ['worker_output_invalid','validator_output_invalid','worker_output_invalid_but_candidate_preserved','validator_output_invalid_but_evidence_preserved','implementation_interrupted_candidate_preserved'].includes(String(parsed?.reason??''))?'worker_output'
           : ['final_validation_required','finalization_required','current_evidence_stop','validation_required_after_cheap_governor','validation_recheck_required','validation_slice_complete','validation_user_decision_required','validation_ready_to_publish','validation_stop_requires_final_check','candidate_proof_required','planning_not_required','user_decision_required','validation_route_not_authorized','fresh_user_reply_required','git_authorization_required','work_resume_task_closed','prior_stop_override_not_consumed','validation_infrastructure_blocked','local_materialization_conflict','worker_reconciliation_required','worker_orphaned_running','worker_maintenance_required','worker_active_in_other_process','validation_contract_invalid','validation_evidence_required'].includes(String(parsed?.reason??''))?'policy'
           : null
@@ -447,6 +453,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
         }catch(error){
           const message=String((error as any)?.message??error);
           const result=facadeModelQuotaStop(error)??{blocked:true,reason:'investigation_background_failure',message,next:{stop:true,noAutomaticRetry:true}};
+          if(result.reason==='model_quota_exhausted')await saveRun(input.workspace,{runId:'operation-'+operationId,kind:'supervisor.operation.result',taskId:input.taskId,requestId:input.requestId,client:input.client,success:false,failureClass:'quota',error:message,createdAt:startedAt,finishedAt:new Date().toISOString()});
           await saveArtifact(input.workspace,'WORK_INVESTIGATE_RESULT',{operationId,requestId:input.requestId,mode:input.mode==='planner'?'planner':'scout',result,outcome:'failed',finishedAt:new Date().toISOString()},{taskId:input.taskId,requirementVersion:task!.requirementVersion||1}).catch(()=>{});
           return {error,result};
         }finally{if(investigationInFlight.get(key)?.operationId===operationId)investigationInFlight.delete(key);}
@@ -604,8 +611,10 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
         return payload;
       }catch(error){
         const message=String((error as any)?.message??error).slice(0,2400);
-        await saveArtifact(input.workspace,'WORK_IMPLEMENT_RESULT',{operationId,taskId:input.taskId,finishedAt:new Date().toISOString(),outcome:'failed',error:message},{taskId:input.taskId,requirementVersion:task.requirementVersion||1}).catch(()=>{});
-        return {blocked:true,reason:'implementation_background_failure',message};
+        const result=facadeModelQuotaStop(error)??{blocked:true,reason:'implementation_background_failure',message,next:{stop:true,noAutomaticRetry:true}};
+        if(result.reason==='model_quota_exhausted')await saveRun(input.workspace,{runId:'operation-'+operationId,kind:'supervisor.operation.result',taskId:input.taskId,requestId:input.requestId,client:input.client,success:false,failureClass:'quota',error:message,createdAt:startedAt,finishedAt:new Date().toISOString()});
+        await saveArtifact(input.workspace,'WORK_IMPLEMENT_RESULT',{operationId,taskId:input.taskId,requestId:input.requestId,finishedAt:new Date().toISOString(),outcome:'failed',error:message,result},{taskId:input.taskId,requirementVersion:task.requirementVersion||1}).catch(()=>{});
+        return result;
       }finally{
         const current=implementationInFlight.get(key);
         if(current?.operationId===operationId)implementationInFlight.delete(key);

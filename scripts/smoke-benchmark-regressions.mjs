@@ -78,3 +78,23 @@ test('only exact unqualified duplicate requirements inherit current PASS evidenc
  const tmp=await mkdtemp(path.join(os.tmpdir(),'orch-coverage-link-'));
  try{const {ensureSprint,createTask,saveValidationPack,loadTask}=await import('../dist/state.js');await ensureSprint({workspace:tmp,title:'identity',projectKey:'identity'});const t=await createTask({workspace:tmp,title:'identity',goal:'test',status:'active',acceptanceCriteria:task.acceptanceCriteria,requirementItems:task.requirementItems});const pack=await saveValidationPack(tmp,{taskId:t.id,sessionId:'fixture',model:'fixture',profile:'validator',content:'coverage',recommendedAction:'stop',finalCoverage:{...coverage,requirementVersion:t.requirementVersion}});assert.equal(pack.finalCoverage.requirements[0].derivation.validationId,pack.id);assert(evaluateFinalCoverageContract(await loadTask(tmp,t.id),pack).ready);assert(!evaluateFinalCoverageContract({...t,requirementVersion:t.requirementVersion+1},pack).ready);}finally{await rm(tmp,{recursive:true,force:true});}
 });
+
+test('source ranges reach large-file symbols with complete hash and bounded resumable pages',async()=>{
+ const {createHash}=await import('node:crypto');const {makeContextReadTool}=await import('../dist/readroots.js');
+ const root=await mkdtemp(path.join(os.tmpdir(),'orch-source-ranges-'));
+ try{
+  const content=Array.from({length:2500},(_,i)=>`line ${i+1}: ${'x'.repeat(100)}`).join('\n');await writeFile(path.join(root,'large.py'),content);
+  const tool=makeRepoReadTool(root),wholeHash=createHash('sha256').update(content).digest('hex');
+  const first=await tool.handler({operation:'read',path:'large.py',startLine:1330,endLine:1350,maxLines:300});assert(first.output.startsWith('line 1330:'));assert(first.output.endsWith('x'.repeat(100)));assert.equal(first.endLine,1350);assert.equal(first.nextStartLine,null);assert.equal(first.sha256,wholeHash);
+  const capped=await tool.handler({operation:'read',path:'large.py',startLine:1,maxLines:1200});assert(capped.output.length<=32000);assert(capped.nextStartLine>1);assert(capped.nextStartLine<=1201);assert.equal(capped.truncatedByCharacters,true);
+  const next=await tool.handler({operation:'read',path:'large.py',startLine:capped.nextStartLine,maxLines:10});assert(next.output.startsWith(`line ${capped.nextStartLine}:`));assert.equal(next.sha256,wholeHash);
+  const external=makeContextReadTool([{id:'ctx',path:root,kind:'directory'}]);assert.equal((await external.handler({root:'ctx',operation:'read',path:'large.py',startLine:2495,endLine:2500,maxLines:300})).endLine,2500);
+  await assert.rejects(tool.handler({operation:'read',path:'large.py',startLine:100,endLine:99,maxLines:300}),/startLine/);
+  const beyond=await tool.handler({operation:'read',path:'large.py',startLine:3000,maxLines:10});assert.equal(beyond.output,'');assert.equal(beyond.nextStartLine,null);
+ }finally{await rm(root,{recursive:true,force:true});}
+});
+
+test('a missing search path does not erase valid scoped results or masquerade as a complete search',async()=>{
+ const {codeSearch}=await import('../dist/code-search.js');const root=await mkdtemp(path.join(os.tmpdir(),'orch-search-missing-'));
+ try{await writeFile(path.join(root,'source.py'),'def relevant():\n    return True\n');const r=await codeSearch(root,root,{query:'relevant',mode:'text',root:'repo',paths:['missing','source.py'],maxResults:10,contextLines:1});assert.equal(r.totalMatches,1);assert.deepEqual(r.missingPaths,['missing']);assert.equal(r.scopeBounded,true);assert.match(r.guidance,/only existing/);await assert.rejects(codeSearch(root,root,{query:'relevant',mode:'text',root:'repo',paths:['../escape','source.py'],maxResults:10,contextLines:1}),/SEARCH_SCOPE_DENIED/);}finally{await rm(root,{recursive:true,force:true});}
+});
