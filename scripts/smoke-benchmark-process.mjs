@@ -93,5 +93,13 @@ test('browser viewport checks isolate persisted search preferences without chang
   const {stdout}=await run(process.execPath,['scripts/audit-benchmark-ui.mjs','--assert','--assert-reference','--read-only',dir],{timeout:30000});
   const rows=JSON.parse(stdout)[0].viewports;assert.equal(rows.length,2);assert(rows.every(r=>r.initialDemoRecordsPresent&&r.filterConnected));assert(rows.every(r=>r.rows===2));
   assert.equal(await readFile(path.join(dir,'bench/dashboard.html'),'utf8'),html);
+  // Hiding overflow must not make offscreen cards/controls count as responsive.
+  const clipped=html.replace('</style>','body{overflow-x:hidden}.cards{grid-template-columns:repeat(3,200px)}input{position:relative;left:650px}</style>');
+  await writeFile(path.join(dir,'bench/dashboard.html'),clipped);
+  let rejection;try{await run(process.execPath,['scripts/audit-benchmark-ui.mjs','--assert','--assert-reference','--read-only',dir],{timeout:30000});}catch(e){rejection=e;}
+  assert(rejection,'clipped fixture must fail');const bad=JSON.parse(rejection.stdout)[0].viewports;
+  assert.equal(bad.find(r=>r.width===720).referenceComposition.cardsFitViewport,false);
+  assert(bad.some(r=>r.clippedControls.length));assert.equal(await readFile(path.join(dir,'bench/dashboard.html'),'utf8'),clipped);
+
  }finally{await rm(dir,{recursive:true,force:true});}
 });
