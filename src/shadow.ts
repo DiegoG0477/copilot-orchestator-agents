@@ -21,7 +21,7 @@ export const secretPath = (file:string) => {
   return /(?:^|\/)(?:\.env(?!\.(?:example|sample|template)$)(?:\.[^/]*)?|\.ssh|\.aws|\.azure|\.kube|\.gnupg|\.netrc|\.npmrc|\.pypirc|\.git-credentials|\.vault-token|\.docker|id_rsa|id_ed25519)(?:\/|$)/i.test(normalized);
 };
 const metadata = /(?:^|\/)(?:\.git|\.orchestrator|\.sandbox-downloads|\.codegraph-cache)(?:\/|$)/;
-export type Shadow = { id:string; root:string; repo:string; taskId:string; sessionId:string; role:string; requirementVersion:number; baseline:BlobSnapshot; hostBaseline?:BlobSnapshot; publishedSnapshot?:BlobSnapshot; baselineCommit:string; candidateId?:string; published?:boolean };
+export type Shadow = { snapshotKind?:'single-repository'|'readonly-diagnostic'; snapshotPolicyVersion?:1; nestedRepositories?:import('./snapshot-copy.js').SnapshotRepository[]; consistency?:string; id:string; root:string; repo:string; taskId:string; sessionId:string; role:string; requirementVersion:number; baseline:BlobSnapshot; hostBaseline?:BlobSnapshot; publishedSnapshot?:BlobSnapshot; baselineCommit:string; candidateId?:string; published?:boolean };
 export type MandatoryCheck = RequiredCheck;
 const identity = (s:BlobSnapshot) => createHash('sha256').update(JSON.stringify(Object.entries(s).sort(([a],[b])=>a<b?-1:a>b?1:0))).digest('hex');
 export const shadowFingerprint = async(root:string,files?:string[]) => {const snapshot=await captureWorktree(root);return identity(files?Object.fromEntries(files.filter(f=>snapshot[f]).map(f=>[f,snapshot[f]])):snapshot);};
@@ -38,12 +38,14 @@ export async function loadShadow(workspace:string|undefined,sessionId:string):Pr
   catch(e:any){if(e.code==='ENOENT')return null;throw e;}
 }
 async function persist(workspace:string|undefined,s:Shadow){const dest=path.join(location(workspace,s.sessionId),'authority.json'),tmp=dest+'.'+randomUUID();await writeFile(tmp,JSON.stringify(s),{mode:0o600});await rename(tmp,dest);}
-async function copyTree(source:string,dest:string){
-  await copySnapshot(source,dest,file=>metadata.test(file)||secretPath(file));
+async function copyTree(source:string,dest:string,readonlyNestedRepositories=false){
+  return copySnapshot(source,dest,file=>metadata.test(file)||secretPath(file),{readonlyNestedRepositories});
 }
 export async function ensureShadow(workspace:string|undefined,repo:string,taskId:string,sessionId:string,role:string,requirementVersion:number,candidate?:{root:string;artifactId:string}):Promise<Shadow>{
   return serialized('shadow-create:'+location(workspace,sessionId),()=>serialized('source:'+path.resolve(repo),async()=>{
+    const diagnostic=['scout','planner','critic','advisor','reviewer'].includes(role);
     const previous=await loadShadow(workspace,sessionId);
+    if(previous?.snapshotKind==='readonly-diagnostic'&&(!diagnostic||previous.snapshotPolicyVersion!==1))throw new Error('SHADOW_DIAGNOSTIC_READ_ONLY');
     if(previous){if(previous.repo!==await realpath(repo)||previous.taskId!==taskId||previous.requirementVersion!==requirementVersion||previous.role!==role)throw new Error('SHADOW_AUTHORITY_STALE: start a fresh session for changed requirements');if(previous.published){
       const current=await captureWorktree(previous.root),host=Object.fromEntries(Object.entries(await captureWorktree(previous.repo,{allowHardlinks:true})).filter(([f])=>!secretPath(f)));
       if(identity(current)!==identity(previous.publishedSnapshot??current)||identity(host)!==identity(previous.hostBaseline??host))throw new Error('SHADOW_CONFLICT: published workspace and host diverged; create a fresh lane');
@@ -56,15 +58,17 @@ export async function ensureShadow(workspace:string|undefined,repo:string,taskId
     try{await mkdir(root,{mode:0o700});}catch(error:any){if(error.code==='EEXIST')throw new Error('SHADOW_CREATION_RECOVERY_REQUIRED: an unauthorised tree already exists; preserve it for maintenance');throw error;}
     let authorityWritten=false;
     try {
-    await copyTree(await realpath(repo),root);
+    const nestedRepositories=await copyTree(await realpath(repo),root,diagnostic);
     const git=(args:string[])=>exec('git',['-C',root,...args],{env:{PATH:'/usr/bin:/bin',HOME:dir,GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:'/dev/null'},maxBuffer:32*1024*1024});
-    await git(['init','-q']);await git(['add','--all']);
+    await git(['init','-q']);await git(diagnostic?['add','--all','--force']:['add','--all']);
     const hostBaseline=await captureWorktree(repo,{allowHardlinks:true});if(identity(hostBaseline)!==identity(inputBaseline))throw new Error('SHADOW_INPUT_CHANGED: host changed while snapshotting; retry without overwriting it');const tracked:string[]=[];for(const f of Object.keys(hostBaseline)){if(secretPath(f)||metadata.test(f))continue;try{await lstat(path.join(root,f));tracked.push(f);}catch(e:any){if(e.code!=='ENOENT')throw e;}}
     // Preserve tracked ignored files; do not infer source from conventional output names.
     for(let i=0;i<tracked.length;i+=100)await git(['add','-f','--',...tracked.slice(i,i+100)]);await git(['-c','user.name=Sandbox','-c','user.email=sandbox@localhost','commit','--allow-empty','-qm','Shadow baseline']);
-    const s:Shadow={id:randomUUID(),root,repo:await realpath(repo),taskId,sessionId,role,requirementVersion,baseline:await captureWorktree(root),hostBaseline:Object.fromEntries(Object.entries(hostBaseline).filter(([f])=>!secretPath(f))),baselineCommit:(await git(['rev-parse','HEAD'])).stdout.trim(),candidateId:candidate?.artifactId};
+    const s:Shadow={snapshotKind:diagnostic?'readonly-diagnostic':'single-repository',snapshotPolicyVersion:1,nestedRepositories,consistency:diagnostic?'Per-file diagnostic snapshot; not an atomic cross-repository publication proof':undefined,id:randomUUID(),root,repo:await realpath(repo),taskId,sessionId,role,requirementVersion,baseline:await captureWorktree(root),hostBaseline:Object.fromEntries(Object.entries(hostBaseline).filter(([f])=>!secretPath(f))),baselineCommit:(await git(['rev-parse','HEAD'])).stdout.trim(),candidateId:candidate?.artifactId};
     if(candidate){
-      const parent=await loadArtifact(workspace,candidate.artifactId);if(parent.kind!=='SHADOW_PATCH'||parent.metadata.taskId!==taskId||parent.metadata.requirementVersion!==requirementVersion||parent.payload.root!==candidate.root)throw new Error('SHADOW_CANDIDATE_STALE');
+      const parent=await loadArtifact(workspace,candidate.artifactId);
+      const parentShadow=await loadShadow(workspace,parent.payload.sessionId);
+      if(!parentShadow||parentShadow.snapshotKind==='readonly-diagnostic'||!['implementation','writer'].includes(parentShadow.role))throw new Error('SHADOW_CANDIDATE_STALE: diagnostic snapshots cannot supply candidates');if(parent.kind!=='SHADOW_PATCH'||parent.metadata.taskId!==taskId||parent.metadata.requirementVersion!==requirementVersion||parent.payload.root!==candidate.root)throw new Error('SHADOW_CANDIDATE_STALE');
       s.baseline=parent.payload.baseline;s.hostBaseline=parent.payload.hostBaseline??parent.payload.baseline;
       for(const entry of await readdir(root))if(entry!=='.git')await rm(path.join(root,entry),{recursive:true,force:true});
       await copyTree(candidate.root,root);
@@ -75,6 +79,7 @@ export async function ensureShadow(workspace:string|undefined,repo:string,taskId
   }));
 }
 export async function stageShadow(workspace:string|undefined,s:Shadow){
+  if(s.snapshotKind==='readonly-diagnostic')throw new Error('SHADOW_DIAGNOSTIC_READ_ONLY');
   await assertNoShadowMaintenance(path.dirname(statePaths(workspace).root));
   return serialized('source:'+s.root,async()=>{
     const current=await captureWorktree(s.root),changedFiles=blobDelta(s.baseline,current);
@@ -82,6 +87,7 @@ export async function stageShadow(workspace:string|undefined,s:Shadow){
   });
 }
 export async function certifyShadow(workspace:string|undefined,s:Shadow,candidateId:string,passed:boolean,evidence:string[]){
+  if(s.snapshotKind==='readonly-diagnostic')throw new Error('SHADOW_DIAGNOSTIC_READ_ONLY');
   await assertNoShadowMaintenance(path.dirname(statePaths(workspace).root));
   const candidate=await loadArtifact(workspace,candidateId);
   if(candidate.kind!=='SHADOW_PATCH'||candidate.metadata.taskId!==s.taskId||candidate.metadata.requirementVersion!==s.requirementVersion)throw new Error('SHADOW_VALIDATION_STALE');
@@ -123,7 +129,7 @@ export async function materializeShadow(workspace:string|undefined,candidateId:s
   if(candidate.kind!=='SHADOW_PATCH')throw new Error('SHADOW_MATERIALIZATION_DENIED: exact candidate required');
   const caps=await resolveCapabilities(source),task=await loadTask(workspace,caps.taskId!);
   if(!task||(task.requirementVersion||1)!==caps.requirementVersion||candidate.metadata.taskId!==caps.taskId||candidate.metadata.requirementVersion!==caps.requirementVersion)throw new Error('SHADOW_AUTHORITY_STALE');
-  const sh=await loadShadow(workspace,p.sessionId);if(!sh||!['implementation','writer'].includes(sh.role)||sh.root!==p.root||task.repo!==sh.repo)throw new Error('SHADOW_MATERIALIZATION_DENIED');
+  const sh=await loadShadow(workspace,p.sessionId);if(!sh||sh.snapshotKind==='readonly-diagnostic'||!['implementation','writer'].includes(sh.role)||sh.root!==p.root||task.repo!==sh.repo)throw new Error('SHADOW_MATERIALIZATION_DENIED');
   const prior=(await listArtifacts(workspace,'SHADOW_MATERIALIZATION',sh.taskId)).filter(a=>a.metadata.requirementVersion===sh.requirementVersion).at(-1);
   return serialized('source:'+sh.repo,()=>serialized('source:'+sh.root,async()=>{
     if(prior?.payload.candidateId===candidateId){
@@ -164,7 +170,7 @@ export async function rebaseShadowCandidate(workspace:string|undefined,candidate
   const caps=await resolveCapabilities(source),task=await loadTask(workspace,caps.taskId!);
   if(!task||candidate.metadata.taskId!==task.id||candidate.metadata.requirementVersion!==(task.requirementVersion||1))throw new Error('SHADOW_AUTHORITY_STALE');
   const original=await loadShadow(workspace,p.sessionId);
-  if(!original||original.root!==p.root||original.repo!==task.repo||!['implementation','writer'].includes(original.role))throw new Error('SHADOW_REBASE_DENIED');
+  if(!original||original.snapshotKind==='readonly-diagnostic'||original.root!==p.root||original.repo!==task.repo||!['implementation','writer'].includes(original.role))throw new Error('SHADOW_REBASE_DENIED');
   if(await shadowFingerprint(original.root)!==p.fingerprint)throw new Error('SHADOW_REBASE_DENIED: original candidate changed after staging');
   const files:string[]=p.changedFiles??[];
   if(files.length>100)throw new Error('SHADOW_REBASE_DENIED: more than 100 changed files requires an explicit review');
@@ -238,7 +244,7 @@ export async function publishShadow(workspace:string|undefined,candidateId:strin
   const caps=await resolveCapabilities(source),task=await loadTask(workspace,caps.taskId!);
   if(!task||(task.requirementVersion||1)!==caps.requirementVersion)throw new Error("SHADOW_AUTHORITY_STALE: current task revision required");
   for(const a of [candidate,validation,graph])if(a.metadata.taskId!==caps.taskId||a.metadata.requirementVersion!==caps.requirementVersion)throw new Error('SHADOW_AUTHORITY_STALE');
-  const s=await loadShadow(workspace,p.sessionId);if(!s||s.role!=='implementation'&&s.role!=='writer'||s.root!==p.root||task?.repo!==s.repo)throw new Error('SHADOW_PUBLICATION_DENIED');
+  const s=await loadShadow(workspace,p.sessionId);if(!s||s.snapshotKind==='readonly-diagnostic'||s.role!=='implementation'&&s.role!=='writer'||s.root!==p.root||task?.repo!==s.repo)throw new Error('SHADOW_PUBLICATION_DENIED');
   const receipt=(await listArtifacts(workspace,'SHADOW_PUBLICATION',s.taskId)).find(a=>a.payload.candidateId===candidateId);if(receipt)return {ok:true,reused:true,candidateId,artifactId:receipt.artifactId};
   const materialized=(await listArtifacts(workspace,'SHADOW_MATERIALIZATION',s.taskId)).find(a=>a.payload.candidateId===candidateId);
   return serialized('source:'+s.repo,()=>serialized('source:'+s.root,async()=>{

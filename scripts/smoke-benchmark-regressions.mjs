@@ -38,7 +38,7 @@ test('interpreter test receipts do not become opaque host evidence, without gran
  assert.equal(commandFamily('bash',['-c','node --test x.test.mjs']),'host');
 });
 
-test('nested snapshot failure returns an explicit stop without registering a phantom running Scout',async()=>{
+test('nested Scout inspects a diagnostic snapshot and finishes without host writes',async()=>{
  const {spawn,execFileSync}=await import('node:child_process');const {mkdir}=await import('node:fs/promises');const {once}=await import('node:events');const {listWorkers}=await import('../dist/state.js');
  const dir=await mkdtemp(path.join(os.tmpdir(),'orch-nested-prep-')),repo=path.join(dir,'repo'),nested=path.join(repo,'service'),models=path.join(dir,'models.json');await mkdir(nested,{recursive:true});
  const git=(cwd,...args)=>execFileSync('git',['-C',cwd,...args],{encoding:'utf8',stdio:['ignore','pipe','pipe']});
@@ -48,7 +48,7 @@ test('nested snapshot failure returns an explicit stop without registering a pha
  let buffer='',id=0;const pending=new Map();child.stderr.resume();child.stdout.on('data',chunk=>{buffer+=chunk;let at;while((at=buffer.indexOf('\n'))>=0){const line=buffer.slice(0,at);buffer=buffer.slice(at+1);try{const message=JSON.parse(line);pending.get(message.id)?.(message);}catch{}}});
  const rpc=(method,params)=>new Promise((resolve,reject)=>{const key=++id,timer=setTimeout(()=>{pending.delete(key);reject(Error('fixture RPC timeout '+method));},15000);pending.set(key,message=>{clearTimeout(timer);pending.delete(key);message.error?reject(Error(JSON.stringify(message.error))):resolve(message.result)});child.stdin.write(JSON.stringify({jsonrpc:'2.0',id:key,method,params})+'\n');});
  const call=async(name,args)=>{const r=await rpc('tools/call',{name,arguments:args});assert(!r.isError,JSON.stringify(r));return JSON.parse(r.content[0].text);};
- try{await rpc('initialize',{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'nested-fixture',version:'1'}});child.stdin.write(JSON.stringify({jsonrpc:'2.0',method:'notifications/initialized'})+'\n');const begin=await call('work_begin',{client:'codex',repo,objectiveKey:'nested-readonly',title:'Inspect nested root',goal:'Review this root without editing',acceptanceCriteria:['Report evidence or exact boundary blocker']});const result=await call('work_investigate',{...begin.workContext,instruction:'Inspect the nested root without editing'});assert.equal(result.reason,'nested_repository_boundary');assert.equal(result.next.stop,true);assert.equal(result.next.noAutomaticRetry,true);assert.deepEqual(await listWorkers(begin.workspace),[]);
+ try{await rpc('initialize',{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'nested-fixture',version:'1'}});child.stdin.write(JSON.stringify({jsonrpc:'2.0',method:'notifications/initialized'})+'\n');const begin=await call('work_begin',{client:'codex',repo,objectiveKey:'nested-readonly',title:'Inspect nested root',goal:'Review this root without editing',acceptanceCriteria:['Report evidence or exact boundary blocker']});const result=await call('work_investigate',{...begin.workContext,instruction:'NESTED_READONLY_FIXTURE Inspect the nested root without editing'});assert.notEqual(result.blocked,true,JSON.stringify(result));assert.equal((await listWorkers(begin.workspace))[0].status,'completed');assert.equal(git(repo,'status','--porcelain'),'');assert.equal(git(nested,'status','--porcelain'),'');
  }finally{child.kill('SIGTERM');if(child.exitCode===null)await once(child,'exit');await rm(dir,{recursive:true,force:true});}
 });
 

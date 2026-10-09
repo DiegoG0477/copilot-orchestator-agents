@@ -25,13 +25,28 @@ const outputRoot=path.resolve(option('output-root',path.join(os.homedir(),'.cach
 const root=await mkdtemp(path.join(outputRoot,'orch-matrix-'));
 const runGit=(repo,...a)=>execFileSync('git',['-C',repo,...a],{encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
 const original=option('project',null);
+// Local clones do not initialize gitlinks. Preserve the exact committed nested
+// revision without fetching from production or silently removing its boundary.
+async function cloneLocalGitlinks(from,to){
+ const entries=execFileSync('git',['-C',to,'ls-files','--stage','-z'],{encoding:'utf8'}).split('\0');
+ for(const entry of entries){
+  if(!entry.startsWith('160000 '))continue;
+  const tab=entry.indexOf('\t'),relative=entry.slice(tab+1),revision=entry.slice(7,tab).split(' ')[0];
+  if(path.isAbsolute(relative)||relative.split('/').includes('..'))throw Error('Unsafe gitlink');
+  const sourceRepo=path.join(from,relative),targetRepo=path.join(to,relative);
+  if(runGit(sourceRepo,'rev-parse','--show-toplevel')!==sourceRepo)throw Error('Missing local gitlink source: '+relative);
+  execFileSync('git',['clone','--local','--no-hardlinks','--quiet',sourceRepo,targetRepo]);
+  runGit(targetRepo,'remote','remove','origin');runGit(targetRepo,'-c','submodule.recurse=false','checkout','--detach','--quiet',revision);
+  await cloneLocalGitlinks(sourceRepo,targetRepo);
+ }
+}
 if(runtimeRoot){const {vendorStatus}=await import(pathToFileURL(path.join(path.resolve(runtimeRoot),'dist/capability-registry.js')));if(vendorStatus().some(x=>x.status!=='verified'))throw Error('BENCHMARK_RUNTIME_INCOMPLETE: pinned third-party capability assets must be present before any paid run');}
 const reports=[];
 console.log(JSON.stringify({root,clients,scenarios,timeout,project:original}));
 await writeFile(path.join(root,'manifest.json'),JSON.stringify({root,clients,scenarios,timeout,project:original,variant,runtimeRoot,modelsConfig,startedAt:new Date().toISOString(),sourceHead:runGit(source,'rev-parse','HEAD')},null,2));
 async function fixture(client,scenario){
  const dir=path.join(root,client+'-'+scenario),repo=path.join(dir,'repo');await mkdir(dir,{recursive:true});
- if(original){execFileSync('git',['clone','--local','--no-hardlinks','--quiet',original,repo]);runGit(repo,'remote','remove','origin');}
+ if(original){execFileSync('git',['clone','--local','--no-hardlinks','--quiet',original,repo]);runGit(repo,'remote','remove','origin');await cloneLocalGitlinks(original,repo);}
  else{await mkdir(repo);runGit(repo,'init','-q','-b','main');}
  if(original&&scenario==='rootcause')for(const service of ['PT-auth_service','devsev-gateway']){const from=path.join(original,service),to=path.join(repo,service);try{if(runGit(from,'rev-parse','--show-toplevel')===from){execFileSync('git',['clone','--local','--no-hardlinks','--quiet',from,to]);runGit(to,'remote','remove','origin');}}catch{}}
  runGit(repo,'config','user.name','Orchestrator Benchmark');runGit(repo,'config','user.email','benchmark@localhost');

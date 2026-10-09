@@ -49,6 +49,12 @@ if (process.argv.includes('--serve')) {
         await use('utility_write',{path:'upper/result.txt',operation:'create',content:executed.stdout});
         return {data:{content:'Utility executed and output published.'}};
       }
+      if(prompt.includes('NESTED_READONLY_FIXTURE')) {
+        assert.ok(!options.availableTools.includes('source_edit'));
+        assert.equal((await options.hooks.onPreToolUse({toolName:'bash',toolArgs:{command:'touch x'}})).permissionDecision,'deny');
+        const read=await use('repo_read',{operation:'read',path:'service/file.txt',maxLines:30});assert.ok(read.evidenceArtifactId);
+        return {data:{content:'EVIDENCE_PACK\nNested source inspected.\nCLAIMS_JSON: '+JSON.stringify([{statement:'Nested file inspected',confidence:'OBSERVED',evidence:[read.evidenceArtifactId]}])+'\nSCOUT_OPEN_DECISIONS_JSON: {"decisions":[],"externalEvidence":[]}\nROUTING_DECISION: stop'}};
+      }
       if(prompt.includes('HANDOFF_FIXTURE'))return {data:{content:'Ejecuta esto en tu terminal y dime listo'}};
       if(prompt.includes('COMPACT PLANNING PACKET')) {
         const packet=JSON.parse(prompt.split('COMPACT PLANNING PACKET\n')[1].split('\n\nREAD-ONLY SUPPORT ROOTS')[0]);
