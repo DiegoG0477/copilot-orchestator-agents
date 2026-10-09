@@ -306,7 +306,7 @@ Efficiency:
 - Treat the supplied EVIDENCE_PACK as prior discovery.
 - Do not repeat broad code navigation.
 - For PNG/JPEG/WebP references use repo_read(operation="image",path=...). This returns actual visual input. Do not substitute ASCII art, file metadata or sampled pixels for image inspection.
-- Batch related deterministic checks where the tool permits.
+- Batch related deterministic checks where the tool permits. Each MANDATORY SOURCE CHECK needs its own validator_exec call with the exact supplied program, args and cwd. A shell wrapper chaining that check with && does not provide its individual command receipt and cannot certify the candidate. Copy those mandatory calls directly; use shell chains only for additional checks.
 - Run only focused tests named by the task/acceptance criteria.
 - Stop once the requested evidence is established.
 - Do not use the SDK hard cap as a spending goal.

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-09T23:15:09.098486+00:00",
+  "generatedAt": "2026-10-09T23:20:39.303Z",
   "status": "in_progress",
   "records": [
     {
@@ -12351,16 +12351,102 @@
       "fixtureVersion": 4,
       "facadeFailures": 0,
       "independentBrowserChecked": true
+    },
+    {
+      "client": "codex",
+      "scenario": "small",
+      "variant": "mai-luna-high",
+      "startedAt": "2026-10-09T23:16:25.280Z",
+      "finishedAt": "2026-10-09T23:18:07.576Z",
+      "durationMs": 102297,
+      "ok": true,
+      "timedOut": false,
+      "workerAiCredits": 0.855248,
+      "supervisorCredits": null,
+      "workerRuns": 4,
+      "facadeCalls": 8,
+      "workerToolFailures": 0,
+      "observedWorkerModels": [
+        "gpt-6-luna",
+        "mai-code-1.1-flash"
+      ],
+      "nativeCalls": [],
+      "workerCreditCoverage": "persisted runs only",
+      "workerTools": {
+        "repo_read": {
+          "calls": 7,
+          "reportedFailures": 0,
+          "totalMs": 410,
+          "meanMs": 58.57142857142857
+        },
+        "git_inspect": {
+          "calls": 1,
+          "reportedFailures": 0,
+          "totalMs": 107,
+          "meanMs": 107
+        },
+        "source_edit": {
+          "calls": 1,
+          "reportedFailures": 0,
+          "totalMs": 59,
+          "meanMs": 59
+        },
+        "worker_exec": {
+          "calls": 1,
+          "reportedFailures": 0,
+          "totalMs": 225,
+          "meanMs": 225
+        },
+        "validator_exec": {
+          "calls": 3,
+          "reportedFailures": 0,
+          "totalMs": 1024,
+          "meanMs": 341.3333333333333
+        },
+        "artifact_read": {
+          "calls": 1,
+          "reportedFailures": 0,
+          "totalMs": 24,
+          "meanMs": 24
+        }
+      },
+      "supervisorTokens": {
+        "input_tokens": 439945,
+        "cached_input_tokens": 402176,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 2453,
+        "reasoning_output_tokens": 986
+      },
+      "clientToolErrors": [],
+      "largestGapBetweenFacadeCallsMs": 4242,
+      "requestedSupervisor": {
+        "model": "gpt-6-luna",
+        "reasoningEffort": "high"
+      },
+      "supervisorRuntimeIdentity": {
+        "observed": true,
+        "threadId": "01a122f4-1d89-7de3-aa46-767a431df70d",
+        "model": "gpt-6-luna",
+        "reasoningEffort": "high",
+        "contextsObserved": 1,
+        "identityConsistent": true,
+        "provenance": "benchmark-specific local Codex rollout turn_context"
+      },
+      "supervisorIdentityMatchesRequest": true,
+      "matrix": "orch-matrix-nnkfq0",
+      "sourceGitSha": "d486f6a",
+      "qualityGrade": "Functionally passed with exact Luna High supervisor identity; one mandatory-proof rejection and repeated Validator",
+      "facadeFailures": 1
     }
   ],
   "costCoverage": "Worker persisted telemetry plus observed Copilot supervisor cumulative checkpoints. External Codex/Agy supervisor credits and missing Copilot checkpoints remain unknown; no conversion to USD inferred from a screenshot without column headers.",
-  "observedWorkerCredits": 150.602131,
+  "observedWorkerCredits": 151.457379,
   "observedCopilotSupervisorCredits": 132.1312,
-  "samples": 42,
+  "samples": 43,
   "observedTotals": {
-    "workerCredits": 150.602131,
+    "workerCredits": 151.457379,
     "copilotSupervisorCredits": 132.1312,
-    "records": 42
+    "records": 43
   },
   "activeSupervisors": {
     "agy": "preferred",

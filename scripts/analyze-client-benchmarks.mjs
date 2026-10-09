@@ -4,6 +4,7 @@ import {readFile,readdir,writeFile} from 'node:fs/promises';import path from 'no
 import {buildResourceMetrics} from '../dist/build-resource.js';
 import {buildSessionTrace} from '../dist/trace.js';
 import {listRuns,listWorkers} from '../dist/state.js';import {listArtifacts} from '../dist/artifacts.js';
+import {observeCodexSupervisor} from './benchmark-codex-identity.mjs';
 const roots=process.argv.slice(2);if(!roots.length)throw Error('Supply retained matrix directories');
 const records=[];
 function jsonLines(text){return text.split('\n').flatMap(l=>{try{return[JSON.parse(l)]}catch{return[]}})}
@@ -23,7 +24,13 @@ for(const root of roots)for(const entry of await readdir(root,{withFileTypes:tru
  for(const a of Object.values(byTool))a.meanMs=a.totalMs/a.calls;
  const sorted=[...calls].sort((a,b)=>String(a.createdAt).localeCompare(String(b.createdAt)));let largestGapMs=0;for(let i=1;i<sorted.length;i++)largestGapMs=Math.max(largestGapMs,Date.parse(sorted[i].createdAt)-Date.parse(sorted[i-1].finishedAt??sorted[i-1].createdAt));
  let supervisorTokens=null,supervisorCredits=null,supervisorModel=null;
- if(report.client==='codex')supervisorTokens=events.findLast(e=>e.type==='turn.completed')?.usage??null;
+ const supervisorRuntimeIdentity=report.client==='codex'?await observeCodexSupervisor(events,report.repo,report.startedAt):null;
+ const supervisorIdentityMatchesRequest=report.client==='codex'&&report.requestedSupervisor?Boolean(supervisorRuntimeIdentity?.observed&&supervisorRuntimeIdentity.identityConsistent&&supervisorRuntimeIdentity.model===report.requestedSupervisor.model&&supervisorRuntimeIdentity.reasoningEffort===report.requestedSupervisor.reasoningEffort):null;
+ if(report.client==='codex'){
+  supervisorTokens=events.findLast(e=>e.type==='turn.completed')?.usage??null;
+  supervisorModel=supervisorRuntimeIdentity?.observed?supervisorRuntimeIdentity.model:null;
+  if(supervisorIdentityMatchesRequest===false)report={...report,ok:false,supervisorIdentityCheck:'Explicit supervisor model/effort was not attested by the benchmark runtime; do not accept the comparison.'};
+ }
  if(report.client==='agy')supervisorTokens=events.findLast(e=>e.event==='result')?.result?.usage??null;
  if(report.client==='copilot'){
   const usage=events.findLast(e=>e.type==='result')?.usage;supervisorTokens=usage??null;
@@ -58,6 +65,7 @@ for(const root of roots)for(const entry of await readdir(root,{withFileTypes:tru
  const creditedRuns=runs.filter(r=>r.telemetry?.usage?.creditsObserved!==false&&typeof r.telemetry?.usage?.aiCredits==='number');
  const refreshedTrace=buildSessionTrace(runs,1,'full',false,null);
  const review={...report,analysisAt:new Date().toISOString(),workerCreditsAtClientReport:report.workerAiCredits,workerAiCredits:creditedRuns.length?creditedRuns.reduce((n,r)=>n+r.telemetry.usage.aiCredits,0):unobservedWorkerSessions.length?null:report.workerAiCredits,supervisorMetricsAtAnalysis:refreshedTrace.supervisor,lateWorkerRuns:runs.filter(r=>r.telemetry&&Date.parse(r.finishedAt??'')>Date.parse(report.finishedAt)).map(r=>({runId:r.runId,finishedAt:r.finishedAt,aiCredits:r.telemetry.usage?.aiCredits??null})),unobservedWorkerSessions,workerCreditCoverage:unobservedWorkerSessions.length?"partial; unfinished workers may have unreported cost":"persisted runs only",buildResources,clientToolErrors,supervisorTokens,supervisorCredits,supervisorModel,observedWorkerModels:[...workerModels],byTool,workerTools,workerRunDetails:workerRuns,largestGapBetweenFacadeCallsMs:largestGapMs,nativeCalls:[...nativeCalls,...agyNative,...copilotNative],finalResponse:final,artifactKinds:artifacts.reduce((a,x)=>(a[x.kind]=(a[x.kind]??0)+1,a),{}),outcomeGrade:'mechanical checks only; human outcome review required'};
+ review.supervisorRuntimeIdentity=supervisorRuntimeIdentity;review.supervisorIdentityMatchesRequest=supervisorIdentityMatchesRequest;
  await writeFile(path.join(dir,'analysis.json'),JSON.stringify(review,null,2));records.push(review);
 }
 const summary={generatedAt:new Date().toISOString(),roots,records,byClient:{}};

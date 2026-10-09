@@ -1,6 +1,21 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';import {spawn} from 'node:child_process';import {once} from 'node:events';import {descendantSnapshot,signalSnapshot,providerQuotaFailure,benchmarkFinalResponse,rootcauseFinalCheck} from './benchmark-process.mjs';
 import {quotaGroupStopped,stopQuotaGroup} from './benchmark-quota-group.mjs';
 import {benchmarkClients,benchmarkClientInvocation} from './benchmark-client-policy.mjs';
+import {observeCodexSupervisor} from './benchmark-codex-identity.mjs';
+
+test('Codex identity is observed from only its own runtime and exposes drift or missing evidence',async()=>{
+ const {mkdtemp,mkdir,writeFile,rm}=await import('node:fs/promises'),os=await import('node:os'),path=await import('node:path');const root=await mkdtemp(path.join(os.tmpdir(),'orch-model-identity-'));
+ const id='00000000-0000-0000-0000-000000000001',events=[{type:'thread.started',thread_id:id}],repo='/isolated/repo',start='2026-10-09T23:00:00Z',dir=path.join(root,'2026/10/09');
+ try{
+  assert.equal((await observeCodexSupervisor(events,repo,start,root)).observed,false);await mkdir(dir,{recursive:true});const file=path.join(dir,'rollout-fixture-'+id+'.jsonl');
+  const meta={type:'session_meta',payload:{id}},turn={type:'turn_context',payload:{model:'gpt-6-luna',effort:'high',cwd:repo}};
+  const save=rows=>writeFile(file,rows.map(JSON.stringify).join('\n')+'\n');await save([meta,turn]);
+  const actual=await observeCodexSupervisor(events,repo,start,root);assert.equal(actual.model,'gpt-6-luna');assert.equal(actual.reasoningEffort,'high');assert.equal(actual.identityConsistent,true);
+  await save([meta,turn,{...turn,payload:{...turn.payload,model:'another-model'}}]);assert.equal((await observeCodexSupervisor(events,repo,start,root)).identityConsistent,false);
+  assert.equal((await observeCodexSupervisor(events,'/other/repo',start,root)).reason,'runtime_workspace_mismatch');
+  await save([{...meta,payload:{id:'another-thread'}},turn]);assert.equal((await observeCodexSupervisor(events,repo,start,root)).observed,false);
+ }finally{await rm(root,{recursive:true,force:true});}
+});
 
 test('active supervisor clients exclude Copilot and pin Codex Luna High without changing worker profiles',async()=>{
  assert.deepEqual(benchmarkClients,['agy','codex']);
