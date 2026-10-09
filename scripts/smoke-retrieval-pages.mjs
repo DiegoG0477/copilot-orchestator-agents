@@ -4,11 +4,23 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {ContextBudgetManager} from '../dist/context-budget.js';
-import {artifactRead,saveArtifact,listArtifacts} from '../dist/artifacts.js';
+import {artifactRead,saveArtifact,listArtifacts,makeArtifactReadTool} from '../dist/artifacts.js';
 import {canonicalJson} from '../dist/prompt-frame.js';
 import {assertClaims} from '../dist/intelligence.js';
 
 async function fixture(fn){const root=await mkdtemp(path.join(os.tmpdir(),'orch-pages-'));try{await fn(root);}finally{await rm(root,{recursive:true,force:true});}}
+
+test('worker pagination clamps oversized requests and retains exact continuation and task isolation',()=>fixture(async workspace=>{
+ const a=await saveArtifact(workspace,'FIXTURE','x'.repeat(15000),{taskId:'T'});
+ const tool=makeArtifactReadTool(workspace,'T');
+ const input=tool.parameters.parse({artifactId:a.artifactId,limit:13000});
+ const page=await tool.handler(input,{});
+ assert.equal(page.content.length,12000);assert.equal(page.nextOffset,12000);
+ const tail=await tool.handler(tool.parameters.parse({artifactId:a.artifactId,offset:page.nextOffset,limit:13000}),{});
+ assert.equal(tail.content.length,3000);assert.equal(tail.nextOffset,null);
+ for(const limit of [0,-1,1.5,'13000'])assert.equal(tool.parameters.safeParse({artifactId:a.artifactId,limit}).success,false);
+ await assert.rejects(makeArtifactReadTool(workspace,'OTHER').handler(input,{}),/different task/);
+}));
 
 test('masked source recovery terminates in visible contiguous pages after budget exhaustion',()=>fixture(async workspace=>{
  const budget=new ContextBudgetManager();budget.used.retrievalTokens=20000;

@@ -162,7 +162,7 @@ export async function artifactRead(workspace: string | undefined, id: string, op
 export function makeArtifactReadTool(workspace: string | undefined, taskId?: string) {
   return defineTool("artifact_read", {
     description: "Read a bounded section/range of a persisted artifact handle. Increase offset using nextOffset; never inject full logs by default.",
-    parameters: z.object({ artifactId: z.string(), section: z.string().optional(), offset: z.number().int().min(0).default(0), limit: z.number().int().min(1).max(12000).default(4000) }),
+    parameters: z.object({ artifactId: z.string(), section: z.string().optional(), offset: z.number().int().min(0).default(0), limit: z.number().int().min(1).describe('Characters requested; values above 12000 are clamped to 12000, then the session inline envelope limit applies. Follow returned nextOffset.').default(4000) }),
     skipPermission: true, handler: async ({ artifactId, ...options }) => artifactRead(workspace, artifactId, { ...options, taskId: taskId ?? "__unassigned_worker__", allowGlobalKinds: ["CODE_PROFILE"] }),
   });
 }

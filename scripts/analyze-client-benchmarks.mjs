@@ -48,7 +48,8 @@ for(const root of roots)for(const entry of await readdir(root,{withFileTypes:tru
   const t=run.telemetry,u=t.usage??{};
   for(const model of Object.keys(u.modelCallsByModel??u.modelMetrics??{}))workerModels.add(model);
   for(const [name,count] of Object.entries(t.tools?.byName??{})){const a=workerTools[name]??={calls:0,reportedFailures:0,totalMs:0};a.calls+=count;a.reportedFailures+=t.tools?.failuresByName?.[name]??0;a.totalMs+=t.tools?.durationMsByName?.[name]??0;}
-  workerRuns.push({runId:run.runId,sessionId:run.sessionId,role:run.role,profile:run.profile,configuredModel:run.model,observedModels:Object.keys(u.modelCallsByModel??u.modelMetrics??{}),durationMs:t.durationMs,usage:u,tools:t.tools,context:t.context,outcome:run.outcome??(run.error?'error':'see receipt'),error:run.error??null});
+  const session=workers.find(w=>w.sessionId===run.sessionId);
+  workerRuns.push({runId:run.runId,sessionId:run.sessionId,role:run.role??session?.role,profile:run.profile??session?.profile,configuredModel:run.model??session?.model,observedModels:Object.keys(u.modelCallsByModel??u.modelMetrics??{}),durationMs:t.durationMs,usage:u,tools:t.tools,context:t.context,outcome:run.outcome??(run.error?'error':'see receipt'),error:run.error??null});
  }
  for(const a of Object.values(workerTools))a.meanMs=a.totalMs/a.calls;
  const nativeCalls=events.filter(e=>e.type==='item.completed'&&['command_execution','file_change'].includes(e.item?.type)).map(e=>e.item.type);
