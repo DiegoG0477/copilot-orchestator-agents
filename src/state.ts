@@ -7,7 +7,7 @@ import { recordFailure, parseStopScope, serialized } from "./failures.js";
 
 import { type RequirementItem, type WorkflowConstraints, type BlockerPack, parseEvidenceClaims, rolloverAuthority } from "./intelligence.js";
 import { validateRequirements, assertDeferralAuthority } from "./requirements.js";
-import { evaluateFinalCoverageContract } from "./final-coverage.js";
+import { evaluateFinalCoverageContract, linkExactRequirementCoverage } from "./final-coverage.js";
 
 export type TaskStatus = "planned" | "active" | "blocked" | "completed" | "completed_with_deferred_validation" | "cancelled";
 export type TaskWorkKind = "investigation" | "validation" | "documentation" | "implementation" | "mixed";
@@ -913,6 +913,7 @@ export async function saveValidationPack(workspace: string | undefined, input: {
   const createdAt = now();
   const currentTask=await loadTask(workspace,input.taskId);
   const requirementVersion = input.requirementVersion ?? currentTask?.requirementVersion ?? 1;
+  if(requirementVersion===(currentTask?.requirementVersion??1))input={...input,finalCoverage:linkExactRequirementCoverage(currentTask,input.finalCoverage,validationId)};
   const currentCoverageReady=Boolean(!input.failure&&currentTask&&evaluateFinalCoverageContract(currentTask,{
     recommendedAction:input.recommendedAction,finalCoverage:input.finalCoverage
   }).ready&&input.finalCoverage?.criteria.every(c=>c.status==='pass')&&

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {rootcauseFinalCheck} from './benchmark-process.mjs';
 import {readFile,readdir,writeFile} from 'node:fs/promises';import path from 'node:path';import os from 'node:os';
 import {buildResourceMetrics} from '../dist/build-resource.js';
 import {buildSessionTrace} from '../dist/trace.js';
@@ -16,6 +17,7 @@ for(const root of roots)for(const entry of await readdir(root,{withFileTypes:tru
   // Correct the original harness's mistaken EVIDENCE_PACK artifact expectation. Preserve original report.
   report={...report,originalHarnessCheck:report.deterministicCheck,checkCorrection:'EVID is a durable pack, not an artifact kind; require WORKER_RESULT_PACK plus both findings.',deterministicCheck:true,ok:report.exitCode===0&&!report.timedOut};
  }
+ if(report.scenario==='rootcause'&&!rootcauseFinalCheck(final))report={...report,originalHarnessCheck:report.deterministicCheck,checkCorrection:'Raw prompt/tool keywords and late evidence do not demonstrate a completed diagnosis; require a concrete final diagnosis for semantic review.',deterministicCheck:false,ok:false};
  const calls=runs.filter(r=>r.kind==='supervisor.facade.call'),byTool={};
  for(const r of calls){const key=r.tool+(r.action?':'+r.action:'');const a=byTool[key]??={calls:0,failures:0,totalMs:0,maxMs:0};a.calls++;a.failures+=r.success===false?1:0;a.totalMs+=r.durationMs??0;a.maxMs=Math.max(a.maxMs,r.durationMs??0)}
  for(const a of Object.values(byTool))a.meanMs=a.totalMs/a.calls;

@@ -40,7 +40,7 @@ try{
   assert.throws(()=>manifestSchema.parse({...capabilityRegistry()[0],phases:['validator']}));
   const ui=await adaptiveContext(workspace,{...task,goal:'create landing page'},'implementation');
   const frame=promptFrame('implementation','contract',ui.sections,{},'implement').prompt;
-  assert.ok(frame.indexOf('RUNTIME CAPABILITY CONTRACT')>frame.indexOf('[frontend-quality]'));assert.match(frame,/imageGenAvailable=false/);assert.match(frame,/runtime authority overrides upstream/);assert.match(frame,/DEFERRED_VISUAL/);
+  assert.ok(frame.indexOf('RUNTIME CAPABILITY CONTRACT')>frame.indexOf('[frontend-quality]'));assert.match(frame,/imageGenAvailable=false/);assert.match(frame,/sourceImageToolAvailable=true/);assert.doesNotMatch(frame,/visionAvailable=false/);assert.match(frame,/runtime authority overrides upstream/);assert.match(frame,/DEFERRED_VISUAL/);
   const themes=await createTask({workspace,repo,title:'themes',goal:'select a theme',status:'active',capabilitySettings:{mode:'manual',capabilities:['theme-factory']}});
   await updateTask({workspace,id:themes.id,capabilitySettings:{mode:'manual',capabilities:['theme-factory']}});
   const themePage=await makeCapabilityResourceTool(workspace,themes.id,'implementation').handler({id:'theme-factory',offset:0,limit:4000},{});assert.ok(JSON.parse(themePage.content).some(t=>t.id==='paper'));

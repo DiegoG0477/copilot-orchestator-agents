@@ -359,7 +359,8 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const gitAuthorization=input.gitAuthorization?await recordGitIntent(boundary.workspace,result.task.id,effectiveRequestId,input.client,input.gitAuthorization):undefined;
     return text({appMode,gitAuthorization,workspace:boundary.workspace,taskId:result.task.id,objectiveKey:result.task.objectiveKey,repo:result.task.repo,created:result.created,resumed:false,requirementVersion:result.task.requirementVersion||1,requestIdSource:requestedRequestId?'legacy_hint_ignored':'server_generated',requestIdRebased,workContext:{workspace:boundary.workspace,client:input.client,requestId:effectiveRequestId,taskId:result.task.id},next:{investigate:{tool:'work_investigate',required:['instruction'],optional:['mode','plannerPhase','targetGroupId','refresh','refreshReason','parameters'],instruction:'Summarize the current user investigation request. mode=scout|planner; legacy Scout aliases mode=auto|delta|full are accepted. One completed Scout per server-issued requestId is reused by default; set refresh=true with a concrete refreshReason only when current evidence is materially insufficient.'},implement:{tool:'work_implement',required:['instruction'],optional:['profile','benchmarkReason','parameters'],instruction:'State the exact implementation slice; reuse current evidence instead of rediscovering it. Standard strategy auto-selects mechanical/cheap/agentic/default/deep from current Scout EVID. coding_strong is experimental and requires an explicit benchmarkReason.'},validate:{tool:'work_validate',required:['instruction'],optional:['mode','parameters']},decide:{tool:'work_decide',required:['action','parameters'],actions:{request:'parameters.category + parameters.question are required; options/recommendation/context are optional',resolve:'parameters.decisionId + parameters.answer are required; freshUserReply is true only for an actual new user reply'}}},guidance:'The server exclusively owns requestId. Copy every field from workContext unchanged into later work_* calls. For future explicit continuation by task ID, use work_begin({client,resumeTaskId}) instead of reconstructing objectiveKey. Standalone work_usage(kind=global|trace) remains boundary-free.'});
   });
-  register('work_investigate',{description:'Investigate or plan within the same objective. REQUIRED context: workspace/client/requestId/taskId from workContext. instruction SHOULD summarize the current request; if omitted, the durable task goal is reused. mode=scout|planner. Compatibility aliases mode=auto|delta|full mean Scout with that internal evidence mode. A completed Scout in the SAME requestId is reused by default; refresh=true plus refreshReason is required to spend another Scout. For planner, plannerPhase=auto creates/expands progressive groups. Never probe schemas with invalid calls.',inputSchema:z.object({...work,instruction:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_instruction__' as any),mode:z.enum(['scout','planner','auto','delta','full']).default('scout').catch('__WORK_ARGUMENT_INVALID_mode__' as any),plannerPhase:z.enum(['auto','root','next_group']).default('auto').catch('__WORK_ARGUMENT_INVALID_plannerPhase__' as any),targetGroupId:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_targetGroupId__' as any),refresh:z.boolean().default(false).catch('__WORK_ARGUMENT_INVALID_refresh__' as any),refreshReason:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_refreshReason__' as any),parameters:z.record(z.string(),z.unknown()).default({}).catch('__WORK_ARGUMENT_INVALID_parameters__' as any)})},async(input,extra)=>{
+  const investigationInFlight=new Map<string,{operationId:string;startedAt:string;promise:Promise<any>}>();
+  const executeInvestigation=async(input:any,extra:any)=>{
     const {task}=await facadeAuthority(input);
     const instruction=String(input.instruction??task?.goal??'').trim();
     if(!instruction)throw new Error('WORK_INSTRUCTION_REQUIRED: provide instruction or a durable task goal');
@@ -368,8 +369,11 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     if(investigateKind==='scout'){
       const rejectedInBoundary=(await listRuns(input.workspace)).find(run=>run.kind==='supervisor.facade.call'&&run.tool==='work_investigate'&&run.requestId===input.requestId&&run.taskId===input.taskId&&run.success===false&&String(run.error??'').includes('COMPLETION_CLAIM_GUARD'));
       if(rejectedInBoundary)return text(facadeCompletionClaimFailure(String(rejectedInBoundary.error)));
-      const priorSuccessfulScoutFacade=(await listRuns(input.workspace)).some(run=>run.kind==='supervisor.facade.call'&&run.tool==='work_investigate'&&run.requestId===input.requestId&&run.taskId===input.taskId&&run.success===true);
       const currentEvidence=await latestCurrentPackForTask(input.workspace,'EVID',task!);
+      const acceptedThisRequest=(await listArtifacts(input.workspace,'WORK_INVESTIGATE_ACCEPTED',input.taskId)).some(a=>a.payload.requestId===input.requestId);
+      const priorSuccessfulScoutFacade=acceptedThisRequest
+        ? (await listArtifacts(input.workspace,'WORK_INVESTIGATE_RESULT',input.taskId)).some(a=>a.payload.requestId===input.requestId&&a.payload.mode==='scout'&&a.payload.outcome==='completed'&&a.payload.evidencePackId===currentEvidence?.id)
+        : (await listRuns(input.workspace)).some(run=>run.kind==='supervisor.facade.call'&&run.tool==='work_investigate'&&run.requestId===input.requestId&&run.taskId===input.taskId&&run.success===true);
       const implementationLane=(await listWorkers(input.workspace)).filter(w=>w.taskId===input.taskId&&w.role==='implementation').sort((a,b)=>String(a.updatedAt).localeCompare(String(b.updatedAt))).at(-1);
       if(implementationLane){
         return bounded({reused:Boolean(currentEvidence),blocked:true,reason:'implementation_lane_exists',taskId:input.taskId,implementationSessionId:implementationLane.sessionId,implementationStatus:implementationLane.status,evidencePackId:currentEvidence?.id??null,recommendedAction:currentEvidence?.recommendedAction??null,implementationProfile:currentEvidence?.implementationProfile??'unknown',summary:String(currentEvidence?.content??'').slice(0,1400),next:{tool:implementationLane.status==='running'?'work_status':'work_implement'},guidance:'An implementation lane already exists for this objective. Do not launch another Scout, including refresh/delta Scout, to inspect implementation internals. Use work_status/work_implement on the same lane. A genuinely independent audit should use a separate explicit objective rather than bypassing this guard.'},input);
@@ -418,6 +422,43 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       }
       throw error;
     }
+  };
+  register('work_investigate',{description:'Investigate or plan within the same objective. Long investigations return operationId after a bounded wait; use work_wait(operationId) in the same turn until evidence arrives. REQUIRED context: workspace/client/requestId/taskId from workContext. instruction SHOULD summarize the current request; if omitted, the durable task goal is reused. mode=scout|planner. Compatibility aliases mode=auto|delta|full mean Scout with that internal evidence mode. A completed Scout in the SAME requestId is reused by default; refresh=true plus refreshReason is required to spend another Scout. For planner, plannerPhase=auto creates/expands progressive groups. Never probe schemas with invalid calls.',inputSchema:z.object({...work,instruction:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_instruction__' as any),mode:z.enum(['scout','planner','auto','delta','full']).default('scout').catch('__WORK_ARGUMENT_INVALID_mode__' as any),plannerPhase:z.enum(['auto','root','next_group']).default('auto').catch('__WORK_ARGUMENT_INVALID_plannerPhase__' as any),targetGroupId:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_targetGroupId__' as any),refresh:z.boolean().default(false).catch('__WORK_ARGUMENT_INVALID_refresh__' as any),refreshReason:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_refreshReason__' as any),parameters:z.record(z.string(),z.unknown()).default({}).catch('__WORK_ARGUMENT_INVALID_parameters__' as any)})},async(input,extra)=>{
+    const {task}=await facadeAuthority(input);
+    const key=resolveWorkspace(input.workspace)+'::'+input.taskId;
+    return serialized('investigation-accept:'+key,async()=>{
+      const running=investigationInFlight.get(key);
+      if(running)return text({accepted:true,alreadyRunning:true,operationId:running.operationId,state:'running',next:{tool:'work_wait',operationId:running.operationId}});
+      if(input.mode!=='planner'&&!input.refresh){
+        const evidence=await latestCurrentPackForTask(input.workspace,'EVID',task!);
+        const completed=(await listArtifacts(input.workspace,'WORK_INVESTIGATE_RESULT',input.taskId)).some(a=>a.payload.requestId===input.requestId&&a.payload.mode==='scout'&&a.payload.outcome==='completed'&&a.payload.evidencePackId===evidence?.id);
+        const hasAccepted=(await listArtifacts(input.workspace,'WORK_INVESTIGATE_ACCEPTED',input.taskId)).some(a=>a.payload.requestId===input.requestId);
+        const legacyCompleted=!hasAccepted&&(await listRuns(input.workspace)).some(run=>run.kind==='supervisor.facade.call'&&run.tool==='work_investigate'&&run.requestId===input.requestId&&run.taskId===input.taskId&&run.success===true);
+        if((completed||legacyCompleted)&&evidence)return executeInvestigation(input,extra);
+      }
+      const startedAt=new Date().toISOString(),operationId='INVESTIGATE-'+randomUUID();
+      await saveArtifact(input.workspace,'WORK_INVESTIGATE_ACCEPTED',{operationId,requestId:input.requestId,startedAt},{taskId:input.taskId,requirementVersion:task!.requirementVersion||1});
+      const job=(async()=>{
+        try{
+          const response=await executeInvestigation(input,{...extra,signal:new AbortController().signal});
+          const result=resultObject(response)??{unparsed:true};
+          await saveArtifact(input.workspace,'WORK_INVESTIGATE_RESULT',{operationId,requestId:input.requestId,mode:input.mode==='planner'?'planner':'scout',evidencePackId:input.mode==='planner'?null:(await latestCurrentPackForTask(input.workspace,'EVID',task!))?.id??null,result,outcome:result.blocked?'blocked':'completed',finishedAt:new Date().toISOString()},{taskId:input.taskId,requirementVersion:task!.requirementVersion||1});
+          return {response,result};
+        }catch(error){
+          const message=String((error as any)?.message??error);
+          const result=facadeModelQuotaStop(error)??{blocked:true,reason:'investigation_background_failure',message,next:{stop:true,noAutomaticRetry:true}};
+          await saveArtifact(input.workspace,'WORK_INVESTIGATE_RESULT',{operationId,requestId:input.requestId,mode:input.mode==='planner'?'planner':'scout',result,outcome:'failed',finishedAt:new Date().toISOString()},{taskId:input.taskId,requirementVersion:task!.requirementVersion||1}).catch(()=>{});
+          return {error,result};
+        }finally{if(investigationInFlight.get(key)?.operationId===operationId)investigationInFlight.delete(key);}
+      })();
+      investigationInFlight.set(key,{operationId,startedAt,promise:job});
+      let timer:ReturnType<typeof setTimeout>|undefined;
+      try{
+        const immediate=await Promise.race([job.then(value=>({done:true as const,value})),new Promise<{done:false}>(resolve=>{timer=setTimeout(()=>resolve({done:false}),3000);})]);
+        if(immediate.done){if(immediate.value.error)throw immediate.value.error;return immediate.value.response;}
+        return text({accepted:true,operationId,taskId:input.taskId,state:'running',next:{tool:'work_wait',operationId},guidance:'Investigation is running server-side. Continue work_wait with this operationId in the SAME turn until its evidence arrives. Do not restart Scout or end the client while this operation is active.'});
+      }finally{clearTimeout(timer);}
+    });
   });
   // A Copilot implementation may legitimately take longer than Antigravity's
   // three-minute MCP transport deadline. Never make the transport own that
@@ -581,15 +622,16 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
   register('work_wait',{description:'Bounded wait for an exact sessionId or the first running task worker (otherwise the latest worker). No model, new lane or boundary. Never poll orphaned running records; one bounded no-progress wait is persisted and identical future waits return immediately.',inputSchema:z.object({...read,operationId:z.string().min(1).optional(),sessionId:z.string().min(1).optional(),timeoutSeconds:z.number().int().min(1).max(300).default(12).catch('__WORK_ARGUMENT_INVALID_timeoutSeconds__' as any)})},async(input,extra)=>{
     const task=await loadTask(input.workspace,input.taskId);if(!task)return text({blocked:true,reason:'work_context_invalid',tool:'work_wait',invalid:['taskId'],next:{tool:'work_begin'},guidance:'Task not found in this workspace. Reacquire the current workContext with work_begin; do not guess another taskId.'});
     if(input.operationId){
-      const operation=implementationInFlight.get(implementationKey(input.workspace,task.id));
+      const investigation=input.operationId.startsWith('INVESTIGATE-');
+      const operation=(investigation?investigationInFlight:implementationInFlight).get(implementationKey(input.workspace,task.id));
       if(operation&&operation.operationId===input.operationId){
         let timer:ReturnType<typeof setTimeout>|undefined;
         try{
-          const result=await Promise.race([operation.promise.then(value=>({done:true,value})),new Promise<{done:false}>(resolve=>{timer=setTimeout(()=>resolve({done:false}),Math.min(input.timeoutSeconds??12,20)*1000);})]);
+          const result=await Promise.race([operation.promise.then(value=>({done:true,value:investigation?value.result:value})),new Promise<{done:false}>(resolve=>{timer=setTimeout(()=>resolve({done:false}),Math.min(input.timeoutSeconds??12,20)*1000);})]);
           return result.done?bounded({operationId:input.operationId,completedWait:true,result:result.value,next:{tool:'work_status'}},input):text({operationId:input.operationId,completedWait:false,state:'running',next:{tool:'work_wait',operationId:input.operationId},guidance:'The exact server operation is still active. Continue bounded waits in this turn; do not launch duplicate work or infer completion.'});
         }finally{clearTimeout(timer);}
       }
-      const result=(await listArtifacts(input.workspace,'WORK_IMPLEMENT_RESULT',task.id)).find(a=>a.payload.operationId===input.operationId);
+      const result=(await listArtifacts(input.workspace,investigation?'WORK_INVESTIGATE_RESULT':'WORK_IMPLEMENT_RESULT',task.id)).find(a=>a.payload.operationId===input.operationId);
       if(result)return bounded({operationId:input.operationId,completedWait:true,result:result.payload.result,error:result.payload.error??null,next:{tool:'work_status'}},input);
       return text({blocked:true,reason:'work_operation_unavailable',operationId:input.operationId,next:{tool:'work_status'},guidance:'This exact operation is unknown or interrupted after restart; inspect durable status rather than waiting on another worker.'});
     }
@@ -878,6 +920,8 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const task=await loadTask(input.workspace,input.taskId);if(!task)return text({blocked:true,reason:'work_context_invalid',tool:'work_status',invalid:['taskId'],next:{tool:'work_begin'},guidance:'Task not found in this workspace. Reacquire the current workContext with work_begin; do not guess another taskId.'});
     const pendingDecisions=(await loadSprint(input.workspace))?.pendingDecisions?.filter(d=>decisionIsCurrent(d,task)&&d.status==='pending')??[];
     const operationKey=implementationKey(input.workspace,task.id);
+    const liveInvestigation=investigationInFlight.get(operationKey);
+    if(liveInvestigation)return text({taskId:task.id,status:task.status,investigationOperation:{operationId:liveInvestigation.operationId,state:'running',startedAt:liveInvestigation.startedAt},next:{tool:'work_wait',operationId:liveInvestigation.operationId},guidance:'The durable investigation is still active; wait on its operationId instead of session timestamps or another Scout.'});
     const liveImplementation=implementationInFlight.get(operationKey);
     const accepted=(await listArtifacts(input.workspace,'WORK_IMPLEMENT_ACCEPTED',task.id)).at(-1);
     const completed=accepted?(await listArtifacts(input.workspace,'WORK_IMPLEMENT_RESULT',task.id)).find(a=>a.payload.operationId===accepted.payload.operationId):null;
@@ -981,6 +1025,11 @@ export function facadeCompletionClaimFailure(message:string) {
 // VALIDATION_DECISION: stop is required for passing FINAL coverage. It stops
 // further repairs, not the user's already-authorized publication workflow.
 export function facadeValidationContinuation(result:any,state:any,finalValidation:boolean) {
+  if(finalValidation && result?.recommendedAction==='stop' && state?.candidateProofReady===true && state?.finalCoverageReady===false && !state?.validationBlocker){
+    return {...result,blocked:true,reason:'final_coverage_incomplete',workerRecommendedAction:'stop',recommendedAction:'final_validation',finalCoverageReady:false,publishReady:false,finalCoverageReason:state.finalCoverageReason,
+      next:{tool:'work_validate',instruction:'Complete the missing FINAL coverage for the current durable acceptance criteria AND every active authoritative requirement ID. Reuse the exact current candidate proof and its command evidence; do not repeat implementation or claim unassessed requirements passed. The previous FINAL omitted coverage: '+String(state.finalCoverageReason??'unknown'),parameters:{finalValidation:true}},guidance:'Candidate checks passed, but the complete durable contract is not yet covered. Worker STOP is not task completion. Repair the missing acceptance metadata; do not ask for permission to finish already requested work.'};
+  }
+
   if(!finalValidation && result?.recommendedAction==='stop' && state?.candidateProofReady===true && state?.finalCoverageReady===false && !state?.validationBlocker){
     return {...result,workerRecommendedAction:'stop',recommendedAction:'final_validation',candidateProofReady:true,finalCoverageReady:false,publishReady:false,
       next:{tool:'work_validate',parameters:{finalValidation:true}},guidance:'The narrow checks passed and require no implementation repair, but this call did not request FINAL acceptance coverage. Complete FINAL coverage on the same candidate before publication; do not claim finalized or retry work_publish now.'};

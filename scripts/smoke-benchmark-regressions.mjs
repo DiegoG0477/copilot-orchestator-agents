@@ -12,7 +12,7 @@ test('passing FINAL stop points to publication, while missing proof or blockers 
  const ready={publishReady:true,candidateProofReady:true,finalCoverageReady:true};
  assert.equal(facadeValidationContinuation(result,ready,true).next.tool,'work_publish');
  assert.equal(facadeValidationContinuation(result,ready,true).workerRecommendedAction,'stop');
- for(const state of [{...ready,publishReady:false},{...ready,candidateProofReady:false},{...ready,finalCoverageReady:false},null])assert.deepEqual(facadeValidationContinuation(result,state,true),result);
+ for(const state of [{...ready,publishReady:false},{...ready,candidateProofReady:false},null])assert.deepEqual(facadeValidationContinuation(result,state,true),result);
  assert.deepEqual(facadeValidationContinuation(result,ready,false),result);
 });
 
@@ -59,3 +59,22 @@ test('nested Scout inspects a diagnostic snapshot and finishes without host writ
  assert.equal(next.next.tool,'work_validate');assert.equal(next.next.parameters.finalValidation,true);assert.equal(next.publishReady,false);
  assert.equal(facadeValidationContinuation(result,{candidateProofReady:true,finalCoverageReady:false,validationBlocker:{classification:'infrastructure'}},false),result);
 }
+
+
+test('FINAL with passing proof but missing requirement coverage gives a concrete metadata repair',()=>{
+ const r=facadeValidationContinuation({recommendedAction:'stop'},{candidateProofReady:true,finalCoverageReady:false,finalCoverageReason:'active_requirement_coverage_missing'},true);
+ assert.equal(r.reason,'final_coverage_incomplete');assert.equal(r.next.tool,'work_validate');assert.equal(r.publishReady,false);assert.match(r.next.instruction,/every active authoritative requirement ID/);
+});
+
+test('only exact unqualified duplicate requirements inherit current PASS evidence, with durable provenance',async()=>{
+ const {linkExactRequirementCoverage,evaluateFinalCoverageContract}=await import('../dist/final-coverage.js');
+ const task={id:'TASK-identity',requirementVersion:2,acceptanceCriteria:['specific behavior'],requirementItems:[{id:'R1',authority:'USER_PROVIDED_SPEC',text:'specific behavior',sourceLocation:'TASK_CAPSULE.acceptanceCriteria[0]',status:'active'}]};
+ const coverage={requirementVersion:2,criteria:[{index:1,criterion:'specific behavior',status:'pass',evidence:'ART-exact-command'}]};
+ const linked=linkExactRequirementCoverage(task,coverage,'VALID-exact');assert.equal(linked.requirements[0].evidence,'ART-exact-command');assert.equal(linked.requirements[0].derivation.validationId,'VALID-exact');assert.equal(linked.requirements[0].derivation.taskId,task.id);assert.deepEqual(linkExactRequirementCoverage(task,linked,'VALID-exact'),linked);
+ assert(evaluateFinalCoverageContract(task,{recommendedAction:'stop',finalCoverage:linked}).ready);
+ for(const change of [{text:'specific behavior '},{sourceLocation:'TASK_CAPSULE.acceptanceCriteria[00]'},{sourceLocation:'external.md:0'},{sourceArtifactId:'ART-independent'},{independentCheck:true},{authority:'RESOLVED_DECISION'}])assert.equal(linkExactRequirementCoverage({...task,requirementItems:[{...task.requirementItems[0],...change}]},coverage,'VALID').requirements,undefined);
+ for(const bad of [{...coverage,requirementVersion:1},{...coverage,requirements:null},{...coverage,requirements:{}},{...coverage,requirements:[{requirementId:'unknown',status:'pass',evidence:'ART'}]},{...coverage,criteria:[...coverage.criteria,...coverage.criteria]}])assert.deepEqual(linkExactRequirementCoverage(task,bad,'VALID'),bad);
+ for(const status of ['fail','deferred']){const explicit={...coverage,requirements:[{requirementId:'R1',status,evidence:'observed',reason:'pending'}]};assert.deepEqual(linkExactRequirementCoverage(task,explicit,'VALID'),explicit);}
+ const tmp=await mkdtemp(path.join(os.tmpdir(),'orch-coverage-link-'));
+ try{const {ensureSprint,createTask,saveValidationPack,loadTask}=await import('../dist/state.js');await ensureSprint({workspace:tmp,title:'identity',projectKey:'identity'});const t=await createTask({workspace:tmp,title:'identity',goal:'test',status:'active',acceptanceCriteria:task.acceptanceCriteria,requirementItems:task.requirementItems});const pack=await saveValidationPack(tmp,{taskId:t.id,sessionId:'fixture',model:'fixture',profile:'validator',content:'coverage',recommendedAction:'stop',finalCoverage:{...coverage,requirementVersion:t.requirementVersion}});assert.equal(pack.finalCoverage.requirements[0].derivation.validationId,pack.id);assert(evaluateFinalCoverageContract(await loadTask(tmp,t.id),pack).ready);assert(!evaluateFinalCoverageContract({...t,requirementVersion:t.requirementVersion+1},pack).ready);}finally{await rm(tmp,{recursive:true,force:true});}
+});

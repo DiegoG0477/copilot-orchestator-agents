@@ -17,10 +17,19 @@ export function providerQuotaFailure(event){
   }
   if(!value||typeof value!=='object')return false;
   if(value.reason==='model_quota_exhausted'||value.code==='quota_exceeded')return true;
-  return [value.error,value.message,value.text,...(Array.isArray(value.content)?value.content:[])].some(message);
+  return [value.error,value.message,value.text,value.result,...(Array.isArray(value.content)?value.content:[])].some(message);
  };
+ if(event?.type==='tool.execution_complete')return message(event.data?.error)||message(event.data?.result);
  const step=event?.step_update;
  if(step?.step_type==='tool'&&['DONE','ERROR'].includes(step.state))return message(step.tool_info?.output)||message(step.error);
  const item=event?.item;
  return item?.type==='mcp_tool_call'&&(message(item.error)||message(item.result));
+}
+
+export function benchmarkFinalResponse(stdout){
+ const events=stdout.split('\n').flatMap(line=>{try{return[JSON.parse(line)]}catch{return[]}});
+ return events.flatMap(e=>e.type==='item.completed'&&e.item?.type==='agent_message'?[e.item.text]:e.type==='assistant.message'&&e.data?.content?[e.data.content]:e.event==='result'?[e.result?.response??'']:[]).at(-1)??'';
+}
+export function rootcauseFinalCheck(final){
+ return /OTP/i.test(final)&&/metadata|atribuci/i.test(final)&&/rollback|reversi[oó]n/i.test(final)&&/require_finding_access|scope_helpers/i.test(final)&&!/no pude completar el diagn[oó]stico|no tengo (?:hallazgos|evidencia)|scout sigue sin terminar/i.test(final);
 }

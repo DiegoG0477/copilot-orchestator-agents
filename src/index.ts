@@ -1,3 +1,4 @@
+import { evaluateFinalCoverageContract } from "./final-coverage.js";
 import { assertNoShadowMaintenance } from './shadow-cleanup.js';
 import {createOrchestratorCopilotClient} from './copilot-runtime.js';
 import { flexGitEdit, gitReadDetail } from './git-flex.js';
@@ -2944,7 +2945,7 @@ Use artifact_read for a precise omitted detail. Never claim a referenced durable
           repeatedFailureCount,
           readRoots: attachedReadRoots.map((r) => r.path),
           finalValidation,
-          finalCoverageComplete: Boolean(validation.finalCoverage),
+          finalCoverageComplete: evaluateFinalCoverageContract(durableTask,validation).ready,
           validationAuthorization: validationAuthorization.auth ? {
             enabled: true,
             spentBeforeTurn: validationAuthorization.spent,

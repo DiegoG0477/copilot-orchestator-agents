@@ -70,3 +70,29 @@ test('A slow implementation yields a durable operation before MCP timeout and ne
    assert.equal(receipts.length,1);
  }finally{await rm(root,{recursive:true,force:true});}
 });
+
+test('slow investigation survives request cancellation, deduplicates, and returns durable evidence through work_wait',async()=>{
+ const root=await mkdtemp(path.join(os.tmpdir(),'orch-investigate-async-'));
+ try{
+  const repo=path.join(root,'repo'),workspace=path.join(root,'workspace');await mkdir(repo);await mkdir(workspace);execFileSync('git',['-C',repo,'init','-q']);
+  await ensureSprint({workspace,title:'Investigation fixture',projectKey:'INV'});
+  const task=await createTask({workspace,repo,title:'Investigate',objectiveKey:'slow-scout',goal:'Read source',acceptanceCriteria:['report evidence']});
+  const handlers=new Map();let calls=0,workerSignal;
+  const dispatch=async(name,input,extra)=>{
+   if(name==='begin_supervisor_turn'){const token='turn-investigate-fixture';await saveRun(workspace,{runId:token,kind:'supervisor.turn',boundarySource:'begin_supervisor_turn',client:input.client,requestId:input.requestId,repo,createdAt:new Date().toISOString()});return wrap({workspace,repo,turnToken:token,active:true});}
+   if(name==='ensure_sprint')return wrap({ok:true});if(name==='start_objective')return wrap({task,created:false});
+   if(name==='spawn_scout'){calls++;workerSignal=extra.signal;await delay(5500);const pack=await saveEvidencePack(workspace,{taskId:task.id,sessionId:'scout-fixture',model:'fixture',profile:'scout',content:'Source diagnosis',recommendedAction:'stop'});return wrap({evidencePackId:pack.id,result:'Source diagnosis',recommendedAction:'stop'});}
+   throw Error('UNEXPECTED '+name);
+  };
+  registerSupervisorFacade((name,config,handler)=>handlers.set(name,handler),dispatch);
+  const begin=decode(await handlers.get('work_begin')({client:'copilot',repo,objectiveKey:'slow-scout',title:'Investigate',goal:'Read source',acceptanceCriteria:['report evidence']},{}));
+  const args={...begin.workContext,instruction:'Read source',mode:'scout'},transport=new AbortController();
+  const first=decode(await handlers.get('work_investigate')(args,{signal:transport.signal}));assert.equal(first.state,'running');assert.match(first.operationId,/^INVESTIGATE-/);
+  transport.abort();assert.equal(workerSignal.aborted,false);
+  const duplicate=decode(await handlers.get('work_investigate')(args,{}));assert.equal(duplicate.operationId,first.operationId);assert.equal(calls,1);
+  const status=decode(await handlers.get('work_status')({workspace,taskId:task.id},{}));assert.equal(status.next.operationId,first.operationId);
+  const waited=decode(await handlers.get('work_wait')({workspace,taskId:task.id,operationId:first.operationId,timeoutSeconds:12},{}));assert.equal(waited.completedWait,true);assert.equal(waited.result.result,'Source diagnosis');
+  const durable=decode(await handlers.get('work_wait')({workspace,taskId:task.id,operationId:first.operationId,timeoutSeconds:12},{}));assert.equal(durable.result.evidencePackId,waited.result.evidencePackId);
+  const repeated=decode(await handlers.get('work_investigate')(args,{}));assert.equal(repeated.reused,true);assert.equal(calls,1);assert.equal((await listArtifacts(workspace,'WORK_INVESTIGATE_RESULT',task.id)).length,1);
+ }finally{await rm(root,{recursive:true,force:true});}
+});

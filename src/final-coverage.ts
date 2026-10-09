@@ -8,6 +8,32 @@
  * was independently proven. Exact SHADOW_VALIDATION and required source checks
  * remain separate mandatory publication gates.
  */
+export function linkExactRequirementCoverage(task:any,coverage:any,validationId:string){
+  if(!task || !coverage || coverage.requirementVersion!==(task.requirementVersion??1) || !Array.isArray(coverage.criteria))return coverage;
+  if(coverage.requirements!==undefined&&!Array.isArray(coverage.requirements))return coverage;
+  const items=task.requirementItems??[], rows=coverage.requirements??[], criteria=task.acceptanceCriteria??[];
+  if(!Array.isArray(items)||!Array.isArray(criteria))return coverage;
+  const ids=items.map((r:any)=>r?.id);
+  if(new Set(ids).size!==ids.length || new Set(rows.map((r:any)=>r?.requirementId)).size!==rows.length || rows.some((r:any)=>!r||!ids.includes(r.requirementId)||!['pass','fail','deferred'].includes(r.status)||!String(r.evidence??'').trim()))return coverage;
+  const derived=[];
+  for(const req of items){
+    if(req?.status!=='active'||!['USER_MESSAGE','USER_PROVIDED_SPEC'].includes(req.authority)||rows.some((r:any)=>r.requirementId===req.id))continue;
+    // These are the complete obligation fields. Any independent source, deferral,
+    // or future qualifying metadata makes the requirement ineligible.
+    if(Object.keys(req).some(k=>!['id','authority','text','sourceLocation','status'].includes(k)))continue;
+    const location=String(req.sourceLocation??'').match(/^TASK_CAPSULE\.acceptanceCriteria\[(0|[1-9]\d*)\]$/);
+    if(!location)continue;
+    const index=Number(location[1]);
+    if(typeof criteria[index]!=='string'||req.text!==criteria[index])continue;
+    const matches=coverage.criteria.filter((c:any)=>c?.index===index+1);
+    if(matches.length!==1)continue;
+    const check=matches[0];
+    if(check.criterion!==req.text||check.status!=='pass'||!String(check.evidence??'').trim())continue;
+    derived.push({requirementId:req.id,status:'pass',evidence:check.evidence,derivation:{method:'exact-criterion-identity-v1',taskId:task.id,validationId,requirementVersion:coverage.requirementVersion,criterionIndex:index+1,criterion:check.criterion}});
+  }
+  return derived.length?{...coverage,requirements:[...rows,...derived]}:coverage;
+}
+
 export function evaluateFinalCoverageContract(task:any,validation:any,candidate:any=null){
   const version=Number(task?.requirementVersion??1);
   const expected:Array<string>=Array.isArray(task?.acceptanceCriteria)?task.acceptanceCriteria:[];

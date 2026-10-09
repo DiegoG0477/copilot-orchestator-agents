@@ -1,4 +1,4 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {spawn} from 'node:child_process';import {once} from 'node:events';import {descendantSnapshot,signalSnapshot,providerQuotaFailure} from './benchmark-process.mjs';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {spawn} from 'node:child_process';import {once} from 'node:events';import {descendantSnapshot,signalSnapshot,providerQuotaFailure,benchmarkFinalResponse,rootcauseFinalCheck} from './benchmark-process.mjs';
 test('benchmark deadline terminates detached descendants without signaling the test runner',async()=>{
  const child=spawn(process.execPath,['-e',"const {spawn}=require('child_process'); const c=spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{detached:true,stdio:'ignore'}); console.log(c.pid);setInterval(()=>{},1000)"],{stdio:['ignore','pipe','ignore'],detached:true});
  const [chunk]=await once(child.stdout,'data'),grandchild=Number(chunk.toString().trim()),targets=descendantSnapshot(child.pid);assert(targets.some(r=>r.pid===grandchild));assert(!targets.some(r=>r.pid===process.pid));
@@ -30,3 +30,13 @@ test('quota abort recognizes real client failures without matching prompt/docume
  assert(!providerQuotaFailure({type:'user',message:'quota_exceeded'}));
  assert(!providerQuotaFailure({item:{type:'mcp_tool_call',result:{content:[{text:'Documentation explains model_quota_exhausted errors.'}]}}}));
 });
+
+
+test('diagnostic benchmarks grade the final answer, never keyword echoes in prompts or late artifacts',()=>{
+ const events=[{type:'user.message',data:{content:'OTP metadata rollback scope_helpers'}},{type:'assistant.message',data:{content:'No pude completar el diagnóstico; no tengo evidencia sobre OTP metadata.'}}].map(JSON.stringify).join('\n');
+ assert(!rootcauseFinalCheck(benchmarkFinalResponse(events)));
+ assert(rootcauseFinalCheck('scope_helpers.require_finding_access rejects missing metadata. OTP reset is unjustified; rollback uses the preimage.'));
+ assert(providerQuotaFailure({item:{type:'mcp_tool_call',result:{content:[{text:JSON.stringify({result:{reason:'model_quota_exhausted'}})}]}}}));
+});
+
+ test("Copilot nested MCP quota errors stop the matrix",()=>{assert(providerQuotaFailure({type:"tool.execution_complete",data:{result:{content:[{text:JSON.stringify({result:{reason:"model_quota_exhausted"}})}]}}}));});

@@ -104,6 +104,7 @@ Token discipline:
 - Use git_inspect instead of asking for arbitrary shell/git commands.
 - Batch related evidence in one tool call when possible.
 - Stop discovery once the evidence pack can answer the requested audit question. Do not "understand the whole repo."
+- For operational diagnosis, verify the exact authorization branch and its role/tenant preconditions, endpoint path and ORM/migration column names before proposing a concrete query. Cite those source locations. Unknown role or deployed schema remains an explicit condition, never a confirmed universal cause. Suggested SQL must use verified identifiers or remain labelled pseudocode. An external API connection cannot observe uncommitted changes in another transaction; distinguish in-transaction SQL checks from post-commit API verification and compensating rollback. Never suggest removing authentication factors to repair resource attribution without evidence.
 
 Final response format:
 EVIDENCE_PACK
