@@ -137,6 +137,16 @@ async function materializationConflict(workspace:string,task:any,candidateId:str
   const blocked=await saveArtifact(workspace,'SHADOW_MATERIALIZATION_BLOCKED',{candidateId,conflictPaths,message:message.slice(0,1600),requiresRebase:true},{taskId:task.id,requirementVersion:task.requirementVersion||1});
   return {blocked:true,reason:'local_materialization_conflict',taskId:task.id,candidateId,conflictPaths,blockerArtifactId:blocked.artifactId,localApplied:false,message:message.slice(0,1600),next:{requiresFreshRebase:true,conflictPaths},guidance:conflictPaths.length?'Only these target paths changed since the shadow baseline. Unrelated host changes are preserved. The original shadow candidate remains intact. A fresh, explicitly rebased candidate against these current target paths is required; do not repeat the same implementation or overwrite local changes.':'Shadow materialization could not be authorized. Preserve both trees and inspect the exact blocker; do not retry broad implementation. No commit/push occurred.'};
 }
+export function facadeValidationRepairTransition(validation:any,shadow:any,candidate:any,version:number){
+  if(!validation||!candidate||shadow?.role!=='validator'||shadow.candidateId!==candidate.artifactId||shadow.taskId!==validation.taskId||validation.taskId!==candidate.metadata.taskId||shadow.requirementVersion!==version||validation.requirementVersion!==version||candidate.metadata.requirementVersion!==version)return null;
+  if(!['cheap','default','deep'].includes(validation.recommendedAction)||validation.finalCoverage?.requirementVersion!==version)return null;
+  const failures=[...(validation.finalCoverage.criteria??[]),...(validation.finalCoverage.requirements??[])].filter(row=>row.status==='fail'&&typeof row.evidence==='string'&&row.evidence.trim());
+  if(!failures.length)return null;
+  return {blocked:true,reason:'validation_product_repair_required',validationPackId:validation.id,candidateId:candidate.artifactId,recommendedAction:validation.recommendedAction,publishReady:false,
+    failedCriteria:failures.map(row=>({...(row.requirementId?{requirementId:row.requirementId}:{index:row.index}),evidence:row.evidence.slice(0,500),reason:typeof row.reason==='string'?row.reason.slice(0,300):null})).slice(0,8),
+    next:{tool:'work_implement',profile:validation.recommendedAction,instruction:'Repair only the explicit failed criteria in '+validation.id+' on the existing implementation lane. Preserve passing behavior and checks. Then validate the new exact candidate; do not repeat Validator on this unchanged failed candidate.'},
+    guidance:'Current candidate validation found an explicit product defect. Missing certification is a consequence of that failure, not a reason to validate the same defect again. Existing implementation authority and all publication proof gates remain required.'};
+}
 export async function facadeCandidateState(workspace:string|undefined,task:any){
   if(!task)return null;
   const version=task.requirementVersion||1;
@@ -150,6 +160,8 @@ export async function facadeCandidateState(workspace:string|undefined,task:any){
   const conflictFixPack=(await listArtifacts(workspace,'SHADOW_REBASE_FIX_PACK',task.id)).filter(a=>a.payload.seedCandidateId===candidate.artifactId&&a.metadata.requirementVersion===version).at(-1)??null;
   const publication=(await listArtifacts(workspace,'SHADOW_PUBLICATION',task.id)).filter(a=>a.payload.candidateId===candidate.artifactId&&a.metadata.requirementVersion===version).at(-1)??null;
   const validation=await latestCurrentPackForTask(workspace,'VALID',task);
+  const validationShadow=validation?.sessionId?await loadShadow(workspace,validation.sessionId):null;
+  const validationRepair=rejected?.payload?.blocker?.classification==='infrastructure'?null:facadeValidationRepairTransition(validation,validationShadow,candidate,version);
   const finalCoverageStatus=await facadeCoverageStatus(workspace,task,validation,candidate);
   const finalCoverageReady=finalCoverageStatus.ready;
   const workers=(await listWorkers(workspace)).filter(w=>w.status==='running'&&(w.taskId===task.id||task.workerSessions?.includes(w.sessionId)));
@@ -166,6 +178,7 @@ export async function facadeCandidateState(workspace:string|undefined,task:any){
     shadowValidationId:proof?.artifactId??null,
     finalValidationPackId:validation?.id??null,
     finalCoverageReady,
+    validationRepair,
     finalCoverageReason:finalCoverageStatus.reason,
     authoritativeCriteriaCount:finalCoverageStatus.criteriaCount,
     authoritativeRequirementCount:finalCoverageStatus.requirementCount,
@@ -669,6 +682,12 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const previousRejected=(await listRuns(input.workspace)).find(r=>r.kind==='supervisor.facade.call'&&r.tool==='work_validate'&&r.requestId===input.requestId&&r.taskId===input.taskId&&r.success===false&&String(r.error??'').includes('EXECUTION_OWNERSHIP_GUARD'));
     if(previousRejected)return text(await validationOutputStop(input,String(previousRejected.error)));
     const candidateBefore=await facadeCandidateState(input.workspace,task!);
+    if(input.mode==='source'&&candidateBefore?.validationRepair){
+      if(candidateBefore.finalizationBlockers.some(b=>b.reason==='pending_decision'))return bounded({blocked:true,reason:'pending_decision',next:{tool:'work_status'},guidance:'Resolve the existing pending decision before implementation repair; no Validator was started.'},input);
+      const current=await latestCurrentPackForTask(input.workspace,'VALID',task!);
+      const recheck=input.parameters?.controlRecheckValidationId===current?.id&&facadeValidationRecheckEligibility(current,current?.id).allowed;
+      if(!recheck)return bounded({...candidateBefore.validationRepair,taskId:input.taskId,candidateProofReady:candidateBefore.candidateProofReady,localApplied:candidateBefore.localApplied,validatorStarted:false},input);
+    }
     if(input.mode==='source'&&candidateBefore?.validationBlocker?.classification==='infrastructure'&&candidateBefore.validationBlocker.retriable===false&&input.parameters?.infrastructureChanged!==true){
       return bounded({blocked:true,reason:'validation_infrastructure_blocked',taskId:input.taskId,candidate:candidateBefore,blocker:candidateBefore.validationBlocker,next:{tool:'work_status'},guidance:'The exact candidate already hit a non-retriable local toolchain/runtime blocker. No Validator model call was made. Fix/change the host environment, then retry work_validate with parameters.infrastructureChanged=true; otherwise do not repeat the same validation.'},input);
     }
@@ -689,6 +708,8 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
         if(state?.validationBlocker?.classification==='infrastructure'&&state.validationBlocker.retriable===false&&!proof){
           return bounded({blocked:true,reason:'validation_infrastructure_blocked',taskId:input.taskId,candidate:state,blocker:state.validationBlocker,result,next:{tool:'work_status'},guidance:'Validation reached a host/toolchain infrastructure blocker. The implementation remains applied locally when localApplied=true. Do not rerun Validator until the environment changes.'},input);
         }
+        if(state?.validationRepair&&state.finalizationBlockers.some(b=>b.reason==='pending_decision'))return bounded({blocked:true,reason:'pending_decision',next:{tool:'work_status'},guidance:'The product failure is retained; resolve the existing pending decision before implementation repair.'},input);
+        if(state?.validationRepair)return bounded({...state.validationRepair,taskId:input.taskId,candidateProofReady:Boolean(proof),localApplied:Boolean(state.localApplied),result},input);
         if(parameters.finalValidation===true&&validation?.finalCoverage&&!proof){
           return bounded({blocked:true,reason:'candidate_proof_required',recommendedAction:'validator',workerRecommendedAction:result?.recommendedAction??null,taskId:input.taskId,localApplied:Boolean(state?.localApplied),validationPackId:validation.id,candidateId:candidate?.artifactId??null,candidateProofReady:false,rejectedProofArtifactId:rejected?.artifactId??null,rejectedProofError:rejected?.payload?.error??null,result,next:{tool:'work_validate',instruction:'The worker STOP is not finalization: follow this control-plane next. Re-run FINAL validation on the exact current staged candidate and satisfy the mandatory candidate checks reported by rejectedProofError. Use the candidate manifest for changed paths; do not assume HEAD^ exists in disposable Git history. Do not attempt work_publish until candidateProofReady=true.',parameters:{...parameters,finalValidation:true}},guidance:state?.localApplied?'Durable FINAL coverage exists, but exact candidate certification failed or is missing. The edits ARE already visible in the LOCAL working tree; validation/finalization remains blocked. No commit or push occurred.':'Durable FINAL coverage exists, but exact candidate certification failed or is missing; local materialization is unavailable/conflicted.'},input);
         }
@@ -982,6 +1003,8 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       ? {reason:'validation_contract_invalid',noAutomaticRetry:true}
       : pendingDecisions.length
       ? {reason:'pending_decision',noAutomaticRetry:true,decisionIds:pendingDecisions.map(d=>d.id)}
+      : candidate?.validationRepair
+      ? candidate.validationRepair.next
       : candidate&&!candidate.validationReady
       ? {tool:'work_validate',reason:candidate.candidateProofReady?'final_coverage_required':'candidate_proof_required',parameters:{finalValidation:true}}
       : candidate?.publishReady&&!['completed','completed_with_deferred_validation'].includes(task.status)
@@ -989,7 +1012,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       : worker?.orphanedRunning||worker?.staleRunning
       ? {reason:'worker_orphaned_running',recoveryRequired:true}
       : null;
-    return bounded({appMode:await currentAppMode(input.workspace,task.id),taskId:task.id,objectiveKey:task.objectiveKey??null,title:task.title,status:task.status,requirementVersion:task.requirementVersion||1,pendingDecisions,worker,blockingWorkers,candidate,implementationOperation,next,guidance:implementationOperation?.state==='running'?'An implementation operation is running independently of the MCP transport. Use work_wait with its operationId in this turn to retrieve the durable result. Do not repeat work_implement or spawn a second lane.':noProgress&&worker?.activeInProcess===true?'This same live worker has already exhausted its bounded wait without observable progress. No repeated work_wait; inspect later after progress or completion. Do not spawn a duplicate.':worker?.activeInProcess===true?'A worker SDK turn is truly live; waits are bounded and duplicate no-progress waits are blocked.':candidate?.conflictFixPack&&!candidate.localApplied?'An exact REBASE_FIX_PACK is ready; run only the next bounded work_implement, not another Validator or publish.':candidate?.materializationConflict&&!candidate.localApplied?'Local target paths still conflict; preserve host changes and repair the specific files.':candidate?.validationBlocker?.classification==='infrastructure'?'Validation has a non-retriable toolchain blocker; do not loop.':candidate?.validationReady&&candidate.finalizationBlockers.length?'Current validation is retained; finalization is blocked. Follow next without repeating Validator.':candidate&&!candidate.validationReady?'Candidate requires current validation; follow next.':worker?.orphanedRunning?'Persisted running worker has no active SDK turn; do not call work_wait again.':null},input);
+    return bounded({appMode:await currentAppMode(input.workspace,task.id),taskId:task.id,objectiveKey:task.objectiveKey??null,title:task.title,status:task.status,requirementVersion:task.requirementVersion||1,pendingDecisions,worker,blockingWorkers,candidate,implementationOperation,next,guidance:implementationOperation?.state==='running'?'An implementation operation is running independently of the MCP transport. Use work_wait with its operationId in this turn to retrieve the durable result. Do not repeat work_implement or spawn a second lane.':noProgress&&worker?.activeInProcess===true?'This same live worker has already exhausted its bounded wait without observable progress. No repeated work_wait; inspect later after progress or completion. Do not spawn a duplicate.':worker?.activeInProcess===true?'A worker SDK turn is truly live; waits are bounded and duplicate no-progress waits are blocked.':candidate?.conflictFixPack&&!candidate.localApplied?'An exact REBASE_FIX_PACK is ready; run only the next bounded work_implement, not another Validator or publish.':candidate?.materializationConflict&&!candidate.localApplied?'Local target paths still conflict; preserve host changes and repair the specific files.':candidate?.validationBlocker?.classification==='infrastructure'?'Validation has a non-retriable toolchain blocker; do not loop.':candidate?.validationReady&&candidate.finalizationBlockers.length?'Current validation is retained; finalization is blocked. Follow next without repeating Validator.':candidate?.validationRepair?'The exact candidate has explicit failed product criteria; repair them on the existing lane before another Validator.':candidate&&!candidate.validationReady?'Candidate requires current validation; follow next.':worker?.orphanedRunning?'Persisted running worker has no active SDK turn; do not call work_wait again.':null},input);
   });
   register('work_usage',{description:'Read usage, traces or runtime identity without boundaries, workers or paid calls. kind=runtime returns startup installation metadata and available tool names; never infer installed runtime from repository Git HEAD. kind=global and kind=trace may run without workContext; task usage requires workspace+taskId from workContext. Missing/invalid report parameters return structured repair instead of transport/internal schema errors.',inputSchema:z.object({workspace:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_workspace__' as any),taskId:z.string().min(1).optional().catch('__WORK_ARGUMENT_INVALID_taskId__' as any),kind:z.enum(['task','global','trace','runtime']).default('task').catch('__WORK_ARGUMENT_INVALID_kind__' as any),parameters:z.record(z.string(),z.unknown()).default({}).catch('__WORK_ARGUMENT_INVALID_parameters__' as any)})},async(input,extra)=>{
     if(input.kind==='runtime')return text({...runtimeIdentity(),tools:[...SUPERVISOR_TOOLS]});

@@ -104,7 +104,26 @@ test('literal source fragments search without regex guessing; invalid regex retu
  try{await writeFile(path.join(root,'source.py'),'require_finding_access(db, user, finding_uuid)\nother_call(db)\n');
   const input=codeSearchSchema.parse({query:'require_finding_access(db, user',mode:'text',paths:['source.py'],fixedStrings:true});
   const r=await codeSearch(root,root,input);assert.equal(r.totalMatches,1);assert.equal(r.queryInterpretation,'literal');
+  const auto=await codeSearch(root,root,{...input,mode:'auto',query:'catch ('});assert.equal(auto.modeUsed,'text');assert.equal(auto.queryInterpretation,'literal');
   await assert.rejects(codeSearch(root,root,{...input,fixedStrings:false}),error=>error.message.includes('fixedStrings=true')&&error.message.length<1000&&!error.message.includes('Command failed:'));
   assert.equal((await codeSearch(root,root,{...input,fixedStrings:false,query:'require_finding_access\\('})).totalMatches,1);
+ }finally{await rm(root,{recursive:true,force:true});}
+});
+
+
+test('worker observation fingerprints reuse only unchanged file identities; publication fingerprints still perform a full capture',async()=>{
+ const {execFileSync}=await import('node:child_process');const {shadowFingerprint}=await import('../dist/shadow.js');const {stat,utimes}=await import('node:fs/promises');const root=await mkdtemp(path.join(os.tmpdir(),'orch-observation-hash-'));
+ try{execFileSync('git',['init','-q',root]);await writeFile(path.join(root,'source.py'),'return 1\n');const firstMetrics={},warmMetrics={},fullMetrics={};
+  const first=await shadowFingerprint(root,undefined,{reuseHashes:true,metrics:firstMetrics});const warm=await shadowFingerprint(root,undefined,{reuseHashes:true,metrics:warmMetrics});assert.equal(first,warm);assert.equal(warmMetrics.hashedFiles,0);assert(warmMetrics.reusedHashes>0);
+  const before=await stat(path.join(root,'source.py'));await writeFile(path.join(root,'source.py'),'return 2\n');await utimes(path.join(root,'source.py'),before.atime,before.mtime);const changed=await shadowFingerprint(root,undefined,{reuseHashes:true});assert.notEqual(first,changed);
+  const full=await shadowFingerprint(root,undefined,{metrics:fullMetrics});assert.equal(changed,full);assert.equal(fullMetrics.reusedHashes,0);assert(fullMetrics.hashedFiles>0);
+ }finally{await rm(root,{recursive:true,force:true});}
+});
+
+
+test('broad text search retains bounded partial matches instead of failing on the existing stdout cap',async()=>{
+ const {codeSearch,codeSearchSchema}=await import('../dist/code-search.js');const root=await mkdtemp(path.join(os.tmpdir(),'orch-search-cap-'));
+ try{for(let i=0;i<4;i++)await writeFile(path.join(root,`source-${i}.txt`),Array.from({length:5000},(_,n)=>`needle-${n} ${'x'.repeat(200)}`).join('\n'));
+  const r=await codeSearch(root,root,codeSearchSchema.parse({query:'needle',fixedStrings:true,mode:'text'}));assert.equal(r.outputTruncated,true);assert.equal(r.scopeBounded,true);assert.equal(r.matchCountIsLowerBound,true);assert(r.returned>0);assert(r.artifactId);assert.match(r.guidance,/partial results/);assert(r.totalMatches<20000);
  }finally{await rm(root,{recursive:true,force:true});}
 });

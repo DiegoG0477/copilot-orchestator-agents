@@ -432,7 +432,7 @@ async function workerSessionTools(
   const authority = currentWorkTurn();
   const load = taskCapabilitySource(workspace, taskId, role, allowedPaths, sessionId);
   const source = async () => { if(sessionId&&claimRepairSessions.has(sessionId))throw new Error("CAPABILITY_DENIED: claim format repair is zero-tool"); if (authority) await assertWorkTurn(authority); const caps = await load(); if (requirementVersion && caps.requirementVersion !== requirementVersion) throw new Error("CAPABILITY_DENIED: session tools refer to superseded requirements; continue with a fresh capsule"); const candidate=shadow?.role==='validator'?(shadow.candidateId?(await loadArtifact(workspace,shadow.candidateId)).payload.current:shadow.baseline):null;return {...caps,readonlySourcePaths:candidate?Object.keys(candidate).filter(f=>candidate[f].type==='file'):undefined,sandboxMode:shadow ? (["implementation","writer"].includes(role)?"implementation" as const:role==="validator"?"validator" as const:"readonly" as const):undefined,shadowId:shadow?.id,cacheRepo:realRepo}; };
-  const observedFingerprint=async()=>shadow?.role==='validator'&&shadow.candidateId ? shadowFingerprint(repo,Object.keys((await loadArtifact(workspace,shadow.candidateId)).payload.current)) : shadowFingerprint(repo);
+  const observedFingerprint=async()=>shadow?.role==='validator'&&shadow.candidateId ? shadowFingerprint(repo,Object.keys((await loadArtifact(workspace,shadow.candidateId)).payload.current),{reuseHashes:true}) : shadowFingerprint(repo,undefined,{reuseHashes:true});
   const manager = new ContextBudgetManager();
   if (sessionId) sessionContextBudgets.set(sessionId, manager);
   const guarded = (tool: any) => captureToolExceptions({ ...tool, handler: async (...args: any[]) => {

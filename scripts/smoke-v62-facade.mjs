@@ -5,7 +5,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { listRuns, listTasks, loadTask, saveEvidencePack, saveValidationPack, listWorkers, requestDecision, resolveDecision } from '../dist/state.js';
-import { SUPERVISOR_TOOLS, SUPERVISOR_ARTIFACT_PAGE_DEFAULT, SUPERVISOR_ARTIFACT_PAGE_MAX, facadeAuthority, facadeAuthorizedRollover, facadeValidationStopTransition, facadeWorkerOutputRepair, compactFacadeWorkerStatus, parseShadowConflictFiles, facadeFinalCoverageReady, requiresRebasedImplementationLane, implementationHandoffState, selectFacadeFreshRoutingDecision, selectFacadeImplementationProfile, selectFacadeWorkerSession } from '../dist/supervisor-facade.js';
+import { SUPERVISOR_TOOLS, SUPERVISOR_ARTIFACT_PAGE_DEFAULT, SUPERVISOR_ARTIFACT_PAGE_MAX, facadeAuthority, facadeAuthorizedRollover, facadeValidationStopTransition, facadeWorkerOutputRepair, compactFacadeWorkerStatus, parseShadowConflictFiles, facadeFinalCoverageReady, requiresRebasedImplementationLane, implementationHandoffState, selectFacadeFreshRoutingDecision, selectFacadeImplementationProfile, selectFacadeWorkerSession, facadeValidationRepairTransition } from '../dist/supervisor-facade.js';
 import { parseScoutImplementationProfile } from '../dist/scout.js';
 import { cheapGovernorValidationRequired, facadeValidationRecheckEligibility } from '../dist/intelligence.js';
 import { evaluateFinalCoverageContract, currentShadowPublicationStatus } from '../dist/final-coverage.js';
@@ -313,6 +313,17 @@ test('actual MCP facade lists advertised tools and preserves task, turn and Git 
   const resumed=decoded(await call('work_begin',{client:'codex',repo,resumeTaskId:candidateWork.taskId}));assert.equal(resumed.taskId,candidateWork.taskId);assert.equal(resumed.created,false);assert.equal(resumed.resumed,true);assert.equal(resumed.objectiveKey,'candidate-state-fixture');assert.equal(resumed.candidate.candidateId,candidate.artifactId);assert.equal(resumed.candidate.publishReady,true);assert.equal((await listTasks(workspace)).length,taskCountBeforeResume);
   const invalidResume=decoded(await call('work_begin',{client:'codex',repo,resumeTaskId:'ORCH-does-not-exist'}));assert.equal(invalidResume.blocked,true);assert.equal(invalidResume.reason,'work_resume_task_invalid');assert.equal((await listTasks(workspace)).length,taskCountBeforeResume);
   const mismatchedResume=decoded(await call('work_begin',{client:'codex',repo,resumeTaskId:candidateWork.taskId,objectiveKey:'wrong-objective'}));assert.equal(mismatchedResume.blocked,true);assert.equal(mismatchedResume.reason,'work_resume_task_mismatch');assert.equal((await listTasks(workspace)).length,taskCountBeforeResume);
+  // A failed FINAL must repair the exact candidate, not repeatedly spawn Validators.
+  const repairTask=decoded(await call('work_begin',{client:'codex',repo,objectiveKey:'repair-route-fixture',title:'Repair route',goal:'Fix a current sidebar defect',acceptanceCriteria:['sidebar matches reference']}));
+  const repairCandidate=await candidateArtifacts.saveArtifact(workspace,'SHADOW_PATCH',{sessionId:'repair-impl',changedFiles:['src/repair.ts'],fingerprint:'repair-current'},{taskId:repairTask.taskId,requirementVersion:1});
+  await candidateArtifacts.saveArtifact(workspace,'SHADOW_MATERIALIZATION',{candidateId:repairCandidate.artifactId},{taskId:repairTask.taskId,requirementVersion:1});
+  const {createHash}=await import('node:crypto');const repairSession='repair-validator';const repairDir=path.join(workspace,'.orchestrator','shadows',createHash('sha256').update(repairSession).digest('hex'));await mkdir(path.join(repairDir,'tree'),{recursive:true});
+  await writeFile(path.join(repairDir,'authority.json'),JSON.stringify({sessionId:repairSession,root:path.join(repairDir,'tree'),role:'validator',taskId:repairTask.taskId,requirementVersion:1,candidateId:repairCandidate.artifactId}));
+  await saveValidationPack(workspace,{taskId:repairTask.taskId,sessionId:repairSession,model:'fixture',profile:'validator',content:'Sidebar differs',recommendedAction:'cheap',finalCoverage:{requirementVersion:1,criteria:[{index:1,criterion:'sidebar matches reference',status:'fail',evidence:'Measured 180px rather than specified 146px'}]}});
+  const repairStatus=decoded(await call('work_status',repairTask.workContext));assert.equal(repairStatus.next.tool,'work_implement');assert.equal(repairStatus.candidate.validationRepair.candidateId,repairCandidate.artifactId);
+  const repeatValidation=decoded(await call('work_validate',{...repairTask.workContext,instruction:'Repeat FINAL on same failed candidate',parameters:{finalValidation:true}}));assert.equal(repeatValidation.reason,'validation_product_repair_required');assert.equal(repeatValidation.validatorStarted,false);assert.equal(repeatValidation.next.tool,'work_implement');
+  const repairedCandidate=await candidateArtifacts.saveArtifact(workspace,'SHADOW_PATCH',{sessionId:'repair-impl',changedFiles:['src/repair.ts'],fingerprint:'repair-new'},{taskId:repairTask.taskId,requirementVersion:1});await candidateArtifacts.saveArtifact(workspace,'SHADOW_MATERIALIZATION',{candidateId:repairedCandidate.artifactId},{taskId:repairTask.taskId,requirementVersion:1});
+  const repairedStatus=decoded(await call('work_status',repairTask.workContext));assert.equal(repairedStatus.candidate.validationRepair,null);assert.equal(repairedStatus.next.tool,'work_validate');
   // Historical ORCH tasks can have ZERO explicit criteria and ZERO
   // authoritative requirement items. Empty FINAL coverage is complete in
   // that exact case, after the separate exact candidate proof passes.
@@ -510,4 +521,15 @@ test('trace exposes progressive planner ROI and planner implementation overlap',
  assert.equal(report.efficiency.timeToFirstReadyGroupMs,7000);
  assert.equal(report.efficiency.plannerImplementationOverlapMs,2000);
  assert.equal(report.efficiency.pipeliningObserved,true);
+});
+
+
+test('exact failed validation repairs code before proof collection; passing, stale and unbound coverage never grant a repair route',()=>{
+ const candidate={artifactId:'ART-current',metadata:{taskId:'T',requirementVersion:2}};
+ const shadow={role:'validator',candidateId:'ART-current',taskId:'T',requirementVersion:2};
+ const validation={id:'VALID-failed',taskId:'T',requirementVersion:2,recommendedAction:'cheap',finalCoverage:{requirementVersion:2,criteria:[{index:1,status:'fail',evidence:'Observed sidebar width differs from the specified reference',reason:'Product defect'}]}};
+ const route=facadeValidationRepairTransition(validation,shadow,candidate,2);assert.equal(route.next.tool,'work_implement');assert.equal(route.next.profile,'cheap');assert.equal(route.validationPackId,validation.id);assert.equal(route.publishReady,false);
+ for(const changed of [null,{...shadow,role:'implementation'},{...shadow,candidateId:'ART-old'},{...shadow,taskId:'other'},{...shadow,requirementVersion:1}])assert.equal(facadeValidationRepairTransition(validation,changed,candidate,2),null);
+ for(const changed of [{...validation,requirementVersion:1},{...validation,recommendedAction:'unknown'},{...validation,finalCoverage:{...validation.finalCoverage,criteria:[{status:'pass',evidence:'All passed'}]}},{...validation,finalCoverage:{...validation.finalCoverage,criteria:[{status:'fail',evidence:''}]}},{...validation,finalCoverage:null}])assert.equal(facadeValidationRepairTransition(changed,shadow,candidate,2),null);
+ assert.equal(facadeValidationRepairTransition(validation,shadow,{...candidate,artifactId:'ART-new'},2),null);
 });

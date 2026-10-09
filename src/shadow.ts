@@ -24,7 +24,7 @@ const metadata = /(?:^|\/)(?:\.git|\.orchestrator|\.sandbox-downloads|\.codegrap
 export type Shadow = { snapshotKind?:'single-repository'|'readonly-diagnostic'; snapshotPolicyVersion?:1; nestedRepositories?:import('./snapshot-copy.js').SnapshotRepository[]; consistency?:string; id:string; root:string; repo:string; taskId:string; sessionId:string; role:string; requirementVersion:number; baseline:BlobSnapshot; hostBaseline?:BlobSnapshot; publishedSnapshot?:BlobSnapshot; baselineCommit:string; candidateId?:string; published?:boolean };
 export type MandatoryCheck = RequiredCheck;
 const identity = (s:BlobSnapshot) => createHash('sha256').update(JSON.stringify(Object.entries(s).sort(([a],[b])=>a<b?-1:a>b?1:0))).digest('hex');
-export const shadowFingerprint = async(root:string,files?:string[]) => {const snapshot=await captureWorktree(root);return identity(files?Object.fromEntries(files.filter(f=>snapshot[f]).map(f=>[f,snapshot[f]])):snapshot);};
+export const shadowFingerprint = async(root:string,files?:string[],options:{reuseHashes?:boolean;metrics?:import("./progress.js").CaptureMetrics}={}) => {const snapshot=await captureWorktree(root,options);return identity(files?Object.fromEntries(files.filter(f=>snapshot[f]).map(f=>[f,snapshot[f]])):snapshot);};
 export async function detectMandatoryChecks(workspace:string|undefined,s:Shadow,candidateId:string):Promise<MandatoryCheck[]> {
   const candidate=await loadArtifact(workspace,candidateId);
   if(candidate.kind!=='SHADOW_PATCH'||candidate.metadata.taskId!==s.taskId||candidate.metadata.requirementVersion!==s.requirementVersion)throw new Error('SHADOW_VALIDATION_STALE');

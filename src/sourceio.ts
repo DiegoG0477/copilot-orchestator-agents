@@ -115,7 +115,7 @@ export function makeRepoReadTool(repo: string) {
       const bytes=await boundedFile(repo,input.path!);
       const mime=bytes.subarray(0,8).toString('hex')==='89504e470d0a1a0a'?'image/png':bytes[0]===255&&bytes[1]===216&&bytes[2]===255?'image/jpeg':bytes.toString('ascii',0,4)==='RIFF'&&bytes.toString('ascii',8,12)==='WEBP'?'image/webp':null;
       if(!mime)throw new Error('TOOL_ARGUMENT_INVALID: image extension does not match PNG/JPEG/WebP bytes');
-      return {resultType:'success' as const,textResultForLlm:JSON.stringify({path:input.path,sha256:hash(bytes),bytes:bytes.length,evidence:'Actual source image; viewing it alone does not prove implemented visual fidelity.'}),binaryResultsForLlm:[{type:'image' as const,mimeType:mime,data:bytes.toString('base64')}]};
+      return {resultType:'success' as const,textResultForLlm:JSON.stringify({path:input.path,sha256:hash(bytes),bytes:bytes.length,...(mime==='image/png'&&bytes.length>=24&&bytes.toString('ascii',12,16)==='IHDR'?{imageDimensions:{width:bytes.readUInt32BE(16),height:bytes.readUInt32BE(20)}}:{}),evidence:'Actual source image; viewing it alone does not prove implemented visual fidelity.'}),binaryResultsForLlm:[{type:'image' as const,mimeType:mime,data:bytes.toString('base64')}]};
     }
     let result;
     try{result=await (delegate as any).handler({ ...input, root:"repo" }, {});}

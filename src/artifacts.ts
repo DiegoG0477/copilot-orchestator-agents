@@ -79,7 +79,7 @@ export async function loadArtifact(workspace: string | undefined, id: string) {
     if (!pack) throw new Error("Unknown durable pack");
     return { artifactId: id, kind: id.split("-")[0], metadata: { taskId: "taskId" in pack ? pack.taskId : null }, payload: pack };
   }
-  if (!/^ART-[a-f0-9]{24}$/.test(id)) throw new Error("Invalid artifact handle");
+  if (!/^ART-[a-f0-9]{24}$/.test(id)) throw new Error("Invalid artifact handle: use the exact ART/EVID/VALID/PLAN/CHK/GITOP handle returned by a tool, not a kind or guessed token.");
   const record = JSON.parse(await readFile(path.join(root(workspace), `${id}.json`), "utf8"));
   if (record.schemaVersion === 2) {
     const serialized = typeof record.payload === "string" ? record.payload : JSON.stringify(record.payload, null, 2);
@@ -141,7 +141,7 @@ export async function artifactRead(workspace: string | undefined, id: string, op
   if (taskMismatch && !(a.metadata.taskId == null && allowedGlobalKinds.has(a.kind))) throw new Error("Artifact belongs to a different task");
   let payload = a.payload;
   if (options.section) {
-    if (!payload || typeof payload !== "object" || !Object.hasOwn(payload, options.section)) throw new Error("Unknown artifact section");
+    if (!payload || typeof payload !== "object" || !Object.hasOwn(payload, options.section)) throw new Error("Unknown artifact section. Use one of: "+Object.keys(payload??{}).slice(0,12).join(", ")+"; or omit section and follow nextOffset.");
     payload = payload[options.section];
   }
   const text = typeof payload === "string" ? payload : JSON.stringify(payload, null, 2);
