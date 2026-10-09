@@ -77,12 +77,14 @@ export function sandboxArgs(repo: string, cwd: string, protectedPaths: string[],
     for(const config of ["/etc/maven/m2.conf","/etc/maven/logging"]) if(existsSync(config)) invocation.push(...mount(realpathSync(config),config,true));
   }
   invocation.push("--dev","/dev","--proc","/proc","--tmpfs","/tmp","--tmpfs","/run","--tmpfs","/home","--dir","/home/worker");
+  if (process.env.ORCHESTRATOR_BENCHMARK_NEXT_BUILDS === '1') {
   const resources = nextBuildResources();
   // Same host inode for every client/shadow. Only this controlled lock file is
   // writable; the hook is readonly and neither mount exposes Docker or host data.
   invocation.push('--dir','/run/orchestrator-resources','--ro-bind',resources.hook,'/run/orchestrator-resources/next-build.cjs','--bind',resources.lock,'/run/orchestrator-resources/next-build.lock');
   const resourceEnv = buildResourceEnvironment({}, { hook:'/run/orchestrator-resources/next-build.cjs', lock:'/run/orchestrator-resources/next-build.lock' });
   invocation.push('--setenv','NODE_OPTIONS',resourceEnv.NODE_OPTIONS,'--setenv','ORCHESTRATOR_NEXT_BUILD_LOCK',resourceEnv.ORCHESTRATOR_NEXT_BUILD_LOCK);
+  }
   for(const support of caps.supportRoots??[]){const p=realpathSync(support);if(p==="/"||p==="/home"||p===process.env.HOME||/\/(?:\.ssh|\.aws|\.config\/gh)(?:\/|$)/.test(p)||protectedPaths.some(g=>p===g||p.startsWith(g+path.sep)))throw new Error("CAPABILITY_DENIED: unsafe support root");assertUnaliasedTree(p);if(!p.startsWith(root+path.sep)&&p!==root)invocation.push(...mount(p,p,true));}
   // Implementation gets one fully writable shadow mount; host source is absent.
   invocation.push(...(caps.sandboxMode ? mount(root,root,caps.sandboxMode==="readonly") : outputRepoMounts(root,outputs,mount)));

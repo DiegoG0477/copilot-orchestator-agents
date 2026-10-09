@@ -69,7 +69,7 @@ async function fixture(client,scenario){
 }
 async function run(client,scenario){
  const {dir,repo,prompt,baseline}=await fixture(client,scenario);
- const env=buildResourceEnvironment({...process.env,ORCHESTRATOR_SESSION_CWD:repo});
+ const env=buildResourceEnvironment({...process.env,ORCHESTRATOR_SESSION_CWD:repo,ORCHESTRATOR_BENCHMARK_NEXT_BUILDS:'1'});
  const cli=client==='codex'?'codex-orchestrator':client==='copilot'?'copilot-cli-orchestrator':'agy-orchestrator';
  const argv=client==='codex'?['exec','--json','--cd',repo,prompt]:client==='copilot'?['--prompt',prompt,'--output-format','json','--allow-all-tools','--no-ask-user','--max-ai-credits','30','--disable-builtin-mcps']:['--print',prompt,'--output-format','stream-json','--print-timeout',timeout+'s'];
  const resourceStart={loadAverage:os.loadavg(),freeMemoryBytes:os.freemem(),totalMemoryBytes:os.totalmem()};

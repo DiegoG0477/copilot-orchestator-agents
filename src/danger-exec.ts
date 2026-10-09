@@ -45,7 +45,7 @@ export async function executeDangerousHostPlan(workspace:string,taskId:string,pl
       if(signal?.aborted||Date.now()>=deadline)break;
       const result=await new Promise<any>((resolve)=>{
         const start=Date.now();let out='',err='',bytes=0,termination:string|null=null,settled=false;
-        const child=spawn('/usr/bin/python3',['-I','-S','-c',broker,String(process.pid),c.program,...c.args],{cwd:c.cwd,env:buildResourceEnvironment(process.env),detached:true,stdio:['ignore','pipe','pipe']});
+        const child=spawn('/usr/bin/python3',['-I','-S','-c',broker,String(process.pid),c.program,...c.args],{cwd:c.cwd,env:process.env.ORCHESTRATOR_BENCHMARK_NEXT_BUILDS === '1' ? buildResourceEnvironment(process.env) : {...process.env},detached:true,stdio:['ignore','pipe','pipe']});
         const kill=()=>{if(child.pid)try{process.kill(-child.pid,'SIGKILL');}catch{}};
         const cancel=()=>{termination='cancelled';kill();};active.set(key(workspace,taskId),cancel);
         const timer=setTimeout(()=>{termination='timeout';kill();},Math.max(1,deadline-Date.now()));

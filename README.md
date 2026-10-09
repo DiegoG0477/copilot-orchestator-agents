@@ -2868,11 +2868,15 @@ and supervisor usage. Automatic checks do not replace semantic review of the
 produced code, plans or findings. Production repositories and remote services must
 not be used as mutable fixtures.
 
-Clients run concurrently by default (`--serial-clients` is available for controlled
-timing experiments). Only **Next.js CLI builds** share a host-wide resource lock:
+Benchmark clients run concurrently by default (`--serial-clients` is available for
+controlled timing experiments). **Only inside benchmarks**, Next.js CLI builds
+share a host-wide resource lock:
 `next build`, including normal npm/pnpm/yarn or shell descendants. Other Node
 commands, TypeScript builds, tests and other frameworks are not serialized by this
-lock. Workers, Validators and danger execution use the same lock inode; release
+lock. The harness sets `ORCHESTRATOR_BENCHMARK_NEXT_BUILDS=1` only in its child
+processes. Normal MCP usage does not inject a preload, mount a lock or restrict
+parallel builds. Within benchmarks, workers, Validators and danger execution use
+the same lock inode; release
 is automatic on exit or kill. Process receipts expose `buildResourceWaitMs`, and
 waiting counts against the existing timeout rather than silently extending it.
 This is cooperative scheduling, not a new toolchain permission: scripts that

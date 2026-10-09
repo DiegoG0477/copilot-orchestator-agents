@@ -5,7 +5,7 @@ import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { buildResourceEnvironment, buildResourceMetrics } from '../dist/build-resource.js';
-import { protectedExec } from '../dist/workerexec.js';
+import { protectedExec, sandboxArgs } from '../dist/workerexec.js';
 
 const run = (program,args,options={}) => {
  const child=spawn(program,args,{...options,stdio:['ignore','pipe','pipe']});let stdout='',stderr='';
@@ -19,11 +19,17 @@ test('Next build lock spans host and sandbox; unrelated Node proceeds and SIGKIL
  const root=await mkdtemp(path.join(os.tmpdir(),'orch-build-resource-test-'));
  const cli=path.join(root,'node_modules/next/dist/bin/next');
  const live=[];
+ const previous=process.env.ORCHESTRATOR_BENCHMARK_NEXT_BUILDS;
  try{
   await mkdir(path.dirname(cli),{recursive:true});
   await writeFile(cli,"console.log('START '+Date.now());setTimeout(()=>console.log('END '+Date.now()),Number(process.argv[3]||100));\n");
   await writeFile(path.join(root,'package.json'),JSON.stringify({scripts:{build:'node node_modules/next/dist/bin/next build 200'}}));
   execFileSync('git',['init','-q',root]);
+  delete process.env.ORCHESTRATOR_BENCHMARK_NEXT_BUILDS;
+  const normalArgs=sandboxArgs(root,'.',[],process.execPath,['-e','0'],{sandboxMode:'implementation'});
+  assert(!normalArgs.includes('NODE_OPTIONS'),'normal MCP must not inject a build lock');
+  assert(!normalArgs.some(x=>x.includes('/run/orchestrator-resources')),'normal MCP must not mount benchmark resources');
+  process.env.ORCHESTRATOR_BENCHMARK_NEXT_BUILDS='1';
   const env=buildResourceEnvironment({...process.env,NODE_OPTIONS:'--no-warnings'});assert.match(env.NODE_OPTIONS,/--no-warnings/);
   const holder=run(process.execPath,[cli,'build','10000'],{env});live.push(holder.child);await waitFor(()=>holder.output().includes('START'));
   const ordinary=await run(process.execPath,['-e',"console.log('UNRELATED_OK')"],{env}).done;
@@ -45,7 +51,7 @@ test('Next build lock spans host and sandbox; unrelated Node proceeds and SIGKIL
   const result=await sandbox;assert.equal(result.exitCode,0,result.stderr);assert.match(result.stdout,/START.*\nEND/s);
   assert.equal(buildResourceMetrics(result.stderr).buildResourceWaits.length,1);
   const subsequent=await run(process.execPath,[cli,'build','1'],{env}).done;assert.equal(subsequent.code,0,subsequent.stderr);
- }finally{for(const child of live)if(child.exitCode===null)child.kill('SIGKILL');await rm(root,{recursive:true,force:true});}
+ }finally{if(previous===undefined)delete process.env.ORCHESTRATOR_BENCHMARK_NEXT_BUILDS;else process.env.ORCHESTRATOR_BENCHMARK_NEXT_BUILDS=previous;for(const child of live)if(child.exitCode===null)child.kill('SIGKILL');await rm(root,{recursive:true,force:true});}
 });
 
 test('concurrent independent build processes never overlap their execution intervals',async()=>{
