@@ -1,4 +1,4 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {spawn} from 'node:child_process';import {once} from 'node:events';import {descendantSnapshot,signalSnapshot} from './benchmark-process.mjs';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {spawn} from 'node:child_process';import {once} from 'node:events';import {descendantSnapshot,signalSnapshot,providerQuotaFailure} from './benchmark-process.mjs';
 test('benchmark deadline terminates detached descendants without signaling the test runner',async()=>{
  const child=spawn(process.execPath,['-e',"const {spawn}=require('child_process'); const c=spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{detached:true,stdio:'ignore'}); console.log(c.pid);setInterval(()=>{},1000)"],{stdio:['ignore','pipe','ignore'],detached:true});
  const [chunk]=await once(child.stdout,'data'),grandchild=Number(chunk.toString().trim()),targets=descendantSnapshot(child.pid);assert(targets.some(r=>r.pid===grandchild));assert(!targets.some(r=>r.pid===process.pid));
@@ -18,4 +18,15 @@ test('offline fixtures do not leak the deliberately failing small-task test into
   await assert.rejects(access(path.join(root,'codex-small/repo/bench/reference.png')),/ENOENT/);
   await access(path.join(root,'codex-visual/repo/bench/reference.png'));
  }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('quota abort recognizes real client failures without matching prompt/documentation mentions',()=>{
+ for(const event of [
+  {type:'session.error',data:{errorCode:'quota_exceeded'}},
+  {step_update:{step_type:'tool',state:'ERROR',tool_info:{output:'You have exceeded your monthly quota (Request ID: fixture)'}}},
+  {step_update:{step_type:'tool',state:'DONE',tool_info:{output:JSON.stringify({blocked:true,reason:'model_quota_exhausted'})}}},
+  {item:{type:'mcp_tool_call',result:{content:[{type:'text',text:'You have exceeded your monthly quota (Request ID: fixture)'}]}}}
+ ])assert.equal(providerQuotaFailure(event),true);
+ assert(!providerQuotaFailure({type:'user',message:'quota_exceeded'}));
+ assert(!providerQuotaFailure({item:{type:'mcp_tool_call',result:{content:[{text:'Documentation explains model_quota_exhausted errors.'}]}}}));
 });

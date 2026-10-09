@@ -25,8 +25,11 @@ for(const root of roots)for(const entry of await readdir(root,{withFileTypes:tru
  if(report.client==='agy')supervisorTokens=events.findLast(e=>e.event==='result')?.result?.usage??null;
  if(report.client==='copilot'){
   const usage=events.findLast(e=>e.type==='result')?.usage;supervisorTokens=usage??null;
-  const checkpoint=events.findLast(e=>e.type==='session.usage_checkpoint')?.data?.totalNanoAiu;
-  supervisorCredits=typeof checkpoint==='number'?checkpoint/1e9:null;
+  const checkpoint=events.findLast(e=>e.type==='session.usage_checkpoint')?.data;
+  supervisorCredits=typeof checkpoint?.totalNanoAiu==='number'?checkpoint.totalNanoAiu/1e9:null;
+  // A checkpoint is cumulative, not another billable call. Preserve the provider's
+  // token categories rather than adding cache reads to inclusive input tokens.
+  if(checkpoint?.accountingSnapshot)supervisorTokens={...usage,accounting:checkpoint.accountingSnapshot};
   supervisorModel=events.findLast(e=>e.type==='assistant.message')?.data?.model??null;
  }
  const workers=(await Promise.all((report.workspaces??[report.workspace]).map(w=>listWorkers(w)))).flat();

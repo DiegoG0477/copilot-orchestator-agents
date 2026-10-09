@@ -4,7 +4,7 @@ import {mkdtemp,mkdir,writeFile,readFile,readdir,appendFile} from 'node:fs/promi
 import {createWriteStream} from 'node:fs';
 import {spawn,execFileSync} from 'node:child_process';
 import {once} from 'node:events';
-import {descendantSnapshot,signalSnapshot} from './benchmark-process.mjs';
+import {descendantSnapshot,signalSnapshot,providerQuotaFailure} from './benchmark-process.mjs';
 import path from 'node:path';
 import os from 'node:os';
 import {createHash} from 'node:crypto';
@@ -42,6 +42,7 @@ async function cloneLocalGitlinks(from,to){
 }
 if(runtimeRoot){const {vendorStatus}=await import(pathToFileURL(path.join(path.resolve(runtimeRoot),'dist/capability-registry.js')));if(vendorStatus().some(x=>x.status!=='verified'))throw Error('BENCHMARK_RUNTIME_INCOMPLETE: pinned third-party capability assets must be present before any paid run');}
 const reports=[];
+let quotaRejected=false;const activeStops=new Set();
 console.log(JSON.stringify({root,clients,scenarios,timeout,project:original}));
 await writeFile(path.join(root,'manifest.json'),JSON.stringify({root,clients,scenarios,timeout,project:original,variant,runtimeRoot,modelsConfig,startedAt:new Date().toISOString(),sourceHead:runGit(source,'rev-parse','HEAD')},null,2));
 async function fixture(client,scenario){
@@ -90,6 +91,7 @@ async function fixture(client,scenario){
  return {dir,repo,prompt,baseline:runGit(repo,'rev-parse','HEAD')};
 }
 async function run(client,scenario){
+ if(quotaRejected){console.log(JSON.stringify({event:'skipped',client,scenario,reason:'provider_quota_exhausted'}));return;}
  const {dir,repo,prompt,baseline}=await fixture(client,scenario);
  const env=buildResourceEnvironment({...process.env,ORCHESTRATOR_SESSION_CWD:repo,ORCHESTRATOR_BENCHMARK_NEXT_BUILDS:'1'});
  const cli=client==='codex'?'codex-orchestrator':client==='copilot'?'copilot-cli-orchestrator':'agy-orchestrator';
@@ -101,9 +103,11 @@ async function run(client,scenario){
  const command=runtimeRoot?'bwrap':cli,args=runtimeRoot?['--bind','/','/','--ro-bind',path.resolve(runtimeRoot),installed,'--ro-bind',path.resolve(modelsConfig),activeModels,'--dev-bind','/dev','/dev','--proc','/proc','--die-with-parent','--new-session',cli,...argv]:argv;
  const child=spawn(command,args,{cwd:repo,env,stdio:['ignore','pipe','pipe'],detached:true});
  const out=createWriteStream(path.join(dir,'stdout.jsonl')),err=createWriteStream(path.join(dir,'stderr.log'));child.stdout.pipe(out);child.stderr.pipe(err);
- let timedOut=false,killTimer,descendants=[];const kill=s=>{signalSnapshot(descendants,s);try{process.kill(-child.pid,s)}catch{}};
- const timer=setTimeout(()=>{timedOut=true;descendants=descendantSnapshot(child.pid);kill('SIGTERM');killTimer=setTimeout(()=>kill('SIGKILL'),3000);},timeout*1000);
- const [exitCode,signal]=await once(child,'exit');const clientDurationMs=Date.now()-start;clearTimeout(timer);if(killTimer){await new Promise(r=>setTimeout(r,3100));clearTimeout(killTimer);}
+ let timedOut=false,abortReason=null,killTimer,descendants=[],buffer='';const kill=s=>{signalSnapshot(descendants,s);try{process.kill(-child.pid,s)}catch{}};
+ const stop=reason=>{if(abortReason)return;abortReason=reason;timedOut=reason==='timeout';descendants=descendantSnapshot(child.pid);kill('SIGTERM');killTimer=setTimeout(()=>kill('SIGKILL'),3000);};activeStops.add(stop);
+ child.stdout.on('data',chunk=>{buffer+=chunk.toString();let at;while((at=buffer.indexOf('\n'))>=0){const line=buffer.slice(0,at);buffer=buffer.slice(at+1);let event;try{event=JSON.parse(line);}catch{continue;}if(providerQuotaFailure(event)){quotaRejected=true;for(const abort of activeStops)abort('provider_quota_exhausted');}}});
+ const timer=setTimeout(()=>stop('timeout'),timeout*1000);
+ const [exitCode,signal]=await once(child,'exit');activeStops.delete(stop);const clientDurationMs=Date.now()-start;clearTimeout(timer);if(killTimer){await new Promise(r=>setTimeout(r,3100));clearTimeout(killTimer);}
  await Promise.all([out,err].map(s=>s.writableFinished?Promise.resolve():once(s,'finish')));
  const branch=runGit(repo,'branch','--show-current').replace(/[^a-zA-Z0-9._-]+/g,'-'),hash=createHash('sha256').update(repo).digest('hex').slice(0,8);
  const workspace=path.join(os.homedir(),'ai-sprints',`repo-${branch}-${hash}`);
@@ -122,8 +126,8 @@ async function run(client,scenario){
  if(scenario==='visual'){try{const f=await import('file://'+path.join(repo,'bench/filter.mjs'));const records=[{title:'Alpha',status:'pending'},{title:'beta',status:'done'}];check=f.filterRecords(records,{status:'all',query:''}).length===2&&f.filterRecords(records,{status:'pending',query:'ALP'}).length===1&&f.filterRecords(records,{status:'done',query:'alpha'}).length===0&&(await readFile(path.join(repo,'bench/dashboard.html'),'utf8')).includes('Pendientes')&&tasks.some(t=>t.status==='completed')}catch{}}
  const modelRuns=runs.filter(r=>r.telemetry);const observations=modelRuns.filter(r=>r.telemetry.usage?.creditsObserved!==false&&typeof r.telemetry.usage?.aiCredits==='number');
  const modelUsage={};for(const r of modelRuns){const k=r.model??'unknown',u=r.telemetry.usage??{},a=modelUsage[k]??={runs:0,modelCalls:0,inputTokens:0,outputTokens:0,aiCredits:0,creditsSamples:0,toolCalls:0};a.runs++;for(const key of ['modelCalls','inputTokens','outputTokens'])a[key]+=u[key]??0;a.toolCalls+=r.telemetry.tools?.total??0;if(u.creditsObserved!==false&&typeof u.aiCredits==='number'){a.aiCredits+=u.aiCredits;a.creditsSamples++;}}
- const report={client,scenario,variant,runtimeRoot,modelsConfig,resourceStart,repo,workspace,workspaces,startedAt,finishedAt:new Date().toISOString(),durationMs:Date.now()-start,clientDurationMs,exitCode,signal,timedOut,deterministicCheck:check,ok:exitCode===0&&!timedOut&&check,tasks:tasks.map(t=>({id:t.id,status:t.status})),facadeCalls:runs.filter(r=>r.kind==='supervisor.facade.call').length,failures:runs.filter(r=>r.kind==='supervisor.facade.call'&&r.success===false).map(r=>({tool:r.tool,action:r.action,error:r.error})),modelUsage,workerAiCredits:observations.length?observations.reduce((a,r)=>a+r.telemetry.usage.aiCredits,0):modelRuns.length?null:0,workerRuns:modelRuns.length,supervisorUsage:'unobserved unless client JSON includes usage; raw transcript retained',limits:['One sample per client/scenario; no statistical reliability claim','Review/rootcause semantic findings require human inspection beyond automatic check','Installed configuration may enable unrelated native/client tools; inspect transcript for bypass']};
- await writeFile(path.join(dir,'report.json'),JSON.stringify(report,null,2));reports.push(report);await writeFile(path.join(root,'results.json'),JSON.stringify(reports,null,2));console.log(JSON.stringify({event:'done',client,scenario,ok:report.ok,durationMs:report.durationMs,credits:report.workerAiCredits,failures:report.failures.length,dir}));
+ const report={client,scenario,variant,runtimeRoot,modelsConfig,resourceStart,repo,workspace,workspaces,startedAt,finishedAt:new Date().toISOString(),durationMs:Date.now()-start,clientDurationMs,exitCode,signal,timedOut,abortReason,deterministicCheck:check,ok:exitCode===0&&!timedOut&&check,tasks:tasks.map(t=>({id:t.id,status:t.status})),facadeCalls:runs.filter(r=>r.kind==='supervisor.facade.call').length,failures:runs.filter(r=>r.kind==='supervisor.facade.call'&&r.success===false).map(r=>({tool:r.tool,action:r.action,error:r.error})),modelUsage,workerToolFailures:modelRuns.reduce((n,r)=>n+(r.telemetry.tools?.failures??0),0),workerAiCredits:observations.length?observations.reduce((a,r)=>a+r.telemetry.usage.aiCredits,0):modelRuns.length?null:0,workerRuns:modelRuns.length,supervisorUsage:'unobserved unless client JSON includes usage; raw transcript retained',limits:['One sample per client/scenario; no statistical reliability claim','Review/rootcause semantic findings require human inspection beyond automatic check','Installed configuration may enable unrelated native/client tools; inspect transcript for bypass']};
+ await writeFile(path.join(dir,'report.json'),JSON.stringify(report,null,2));reports.push(report);await writeFile(path.join(root,'results.json'),JSON.stringify(reports,null,2));console.log(JSON.stringify({event:'done',client,scenario,ok:report.ok,durationMs:report.durationMs,credits:report.workerAiCredits,facadeFailures:report.failures.length,workerToolFailures:report.workerToolFailures,dir}));
 }
 if(args.includes('--prepare-only')){for(const scenario of scenarios)for(const client of clients)await fixture(client,scenario);console.log(JSON.stringify({root,preparedOnly:true}));process.exit(0);}
 for(const scenario of scenarios){if(args.includes('--serial-clients')){for(const client of clients)await run(client,scenario);}else await Promise.all(clients.map(client=>run(client,scenario)));}

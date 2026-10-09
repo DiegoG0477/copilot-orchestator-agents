@@ -8,3 +8,19 @@ export function descendantSnapshot(rootPid){
  return rows.filter(r=>wanted.has(r.pid));
 }
 export function signalSnapshot(rows,signal){for(const row of [...rows].reverse())if(identity(row.pid)?.start===row.start){try{process.kill(row.pid,signal);}catch{}}}
+export function providerQuotaFailure(event){
+ if(event?.type==='session.error')return event.data?.errorCode==='quota_exceeded'||event.data?.errorType==='quota';
+ const message=value=>{
+  if(typeof value==='string'){
+   if(/^You have exceeded your monthly quota(?:\s*\(|$)/i.test(value.trim()))return true;
+   try{return message(JSON.parse(value));}catch{return false;}
+  }
+  if(!value||typeof value!=='object')return false;
+  if(value.reason==='model_quota_exhausted'||value.code==='quota_exceeded')return true;
+  return [value.error,value.message,value.text,...(Array.isArray(value.content)?value.content:[])].some(message);
+ };
+ const step=event?.step_update;
+ if(step?.step_type==='tool'&&['DONE','ERROR'].includes(step.state))return message(step.tool_info?.output)||message(step.error);
+ const item=event?.item;
+ return item?.type==='mcp_tool_call'&&(message(item.error)||message(item.result));
+}
