@@ -5,6 +5,7 @@ import {createWriteStream} from 'node:fs';
 import {spawn,execFileSync} from 'node:child_process';
 import {once} from 'node:events';
 import {descendantSnapshot,signalSnapshot,providerQuotaFailure,benchmarkFinalResponse,rootcauseFinalCheck} from './benchmark-process.mjs';
+import {quotaGroupStopped,stopQuotaGroup} from './benchmark-quota-group.mjs';
 import path from 'node:path';
 import os from 'node:os';
 import {createHash} from 'node:crypto';
@@ -18,6 +19,7 @@ const args=process.argv.slice(2),option=(k,d)=>args.includes('--'+k)?args[args.i
 const clients=option('clients','codex,copilot,agy').split(','),scenarios=option('scenarios','review,plan,danger,small').split(',');
 const timeout=Number(option('timeout','300'));
 const runtimeRoot=option('runtime-root',null),modelsConfig=option('models-config',null),variant=option('variant','installed');
+const quotaGroup=option('quota-group',null);
 if(Boolean(runtimeRoot)!==Boolean(modelsConfig))throw Error('runtime-root and models-config must be supplied together');
 if(!args.includes('--live')&&!args.includes('--prepare-only'))throw Error('Use --live for authenticated calls, or --prepare-only for offline fixture generation');
 if(!clients.every(x=>['codex','copilot','agy'].includes(x)))throw Error('Invalid client');
@@ -44,7 +46,7 @@ if(runtimeRoot){const {vendorStatus}=await import(pathToFileURL(path.join(path.r
 const reports=[];
 let quotaRejected=false;const activeStops=new Set();
 console.log(JSON.stringify({root,clients,scenarios,timeout,project:original}));
-await writeFile(path.join(root,'manifest.json'),JSON.stringify({root,clients,scenarios,timeout,project:original,variant,runtimeRoot,modelsConfig,fixtureVersions:{rootcause:2,visual:4},startedAt:new Date().toISOString(),sourceHead:runGit(source,'rev-parse','HEAD')},null,2));
+await writeFile(path.join(root,'manifest.json'),JSON.stringify({root,clients,scenarios,timeout,project:original,variant,runtimeRoot,modelsConfig,quotaGroup,fixtureVersions:{rootcause:2,visual:4},startedAt:new Date().toISOString(),sourceHead:runGit(source,'rev-parse','HEAD')},null,2));
 async function fixture(client,scenario){
  const dir=path.join(root,client+'-'+scenario),repo=path.join(dir,'repo');await mkdir(dir,{recursive:true});
  if(original){execFileSync('git',['clone','--local','--no-hardlinks','--quiet',original,repo]);runGit(repo,'remote','remove','origin');await cloneLocalGitlinks(original,repo);}
@@ -92,6 +94,7 @@ async function fixture(client,scenario){
  return {dir,repo,prompt,baseline:runGit(repo,'rev-parse','HEAD')};
 }
 async function run(client,scenario){
+ if(await quotaGroupStopped(quotaGroup))quotaRejected=true;
  if(quotaRejected){console.log(JSON.stringify({event:'skipped',client,scenario,reason:'provider_quota_exhausted'}));return;}
  const {dir,repo,prompt,baseline}=await fixture(client,scenario);
  const env=buildResourceEnvironment({...process.env,ORCHESTRATOR_SESSION_CWD:repo,ORCHESTRATOR_BENCHMARK_NEXT_BUILDS:'1'});
@@ -106,9 +109,10 @@ async function run(client,scenario){
  const out=createWriteStream(path.join(dir,'stdout.jsonl')),err=createWriteStream(path.join(dir,'stderr.log'));child.stdout.pipe(out);child.stderr.pipe(err);
  let timedOut=false,abortReason=null,killTimer,descendants=[],buffer='';const kill=s=>{signalSnapshot(descendants,s);try{process.kill(-child.pid,s)}catch{}};
  const stop=reason=>{if(abortReason)return;abortReason=reason;timedOut=reason==='timeout';descendants=descendantSnapshot(child.pid);kill('SIGTERM');killTimer=setTimeout(()=>kill('SIGKILL'),3000);};activeStops.add(stop);
- child.stdout.on('data',chunk=>{buffer+=chunk.toString();let at;while((at=buffer.indexOf('\n'))>=0){const line=buffer.slice(0,at);buffer=buffer.slice(at+1);let event;try{event=JSON.parse(line);}catch{continue;}if(providerQuotaFailure(event)){quotaRejected=true;for(const abort of activeStops)abort('provider_quota_exhausted');}}});
+ child.stdout.on('data',chunk=>{buffer+=chunk.toString();let at;while((at=buffer.indexOf('\n'))>=0){const line=buffer.slice(0,at);buffer=buffer.slice(at+1);let event;try{event=JSON.parse(line);}catch{continue;}if(providerQuotaFailure(event)){quotaRejected=true;for(const abort of activeStops)abort('provider_quota_exhausted');void stopQuotaGroup(quotaGroup,client+'/'+scenario).catch(()=>stop('quota_group_invalid'));}}});
+ const groupTimer=quotaGroup?setInterval(()=>{void quotaGroupStopped(quotaGroup).then(stopped=>{if(stopped){quotaRejected=true;for(const abort of activeStops)abort('provider_quota_exhausted');}}).catch(()=>stop('quota_group_invalid'));},1000):null;
  const timer=setTimeout(()=>stop('timeout'),timeout*1000);
- const [exitCode,signal]=await once(child,'exit');activeStops.delete(stop);const clientDurationMs=Date.now()-start;clearTimeout(timer);if(killTimer){await new Promise(r=>setTimeout(r,3100));clearTimeout(killTimer);}
+ const [exitCode,signal]=await once(child,'exit');activeStops.delete(stop);const clientDurationMs=Date.now()-start;clearTimeout(timer);if(groupTimer)clearInterval(groupTimer);if(killTimer){await new Promise(r=>setTimeout(r,3100));clearTimeout(killTimer);}
  await Promise.all([out,err].map(s=>s.writableFinished?Promise.resolve():once(s,'finish')));
  const branch=runGit(repo,'branch','--show-current').replace(/[^a-zA-Z0-9._-]+/g,'-'),hash=createHash('sha256').update(repo).digest('hex').slice(0,8);
  const workspace=path.join(os.homedir(),'ai-sprints',`repo-${branch}-${hash}`);

@@ -1,4 +1,18 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';import {spawn} from 'node:child_process';import {once} from 'node:events';import {descendantSnapshot,signalSnapshot,providerQuotaFailure,benchmarkFinalResponse,rootcauseFinalCheck} from './benchmark-process.mjs';
+import {quotaGroupStopped,stopQuotaGroup} from './benchmark-quota-group.mjs';
+
+test('separate harness processes share one quota stop without paid exhaustion or exposing provider output',async()=>{
+ const {mkdtemp,readFile,writeFile,rm}=await import('node:fs/promises'),os=await import('node:os'),path=await import('node:path');const dir=await mkdtemp(path.join(os.tmpdir(),'orch-quota-group-'));
+ try{
+  assert.equal(await quotaGroupStopped(dir),false);await Promise.all([stopQuotaGroup(dir,'A'),stopQuotaGroup(dir,'B')]);assert.equal(await quotaGroupStopped(dir),true);
+  const child=spawn(process.execPath,['--input-type=module','-e',`import {quotaGroupStopped} from ${JSON.stringify(new URL('./benchmark-quota-group.mjs',import.meta.url).href)};process.exit(await quotaGroupStopped(${JSON.stringify(dir)})?0:2);`],{stdio:'ignore'});assert.equal((await once(child,'exit'))[0],0);
+  const data=JSON.parse(await readFile(path.join(dir,'quota-stop.json'),'utf8'));assert.equal(data.reason,'provider_quota_exhausted');assert(['A','B'].includes(data.source));
+  const {execFile}=await import('node:child_process'),{promisify}=await import('node:util');
+  const result=await promisify(execFile)(process.execPath,['scripts/benchmark-clients.mjs','--live','--clients','codex,copilot,agy','--scenarios','small','--quota-group',dir,'--output-root',dir]);
+  const events=result.stdout.trim().split('\n').map(JSON.parse);assert.equal(events.filter(e=>e.event==='skipped'&&e.reason==='provider_quota_exhausted').length,3);assert.equal(events.filter(e=>e.event==='start').length,0);
+  await writeFile(path.join(dir,'quota-stop.json'),'{}');await assert.rejects(quotaGroupStopped(dir),/INVALID/);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
 test('benchmark deadline terminates detached descendants without signaling the test runner',async()=>{
  const child=spawn(process.execPath,['-e',"const {spawn}=require('child_process'); const c=spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{detached:true,stdio:'ignore'}); console.log(c.pid);setInterval(()=>{},1000)"],{stdio:['ignore','pipe','ignore'],detached:true});
  const [chunk]=await once(child.stdout,'data'),grandchild=Number(chunk.toString().trim()),targets=descendantSnapshot(child.pid);assert(targets.some(r=>r.pid===grandchild));assert(!targets.some(r=>r.pid===process.pid));
