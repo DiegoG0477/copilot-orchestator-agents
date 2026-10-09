@@ -2477,7 +2477,7 @@ When the user changes to a materially different technical objective (for example
 
       const usageBefore = await safeUsageSnapshot(session);
       const turnTelemetry = attachTurnTelemetry(session, { workspace, taskId: durableTask.id, requirementVersion: durableTask.requirementVersion || 1, sessionId });
-      const scoutHandoff = await compileHandoff(workspace, durableTask.id, "scout", null, question);
+      const scoutHandoff = await compileHandoff(workspace, durableTask.id, "scout", null, resolvedQuestion);
       const prompt = `${SCOUT_POLICY}
 TASK_CAPSULE
 ${JSON.stringify(scoutHandoff.capsule)}
@@ -2488,9 +2488,12 @@ SUPPORT ROOTS
 ${describeReadRoots(attachedReadRoots)}
 COST TARGET: ${effectiveScoutTargetAiCredits}; SDK cap: ${resolvedMaxAiCredits}.
 READ-ONLY QUESTION
-${question}
+${resolvedQuestion}
 ACCEPTANCE CRITERIA
-${JSON.stringify(acceptanceCriteria)}`;
+${JSON.stringify(durableTask.acceptanceCriteria ?? [])}
+DURABLE OBJECTIVE (routing scope)
+${durableTask.goal}
+The read-only question limits your discovery work, not the remaining objective. ROUTING_DECISION must describe the next step for this durable objective and its acceptance criteria. Completing this inspection alone does not justify STOP when the requested change or validation remains outstanding.`;
 
       try {
         const response = await sendWorkerTurn(session, prompt, {

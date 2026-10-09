@@ -107,6 +107,11 @@ try{
   const sed=await protectedExec(repo,'sed',['-n','1p','src/value.js'],'.',10000,caps);assert.equal(sed.exitCode,0,sed.stderr);assert.match(sed.stdout,/value/);
   const changed=await guardedSourceEdit(repo,{executionPolicy:{editProduction:true}}, {path:'src/value.js',expectedHash:relative.sha256,edits:[{oldText:'value = 1',newText:'value = 2'}]});assert.ok(changed);
   assert.match(await readFile(path.join(repo,'src/value.js'),'utf8'),/value = 2/,'a read-only process output failure does not block source_edit');
+  const flat=await guardedSourceEdit(repo,{executionPolicy:{editProduction:true}}, {path:'src/value.js',expectedHash:changed.sha256,oldText:'value = 2',newText:'value = 3'});
+  assert.match(await readFile(path.join(repo,'src/value.js'),'utf8'),/value = 3/);
+  await assert.rejects(guardedSourceEdit(repo,{executionPolicy:{editProduction:true}}, {path:'src/value.js',expectedHash:flat.sha256,oldText:'value = 3'}),/supplied together/);
+  await assert.rejects(guardedSourceEdit(repo,{executionPolicy:{editProduction:true}}, {path:'src/value.js',expectedHash:flat.sha256,oldText:'value = 3',newText:'value = 4',content:'conflicting'}),/without content or edits/);
+  assert.match(await readFile(path.join(repo,'src/value.js'),'utf8'),/value = 3/);
   await writeFile(path.join(repo,'dist-source.txt'),'source');git('add','dist-source.txt');
   await mkdir(path.join(repo,'dist'),{recursive:true});await writeFile(path.join(repo,'dist/important.txt'),'untracked source');git('add','-f','dist/important.txt');assert.deepEqual(inferredOutputDirs(repo),[],'inference must never hide source');
   console.log('V6.0.2 regressions passed: phase routing, runtime UI contract, negation, windowed context health, tolerant bounded reads/search, actionable contract failures, true infrastructure breaker, guarded one-shot claim repair, real sandbox wrappers/build outputs and independent source edits.');

@@ -205,7 +205,7 @@ function validateProgram(program: string, args: string[], caps: Set<ValidatorCap
 export function makeValidatorExecTool(repo: string, capabilities: ValidatorCapability[], workspace?: string, source?: CapabilitySource, sessionId?: string) {
   const capSet = new Set(capabilities);
   return defineTool("validator_exec", {
-    description: "Run local shell/toolchain/tests/build/localhost in a disposable copy of the exact shadow candidate. The real repo is absent. Candidate source mutations invalidate publication evidence. No host Docker socket, credentials or direct remote network.",
+    description: "Run local shell/toolchain/tests/build/localhost in a disposable copy of the exact shadow candidate. The real repo is absent. Git history is synthetic: HEAD^/HEAD~1 and original SHAs may not exist. Use git_inspect for original history and the supplied candidate change manifest for changed paths, not parent-commit guesses. Candidate source mutations invalidate publication evidence. No host Docker socket, credentials or direct remote network.",
     parameters: z.object({
       program: z.string().min(1),
       args: z.array(z.string()).default([]),
@@ -290,7 +290,7 @@ Hard safety:
 - Never start/stop/restart existing services or touch persistent volumes.
 - validator_exec accepts shell and local toolchain commands inside the disposable candidate namespace. Start temporary localhost services there and stop them before the command exits.
 - Use validator_exec only with the granted capabilities.
-- The disposable candidate has synthetic Git history. Host commit IDs are NOT present there: use git_inspect for original-repository history only. Its results do not prove the candidate passes tests. Never run host-SHA comparisons via validator_exec.
+- The disposable candidate has synthetic Git history. HEAD^/HEAD~1 may not exist; never assume a parent commit to compare candidate changes. Read the supplied change manifest/PATCH_DIFF for that. Host commit IDs are NOT present there: use git_inspect for original-repository history only. Its results do not prove the candidate passes tests. Never run host-SHA comparisons via validator_exec.
 - Do not add unrelated Git/history checks after the requested candidate checks pass.
 - Docker inspect requires a narrow --format selector so secrets/env are not dumped.
 - Docker run, when available, is restricted to disposable --rm --network none --read-only containers with no mounts/devices/privileges and an explicit non-service entrypoint.

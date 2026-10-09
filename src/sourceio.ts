@@ -11,7 +11,11 @@ import { assertWriteAllowed, resolveCapabilities, type CapabilitySource } from "
 import { serialized } from "./failures.js";
 import { makeContextReadTool } from "./readroots.js";
 const hash = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
-export async function guardedSourceEdit(repo: string, source: CapabilitySource, input: { path: string; content?: string | Buffer; edits?: Array<{ oldText: string; newText: string }>; operation?: "replace" | "create" | "delete"; expectedHash?: string }) {
+export async function guardedSourceEdit(repo: string, source: CapabilitySource, input: { path: string; content?: string | Buffer; edits?: Array<{ oldText: string; newText: string }>; operation?: "replace" | "create" | "delete"; expectedHash?: string; oldText?: string; newText?: string }) {
+  if (input.oldText !== undefined || input.newText !== undefined) {
+    if (typeof input.oldText !== "string" || typeof input.newText !== "string" || input.content !== undefined || input.edits !== undefined || (input.operation ?? "replace") !== "replace") throw new Error("SOURCE_PATCH_INVALID: flat oldText/newText must be supplied together for replace, without content or edits");
+    input = { ...input, edits: [{ oldText: input.oldText, newText: input.newText }] };
+  }
   return serialized(`source:${path.resolve(repo)}`, async () => {
     const caps = await resolveCapabilities(source), operation = input.operation ?? "replace";
     if(caps.debugAuthority&&!caps.sandboxMode){const {loadTask}=await import('./state.js');const {assertDebugEdit}=await import('./debug.js');const task=await loadTask(caps.debugAuthority.workspace,caps.debugAuthority.taskId);if(!task)throw new Error('Unknown debug task');await assertDebugEdit(caps.debugAuthority.workspace,task);}
@@ -95,7 +99,7 @@ export async function guardedSourceEdit(repo: string, source: CapabilitySource, 
   });
 }
 export function makeSourceEditTool(repo: string, source: CapabilitySource) {
-  return defineTool("source_edit", { description: "Atomic edit helper: replace/create MUST supply content (complete text), or replace may supply edits:[{oldText,newText}] with no content. Delete needs only path/operation. Never call replace with just path. expectedHash may protect against stale reads; literal edits must match exactly once. Shell/toolchain edits are also available through worker_exec. Scope and edit policy are checked when the shadow patch is published. Legacy direct edits still require scope and expectedHash.", parameters: z.object({ path: z.string(), operation: z.enum(["replace", "create", "delete"]).default("replace"), expectedHash: z.string().optional(), content: z.string().max(1024*1024).optional(), edits: z.array(z.object({ oldText: z.string().min(1).max(32000), newText: z.string().max(32000) })).min(1).max(64).optional() }), handler: input => guardedSourceEdit(repo, source, input) });
+  return defineTool("source_edit", { description: "Atomic edit helper: replace/create MUST supply content (complete text), or replace may supply edits:[{oldText,newText}] or a single flat oldText/newText pair, with no content. Delete needs only path/operation. Never call replace with just path. expectedHash may protect against stale reads; literal edits must match exactly once. Shell/toolchain edits are also available through worker_exec. Scope and edit policy are checked when the shadow patch is published. Legacy direct edits still require scope and expectedHash.", parameters: z.object({ path: z.string(), operation: z.enum(["replace", "create", "delete"]).default("replace"), expectedHash: z.string().optional(), oldText: z.string().min(1).max(32000).optional().describe("Single literal replacement; supply together with newText, without content/edits"), newText: z.string().max(32000).optional(), content: z.string().max(1024*1024).optional(), edits: z.array(z.object({ oldText: z.string().min(1).max(32000), newText: z.string().max(32000) })).min(1).max(64).optional() }), handler: input => guardedSourceEdit(repo, source, input) });
 }
 export function makeRepoReadTool(repo: string) {
   const delegate = makeContextReadTool([{id:"repo",path:path.resolve(repo),kind:"directory"}]);
