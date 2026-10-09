@@ -23,7 +23,9 @@ export function exactModelConfiguration<T extends {model?:string;allowedModels?:
 }
 export function createOrchestratorCopilotClient(){
  const runtime=resolveCopilotRuntime();
- const client=new CopilotClient({connection:RuntimeConnection.forStdio({path:runtime.path})});
+ // SDK workers receive their scoped tools explicitly. Loading this same MCP
+ // from the user's CLI config starts recursive idle servers in every shadow.
+ const client=new CopilotClient({connection:RuntimeConnection.forStdio({path:runtime.path,args:['--disable-mcp-server','copilot-workers','--disable-builtin-mcps']})});
  const create=client.createSession.bind(client),resume=client.resumeSession.bind(client);
  client.createSession=config=>create(exactModelConfiguration(config));
  client.resumeSession=(id,config)=>resume(id,config?exactModelConfiguration(config):config);
