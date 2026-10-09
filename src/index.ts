@@ -1,3 +1,4 @@
+import { assertNoShadowMaintenance } from './shadow-cleanup.js';
 import {createOrchestratorCopilotClient} from './copilot-runtime.js';
 import { flexGitEdit, gitReadDetail } from './git-flex.js';
 import { assertAppModeAllows } from './app-mode.js';
@@ -1301,6 +1302,7 @@ When the user changes to a materially different technical objective (for example
   const register = (name:string,config:any,handler:any) => {
     const rawHandler=handler;
     handler=async(input:any,extra:any)=>{
+      await assertNoShadowMaintenance(resolveWorkspace(input.workspace));
       const taskId=input.taskId??input.id??(input.sessionId?(await listWorkers(input.workspace)).find(w=>w.sessionId===input.sessionId)?.taskId:undefined);
       await assertAppModeAllows(input.workspace,taskId,name);
       return rawHandler(input,extra);

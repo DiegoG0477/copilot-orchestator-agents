@@ -1,3 +1,4 @@
+import { assertNoShadowMaintenance } from './shadow-cleanup.js';
 import path from 'node:path';
 import os from 'node:os';
 import { copySnapshot } from './snapshot-copy.js';
@@ -31,6 +32,8 @@ export async function detectMandatoryChecks(workspace:string|undefined,s:Shadow,
 }
 function location(workspace:string|undefined, sessionId:string) { return path.join(statePaths(workspace).root,'shadows',createHash('sha256').update(sessionId).digest('hex')); }
 export async function loadShadow(workspace:string|undefined,sessionId:string):Promise<Shadow|null> {
+  await assertNoShadowMaintenance(path.dirname(statePaths(workspace).root));
+  try{const lifecycle=JSON.parse(await readFile(path.join(location(workspace,sessionId),'lifecycle.json'),'utf8'));if(lifecycle.status!=='active')throw new Error('SHADOW_RETIRED: '+lifecycle.status+'; restore this session offline or start a new lane; never recreate its tree silently');}catch(error:any){if(error.code!=='ENOENT')throw error;}
   try { const s=JSON.parse(await readFile(path.join(location(workspace,sessionId),'authority.json'),'utf8')); if(s.sessionId!==sessionId||s.root!==path.join(location(workspace,sessionId),'tree'))throw new Error('SHADOW_IDENTITY_INVALID');return s; }
   catch(e:any){if(e.code==='ENOENT')return null;throw e;}
 }
@@ -50,7 +53,10 @@ export async function ensureShadow(workspace:string|undefined,repo:string,taskId
     const inputBaseline=await captureWorktree(repo,{allowHardlinks:true});
     const dir=location(workspace,sessionId);await mkdir(dir,{recursive:true,mode:0o700});const root=path.join(dir,'tree');
     // An interrupted copy never becomes an authorized workspace.
-    await rm(root,{recursive:true,force:true});await copyTree(await realpath(repo),root);
+    try{await mkdir(root,{mode:0o700});}catch(error:any){if(error.code==='EEXIST')throw new Error('SHADOW_CREATION_RECOVERY_REQUIRED: an unauthorised tree already exists; preserve it for maintenance');throw error;}
+    let authorityWritten=false;
+    try {
+    await copyTree(await realpath(repo),root);
     const git=(args:string[])=>exec('git',['-C',root,...args],{env:{PATH:'/usr/bin:/bin',HOME:dir,GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:'/dev/null'},maxBuffer:32*1024*1024});
     await git(['init','-q']);await git(['add','--all']);
     const hostBaseline=await captureWorktree(repo,{allowHardlinks:true});if(identity(hostBaseline)!==identity(inputBaseline))throw new Error('SHADOW_INPUT_CHANGED: host changed while snapshotting; retry without overwriting it');const tracked:string[]=[];for(const f of Object.keys(hostBaseline)){if(secretPath(f)||metadata.test(f))continue;try{await lstat(path.join(root,f));tracked.push(f);}catch(e:any){if(e.code!=='ENOENT')throw e;}}
@@ -64,16 +70,19 @@ export async function ensureShadow(workspace:string|undefined,repo:string,taskId
       await copyTree(candidate.root,root);
       if(await shadowFingerprint(root)!==parent.payload.fingerprint)throw new Error('SHADOW_CANDIDATE_CHANGED_DURING_COPY');
     }
-    await persist(workspace,s);await saveArtifact(workspace,'SHADOW_WORKSPACE',{...s,baseline:undefined},{taskId,sessionId,requirementVersion});return s;
+    await persist(workspace,s);authorityWritten=true;await saveArtifact(workspace,'SHADOW_WORKSPACE',{...s,baseline:undefined},{taskId,sessionId,requirementVersion});return s;
+    }finally{if(!authorityWritten)await rm(root,{recursive:true,force:true});}
   }));
 }
 export async function stageShadow(workspace:string|undefined,s:Shadow){
+  await assertNoShadowMaintenance(path.dirname(statePaths(workspace).root));
   return serialized('source:'+s.root,async()=>{
     const current=await captureWorktree(s.root),changedFiles=blobDelta(s.baseline,current);
     const patch=await saveArtifact(workspace,'SHADOW_PATCH',{shadowId:s.id,sessionId:s.sessionId,root:s.root,realRepo:s.repo,baseline:s.baseline,hostBaseline:s.hostBaseline??s.baseline,current,changedFiles,fingerprint:identity(current),baselineCommit:s.baselineCommit},{taskId:s.taskId,sessionId:s.sessionId,requirementVersion:s.requirementVersion});return {...patch,changedFiles,fingerprint:identity(current)};
   });
 }
 export async function certifyShadow(workspace:string|undefined,s:Shadow,candidateId:string,passed:boolean,evidence:string[]){
+  await assertNoShadowMaintenance(path.dirname(statePaths(workspace).root));
   const candidate=await loadArtifact(workspace,candidateId);
   if(candidate.kind!=='SHADOW_PATCH'||candidate.metadata.taskId!==s.taskId||candidate.metadata.requirementVersion!==s.requirementVersion)throw new Error('SHADOW_VALIDATION_STALE');
   const fingerprint=await shadowFingerprint(s.root,Object.keys(candidate.payload.current));

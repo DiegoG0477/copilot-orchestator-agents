@@ -653,7 +653,7 @@ copilot-orchestrator doctor
 
 The installer does not need your model IDs hard-coded. It asks the Copilot SDK for the model IDs actually exposed to your account.
 
-For GitHub Copilot CLI, use `copilot-cli-orchestrator` or run `copilot --agent copilot-orchestrator` from the target repository. Supported CLI contract is **>= 1.0.92**. The installer uses `COPILOT_HOME` when set (otherwise `~/.copilot`), installs a user-level agent restricted to the ten `work_*` tools, and fails closed when version/authentication cannot be verified or a project-level `.mcp.json` / `.github/mcp.json` shadows `copilot-workers` incompatibly. `copilot mcp get copilot-workers --json` can inspect the effective server. A real authenticated end-to-end fixture is available with `ORCHESTRATOR_LIVE_COPILOT_E2E=1 npm run smoke:v63:copilot-cli:live`; it is intentionally excluded from default CI because it performs real model calls. See [integrations/copilot-cli/SKILL.md](integrations/copilot-cli/SKILL.md).
+For GitHub Copilot CLI, use `copilot-cli-orchestrator` or run `copilot --agent copilot-orchestrator` from the target repository. Supported CLI contract is **>= 1.0.92**. The installer uses `COPILOT_HOME` when set (otherwise `~/.copilot`), installs a user-level agent restricted to the public `work_*` tools, and fails closed when version/authentication cannot be verified or a project-level `.mcp.json` / `.github/mcp.json` shadows `copilot-workers` incompatibly. `copilot mcp get copilot-workers --json` can inspect the effective server. A real authenticated end-to-end fixture is available with `ORCHESTRATOR_LIVE_COPILOT_E2E=1 npm run smoke:v63:copilot-cli:live`; it is intentionally excluded from default CI because it performs real model calls. See [integrations/copilot-cli/SKILL.md](integrations/copilot-cli/SKILL.md).
 
 ## Model profiles
 
@@ -2884,3 +2884,23 @@ clear `NODE_OPTIONS` or invoke Next's build API through a custom programmatic
 entrypoint are outside coverage. Docker containers are never stopped implicitly
 by the runtime; stop local containers explicitly when the benchmark operator has
 authorized that preparation.
+
+### Shadow retention and offline maintenance
+
+`work_cleanup({workspace, mode:"dry-run", olderThanDays:7})` inventories shadows without launching workers. It never deletes trees. The preview requires terminal task/worker records, a provably exited local owner, recorded retention timestamps, no current candidate/proof reference, and no recoverable edits or ignored files. Unknown legacy ownership is retained; directory mtime is not completion evidence. Current candidate/proof trees remain pinned even for completed tasks.
+
+CLI preview:
+
+```sh
+copilot-orchestrator cleanup-shadows --workspace /absolute/sprint/path --older-than-days 7
+```
+
+After reviewing the exact preview and closing all clients using the MCP, an operator with exclusive local control may quarantine eligible trees using the returned digest and cutoff:
+
+```sh
+copilot-orchestrator cleanup-shadows --workspace /absolute/sprint/path --older-than-days 7 --cutoff '<preview.cutoff>' --apply --expected-digest '<preview.planDigest>' --exclusive-local-workspace
+```
+
+Quarantine preserves the tree, Git metadata, authority and artifacts. It does **not** free storage. Resume cannot silently recreate a retired tree. Restore with `--restore <shadow-directory-id> --exclusive-local-workspace`; after a separate recovery window (default seven days, minimum one), purge with `--purge <shadow-directory-id> --recovery-days 7 --exclusive-local-workspace`. Both require `--workspace`. Content/reference changes block purging. Interrupted transitions retain durable recovery state. The flag attests that the operator has exclusive control now; an old approval for a different maintenance task is not sufficient.
+
+Automatic deletion of historical shadows is intentionally disabled. Failed creation now removes only the partial tree created by that attempt, before authority is persisted; a pre-existing unknown tree is preserved for recovery. This reduces one leak source but does not resolve legacy active tasks automatically. On reflink filesystems, apparent bytes are not recoverable physical allocation; the preview reports reclaimable bytes as unknown.

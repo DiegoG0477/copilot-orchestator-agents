@@ -1,0 +1,876 @@
+{
+  "documentedAt": "2026-10-09T20:53:59.678Z",
+  "reclaimableBytes": null,
+  "rows": [
+    {
+      "workspace": "/home/diego/ai-sprints/copilot-orchestator-agents-feat-6.2-planner-rollover-7225af7c",
+      "total": 200,
+      "eligible": 0,
+      "retained": 200,
+      "reasons": {
+        "task_not_terminal": 199,
+        "task_has_live_or_paused_workers": 183,
+        "owner_not_proven_exited": 199,
+        "retention_window": 199,
+        "current_candidate_or_proof_pinned": 25,
+        "authority_missing_or_invalid": 1
+      },
+      "planDigest": "6bd2b91c0a73959ccae869a2a8d60f6ae3e8ea1db36927718d80f248a4023889"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/copilot-orchestator-agents-feat-v6.1-agent-native-sandbox-7225af7c",
+      "total": 111,
+      "eligible": 0,
+      "retained": 111,
+      "reasons": {
+        "task_not_terminal": 111,
+        "owner_not_proven_exited": 111,
+        "retention_window": 111,
+        "task_has_live_or_paused_workers": 28,
+        "current_candidate_or_proof_pinned": 16
+      },
+      "planDigest": "857e0661d8d6c27ae258f19b4af4fcc23e8f4c4e47076c59b1580e407c5707cc"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/copilot-orchestator-agents-master-7225af7c",
+      "total": 55,
+      "eligible": 0,
+      "retained": 55,
+      "reasons": {
+        "worker_not_terminal_or_unknown": 8,
+        "owner_not_proven_exited": 51,
+        "lifecycle_timestamp_unknown": 7,
+        "task_not_terminal": 26,
+        "retention_window": 48,
+        "current_candidate_or_proof_pinned": 6,
+        "task_has_live_or_paused_workers": 1
+      },
+      "planDigest": "8e2d52bc41d6a97ce9c4ea8484b0ef74b53a090b726fd8b083ce7b52edd7ca78"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/gateway-core-main-c1406a2e",
+      "total": 5,
+      "eligible": 0,
+      "retained": 5,
+      "reasons": {
+        "task_not_terminal": 3,
+        "owner_not_proven_exited": 3,
+        "retention_window": 3,
+        "authority_missing_or_invalid": 2,
+        "current_candidate_or_proof_pinned": 1
+      },
+      "planDigest": "ecb493304743ee3600c8d9df92ce869d495563f6869c7fdb5af50b503b145fb2"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-feature-1146-tighten-completition-criteria-19eb1450",
+      "total": 2,
+      "eligible": 0,
+      "retained": 2,
+      "reasons": {
+        "task_not_terminal": 2,
+        "retention_window": 2
+      },
+      "planDigest": "8b187812bc7db21a7e97b5028727d3c06237f0baf07af63ab043dc94b99a6e1b"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-feature-1146-tighten-completition-criteria-1dec30c6",
+      "total": 4,
+      "eligible": 0,
+      "retained": 4,
+      "reasons": {
+        "task_not_terminal": 4,
+        "retention_window": 4,
+        "current_candidate_or_proof_pinned": 1
+      },
+      "planDigest": "c6c254d0cca8bbe3944166b3d8d2fec5fbf48cef57d3475428f7cf95a78a7de7"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-feature-1146-tighten-completition-criteria-2419c9d5",
+      "total": 4,
+      "eligible": 0,
+      "retained": 4,
+      "reasons": {
+        "task_not_terminal": 4,
+        "owner_not_proven_exited": 4,
+        "current_candidate_or_proof_pinned": 2,
+        "retention_window": 4
+      },
+      "planDigest": "182c756b346479f30568d642d169ab26062af3aaaa1e34fb5afa606f2ef7d67f"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-feature-1146-tighten-completition-criteria-41a255fc",
+      "total": 2,
+      "eligible": 0,
+      "retained": 2,
+      "reasons": {
+        "task_not_terminal": 1,
+        "task_has_live_or_paused_workers": 1,
+        "retention_window": 1,
+        "authority_missing_or_invalid": 1
+      },
+      "planDigest": "19e603fd3294410957fd625c774e3bafda1dddc82ab2c4891e316341d1b3f804"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-feature-1146-tighten-completition-criteria-528abcd3",
+      "total": 2,
+      "eligible": 0,
+      "retained": 2,
+      "reasons": {
+        "task_not_terminal": 2,
+        "retention_window": 2
+      },
+      "planDigest": "34bcc9e8a9667ad5d5499c4a42d71c8ca04e5da1ce259c0740fb5a3429e937a4"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-feature-1146-tighten-completition-criteria-65ab37b6",
+      "total": 2,
+      "eligible": 0,
+      "retained": 2,
+      "reasons": {
+        "task_not_terminal": 2,
+        "retention_window": 2
+      },
+      "planDigest": "77cd25bfc8b7d8e18479d8e13f41d6aab0b7f725764be370e862f6f07413f3e6"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-feature-1146-tighten-completition-criteria-6a22d2db",
+      "total": 2,
+      "eligible": 0,
+      "retained": 2,
+      "reasons": {
+        "task_not_terminal": 2,
+        "retention_window": 2
+      },
+      "planDigest": "aefd3e044f12a1190624a8671c7eb44fd56da989103d3884497fdcbd19f03ab0"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-feature-1146-tighten-completition-criteria-7d8787c1",
+      "total": 3,
+      "eligible": 0,
+      "retained": 3,
+      "reasons": {
+        "retention_window": 3,
+        "current_candidate_or_proof_pinned": 2
+      },
+      "planDigest": "a5b81688cbc7405b29d94f7b435acf335032b405867177caf2441692446326d3"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-feature-1146-tighten-completition-criteria-8d91c357",
+      "total": 3,
+      "eligible": 0,
+      "retained": 3,
+      "reasons": {
+        "task_not_terminal": 3,
+        "current_candidate_or_proof_pinned": 2,
+        "retention_window": 3
+      },
+      "planDigest": "5c3c32ac992960ab9512d2a02d84ac0cd37518d5ea79cc4456378d78723144ac"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-feature-1146-tighten-completition-criteria-b4792c58",
+      "total": 3,
+      "eligible": 0,
+      "retained": 3,
+      "reasons": {
+        "task_not_terminal": 3,
+        "worker_not_terminal_or_unknown": 1,
+        "task_has_live_or_paused_workers": 3,
+        "retention_window": 3,
+        "current_candidate_or_proof_pinned": 1
+      },
+      "planDigest": "171b7c4ad842cfd6253d6b4c6da93a98e768d31c93c1c67c8411c1b8dc214ca7"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-feature-1146-tighten-completition-criteria-c08cf91f",
+      "total": 3,
+      "eligible": 0,
+      "retained": 3,
+      "reasons": {
+        "task_not_terminal": 3,
+        "current_candidate_or_proof_pinned": 1,
+        "retention_window": 3
+      },
+      "planDigest": "5c88b3b71cadf8785076e1d699a5b2957620633f720659a3c2e086be1e13af23"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-feature-1146-tighten-completition-criteria-c93e0c56",
+      "total": 1,
+      "eligible": 0,
+      "retained": 1,
+      "reasons": {
+        "task_not_terminal": 1,
+        "worker_not_terminal_or_unknown": 1,
+        "task_has_live_or_paused_workers": 1,
+        "owner_not_proven_exited": 1,
+        "retention_window": 1
+      },
+      "planDigest": "1b80cdd331a80d427fde0755f8bc872cbf93f61ae8a3ab825122495447a0f5f4"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-feature-1146-tighten-completition-criteria-db1217c3",
+      "total": 3,
+      "eligible": 0,
+      "retained": 3,
+      "reasons": {
+        "task_not_terminal": 3,
+        "retention_window": 3,
+        "current_candidate_or_proof_pinned": 2
+      },
+      "planDigest": "b5d5a527123259eef4665db3c1c3f7e75c3a39330d21c341073eccdebeecc776"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-feature-1146-tighten-completition-criteria-e5e80483",
+      "total": 1,
+      "eligible": 0,
+      "retained": 1,
+      "reasons": {
+        "task_not_terminal": 1,
+        "retention_window": 1
+      },
+      "planDigest": "c62754ec3eeb64704c4b87a2845de5f0035acc2bc023c08e58edffb2f6f3fff8"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-feature-1146-tighten-completition-criteria-e72f6f9d",
+      "total": 1,
+      "eligible": 0,
+      "retained": 1,
+      "reasons": {
+        "task_not_terminal": 1,
+        "task_has_live_or_paused_workers": 1,
+        "retention_window": 1
+      },
+      "planDigest": "bb5dc1d1a5e6f55f204329ce5a10e4d275e23b29b9ee94e6f9b7ab15b2aab85f"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-feature-1146-tighten-completition-criteria-e9a0e9fa",
+      "total": 2,
+      "eligible": 0,
+      "retained": 2,
+      "reasons": {
+        "task_not_terminal": 2,
+        "retention_window": 2
+      },
+      "planDigest": "a3b6ec05318bbb4890e0a138d915f36ee16b2e0287c1b892a20436d683739168"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-feature-1146-tighten-completition-criteria-eca6ab14",
+      "total": 4,
+      "eligible": 0,
+      "retained": 4,
+      "reasons": {
+        "task_not_terminal": 4,
+        "worker_not_terminal_or_unknown": 1,
+        "task_has_live_or_paused_workers": 4,
+        "owner_not_proven_exited": 4,
+        "retention_window": 4,
+        "current_candidate_or_proof_pinned": 2
+      },
+      "planDigest": "866b57eac4ae939bac9dfc89fde520e28a77a62786a69527a8bbc85c24d17c2d"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-feature-1146-tighten-completition-criteria-efae6f93",
+      "total": 1,
+      "eligible": 0,
+      "retained": 1,
+      "reasons": {
+        "task_not_terminal": 1,
+        "retention_window": 1
+      },
+      "planDigest": "038a034414c1881e54d0c9be30c1d5384e2848093c5d2289572894884fae0bb7"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-feature-1146-tighten-completition-criteria-f7da36a0",
+      "total": 2,
+      "eligible": 0,
+      "retained": 2,
+      "reasons": {
+        "task_not_terminal": 2,
+        "retention_window": 2
+      },
+      "planDigest": "6c951c50d647b3f9f2ab4ccd7049a1d88bddfea917f7ac451ae6a075a5193404"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-main-003ac7fd",
+      "total": 1,
+      "eligible": 0,
+      "retained": 1,
+      "reasons": {
+        "task_not_terminal": 1,
+        "retention_window": 1
+      },
+      "planDigest": "0051095fa44c969424f2682db5f46afc68d50b949c843540303ec78dcee755b9"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-main-125b4984",
+      "total": 1,
+      "eligible": 0,
+      "retained": 1,
+      "reasons": {
+        "task_not_terminal": 1,
+        "retention_window": 1
+      },
+      "planDigest": "7d43b54f6fe7ffea3bb33b8f4d9b2548e041b60dcee36665bea655793fd63ffe"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-main-13556e12",
+      "total": 1,
+      "eligible": 0,
+      "retained": 1,
+      "reasons": {
+        "task_not_terminal": 1,
+        "retention_window": 1
+      },
+      "planDigest": "5946960cb98d568ed8001b8a2f5e6ef4f8fd9548573c3cdf2baf2e4b7065b38a"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-main-1b0781e7",
+      "total": 3,
+      "eligible": 0,
+      "retained": 3,
+      "reasons": {
+        "task_not_terminal": 3,
+        "current_candidate_or_proof_pinned": 2,
+        "retention_window": 3
+      },
+      "planDigest": "698ff5b86a64592900b301d8a44db8a95b989f72d540282e5acdf034cc911e87"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-main-1e340fa8",
+      "total": 1,
+      "eligible": 0,
+      "retained": 1,
+      "reasons": {
+        "task_not_terminal": 1,
+        "retention_window": 1
+      },
+      "planDigest": "2eaf16c976782c7bf9fa1282510b074b57c6f66fb2dadeeb2fee39cb5e788301"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-main-1e47adc3",
+      "total": 1,
+      "eligible": 0,
+      "retained": 1,
+      "reasons": {
+        "task_not_terminal": 1,
+        "worker_not_terminal_or_unknown": 1,
+        "task_has_live_or_paused_workers": 1,
+        "retention_window": 1
+      },
+      "planDigest": "aa95dfa297a3b6a74b7b9cc48b9666f91ca88de9ed34e328dc01a48b60bebff7"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-main-23c4769e",
+      "total": 1,
+      "eligible": 0,
+      "retained": 1,
+      "reasons": {
+        "task_not_terminal": 1,
+        "retention_window": 1
+      },
+      "planDigest": "1d4ae63b8f47219001d364d9e2eefa53ecd3afcb358dc7110eb8d58cb9819e1d"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-main-254eb784",
+      "total": 1,
+      "eligible": 0,
+      "retained": 1,
+      "reasons": {
+        "task_not_terminal": 1,
+        "retention_window": 1
+      },
+      "planDigest": "a8df20c7f52b6e6266228ba3291052962af15178678a338d459f88e13d5bd17d"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-main-2ebf2026",
+      "total": 1,
+      "eligible": 0,
+      "retained": 1,
+      "reasons": {
+        "task_not_terminal": 1,
+        "retention_window": 1
+      },
+      "planDigest": "756b394a96738e7f6d40a59d11b79850e1b8e667f85183d5eec33357d532c9a2"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-main-307f8bcf",
+      "total": 3,
+      "eligible": 0,
+      "retained": 3,
+      "reasons": {
+        "current_candidate_or_proof_pinned": 2,
+        "retention_window": 3
+      },
+      "planDigest": "e1c5d58c098306f749210a4fb490be436b029f68f40444fd33ab979c078de1fa"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-main-3c761da1",
+      "total": 3,
+      "eligible": 0,
+      "retained": 3,
+      "reasons": {
+        "retention_window": 3,
+        "current_candidate_or_proof_pinned": 2
+      },
+      "planDigest": "fd543ba39eaae70151ac1090cf70db56f697cf3ab1be53519acbb7bc3c7d5233"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-main-3fc18c6f",
+      "total": 3,
+      "eligible": 0,
+      "retained": 3,
+      "reasons": {
+        "task_not_terminal": 3,
+        "retention_window": 3,
+        "current_candidate_or_proof_pinned": 2
+      },
+      "planDigest": "6dc1cc88a555a9e5b574484ba68d3dd48676b9729655dfcd3677b1995fc7ee1f"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-main-42290534",
+      "total": 3,
+      "eligible": 0,
+      "retained": 3,
+      "reasons": {
+        "task_not_terminal": 3,
+        "current_candidate_or_proof_pinned": 2,
+        "retention_window": 3
+      },
+      "planDigest": "f07e6506b976b96a5e99da332bd29309196bd855ae20596a0853f2e102489a65"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-main-435d8dfd",
+      "total": 3,
+      "eligible": 0,
+      "retained": 3,
+      "reasons": {
+        "task_not_terminal": 3,
+        "current_candidate_or_proof_pinned": 2,
+        "retention_window": 3
+      },
+      "planDigest": "7889d8e1edab35cd6707bbae807f830a936273c0079b28e5f47f61939c37a448"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-main-47b66e89",
+      "total": 1,
+      "eligible": 0,
+      "retained": 1,
+      "reasons": {
+        "task_not_terminal": 1,
+        "retention_window": 1
+      },
+      "planDigest": "5b26034e69b5ba159d698257db57a6dc3a7edd1d517b27b0f452c5db336bb51b"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-main-4aebde96",
+      "total": 3,
+      "eligible": 0,
+      "retained": 3,
+      "reasons": {
+        "current_candidate_or_proof_pinned": 2,
+        "retention_window": 3
+      },
+      "planDigest": "c9e184e8a964762c1898c76afc130d0e5e645c841b439b1ffc2d7dcfdd41d35d"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-main-504f6779",
+      "total": 1,
+      "eligible": 0,
+      "retained": 1,
+      "reasons": {
+        "task_not_terminal": 1,
+        "retention_window": 1
+      },
+      "planDigest": "ea6996db9665f4581d96b4021a4acd7d3306aa7ac6027024fd7f97f3eb2f7661"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-main-51797750",
+      "total": 3,
+      "eligible": 0,
+      "retained": 3,
+      "reasons": {
+        "task_not_terminal": 3,
+        "current_candidate_or_proof_pinned": 2,
+        "retention_window": 3
+      },
+      "planDigest": "d2a333c30ef0d1cb697dfafa0470943fdadb1d074e84b1b379c83fe447ee16e2"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-main-55f6ca13",
+      "total": 1,
+      "eligible": 0,
+      "retained": 1,
+      "reasons": {
+        "task_not_terminal": 1,
+        "retention_window": 1
+      },
+      "planDigest": "4039c038720afa75f68e640ca4bc7deb9161374180e66a711bb3db574f817b48"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-main-66b4256c",
+      "total": 2,
+      "eligible": 0,
+      "retained": 2,
+      "reasons": {
+        "task_not_terminal": 2,
+        "current_candidate_or_proof_pinned": 1,
+        "retention_window": 2
+      },
+      "planDigest": "ae8d29b41a2a6555b547d8a80bfe9caf46d158f06694b3c046d0d0626300e213"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-main-68ca5985",
+      "total": 4,
+      "eligible": 0,
+      "retained": 4,
+      "reasons": {
+        "task_not_terminal": 4,
+        "current_candidate_or_proof_pinned": 2,
+        "retention_window": 4
+      },
+      "planDigest": "ad492195f2987f336bb838fd2f03ed58b33e653f95afe001a4425897eecd3939"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-main-6d1b96b3",
+      "total": 3,
+      "eligible": 0,
+      "retained": 3,
+      "reasons": {
+        "task_not_terminal": 3,
+        "retention_window": 3,
+        "current_candidate_or_proof_pinned": 1
+      },
+      "planDigest": "49c4bc3eeb1f23c34abc82ec30d0eb040948766fb791eb4d05c0d90d7be9bc5d"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-main-73581caa",
+      "total": 1,
+      "eligible": 0,
+      "retained": 1,
+      "reasons": {
+        "task_not_terminal": 1,
+        "retention_window": 1
+      },
+      "planDigest": "cbb54116301531e35b96636140fddca34e752a8ae14201075809d9086286e192"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-main-7bc1ee6e",
+      "total": 3,
+      "eligible": 0,
+      "retained": 3,
+      "reasons": {
+        "task_not_terminal": 3,
+        "worker_not_terminal_or_unknown": 1,
+        "task_has_live_or_paused_workers": 3,
+        "owner_not_proven_exited": 3,
+        "retention_window": 3,
+        "current_candidate_or_proof_pinned": 1
+      },
+      "planDigest": "2760b410ad63e551cd46dbf080cb465e0bae09119ba1818ae3842f2feff81cfa"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-main-7eb88a91",
+      "total": 1,
+      "eligible": 0,
+      "retained": 1,
+      "reasons": {
+        "task_not_terminal": 1,
+        "retention_window": 1
+      },
+      "planDigest": "9fe844b7b36a610a637f273d91cc65945dc59ff0fbad3ec9ce5a70e1c4bb60a0"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-main-87585593",
+      "total": 2,
+      "eligible": 0,
+      "retained": 2,
+      "reasons": {
+        "task_not_terminal": 2,
+        "current_candidate_or_proof_pinned": 1,
+        "retention_window": 2
+      },
+      "planDigest": "a42c0394ed89d92b3333c49ca6b9c96f36f91d60a8340ccbf9078627ee358957"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-main-8898b4f7",
+      "total": 3,
+      "eligible": 0,
+      "retained": 3,
+      "reasons": {
+        "task_not_terminal": 3,
+        "current_candidate_or_proof_pinned": 2,
+        "retention_window": 3
+      },
+      "planDigest": "fb15f7cb82740c29df11eb78b7efa2491818a301a530d488d7fa214fd441abd7"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-main-8a2aa580",
+      "total": 4,
+      "eligible": 0,
+      "retained": 4,
+      "reasons": {
+        "task_not_terminal": 4,
+        "current_candidate_or_proof_pinned": 2,
+        "retention_window": 4
+      },
+      "planDigest": "d38fa516438c62fc6fec1bfd3ed11bbbb1cfcbb77089e57a7b69a63c7efca58b"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-main-92509cdc",
+      "total": 3,
+      "eligible": 0,
+      "retained": 3,
+      "reasons": {
+        "current_candidate_or_proof_pinned": 2,
+        "retention_window": 3
+      },
+      "planDigest": "56979323553d3ea000762b0746e4d5a09ca4a861ad66d247d123f77c3a89308d"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-main-9ff991ce",
+      "total": 3,
+      "eligible": 0,
+      "retained": 3,
+      "reasons": {
+        "current_candidate_or_proof_pinned": 2,
+        "retention_window": 3
+      },
+      "planDigest": "544e3e6818c37444e42bc9e31401c16bf9dde60e5eac970d77fbb3802c401f22"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-main-caa8673a",
+      "total": 3,
+      "eligible": 0,
+      "retained": 3,
+      "reasons": {
+        "task_not_terminal": 3,
+        "retention_window": 3,
+        "current_candidate_or_proof_pinned": 2
+      },
+      "planDigest": "a0025d2c8dcfd421625742b8999a283807d5c9232c22c34102fcd0c7bf88782d"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-main-cb255d7f",
+      "total": 1,
+      "eligible": 0,
+      "retained": 1,
+      "reasons": {
+        "task_not_terminal": 1,
+        "retention_window": 1
+      },
+      "planDigest": "6be3379745f0b06206372e1eec33dbd709512dbbc9bc66e6e5aa13ca5a819926"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-main-de65e9ed",
+      "total": 4,
+      "eligible": 0,
+      "retained": 4,
+      "reasons": {
+        "current_candidate_or_proof_pinned": 2,
+        "retention_window": 4
+      },
+      "planDigest": "4b53337fbf453e73e8fda757a9d96f5e083858b18fff31eb0169b70844cc3805"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-main-e27a4bc5",
+      "total": 2,
+      "eligible": 0,
+      "retained": 2,
+      "reasons": {
+        "task_not_terminal": 2,
+        "current_candidate_or_proof_pinned": 1,
+        "retention_window": 2
+      },
+      "planDigest": "1a24e4ceb41d453628f4320cac635ffb49669d2d802983dfbbcc2c873edd39db"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-main-e41a86bb",
+      "total": 1,
+      "eligible": 0,
+      "retained": 1,
+      "reasons": {
+        "task_not_terminal": 1,
+        "retention_window": 1
+      },
+      "planDigest": "eb2005e468b25ecaeb6220a04937b119a35230f5ab242c5c7c35b14f5adb1137"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-main-f142693a",
+      "total": 6,
+      "eligible": 0,
+      "retained": 6,
+      "reasons": {
+        "task_not_terminal": 6,
+        "retention_window": 6,
+        "current_candidate_or_proof_pinned": 2
+      },
+      "planDigest": "e6542646e62b46bb469fa81a3f4e68ea48282ce7aa843a15933d42b85a09455c"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-main-f838bc20",
+      "total": 3,
+      "eligible": 0,
+      "retained": 3,
+      "reasons": {
+        "task_not_terminal": 3,
+        "current_candidate_or_proof_pinned": 2,
+        "retention_window": 3
+      },
+      "planDigest": "f160e1725919b5f36fdaa4916f3c8d95605a2355728056108a97cdf1542c8124"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-main-f8b7e723",
+      "total": 3,
+      "eligible": 0,
+      "retained": 3,
+      "reasons": {
+        "current_candidate_or_proof_pinned": 2,
+        "retention_window": 3
+      },
+      "planDigest": "4f862cbe67defc41bd5e0731a6942e23a1ca61cbe9fae6ce612cc60162ff2575"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-master-00d04647",
+      "total": 1,
+      "eligible": 0,
+      "retained": 1,
+      "reasons": {
+        "authority_missing_or_invalid": 1
+      },
+      "planDigest": "b90b0191d430d06cc97ae4f0a02efb62b45490e04addc7133fa71db53c7b09b9"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-master-1b715342",
+      "total": 1,
+      "eligible": 0,
+      "retained": 1,
+      "reasons": {
+        "authority_missing_or_invalid": 1
+      },
+      "planDigest": "f58d49f8297d2fe2d45438df7100da2a86c08953b8e2dab528688c310cb097e5"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-master-7e4bc5f3",
+      "total": 1,
+      "eligible": 0,
+      "retained": 1,
+      "reasons": {
+        "authority_missing_or_invalid": 1
+      },
+      "planDigest": "e8f79445b0e839bf503295119cb302d8541c742b3177cfa679f51983c55d728d"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-master-9012893a",
+      "total": 1,
+      "eligible": 0,
+      "retained": 1,
+      "reasons": {
+        "authority_missing_or_invalid": 1
+      },
+      "planDigest": "550d4c1c005ebfbdfe2860b34d6f9d3f94e70add968594f0b075cdd1d6cc782f"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-master-ac43aeeb",
+      "total": 1,
+      "eligible": 0,
+      "retained": 1,
+      "reasons": {
+        "authority_missing_or_invalid": 1
+      },
+      "planDigest": "b6fd4db60cbd18b5718314c7f5594dbeceda46009f599b5c10380695ee0a1242"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-master-b0fcaa22",
+      "total": 1,
+      "eligible": 0,
+      "retained": 1,
+      "reasons": {
+        "authority_missing_or_invalid": 1
+      },
+      "planDigest": "83c7d24faa4bfc18a5f07614c18245e9eb39eeb253f97b9ef265a9a170bbf6cd"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-master-b6490f4b",
+      "total": 1,
+      "eligible": 0,
+      "retained": 1,
+      "reasons": {
+        "authority_missing_or_invalid": 1
+      },
+      "planDigest": "e92d21a7500b4f3f283cb372c902280206ee471313c7248c4f6fdf188df16874"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-master-c4fd7c1a",
+      "total": 1,
+      "eligible": 0,
+      "retained": 1,
+      "reasons": {
+        "authority_missing_or_invalid": 1
+      },
+      "planDigest": "735ca397de10740cd60a15802bdc4561d7f4a1331a0e72a26266b689c9a6751b"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-master-e4fadadd",
+      "total": 1,
+      "eligible": 0,
+      "retained": 1,
+      "reasons": {
+        "authority_missing_or_invalid": 1
+      },
+      "planDigest": "470e13779203ead7b59d106a6c8c9ccbf0e2d56e4d941e68c166a928bdc6879a"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-master-eb5ff8e5",
+      "total": 1,
+      "eligible": 0,
+      "retained": 1,
+      "reasons": {
+        "authority_missing_or_invalid": 1
+      },
+      "planDigest": "2c9843fee5528895952d1047bf80da34e58a91554e78ff57cbe03d189280992e"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-master-ec5537c5",
+      "total": 1,
+      "eligible": 0,
+      "retained": 1,
+      "reasons": {
+        "authority_missing_or_invalid": 1
+      },
+      "planDigest": "3425b13bd4ac9e0603d0b28c8a83b1e8172389f4b201cfbddaac937f1e239daa"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/repo-master-f3b9162e",
+      "total": 1,
+      "eligible": 0,
+      "retained": 1,
+      "reasons": {
+        "authority_missing_or_invalid": 1
+      },
+      "planDigest": "44ff83428e3dca9a92925f427bfe0816ce932feb85df2eb7946aa3ddb2eb71fc"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/zombie-client-main-f8902dbe",
+      "total": 2,
+      "eligible": 0,
+      "retained": 2,
+      "reasons": {
+        "authority_missing_or_invalid": 1,
+        "task_not_terminal": 1,
+        "task_has_live_or_paused_workers": 1,
+        "owner_not_proven_exited": 1,
+        "retention_window": 1
+      },
+      "planDigest": "4f6e261014bf81b93717be0c895283b04741685b33194aac7ec3c03b35a0f079"
+    },
+    {
+      "workspace": "/home/diego/ai-sprints/zombie-tv-project-main-9efb55a6",
+      "total": 1,
+      "eligible": 0,
+      "retained": 1,
+      "reasons": {
+        "authority_missing_or_invalid": 1
+      },
+      "planDigest": "34641afa592a14e84fa013417e302cef1ad41ed738458031db0616f7f13ba902"
+    }
+  ]
+}

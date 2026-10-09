@@ -13,6 +13,7 @@ tools:
   - copilot-workers/work_exec
   - copilot-workers/work_plan
   - copilot-workers/work_status
+  - copilot-workers/work_cleanup
   - copilot-workers/work_report_issue
   - copilot-workers/work_usage
 ---

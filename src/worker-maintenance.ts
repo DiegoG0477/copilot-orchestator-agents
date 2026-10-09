@@ -15,7 +15,7 @@ export async function orchestrationProcesses(procRoot = '/proc') {
       const args = (await readFile(path.join(procRoot,name,'cmdline'))).toString().split('\0').filter(Boolean);
       const program = path.basename(args[0] ?? '');
       // Match executable arguments, never shell command text or another process's environment.
-      if (/^(?:copilot(?:-.*)?|copilot-workers-mcp|agy-orchestrator|codex-orchestrator|copilot-cli-orchestrator)$/.test(program) || args.some(arg => /(?:^|\/)(?:bin\/mcp-launcher\.mjs|dist\/index\.js|src\/index\.ts)$/.test(arg))) processes.push({pid:Number(name),program});
+      if (/^(?:bwrap|copilot(?:-.*)?|copilot-workers-mcp|agy-orchestrator|codex-orchestrator|copilot-cli-orchestrator)$/.test(program) || args.some(arg => /(?:^|\/)(?:bin\/mcp-launcher\.mjs|dist\/index\.js|src\/index\.ts)$/.test(arg))) processes.push({pid:Number(name),program});
     } catch (error:any) { if (!['ENOENT','ESRCH'].includes(error.code)) uncertain.push(name); }
   }
   return {processes,uncertain};

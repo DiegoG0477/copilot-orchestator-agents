@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import {readFile,readdir,writeFile} from 'node:fs/promises';import path from 'node:path';import os from 'node:os';
 import {buildResourceMetrics} from '../dist/build-resource.js';
-import {listRuns} from '../dist/state.js';import {listArtifacts} from '../dist/artifacts.js';
+import {buildSessionTrace} from '../dist/trace.js';
+import {listRuns,listWorkers} from '../dist/state.js';import {listArtifacts} from '../dist/artifacts.js';
 const roots=process.argv.slice(2);if(!roots.length)throw Error('Supply retained matrix directories');
 const records=[];
 function jsonLines(text){return text.split('\n').flatMap(l=>{try{return[JSON.parse(l)]}catch{return[]}})}
@@ -28,6 +29,8 @@ for(const root of roots)for(const entry of await readdir(root,{withFileTypes:tru
   supervisorCredits=typeof checkpoint==='number'?checkpoint/1e9:null;
   supervisorModel=events.findLast(e=>e.type==='assistant.message')?.data?.model??null;
  }
+ const workers=(await Promise.all((report.workspaces??[report.workspace]).map(w=>listWorkers(w)))).flat();
+ const unobservedWorkerSessions=workers.filter(w=>!runs.some(r=>r.sessionId===w.sessionId&&r.telemetry)).map(w=>({sessionId:w.sessionId,status:w.status,role:w.role,model:w.model}));
  const workerTools={},workerModels=new Set(),workerRuns=[];
  for(const run of runs.filter(r=>r.telemetry)){
   const t=run.telemetry,u=t.usage??{};
@@ -47,7 +50,9 @@ for(const root of roots)for(const entry of await readdir(root,{withFileTypes:tru
  }
  const resourceReceipts=artifacts.flatMap(a=>['COMMAND_OUTPUT','VALIDATOR_OUTPUT'].includes(a.kind)?[{...a.payload,...buildResourceMetrics(a.payload?.stderr??'')}]:a.kind==='DANGEROUS_HOST_RECEIPT'?(a.payload?.results??[]):[]);
  const buildResources={observedBuilds:resourceReceipts.reduce((n,r)=>n+(r.buildResourceWaits?.length??0),0),waitMs:resourceReceipts.reduce((n,r)=>n+(r.buildResourceWaitMs??0),0),coverage:'Next CLI preload receipts only; absence is not proof that no custom build executed'};
- const review={...report,buildResources,clientToolErrors,supervisorTokens,supervisorCredits,supervisorModel,observedWorkerModels:[...workerModels],byTool,workerTools,workerRunDetails:workerRuns,largestGapBetweenFacadeCallsMs:largestGapMs,nativeCalls:[...nativeCalls,...agyNative,...copilotNative],finalResponse:final,artifactKinds:artifacts.reduce((a,x)=>(a[x.kind]=(a[x.kind]??0)+1,a),{}),outcomeGrade:'mechanical checks only; human outcome review required'};
+ const creditedRuns=runs.filter(r=>r.telemetry?.usage?.creditsObserved!==false&&typeof r.telemetry?.usage?.aiCredits==='number');
+ const refreshedTrace=buildSessionTrace(runs,1,'full',false,null);
+ const review={...report,analysisAt:new Date().toISOString(),workerCreditsAtClientReport:report.workerAiCredits,workerAiCredits:creditedRuns.length?creditedRuns.reduce((n,r)=>n+r.telemetry.usage.aiCredits,0):unobservedWorkerSessions.length?null:report.workerAiCredits,supervisorMetricsAtAnalysis:refreshedTrace.supervisor,lateWorkerRuns:runs.filter(r=>r.telemetry&&Date.parse(r.finishedAt??'')>Date.parse(report.finishedAt)).map(r=>({runId:r.runId,finishedAt:r.finishedAt,aiCredits:r.telemetry.usage?.aiCredits??null})),unobservedWorkerSessions,workerCreditCoverage:unobservedWorkerSessions.length?"partial; unfinished workers may have unreported cost":"persisted runs only",buildResources,clientToolErrors,supervisorTokens,supervisorCredits,supervisorModel,observedWorkerModels:[...workerModels],byTool,workerTools,workerRunDetails:workerRuns,largestGapBetweenFacadeCallsMs:largestGapMs,nativeCalls:[...nativeCalls,...agyNative,...copilotNative],finalResponse:final,artifactKinds:artifacts.reduce((a,x)=>(a[x.kind]=(a[x.kind]??0)+1,a),{}),outcomeGrade:'mechanical checks only; human outcome review required'};
  await writeFile(path.join(dir,'analysis.json'),JSON.stringify(review,null,2));records.push(review);
 }
 const summary={generatedAt:new Date().toISOString(),roots,records,byClient:{}};

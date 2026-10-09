@@ -1,5 +1,5 @@
 {
-  "capturedAt": "2026-10-09T19:25:20.096Z",
+  "capturedAt": "2026-10-09T21:08:07.091Z",
   "records": [
     {
       "id": "code-search",
@@ -7,7 +7,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 0,
       "routeAndIntegrity": "passed",
-      "durationMs": 17.076792999999952,
+      "durationMs": 3.1952710000000195,
       "attempts": [
         {
           "role": "implementation",
@@ -49,7 +49,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 0,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.6261469999999463,
+      "durationMs": 0.328203000000002,
       "attempts": [
         {
           "role": "implementation",
@@ -101,7 +101,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 0,
       "routeAndIntegrity": "passed",
-      "durationMs": 3.761942999999974,
+      "durationMs": 0.6593019999999967,
       "attempts": [
         {
           "role": "implementation",
@@ -138,7 +138,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 0,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.48754699999994955,
+      "durationMs": 1.2397459999999967,
       "attempts": [
         {
           "role": "implementation",
@@ -175,7 +175,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 0,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.26648099999999886,
+      "durationMs": 0.18056500000000142,
       "attempts": [
         {
           "role": "implementation",
@@ -212,7 +212,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 0,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.28891199999998207,
+      "durationMs": 0.11396199999998657,
       "attempts": [
         {
           "role": "implementation",
@@ -249,7 +249,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 561,
       "routeAndIntegrity": "passed",
-      "durationMs": 1.7314329999999245,
+      "durationMs": 0.5084750000000042,
       "attempts": [
         {
           "role": "implementation",
@@ -301,7 +301,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 714,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.6090409999999338,
+      "durationMs": 0.19760599999997908,
       "attempts": [
         {
           "role": "implementation",
@@ -328,7 +328,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 445,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.7100510000000213,
+      "durationMs": 0.22039399999999887,
       "attempts": [
         {
           "role": "implementation",
@@ -380,7 +380,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 504,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.6319809999999961,
+      "durationMs": 0.27833799999999087,
       "attempts": [
         {
           "role": "implementation",
@@ -432,7 +432,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 594,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.7859180000000379,
+      "durationMs": 0.2208829999999864,
       "attempts": [
         {
           "role": "implementation",
@@ -484,7 +484,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 1286,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.5708759999999984,
+      "durationMs": 0.22481799999999907,
       "attempts": [
         {
           "role": "implementation",
@@ -536,7 +536,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 558,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.716081000000031,
+      "durationMs": 0.218814999999978,
       "attempts": [
         {
           "role": "implementation",
@@ -588,7 +588,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 246,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.5249669999999469,
+      "durationMs": 0.23348000000001434,
       "attempts": [
         {
           "role": "implementation",
@@ -605,7 +605,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 963,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.7683789999999817,
+      "durationMs": 0.2548009999999863,
       "attempts": [
         {
           "role": "implementation",
@@ -632,7 +632,7 @@
       "pinnedExternal": true,
       "bodyCharacters": 31802,
       "routeAndIntegrity": "passed",
-      "durationMs": 1.7054200000000037,
+      "durationMs": 0.6333479999999838,
       "attempts": [
         {
           "role": "implementation",
@@ -649,7 +649,7 @@
       "pinnedExternal": true,
       "bodyCharacters": 7857,
       "routeAndIntegrity": "passed",
-      "durationMs": 1.674137000000087,
+      "durationMs": 0.5004659999999888,
       "attempts": [
         {
           "role": "implementation",
@@ -666,7 +666,7 @@
       "pinnedExternal": true,
       "bodyCharacters": 36361,
       "routeAndIntegrity": "passed",
-      "durationMs": 1.3796310000000176,
+      "durationMs": 0.3942700000000059,
       "attempts": [
         {
           "role": "implementation",
@@ -683,7 +683,7 @@
       "pinnedExternal": true,
       "bodyCharacters": 7251,
       "routeAndIntegrity": "passed",
-      "durationMs": 4.629697999999962,
+      "durationMs": 0.9496210000000076,
       "attempts": [
         {
           "role": "implementation",
@@ -705,7 +705,7 @@
       "pinnedExternal": true,
       "bodyCharacters": 21190,
       "routeAndIntegrity": "passed",
-      "durationMs": 1.2249080000000276,
+      "durationMs": 0.32036200000001713,
       "attempts": [
         {
           "role": "implementation",
@@ -722,7 +722,7 @@
       "pinnedExternal": true,
       "bodyCharacters": 7637,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.7879090000000133,
+      "durationMs": 0.2084519999999941,
       "attempts": [
         {
           "role": "validator",

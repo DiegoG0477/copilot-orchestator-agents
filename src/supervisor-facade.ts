@@ -1,3 +1,4 @@
+import { assertNoShadowMaintenance, previewShadowCleanup } from './shadow-cleanup.js';
 import { runtimeIdentity } from './runtime-identity.js';
 import { recordDiagnosticIncident, writeDiagnosticIncident } from './diagnostics.js';
 import { gitContractRepair } from './git-contract.js';
@@ -21,7 +22,7 @@ import { loadModelProfiles } from './models.js';
 import { validateHostExecutionPlan, executeApprovedHostPlan } from './host-exec.js';
 import { cheapGovernorValidationRequired, facadeValidationRecheckEligibility } from './intelligence.js';
 import { evaluateFinalCoverageContract, finalValidationFreshness } from './final-coverage.js';
-export const SUPERVISOR_TOOLS = ['work_report_issue','work_begin','work_investigate','work_implement','work_wait','work_validate','work_publish','work_decide','work_git','work_exec','work_plan','work_status','work_usage'] as const;
+export const SUPERVISOR_TOOLS = ['work_cleanup','work_report_issue','work_begin','work_investigate','work_implement','work_wait','work_validate','work_publish','work_decide','work_git','work_exec','work_plan','work_status','work_usage'] as const;
 export const SUPERVISOR_ARTIFACT_PAGE_DEFAULT=2000;
 export const SUPERVISOR_ARTIFACT_PAGE_MAX=2500;
 type Dispatch=(name:string,input:any,extra:any)=>Promise<any>;
@@ -232,6 +233,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       return persistRepair({blocked:true,reason:'work_arguments_invalid',tool:name,invalid:invalidArguments,next:{tool:name},guidance:'Retry this same facade tool with one of the values advertised by its schema. Do not probe alternate/internal tools.'});
     }
     try{
+      if(workspace)await assertNoShadowMaintenance(workspace);
       await assertAppModeAllows(workspace??undefined,input.taskId,name,input.action);
       let result=await handler(input,extra);
       const parsed=resultObject(result);
@@ -624,7 +626,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
         if(parameters.finalValidation===true&&validation?.finalCoverage&&!proof){
           return bounded({blocked:true,reason:'candidate_proof_required',taskId:input.taskId,localApplied:Boolean(state?.localApplied),validationPackId:validation.id,candidateId:candidate?.artifactId??null,candidateProofReady:false,rejectedProofArtifactId:rejected?.artifactId??null,rejectedProofError:rejected?.payload?.error??null,result,next:{tool:'work_validate',instruction:'Re-run FINAL validation on the exact current staged candidate and satisfy the mandatory candidate checks reported by rejectedProofError. Do not attempt work_publish until candidateProofReady=true.',parameters:{...parameters,finalValidation:true}},guidance:state?.localApplied?'Durable FINAL coverage exists, but exact candidate certification failed or is missing. The edits ARE already visible in the LOCAL working tree; validation/finalization remains blocked. No commit or push occurred.':'Durable FINAL coverage exists, but exact candidate certification failed or is missing; local materialization is unavailable/conflicted.'},input);
         }
-        return bounded({...result,candidateId:candidate?.artifactId??null,candidateProofReady:Boolean(proof),shadowValidationId:proof?.artifactId??null},input);
+        return bounded({...facadeValidationContinuation(result,state,parameters.finalValidation===true),candidateId:candidate?.artifactId??null,candidateProofReady:Boolean(proof),shadowValidationId:proof?.artifactId??null},input);
       }
       return bounded(result,input);
     }catch(error){
@@ -833,6 +835,8 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     if(input.action==='save'&&input.plan)return text(await saveAppPlan(input.workspace,input.taskId,input.plan));
     return text({blocked:true,reason:'work_arguments_required',action:input.action,missing:[input.action==='import'?'sources':input.action==='read'?'artifactId':'plan']});
   });
+  register('work_cleanup',{description:'Read-only shadow lifecycle inventory; no workers or paid calls. Preserves live/unknown owners, current proof/candidate, ignored files and unmerged work. Deletion is never available through this tool; offline CLI quarantine and separate purge require exclusive operator control.',inputSchema:z.object({workspace:z.string().min(1),mode:z.literal('dry-run').default('dry-run'),olderThanDays:z.number().finite().min(0).default(7),onlyTerminalRuns:z.literal(true).default(true),preserveUncommittedChanges:z.literal(true).default(true)})},async(input)=>bounded(await previewShadowCleanup(input.workspace,input),input));
+
   register('work_report_issue',{description:'Persist a sanitized local incident without workers or paid calls. Works without work_begin, including startup failures. Provide category and message describing observed behavior/evidence; never send private reasoning or credentials. recorded=true means the JSONL append succeeded, not that the issue is fixed.',inputSchema:z.object({category:z.string().trim().min(1).max(120),message:z.string().trim().min(1).max(4000),tool:z.string().max(120).optional(),severity:z.enum(['info','warning','error']).default('error'),incidentAt:z.string().datetime().optional(),details:z.record(z.string(),z.string().max(4000)).refine(v=>Object.keys(v).length<=20,'At most 20 detail fields').optional()})},async(input)=>{
     try { return text(writeDiagnosticIncident({timestamp:input.incidentAt??new Date().toISOString(),source:'supervisor_report',category:input.category,message:input.message,tool:input.tool,severity:input.severity,details:input.details})); }
     catch { return text({blocked:true,recorded:false,reason:'incident_persistence_failed',next:{stop:true,noAutomaticRetry:true},guidance:'Local diagnostics could not be written. Inspect diagnostics directory permissions/storage; do not claim the incident was recorded.'}); }
@@ -957,4 +961,16 @@ export async function facadeCoverageStatus(workspace:string|undefined,task:any,v
 export function facadeCompletionClaimFailure(message:string) {
   const rejectedArtifactId=message.match(/rejectedArtifactId=(ART-[A-Za-z0-9-]+)/)?.[1]??null;
   return {blocked:true,reason:'worker_output_invalid',failureClass:'completion_claim',rejectedArtifactId,message:message.slice(0,1000),next:{stop:true,noAutomaticRetry:true,...(rejectedArtifactId?{tool:'work_status',artifactId:rejectedArtifactId}:{})},guidance:'The final worker prose failed the completion-evidence guard. This is not an active-worker or permission blocker. Inspect the preserved rejected artifact once as untrusted text; report the unsupported claim. Do not repeat Scout, probe Git schemas, or claim tests passed. No task acceptance was granted.'};
+}
+
+// VALIDATION_DECISION: stop is required for passing FINAL coverage. It stops
+// further repairs, not the user's already-authorized publication workflow.
+export function facadeValidationContinuation(result:any,state:any,finalValidation:boolean) {
+  if(!finalValidation && result?.recommendedAction==='stop' && state?.candidateProofReady===true && state?.finalCoverageReady===false && !state?.validationBlocker){
+    return {...result,workerRecommendedAction:'stop',recommendedAction:'final_validation',candidateProofReady:true,finalCoverageReady:false,publishReady:false,
+      next:{tool:'work_validate',parameters:{finalValidation:true}},guidance:'The narrow checks passed and require no implementation repair, but this call did not request FINAL acceptance coverage. Complete FINAL coverage on the same candidate before publication; do not claim finalized or retry work_publish now.'};
+  }
+  if(!finalValidation||state?.publishReady!==true||state?.candidateProofReady!==true||state?.finalCoverageReady!==true)return result;
+  return {...result,workerRecommendedAction:result.recommendedAction,recommendedAction:'publish',finalCoverageReady:true,publishReady:true,
+    next:{tool:'work_publish'},guidance:'FINAL and exact candidate proof are ready. Stop further validation/repair. If publication is requested, call work_publish to finish; no new user direction or repeated Validator is needed. This does not authorize Git operations.'};
 }

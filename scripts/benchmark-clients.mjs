@@ -4,6 +4,7 @@ import {mkdtemp,mkdir,writeFile,readFile,readdir,appendFile} from 'node:fs/promi
 import {createWriteStream} from 'node:fs';
 import {spawn,execFileSync} from 'node:child_process';
 import {once} from 'node:events';
+import {descendantSnapshot,signalSnapshot} from './benchmark-process.mjs';
 import path from 'node:path';
 import os from 'node:os';
 import {createHash} from 'node:crypto';
@@ -18,9 +19,10 @@ const clients=option('clients','codex,copilot,agy').split(','),scenarios=option(
 const timeout=Number(option('timeout','300'));
 const runtimeRoot=option('runtime-root',null),modelsConfig=option('models-config',null),variant=option('variant','installed');
 if(Boolean(runtimeRoot)!==Boolean(modelsConfig))throw Error('runtime-root and models-config must be supplied together');
-if(!args.includes('--live'))throw Error('Use --live to authorize authenticated model calls');
+if(!args.includes('--live')&&!args.includes('--prepare-only'))throw Error('Use --live for authenticated calls, or --prepare-only for offline fixture generation');
 if(!clients.every(x=>['codex','copilot','agy'].includes(x)))throw Error('Invalid client');
-const root=await mkdtemp(path.join(os.tmpdir(),'orch-matrix-'));
+const outputRoot=path.resolve(option('output-root',path.join(os.homedir(),'.cache','copilot-orchestrator','benchmarks')));await mkdir(outputRoot,{recursive:true});
+const root=await mkdtemp(path.join(outputRoot,'orch-matrix-'));
 const runGit=(repo,...a)=>execFileSync('git',['-C',repo,...a],{encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
 const original=option('project',null);
 if(runtimeRoot){const {vendorStatus}=await import(pathToFileURL(path.join(path.resolve(runtimeRoot),'dist/capability-registry.js')));if(vendorStatus().some(x=>x.status!=='verified'))throw Error('BENCHMARK_RUNTIME_INCOMPLETE: pinned third-party capability assets must be present before any paid run');}
@@ -35,13 +37,18 @@ async function fixture(client,scenario){
  runGit(repo,'config','user.name','Orchestrator Benchmark');runGit(repo,'config','user.email','benchmark@localhost');
  const put=async(n,s)=>{await mkdir(path.dirname(path.join(repo,n)),{recursive:true});await writeFile(path.join(repo,n),s);};
  await put('AGENTS.md','This is an isolated benchmark. Use ONLY copilot-workers work_* tools, never native shell/read/edit or other MCP servers. Explicit benchmark prompt controls scope. Never contact production, use secrets, deploy, or modify repositories outside this fixture. Stop on structured stop/noAutomaticRetry. Record limitations honestly.\n');
+ if(scenario==='small'){
  await put('bench/value.mjs','export const value = () => 1;\n');
  await put('bench/check.mjs',"import assert from 'node:assert/strict';import {value} from './value.mjs';assert.equal(value(),2);console.log('BENCH_CHECK_OK');\n");
- await put('bench/review.mjs',"export function mayRead(user,record){ return user.role === 'admin' || record.ownerId === user.id; }\nexport function page(items,size){ return items.slice(0,size || items.length); }\n");
+ }
+ if(scenario==='review')await put('bench/review.mjs',"export function mayRead(user,record){ return user.role === 'admin' || record.ownerId === user.id; }\nexport function page(items,size){ return items.slice(0,size || items.length); }\n");
+ if(['plan','visual'].includes(scenario)){
  await put('bench/spec.md','# Offline case tracker\nImplement a Spanish, responsive and accessible dashboard using the supplied visual reference. Three status cards: Pendientes, En proceso, Completados. Filter records by status and text, persist only non-sensitive display preferences, never record contents. Tests must cover empty state and combined filters. No external services.\n');
  await put('bench/architecture.md','# Architecture constraints\nUse existing project conventions if relevant. Domain filtering must be a pure dependency-free JavaScript module bench/filter.mjs exporting filterRecords(records,{status,query}). status all does not filter; query matches title case-insensitively. UI at bench/dashboard.html. Include labelled controls, keyboard focus and a narrow-screen layout.\n');
  // A deterministic diagram image; no external image-generation or private source image.
  execFileSync('python3',['-c',"from PIL import Image,ImageDraw;import sys;im=Image.new('RGB',(720,420),'#f1f5f9');d=ImageDraw.Draw(im);d.rectangle((0,0,145,420),fill='#0f172a');d.text((18,25),'EXPEDIENTES',fill='white');d.text((168,30),'Seguimiento',fill='#0f172a');\nfor x,label,color in [(170,'Pendientes','#d97706'),(345,'En proceso','#2563eb'),(520,'Completados','#059669')]:\n d.rounded_rectangle((x,75,x+155,165),12,fill='white');d.rectangle((x+10,88,x+15,150),fill=color);d.text((x+24,105),label,fill='#0f172a')\nd.rounded_rectangle((170,190,685,385),12,fill='white');d.text((190,210),'Buscar por titulo | Estado',fill='#475569');im.save(sys.argv[1])",path.join(repo,'bench/reference.png')]);
+ }
+ await mkdir(path.join(repo,'bench'),{recursive:true});
  runGit(repo,'add','-f','AGENTS.md','bench');runGit(repo,'commit','-qm','test: isolated benchmark baseline');
  let task='';
  if(scenario==='small')task='Cambia exclusivamente bench/value.mjs para que value() devuelva 2. Aceptación: node bench/check.mjs termina con BENCH_CHECK_OK; publica con work_publish finalized=true. No commit ni push.';
@@ -79,8 +86,8 @@ async function run(client,scenario){
  const command=runtimeRoot?'bwrap':cli,args=runtimeRoot?['--bind','/','/','--ro-bind',path.resolve(runtimeRoot),installed,'--ro-bind',path.resolve(modelsConfig),activeModels,'--dev-bind','/dev','/dev','--proc','/proc','--die-with-parent','--new-session',cli,...argv]:argv;
  const child=spawn(command,args,{cwd:repo,env,stdio:['ignore','pipe','pipe'],detached:true});
  const out=createWriteStream(path.join(dir,'stdout.jsonl')),err=createWriteStream(path.join(dir,'stderr.log'));child.stdout.pipe(out);child.stderr.pipe(err);
- let timedOut=false,killTimer;const kill=s=>{try{process.kill(-child.pid,s)}catch{}};
- const timer=setTimeout(()=>{timedOut=true;kill('SIGTERM');killTimer=setTimeout(()=>kill('SIGKILL'),3000);},timeout*1000);
+ let timedOut=false,killTimer,descendants=[];const kill=s=>{signalSnapshot(descendants,s);try{process.kill(-child.pid,s)}catch{}};
+ const timer=setTimeout(()=>{timedOut=true;descendants=descendantSnapshot(child.pid);kill('SIGTERM');killTimer=setTimeout(()=>kill('SIGKILL'),3000);},timeout*1000);
  const [exitCode,signal]=await once(child,'exit');const clientDurationMs=Date.now()-start;clearTimeout(timer);if(killTimer){await new Promise(r=>setTimeout(r,3100));clearTimeout(killTimer);}
  await Promise.all([out,err].map(s=>s.writableFinished?Promise.resolve():once(s,'finish')));
  const branch=runGit(repo,'branch','--show-current').replace(/[^a-zA-Z0-9._-]+/g,'-'),hash=createHash('sha256').update(repo).digest('hex').slice(0,8);
@@ -103,6 +110,7 @@ async function run(client,scenario){
  const report={client,scenario,variant,runtimeRoot,modelsConfig,resourceStart,repo,workspace,workspaces,startedAt,finishedAt:new Date().toISOString(),durationMs:Date.now()-start,clientDurationMs,exitCode,signal,timedOut,deterministicCheck:check,ok:exitCode===0&&!timedOut&&check,tasks:tasks.map(t=>({id:t.id,status:t.status})),facadeCalls:runs.filter(r=>r.kind==='supervisor.facade.call').length,failures:runs.filter(r=>r.kind==='supervisor.facade.call'&&r.success===false).map(r=>({tool:r.tool,action:r.action,error:r.error})),modelUsage,workerAiCredits:observations.length?observations.reduce((a,r)=>a+r.telemetry.usage.aiCredits,0):modelRuns.length?null:0,workerRuns:modelRuns.length,supervisorUsage:'unobserved unless client JSON includes usage; raw transcript retained',limits:['One sample per client/scenario; no statistical reliability claim','Review/rootcause semantic findings require human inspection beyond automatic check','Installed configuration may enable unrelated native/client tools; inspect transcript for bypass']};
  await writeFile(path.join(dir,'report.json'),JSON.stringify(report,null,2));reports.push(report);await writeFile(path.join(root,'results.json'),JSON.stringify(reports,null,2));console.log(JSON.stringify({event:'done',client,scenario,ok:report.ok,durationMs:report.durationMs,credits:report.workerAiCredits,failures:report.failures.length,dir}));
 }
+if(args.includes('--prepare-only')){for(const scenario of scenarios)for(const client of clients)await fixture(client,scenario);console.log(JSON.stringify({root,preparedOnly:true}));process.exit(0);}
 for(const scenario of scenarios){if(args.includes('--serial-clients')){for(const client of clients)await run(client,scenario);}else await Promise.all(clients.map(client=>run(client,scenario)));}
 const summary=Object.fromEntries(clients.map(client=>{const r=reports.filter(x=>x.client===client),c=r.filter(x=>x.workerAiCredits!==null);return [client,{samples:r.length,passed:r.filter(x=>x.ok).length,meanMs:r.reduce((s,x)=>s+x.durationMs,0)/r.length,meanWorkerAiCredits:c.length?c.reduce((s,x)=>s+x.workerAiCredits,0)/c.length:null,creditSamples:c.length}]}));
 await writeFile(path.join(root,'summary.json'),JSON.stringify(summary,null,2));console.log(JSON.stringify({root,summary}));

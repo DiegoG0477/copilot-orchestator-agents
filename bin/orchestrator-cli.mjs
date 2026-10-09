@@ -20,6 +20,7 @@ switch (cmd) {
   case "configure-models": run("scripts/configure-models.mjs", args); break;
   case "doctor": run("scripts/doctor.mjs", args); break;
   case "serve": run("bin/mcp-launcher.mjs", args); break;
+  case "cleanup-shadows": run("scripts/cleanup-shadows.mjs", args); break;
   case "repair-workers": run("scripts/repair-workers.mjs", args); break;
   case "repair-antigravity": run("scripts/repair-antigravity.mjs", args); break;
   case "models": {
@@ -30,5 +31,5 @@ switch (cmd) {
   }
   case "version": console.log(`copilot-orchestrator ${version}`); break;
   default:
-    console.log(`copilot-orchestrator ${version}\n\nCommands:\n  plan               Launch dedicated app planning (--client codex|agy|copilot)\n  danger             Launch explicit broad host permissions for one task\n  configure-models   Discover live Copilot model IDs and write logical profiles\n  doctor             Validate installation, profiles and Copilot quota\n  models             Print logical model profiles\n  serve              Run the MCP server on stdio\n  repair-antigravity Clear only the MCP schema cache before restarting agy\n  repair-workers     Preview or explicitly interrupt a legacy worker offline\n  version             Print version`);
+    console.log(`copilot-orchestrator ${version}\n\nCommands:\n  plan               Launch dedicated app planning (--client codex|agy|copilot)\n  danger             Launch explicit broad host permissions for one task\n  configure-models   Discover live Copilot model IDs and write logical profiles\n  doctor             Validate installation, profiles and Copilot quota\n  models             Print logical model profiles\n  serve              Run the MCP server on stdio\n  repair-antigravity Clear only the MCP schema cache before restarting agy\n  cleanup-shadows    Preview shadow retention; offline quarantine/restore/purge\n  repair-workers     Preview or explicitly interrupt a legacy worker offline\n  version             Print version`);
 }

@@ -122,3 +122,8 @@ test('readiness and finalization share the same implementation and Git freshness
  assert.equal(finalValidationFreshness(validation,[],[{id:'G',kind:'commit',createdAt:'2026-10-08T02:00:00Z'}]).reason,'validation_predates_git');
  assert.equal(finalValidationFreshness({createdAt:'invalid'},[],[]).ready,false);
 });
+
+test('offline census blocks surviving bwrap sessions even without their original parent',()=>fixture(async dir=>{
+ await mkdir(path.join(dir,'104'));await writeFile(path.join(dir,'104','cmdline'),'bwrap\0--new-session\0node\0worker.js\0');
+ assert.deepEqual((await orchestrationProcesses(dir)).processes,[{pid:104,program:'bwrap'}]);
+}));

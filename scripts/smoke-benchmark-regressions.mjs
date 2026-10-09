@@ -5,6 +5,16 @@ import os from 'node:os';
 import path from 'node:path';
 import {makeRepoReadTool} from '../dist/sourceio.js';
 import {commandFamily,enforceCommandPolicy} from '../dist/commandpolicy.js';
+import {facadeValidationContinuation} from '../dist/supervisor-facade.js';
+
+test('passing FINAL stop points to publication, while missing proof or blockers retain their route',()=>{
+ const result={recommendedAction:'stop',guidance:'Stop unless the user changes direction.'};
+ const ready={publishReady:true,candidateProofReady:true,finalCoverageReady:true};
+ assert.equal(facadeValidationContinuation(result,ready,true).next.tool,'work_publish');
+ assert.equal(facadeValidationContinuation(result,ready,true).workerRecommendedAction,'stop');
+ for(const state of [{...ready,publishReady:false},{...ready,candidateProofReady:false},{...ready,finalCoverageReady:false},null])assert.deepEqual(facadeValidationContinuation(result,state,true),result);
+ assert.deepEqual(facadeValidationContinuation(result,ready,false),result);
+});
 
 test('repo image reaches the SDK as image bytes; escaped and secret reads remain denied',async()=>{
  const root=await mkdtemp(path.join(os.tmpdir(),'orch-image-read-'));
@@ -41,3 +51,11 @@ test('nested snapshot failure returns an explicit stop without registering a pha
  try{await rpc('initialize',{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'nested-fixture',version:'1'}});child.stdin.write(JSON.stringify({jsonrpc:'2.0',method:'notifications/initialized'})+'\n');const begin=await call('work_begin',{client:'codex',repo,objectiveKey:'nested-readonly',title:'Inspect nested root',goal:'Review this root without editing',acceptanceCriteria:['Report evidence or exact boundary blocker']});const result=await call('work_investigate',{...begin.workContext,instruction:'Inspect the nested root without editing'});assert.equal(result.reason,'nested_repository_boundary');assert.equal(result.next.stop,true);assert.equal(result.next.noAutomaticRetry,true);assert.deepEqual(await listWorkers(begin.workspace),[]);
  }finally{child.kill('SIGTERM');if(child.exitCode===null)await once(child,'exit');await rm(dir,{recursive:true,force:true});}
 });
+
+{
+ const {facadeValidationContinuation}=await import('../dist/supervisor-facade.js');
+ const result={recommendedAction:'stop'};
+ const next=facadeValidationContinuation(result,{candidateProofReady:true,finalCoverageReady:false},false);
+ assert.equal(next.next.tool,'work_validate');assert.equal(next.next.parameters.finalValidation,true);assert.equal(next.publishReady,false);
+ assert.equal(facadeValidationContinuation(result,{candidateProofReady:true,finalCoverageReady:false,validationBlocker:{classification:'infrastructure'}},false),result);
+}
