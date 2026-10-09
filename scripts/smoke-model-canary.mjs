@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';import {test} from 'node:test';
 import {probeModel,canaryVerified} from './model-canary.mjs';
 import {buildModelConfiguration} from './model-policy.mjs';
 import {MODEL_PRESETS} from './model-presets.mjs';
-import {exactModelConfiguration} from '../dist/copilot-runtime.js';
+import {exactModelConfiguration,workerSessionConfiguration} from '../dist/copilot-runtime.js';
 function client(mode='valid'){return {createSession:async config=>{let on;return {on:(event,fn)=>{on=fn},sendAndWait:async({prompt})=>{if(mode==='timeout')throw Error('timeout');const nonce=prompt.split(': ')[1];if(mode!=='no-tool')await config.tools[0].handler({nonce});if(mode!=='no-usage')on({data:{model:mode==='fallback'?'claude-sonnet-5':config.model,copilotUsage:{totalNanoAiu:1000}}});return {data:{content:mode==='wrong-nonce'?'wrong':nonce}}},abort:async()=>{},disconnect:async()=>{}}}};}
 for(const mode of ['valid','timeout','no-tool','no-usage','fallback','wrong-nonce'])test('model canary '+mode,async()=>{const p=await probeModel(client(mode),'gemini-3.8-flash');assert.equal(canaryVerified(p),mode==='valid');});
 test('verified absence is eligible, explicit catalog denial and exclusions win',async()=>{
@@ -14,4 +14,11 @@ test('verified absence is eligible, explicit catalog denial and exclusions win',
  assert.equal(buildModelConfiguration({...base,previous:{excludedModels:[probe.id]}}).profiles.cheap.model,'mai-code-1.1-flash');
  assert.equal(buildModelConfiguration({...base,probes:[{...probe,observedModels:['claude-sonnet-5']}]}).profiles.cheap.model,'mai-code-1.1-flash');
  const config=exactModelConfiguration({model:probe.id,allowedModels:[probe.id,'other']});assert.deepEqual(config.allowedModels,[probe.id]);assert.throws(()=>exactModelConfiguration({model:probe.id,allowedModels:['other']}),/MODEL_POLICY_CONFLICT/);
+});
+
+test('worker create/resume configurations exclude recursive MCP without losing scoped exclusions',()=>{
+ const result=workerSessionConfiguration({model:'gemini-3.8-flash',disabledMcpServers:['custom-disabled']});
+ assert.deepEqual(result.allowedModels,['gemini-3.8-flash']);
+ for(const name of ['copilot-workers','github-mcp-server','githubiq','custom-disabled'])assert(result.disabledMcpServers.includes(name));
+ assert(workerSessionConfiguration({}).disabledMcpServers.includes('copilot-workers'));
 });

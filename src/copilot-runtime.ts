@@ -21,13 +21,16 @@ export function exactModelConfiguration<T extends {model?:string;allowedModels?:
  if(config.allowedModels&&!config.allowedModels.includes(config.model))throw Error('MODEL_POLICY_CONFLICT: requested model is outside allowedModels');
  return {...config,allowedModels:[config.model]};
 }
+export function workerSessionConfiguration<T extends {model?:string;allowedModels?:string[];disabledMcpServers?:string[]}>(config:T){
+ return {...exactModelConfiguration(config),disabledMcpServers:[...new Set([...(config.disabledMcpServers??[]),'copilot-workers','github-mcp-server','githubiq'])]};
+}
 export function createOrchestratorCopilotClient(){
  const runtime=resolveCopilotRuntime();
  // SDK workers receive their scoped tools explicitly. Loading this same MCP
  // from the user's CLI config starts recursive idle servers in every shadow.
- const client=new CopilotClient({connection:RuntimeConnection.forStdio({path:runtime.path,args:['--disable-mcp-server','copilot-workers','--disable-builtin-mcps']})});
+ const client=new CopilotClient({connection:RuntimeConnection.forStdio({path:runtime.path})});
  const create=client.createSession.bind(client),resume=client.resumeSession.bind(client);
- client.createSession=config=>create(exactModelConfiguration(config));
- client.resumeSession=(id,config)=>resume(id,config?exactModelConfiguration(config):config);
+ client.createSession=config=>create(workerSessionConfiguration(config));
+ client.resumeSession=(id,config)=>resume(id,workerSessionConfiguration(config??{}));
  return {client,runtime};
 }
