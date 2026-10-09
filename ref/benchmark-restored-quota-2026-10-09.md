@@ -2,13 +2,15 @@
 
 Estado en curso. Se conservan los intentos fallidos; finalizar un cliente o pasar una búsqueda de palabras no prueba que el diagnóstico sea correcto.
 
+**Cambio de alcance solicitado el 2026-10-09:** Copilot CLI se retira de la evaluación de rendimiento como supervisor y queda deprecado para ese uso. Se conservan sus resultados, consumo e integración de compatibilidad; Copilot SDK sigue ejecutando workers. Los próximos controles usan Agy y Codex, este último con GPT-6 Luna High explícito. El objetivo vigente es aprobar ambos clientes (2/2); los resultados históricos 3/3 se mantienen como históricos. Cambiar el supervisor de Codex inicia una serie distinta, sin mezclarla como comparación idéntica con ejecuciones anteriores.
+
 ## Cómo se ejecutan y qué se factura
 
 El harness llama a los launchers reales en sesiones nuevas: `codex-orchestrator exec`, `copilot-cli-orchestrator --prompt` y `agy-orchestrator --print`. Cada caso usa un repositorio aislado y un runtime congelado; una superposición de solo lectura aporta la configuración de modelos sin cambiar la activa. Solo `cheap` cambia entre Gemini 3.8 Flash y MAI Code 1.1 Flash. Scout/Validator siguen usando Luna; Copilot supervisor usa el modelo del cliente. Se registran prompt, stdout, stderr, recibos, modelos realmente observados, tiempos y trazas. Las verificaciones mecánicas se complementan con inspección del código, respuesta final y navegador.
 
 **El coste tiene dos fuentes observadas:** workers MCP y supervisor Copilot. Los créditos del supervisor externo Codex/Agy no se observan; no son cero. Los checkpoints Copilot son acumulativos y se cuentan una sola vez. El JSON adjunto incluye los intentos fallidos y sus consumos. La captura de pantalla sin encabezados no permite atribuir sus columnas o todo el importe a estos casos.
 
-Hubo defectos en ambos lados: el MCP producía recorridos redundantes, aceptación incompleta, errores de herramientas y bloqueos; el harness tenía aislamiento/terminación y comprobaciones de resultado insuficientes. Se corrigieron sin ocultar el consumo previo. El corte de cuota se prueba offline: el primer rechazo real detiene esa invocación de matriz; no se induce agotamiento pagado. No se afirma un interruptor global compartido entre harnesses distintos.
+Hubo defectos en ambos lados: el MCP producía recorridos redundantes, aceptación incompleta, errores de herramientas y bloqueos; el harness tenía aislamiento/terminación y comprobaciones de resultado insuficientes. Se corrigieron sin ocultar el consumo previo. El corte de cuota se prueba offline: el primer rechazo real detiene esa invocación de matriz; no se induce agotamiento pagado. Desde 9a04d38, las invocaciones que comparten explícitamente `--quota-group DIR` detienen también las demás sesiones de ese grupo. No es un interruptor global permanente ni afecta retroactivamente a tandas anteriores.
 
 ## Comparación aceptada: tarea pequeña
 

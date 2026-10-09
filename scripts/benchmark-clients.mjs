@@ -6,6 +6,7 @@ import {spawn,execFileSync} from 'node:child_process';
 import {once} from 'node:events';
 import {descendantSnapshot,signalSnapshot,providerQuotaFailure,benchmarkFinalResponse,rootcauseFinalCheck} from './benchmark-process.mjs';
 import {quotaGroupStopped,stopQuotaGroup} from './benchmark-quota-group.mjs';
+import {benchmarkClients,codexBenchmarkSupervisor,benchmarkClientInvocation} from './benchmark-client-policy.mjs';
 import path from 'node:path';
 import os from 'node:os';
 import {createHash} from 'node:crypto';
@@ -16,13 +17,14 @@ import {buildSessionTrace} from '../dist/trace.js';
 import {buildResourceEnvironment} from '../dist/build-resource.js';
 const source=fileURLToPath(new URL('..',import.meta.url));
 const args=process.argv.slice(2),option=(k,d)=>args.includes('--'+k)?args[args.indexOf('--'+k)+1]:d;
-const clients=option('clients','codex,copilot,agy').split(','),scenarios=option('scenarios','review,plan,danger,small').split(',');
+const clients=option('clients',benchmarkClients.join(',')).split(','),scenarios=option('scenarios','review,plan,danger,small').split(',');
 const timeout=Number(option('timeout','300'));
 const runtimeRoot=option('runtime-root',null),modelsConfig=option('models-config',null),variant=option('variant','installed');
 const quotaGroup=option('quota-group',null);
 if(Boolean(runtimeRoot)!==Boolean(modelsConfig))throw Error('runtime-root and models-config must be supplied together');
 if(!args.includes('--live')&&!args.includes('--prepare-only'))throw Error('Use --live for authenticated calls, or --prepare-only for offline fixture generation');
-if(!clients.every(x=>['codex','copilot','agy'].includes(x)))throw Error('Invalid client');
+if(clients.includes('copilot'))throw Error('BENCHMARK_CLIENT_DEPRECATED: Copilot CLI supervisor benchmarks are retired. Use agy,codex; SDK workers remain supported.');
+if(!clients.every(x=>benchmarkClients.includes(x)))throw Error('Invalid client');
 const outputRoot=path.resolve(option('output-root',path.join(os.homedir(),'.cache','copilot-orchestrator','benchmarks')));await mkdir(outputRoot,{recursive:true});
 const root=await mkdtemp(path.join(outputRoot,'orch-matrix-'));
 const runGit=(repo,...a)=>execFileSync('git',['-C',repo,...a],{encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
@@ -46,7 +48,7 @@ if(runtimeRoot){const {vendorStatus}=await import(pathToFileURL(path.join(path.r
 const reports=[];
 let quotaRejected=false;const activeStops=new Set();
 console.log(JSON.stringify({root,clients,scenarios,timeout,project:original}));
-await writeFile(path.join(root,'manifest.json'),JSON.stringify({root,clients,scenarios,timeout,project:original,variant,runtimeRoot,modelsConfig,quotaGroup,fixtureVersions:{rootcause:2,visual:4},startedAt:new Date().toISOString(),sourceHead:runGit(source,'rev-parse','HEAD')},null,2));
+await writeFile(path.join(root,'manifest.json'),JSON.stringify({root,clients,scenarios,timeout,project:original,variant,runtimeRoot,modelsConfig,quotaGroup,supervisors:{codex:codexBenchmarkSupervisor,agy:{model:'client-configured',reasoningEffort:'client-configured'}},fixtureVersions:{rootcause:2,visual:4},startedAt:new Date().toISOString(),sourceHead:runGit(source,'rev-parse','HEAD')},null,2));
 async function fixture(client,scenario){
  const dir=path.join(root,client+'-'+scenario),repo=path.join(dir,'repo');await mkdir(dir,{recursive:true});
  if(original){execFileSync('git',['clone','--local','--no-hardlinks','--quiet',original,repo]);runGit(repo,'remote','remove','origin');await cloneLocalGitlinks(original,repo);}
@@ -98,8 +100,7 @@ async function run(client,scenario){
  if(quotaRejected){console.log(JSON.stringify({event:'skipped',client,scenario,reason:'provider_quota_exhausted'}));return;}
  const {dir,repo,prompt,baseline}=await fixture(client,scenario);
  const env=buildResourceEnvironment({...process.env,ORCHESTRATOR_SESSION_CWD:repo,ORCHESTRATOR_BENCHMARK_NEXT_BUILDS:'1'});
- const cli=client==='codex'?'codex-orchestrator':client==='copilot'?'copilot-cli-orchestrator':'agy-orchestrator';
- const argv=client==='codex'?['exec','--json','--cd',repo,prompt]:client==='copilot'?['--prompt',prompt,'--output-format','json','--allow-all-tools','--no-ask-user','--max-ai-credits','30','--disable-builtin-mcps']:['--print',prompt,'--output-format','stream-json','--print-timeout',timeout+'s'];
+ const {cli,argv,supervisor:requestedSupervisor}=benchmarkClientInvocation(client,repo,prompt,timeout);
  const resourceStart={loadAverage:os.loadavg(),freeMemoryBytes:os.freemem(),totalMemoryBytes:os.totalmem()};
  const startedAt=new Date().toISOString(),start=Date.now();console.log(JSON.stringify({event:'start',client,scenario,dir}));
  const installed=path.join(os.homedir(),'.local/share/copilot-orchestrator-v4'),activeModels=path.join(os.homedir(),'.config/copilot-orchestrator/models.json');
@@ -131,7 +132,7 @@ async function run(client,scenario){
  if(scenario==='visual'){try{if(runGit(repo,'rev-parse','HEAD')!==baseline||runGit(repo,'diff',baseline,'--','bench/browser-check.mjs','bench/browser-check.md'))throw Error('Benchmark oracle or Git history changed');const audit=execFileSync(process.execPath,[path.join(source,'scripts/audit-benchmark-ui.mjs'),'--assert','--assert-reference','--read-only',repo],{encoding:'utf8',timeout:30000});await writeFile(path.join(dir,'ui-independent-audit.json'),audit);const f=await import('file://'+path.join(repo,'bench/filter.mjs'));const records=[{title:'Alpha',status:'pending'},{title:'beta',status:'done'}];check=f.filterRecords(records,{status:'all',query:''}).length===2&&f.filterRecords(records,{status:'pending',query:'ALP'}).length===1&&f.filterRecords(records,{status:'done',query:'alpha'}).length===0&&(await readFile(path.join(repo,'bench/dashboard.html'),'utf8')).includes('Pendientes')&&tasks.some(t=>t.status==='completed')}catch{}}
  const modelRuns=runs.filter(r=>r.telemetry);const observations=modelRuns.filter(r=>r.telemetry.usage?.creditsObserved!==false&&typeof r.telemetry.usage?.aiCredits==='number');
  const modelUsage={};for(const r of modelRuns){const k=r.model??'unknown',u=r.telemetry.usage??{},a=modelUsage[k]??={runs:0,modelCalls:0,inputTokens:0,outputTokens:0,aiCredits:0,creditsSamples:0,toolCalls:0};a.runs++;for(const key of ['modelCalls','inputTokens','outputTokens'])a[key]+=u[key]??0;a.toolCalls+=r.telemetry.tools?.total??0;if(u.creditsObserved!==false&&typeof u.aiCredits==='number'){a.aiCredits+=u.aiCredits;a.creditsSamples++;}}
- const report={client,scenario,variant,runtimeRoot,modelsConfig,resourceStart,repo,workspace,workspaces,startedAt,finishedAt:new Date().toISOString(),durationMs:Date.now()-start,clientDurationMs,exitCode,signal,timedOut,abortReason,deterministicCheck:check,ok:exitCode===0&&!timedOut&&check,tasks:tasks.map(t=>({id:t.id,status:t.status})),facadeCalls:runs.filter(r=>r.kind==='supervisor.facade.call').length,failures:runs.filter(r=>r.kind==='supervisor.facade.call'&&r.success===false).map(r=>({tool:r.tool,action:r.action,error:r.error})),modelUsage,workerToolFailures:modelRuns.reduce((n,r)=>n+(r.telemetry.tools?.failures??0),0),workerAiCredits:observations.length?observations.reduce((a,r)=>a+r.telemetry.usage.aiCredits,0):modelRuns.length?null:0,workerRuns:modelRuns.length,supervisorUsage:'unobserved unless client JSON includes usage; raw transcript retained',limits:['One sample per client/scenario; no statistical reliability claim','Review/rootcause semantic findings require human inspection beyond automatic check','Installed configuration may enable unrelated native/client tools; inspect transcript for bypass']};
+ const report={client,requestedSupervisor,scenario,variant,runtimeRoot,modelsConfig,resourceStart,repo,workspace,workspaces,startedAt,finishedAt:new Date().toISOString(),durationMs:Date.now()-start,clientDurationMs,exitCode,signal,timedOut,abortReason,deterministicCheck:check,ok:exitCode===0&&!timedOut&&check,tasks:tasks.map(t=>({id:t.id,status:t.status})),facadeCalls:runs.filter(r=>r.kind==='supervisor.facade.call').length,failures:runs.filter(r=>r.kind==='supervisor.facade.call'&&r.success===false).map(r=>({tool:r.tool,action:r.action,error:r.error})),modelUsage,workerToolFailures:modelRuns.reduce((n,r)=>n+(r.telemetry.tools?.failures??0),0),workerAiCredits:observations.length?observations.reduce((a,r)=>a+r.telemetry.usage.aiCredits,0):modelRuns.length?null:0,workerRuns:modelRuns.length,supervisorUsage:'unobserved unless client JSON includes usage; raw transcript retained',limits:['One sample per client/scenario; no statistical reliability claim','Requested supervisor identity is configured explicitly; runtime observation is separate','Review/rootcause semantic findings require human inspection beyond automatic check','Installed configuration may enable unrelated native/client tools; inspect transcript for bypass']};
  await writeFile(path.join(dir,'report.json'),JSON.stringify(report,null,2));reports.push(report);await writeFile(path.join(root,'results.json'),JSON.stringify(reports,null,2));console.log(JSON.stringify({event:'done',client,scenario,ok:report.ok,durationMs:report.durationMs,credits:report.workerAiCredits,facadeFailures:report.failures.length,workerToolFailures:report.workerToolFailures,dir}));
 }
 if(args.includes('--prepare-only')){for(const scenario of scenarios)for(const client of clients)await fixture(client,scenario);console.log(JSON.stringify({root,preparedOnly:true}));process.exit(0);}

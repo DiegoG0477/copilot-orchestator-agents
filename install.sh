@@ -317,7 +317,8 @@ cp "$INSTALL_DIR/integrations/codex/trace/SKILL.md" "$CODEX_TRACE_SKILL"
 cp "$INSTALL_DIR/integrations/codex/usage/SKILL.md" "$CODEX_USAGE_SKILL"
 ok "Codex profile + \$orchestrate + \$orch-trace + \$orch-usage skills configured"
 
-log "7/10 Configuring GitHub Copilot CLI"
+log "7/10 Configuring legacy GitHub Copilot CLI supervisor compatibility"
+warn "Copilot CLI as supervisor is deprecated; prefer agy-orchestrator or codex-orchestrator. Copilot SDK workers remain supported."
 COPILOT_HOME_DIR="${ORCHESTRATOR_COPILOT_HOME:-${COPILOT_HOME:-$HOME/.copilot}}"
 COPILOT_MCP_CONFIG="$COPILOT_HOME_DIR/mcp-config.json"
 COPILOT_AGENT="$COPILOT_HOME_DIR/agents/copilot-orchestrator.agent.md"
@@ -383,5 +384,5 @@ printf '  3) Run: copilot-orchestrator doctor\n'
 printf '  4) Fully restart `agy`, Codex, and Copilot CLI sessions.\n'
 printf '\nAntigravity: launch `agy-orchestrator` for copilot-orchestrator + auto-approved permissions, or use normal agy + /agents.\n'
 printf 'Codex:       launch `codex-orchestrator` (Full Access), verify /mcp, then use $orchestrate for explicit delegation.\n'
-printf 'Copilot CLI: launch `copilot-cli-orchestrator` or run `copilot --agent copilot-orchestrator`; verify /mcp.\n'
+printf 'Copilot CLI supervisor (deprecated; compatibility only): `copilot-cli-orchestrator`. Copilot SDK workers remain supported.\n'
 printf '\nIf Antigravity hits the old exit-status-143 reload bug, the current release uses the signal-aware launcher and clears only the copilot-workers MCP schema cache.\n'
