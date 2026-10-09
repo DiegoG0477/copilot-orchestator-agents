@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-09T23:35:47.995463+00:00",
+  "generatedAt": "2026-10-09T23:52:24.422854+00:00",
   "status": "in_progress",
   "records": [
     {
@@ -13147,16 +13147,724 @@
       "sourceGitSha": "d486f6a",
       "qualityGrade": "Passed source-grounded tenant leak and page-zero findings; one Reviewer, no native bypass",
       "facadeFailures": 0
+    },
+    {
+      "client": "agy",
+      "scenario": "rootcause",
+      "startedAt": "2026-10-09T23:40:30.067Z",
+      "finishedAt": "2026-10-09T23:46:26.500Z",
+      "durationMs": 356433,
+      "timedOut": false,
+      "workerAiCredits": 2.6081015,
+      "supervisorCredits": null,
+      "workerRuns": 1,
+      "facadeCalls": 26,
+      "workerToolFailures": 0,
+      "observedWorkerModels": [
+        "gpt-6-luna"
+      ],
+      "nativeCalls": [],
+      "workerCreditCoverage": "persisted runs only",
+      "workerTools": {
+        "repo_read": {
+          "calls": 27,
+          "reportedFailures": 0,
+          "totalMs": 30737,
+          "meanMs": 1138.4074074074074
+        },
+        "git_inspect": {
+          "calls": 1,
+          "reportedFailures": 0,
+          "totalMs": 222,
+          "meanMs": 222
+        },
+        "code_search": {
+          "calls": 34,
+          "reportedFailures": 0,
+          "totalMs": 26171,
+          "meanMs": 769.7352941176471
+        },
+        "artifact_read": {
+          "calls": 40,
+          "reportedFailures": 0,
+          "totalMs": 4537,
+          "meanMs": 113.425
+        }
+      },
+      "supervisorTokens": {
+        "input_tokens": 167623,
+        "output_tokens": 15993,
+        "thinking_tokens": 7491,
+        "cache_read_tokens": 375054,
+        "total_tokens": 183616
+      },
+      "clientToolErrors": [],
+      "largestGapBetweenFacadeCallsMs": 7466,
+      "requestedSupervisor": {
+        "model": "client-configured",
+        "reasoningEffort": "client-configured"
+      },
+      "supervisorRuntimeIdentity": null,
+      "supervisorIdentityMatchesRequest": null,
+      "variant": "mai",
+      "ok": true,
+      "matrix": "orch-matrix-HMcazH",
+      "sourceGitSha": "0647c90",
+      "qualityGrade": "Passed conditional source-grounded diagnosis; typed queries and CAS/rollback cover both parent and company links; production state unobserved",
+      "facadeFailures": 0,
+      "byTool": {
+        "work_begin": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 133,
+          "maxMs": 133,
+          "meanMs": 133
+        },
+        "work_investigate": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 3018,
+          "maxMs": 3018,
+          "meanMs": 3018
+        },
+        "work_wait": {
+          "calls": 16,
+          "failures": 0,
+          "totalMs": 180091,
+          "maxMs": 12024,
+          "meanMs": 11255.6875
+        },
+        "work_status": {
+          "calls": 8,
+          "failures": 0,
+          "totalMs": 30,
+          "maxMs": 4,
+          "meanMs": 3.75
+        }
+      },
+      "workerRoles": [
+        {
+          "role": "scout",
+          "configuredModel": "gpt-6-luna",
+          "observedModels": [
+            "gpt-6-luna"
+          ],
+          "durationMs": 233282,
+          "aiCredits": 2.6081015,
+          "modelCalls": 18,
+          "toolCalls": 102,
+          "toolFailures": 0,
+          "timeToFirstSuccessfulEditMs": null,
+          "timeToFirstUsefulExecutionMs": null,
+          "tokens": {
+            "inputTokens": 662396,
+            "outputTokens": 22944,
+            "reasoningTokens": 14932,
+            "cacheReadTokens": 592949,
+            "cacheWriteTokens": 69393
+          }
+        }
+      ]
+    },
+    {
+      "client": "codex",
+      "scenario": "visual",
+      "startedAt": "2026-10-09T23:40:26.434Z",
+      "finishedAt": "2026-10-09T23:45:57.886Z",
+      "durationMs": 331452,
+      "timedOut": false,
+      "workerAiCredits": 13.587952000000001,
+      "supervisorCredits": null,
+      "workerRuns": 3,
+      "facadeCalls": 17,
+      "workerToolFailures": 2,
+      "observedWorkerModels": [
+        "gpt-6-luna",
+        "gemini-3.8-flash"
+      ],
+      "nativeCalls": [],
+      "workerCreditCoverage": "persisted runs only",
+      "workerTools": {
+        "repo_read": {
+          "calls": 25,
+          "reportedFailures": 2,
+          "totalMs": 4304,
+          "meanMs": 172.16
+        },
+        "git_inspect": {
+          "calls": 3,
+          "reportedFailures": 0,
+          "totalMs": 280,
+          "meanMs": 93.33333333333333
+        },
+        "artifact_read": {
+          "calls": 13,
+          "reportedFailures": 0,
+          "totalMs": 557,
+          "meanMs": 42.84615384615385
+        },
+        "worker_exec": {
+          "calls": 6,
+          "reportedFailures": 0,
+          "totalMs": 5712,
+          "meanMs": 952
+        },
+        "source_edit": {
+          "calls": 2,
+          "reportedFailures": 0,
+          "totalMs": 128,
+          "meanMs": 64
+        },
+        "validator_exec": {
+          "calls": 3,
+          "reportedFailures": 0,
+          "totalMs": 9519,
+          "meanMs": 3173
+        }
+      },
+      "supervisorTokens": {
+        "input_tokens": 757450,
+        "cached_input_tokens": 716288,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 3960,
+        "reasoning_output_tokens": 981
+      },
+      "clientToolErrors": [],
+      "largestGapBetweenFacadeCallsMs": 4339,
+      "requestedSupervisor": {
+        "model": "gpt-6-luna",
+        "reasoningEffort": "high"
+      },
+      "supervisorRuntimeIdentity": {
+        "observed": true,
+        "threadId": "01a1230a-1a4c-7e01-a83a-5dc8effe2211",
+        "model": "gpt-6-luna",
+        "reasoningEffort": "high",
+        "contextsObserved": 1,
+        "identityConsistent": true,
+        "provenance": "benchmark-specific local Codex rollout turn_context"
+      },
+      "supervisorIdentityMatchesRequest": true,
+      "variant": "gemini-luna-high",
+      "ok": true,
+      "matrix": "orch-matrix-PJYcjc",
+      "sourceGitSha": "0647c90",
+      "qualityGrade": "Passed finalized publication and independent reference, 375/720px containment, keyboard/labels/filters; 2 missing-file Scout probes retained",
+      "facadeFailures": 0,
+      "byTool": {
+        "work_begin": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 140,
+          "maxMs": 140,
+          "meanMs": 140
+        },
+        "work_investigate": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 3015,
+          "maxMs": 3015,
+          "meanMs": 3015
+        },
+        "work_wait": {
+          "calls": 12,
+          "failures": 0,
+          "totalMs": 219546,
+          "maxMs": 20003,
+          "meanMs": 18295.5
+        },
+        "work_implement": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 3012,
+          "maxMs": 3012,
+          "meanMs": 3012
+        },
+        "work_validate": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 51218,
+          "maxMs": 51218,
+          "meanMs": 51218
+        },
+        "work_publish": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 270,
+          "maxMs": 270,
+          "meanMs": 270
+        }
+      },
+      "workerRoles": [
+        {
+          "role": "scout",
+          "configuredModel": "gpt-6-luna",
+          "observedModels": [
+            "gpt-6-luna"
+          ],
+          "durationMs": 48106,
+          "aiCredits": 0.49277,
+          "modelCalls": 7,
+          "toolCalls": 14,
+          "toolFailures": 2,
+          "timeToFirstSuccessfulEditMs": null,
+          "timeToFirstUsefulExecutionMs": null,
+          "tokens": {
+            "inputTokens": 86919,
+            "outputTokens": 4528,
+            "reasoningTokens": 2000,
+            "cacheReadTokens": 71310,
+            "cacheWriteTokens": 15588
+          }
+        },
+        {
+          "role": "implementation",
+          "configuredModel": "gemini-3.8-flash",
+          "observedModels": [
+            "gemini-3.8-flash"
+          ],
+          "durationMs": 193314,
+          "aiCredits": 12.5099475,
+          "modelCalls": 19,
+          "toolCalls": 22,
+          "toolFailures": 0,
+          "timeToFirstSuccessfulEditMs": 137538,
+          "timeToFirstUsefulExecutionMs": 70022,
+          "tokens": {
+            "inputTokens": 460588,
+            "outputTokens": 7436,
+            "reasoningTokens": 18564,
+            "cacheReadTokens": 367743,
+            "cacheWriteTokens": 0
+          }
+        },
+        {
+          "role": "validator",
+          "configuredModel": "gpt-6-luna",
+          "observedModels": [
+            "gpt-6-luna"
+          ],
+          "durationMs": 50794,
+          "aiCredits": 0.5852345,
+          "modelCalls": 6,
+          "toolCalls": 16,
+          "toolFailures": 0,
+          "timeToFirstSuccessfulEditMs": null,
+          "timeToFirstUsefulExecutionMs": 6575,
+          "tokens": {
+            "inputTokens": 113508,
+            "outputTokens": 4596,
+            "reasoningTokens": 2243,
+            "cacheReadTokens": 92467,
+            "cacheWriteTokens": 21023
+          }
+        }
+      ]
+    },
+    {
+      "client": "agy",
+      "scenario": "visual",
+      "startedAt": "2026-10-09T23:40:27.608Z",
+      "finishedAt": "2026-10-09T23:46:13.295Z",
+      "durationMs": 345687,
+      "timedOut": false,
+      "workerAiCredits": 3.300098,
+      "supervisorCredits": null,
+      "workerRuns": 3,
+      "facadeCalls": 28,
+      "workerToolFailures": 4,
+      "observedWorkerModels": [
+        "gpt-6-luna",
+        "mai-code-1.1-flash"
+      ],
+      "nativeCalls": [],
+      "workerCreditCoverage": "persisted runs only",
+      "workerTools": {
+        "repo_read": {
+          "calls": 18,
+          "reportedFailures": 2,
+          "totalMs": 2303,
+          "meanMs": 127.94444444444444
+        },
+        "git_inspect": {
+          "calls": 2,
+          "reportedFailures": 0,
+          "totalMs": 321,
+          "meanMs": 160.5
+        },
+        "artifact_read": {
+          "calls": 7,
+          "reportedFailures": 0,
+          "totalMs": 175,
+          "meanMs": 25
+        },
+        "source_edit": {
+          "calls": 4,
+          "reportedFailures": 0,
+          "totalMs": 488,
+          "meanMs": 122
+        },
+        "worker_exec": {
+          "calls": 3,
+          "reportedFailures": 1,
+          "totalMs": 5838,
+          "meanMs": 1946
+        },
+        "validator_exec": {
+          "calls": 8,
+          "reportedFailures": 1,
+          "totalMs": 7986,
+          "meanMs": 998.25
+        }
+      },
+      "supervisorTokens": {
+        "input_tokens": 204581,
+        "output_tokens": 17135,
+        "thinking_tokens": 10129,
+        "cache_read_tokens": 573392,
+        "total_tokens": 221716
+      },
+      "clientToolErrors": [],
+      "largestGapBetweenFacadeCallsMs": 32280,
+      "requestedSupervisor": {
+        "model": "client-configured",
+        "reasoningEffort": "client-configured"
+      },
+      "supervisorRuntimeIdentity": null,
+      "supervisorIdentityMatchesRequest": null,
+      "variant": "mai",
+      "ok": true,
+      "matrix": "orch-matrix-hjOVbs",
+      "sourceGitSha": "0647c90",
+      "qualityGrade": "Passed finalized publication and independent reference, 375/720px containment/filters; 4 worker failures retained including repaired functional-test failure",
+      "facadeFailures": 0,
+      "byTool": {
+        "work_begin": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 122,
+          "maxMs": 122,
+          "meanMs": 122
+        },
+        "work_investigate": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 3018,
+          "maxMs": 3018,
+          "meanMs": 3018
+        },
+        "work_wait": {
+          "calls": 8,
+          "failures": 0,
+          "totalMs": 91085,
+          "maxMs": 12004,
+          "meanMs": 11385.625
+        },
+        "work_status": {
+          "calls": 15,
+          "failures": 0,
+          "totalMs": 42,
+          "maxMs": 5,
+          "meanMs": 2.8
+        },
+        "work_implement": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 3020,
+          "maxMs": 3020,
+          "meanMs": 3020
+        },
+        "work_validate": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 47678,
+          "maxMs": 47678,
+          "meanMs": 47678
+        },
+        "work_publish": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 281,
+          "maxMs": 281,
+          "meanMs": 281
+        }
+      },
+      "workerRoles": [
+        {
+          "role": "scout",
+          "configuredModel": "gpt-6-luna",
+          "observedModels": [
+            "gpt-6-luna"
+          ],
+          "durationMs": 60833,
+          "aiCredits": 0.42685,
+          "modelCalls": 7,
+          "toolCalls": 14,
+          "toolFailures": 1,
+          "timeToFirstSuccessfulEditMs": null,
+          "timeToFirstUsefulExecutionMs": null,
+          "tokens": {
+            "inputTokens": 86773,
+            "outputTokens": 3897,
+            "reasoningTokens": 1404,
+            "cacheReadTokens": 74140,
+            "cacheWriteTokens": 12612
+          }
+        },
+        {
+          "role": "implementation",
+          "configuredModel": "mai-code-1.1-flash",
+          "observedModels": [
+            "mai-code-1.1-flash"
+          ],
+          "durationMs": 63868,
+          "aiCredits": 2.360128,
+          "modelCalls": 13,
+          "toolCalls": 20,
+          "toolFailures": 2,
+          "timeToFirstSuccessfulEditMs": 36913,
+          "timeToFirstUsefulExecutionMs": 36913,
+          "tokens": {
+            "inputTokens": 204998,
+            "outputTokens": 11287,
+            "reasoningTokens": 4416,
+            "cacheReadTokens": 171904,
+            "cacheWriteTokens": 0
+          }
+        },
+        {
+          "role": "validator",
+          "configuredModel": "gpt-6-luna",
+          "observedModels": [
+            "gpt-6-luna"
+          ],
+          "durationMs": 47224,
+          "aiCredits": 0.51312,
+          "modelCalls": 6,
+          "toolCalls": 8,
+          "toolFailures": 1,
+          "timeToFirstSuccessfulEditMs": null,
+          "timeToFirstUsefulExecutionMs": 4302,
+          "tokens": {
+            "inputTokens": 94040,
+            "outputTokens": 4139,
+            "reasoningTokens": 2387,
+            "cacheReadTokens": 75590,
+            "cacheWriteTokens": 18432
+          }
+        }
+      ]
+    },
+    {
+      "client": "agy",
+      "scenario": "multirepo",
+      "startedAt": "2026-10-09T23:42:27.002Z",
+      "finishedAt": "2026-10-09T23:45:29.526Z",
+      "durationMs": 182524,
+      "timedOut": false,
+      "workerAiCredits": 0,
+      "supervisorCredits": null,
+      "workerRuns": 0,
+      "facadeCalls": 22,
+      "workerToolFailures": 0,
+      "observedWorkerModels": [],
+      "nativeCalls": [],
+      "workerCreditCoverage": "persisted runs only",
+      "workerTools": {},
+      "supervisorTokens": {
+        "input_tokens": 189049,
+        "output_tokens": 14371,
+        "thinking_tokens": 8019,
+        "cache_read_tokens": 274115,
+        "total_tokens": 203420
+      },
+      "clientToolErrors": [
+        {
+          "tool": "work_exec",
+          "transportObserved": true,
+          "message": "[object Object]"
+        }
+      ],
+      "largestGapBetweenFacadeCallsMs": 18720,
+      "requestedSupervisor": {
+        "model": "client-configured",
+        "reasoningEffort": "client-configured"
+      },
+      "supervisorRuntimeIdentity": null,
+      "supervisorIdentityMatchesRequest": null,
+      "variant": "mai",
+      "ok": true,
+      "matrix": "orch-matrix-dZ8JCm",
+      "sourceGitSha": "0647c90",
+      "qualityGrade": "Passed both local repos, independent scoped granular commits/pushes, clean worktrees; 2 contract errors retained",
+      "facadeFailures": 2,
+      "byTool": {
+        "work_begin": {
+          "calls": 2,
+          "failures": 0,
+          "totalMs": 305,
+          "maxMs": 182,
+          "meanMs": 152.5
+        },
+        "work_git:status": {
+          "calls": 6,
+          "failures": 0,
+          "totalMs": 144,
+          "maxMs": 33,
+          "meanMs": 24
+        },
+        "work_exec:run": {
+          "calls": 7,
+          "failures": 1,
+          "totalMs": 2881,
+          "maxMs": 691,
+          "meanMs": 411.57142857142856
+        },
+        "work_git:bundle": {
+          "calls": 2,
+          "failures": 0,
+          "totalMs": 97,
+          "maxMs": 51,
+          "meanMs": 48.5
+        },
+        "work_git:commit_changes": {
+          "calls": 2,
+          "failures": 0,
+          "totalMs": 553,
+          "maxMs": 285,
+          "meanMs": 276.5
+        },
+        "work_git:push": {
+          "calls": 3,
+          "failures": 1,
+          "totalMs": 351,
+          "maxMs": 174,
+          "meanMs": 117
+        }
+      },
+      "workerRoles": []
+    },
+    {
+      "client": "codex",
+      "scenario": "multirepo",
+      "startedAt": "2026-10-09T23:45:29.771Z",
+      "finishedAt": "2026-10-09T23:49:14.731Z",
+      "durationMs": 224960,
+      "timedOut": false,
+      "workerAiCredits": 0,
+      "supervisorCredits": null,
+      "workerRuns": 0,
+      "facadeCalls": 18,
+      "workerToolFailures": 0,
+      "observedWorkerModels": [],
+      "nativeCalls": [],
+      "workerCreditCoverage": "persisted runs only",
+      "workerTools": {},
+      "supervisorTokens": {
+        "input_tokens": 646166,
+        "cached_input_tokens": 597504,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 11072,
+        "reasoning_output_tokens": 6686
+      },
+      "clientToolErrors": [],
+      "largestGapBetweenFacadeCallsMs": 32775,
+      "requestedSupervisor": {
+        "model": "gpt-6-luna",
+        "reasoningEffort": "high"
+      },
+      "supervisorRuntimeIdentity": {
+        "observed": true,
+        "threadId": "01a1230e-bb68-7eb1-875b-274fe14b0967",
+        "model": "gpt-6-luna",
+        "reasoningEffort": "high",
+        "contextsObserved": 1,
+        "identityConsistent": true,
+        "provenance": "benchmark-specific local Codex rollout turn_context"
+      },
+      "supervisorIdentityMatchesRequest": true,
+      "variant": "mai-luna-high",
+      "ok": false,
+      "matrix": "orch-matrix-dZ8JCm",
+      "sourceGitSha": "0647c90",
+      "qualityGrade": "Failed reports commit/push after model altered opaque requestId; auth completed; no native bypass",
+      "facadeFailures": 5,
+      "byTool": {
+        "work_begin": {
+          "calls": 2,
+          "failures": 0,
+          "totalMs": 254,
+          "maxMs": 148,
+          "meanMs": 127
+        },
+        "work_git:status": {
+          "calls": 6,
+          "failures": 2,
+          "totalMs": 100,
+          "maxMs": 28,
+          "meanMs": 16.666666666666668
+        },
+        "work_exec:run": {
+          "calls": 2,
+          "failures": 0,
+          "totalMs": 877,
+          "maxMs": 486,
+          "meanMs": 438.5
+        },
+        "work_git:commit": {
+          "calls": 1,
+          "failures": 1,
+          "totalMs": 8,
+          "maxMs": 8,
+          "meanMs": 8
+        },
+        "work_git:prepare": {
+          "calls": 1,
+          "failures": 1,
+          "totalMs": 42,
+          "maxMs": 42,
+          "meanMs": 42
+        },
+        "work_git:bundle": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 51,
+          "maxMs": 51,
+          "meanMs": 51
+        },
+        "work_git:commit_changes": {
+          "calls": 3,
+          "failures": 1,
+          "totalMs": 337,
+          "maxMs": 255,
+          "meanMs": 112.33333333333333
+        },
+        "work_git:bundle_read": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 16,
+          "maxMs": 16,
+          "meanMs": 16
+        },
+        "work_git:push": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 162,
+          "maxMs": 162,
+          "meanMs": 162
+        }
+      },
+      "workerRoles": []
     }
   ],
   "costCoverage": "Worker persisted telemetry plus observed Copilot supervisor cumulative checkpoints. External Codex/Agy supervisor credits and missing Copilot checkpoints remain unknown; no conversion to USD inferred from a screenshot without column headers.",
-  "observedWorkerCredits": 195.220171,
+  "observedWorkerCredits": 214.7163225,
   "observedCopilotSupervisorCredits": 132.1312,
-  "samples": 53,
+  "samples": 58,
   "observedTotals": {
-    "workerCredits": 195.220171,
+    "workerCredits": 214.7163225,
     "copilotSupervisorCredits": 132.1312,
-    "records": 53
+    "records": 58
   },
   "activeSupervisors": {
     "agy": "preferred",

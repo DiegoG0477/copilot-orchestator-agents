@@ -47,6 +47,9 @@ Omite `requestId`. La Facade genera el identificador autoritativo y devuelve:
 workContext = { workspace, client, requestId, taskId }
 ```
 
+En multirepo conserva un `workContext` distinto por repositorio y cópialo literalmente: `requestId` es opaco, no lo reconstruyas. Si el servidor devuelve específicamente `work_context_invalid` con `next.tool=work_begin`, puedes renovar **esa misma tarea** con `resumeTaskId` y repo/client originales, y copiar el contexto nuevo; esto repara el transporte, no autoriza cambiar el objetivo ni escapar de un stop. Para `work_exec(run)` pasa `parameters:{commands:[{program,args,cwd}],maxDurationMs}`. Para ejecutar un bundle Git copia los bounds de su operación y añade `bundleId`/`operationKey`; esos IDs solos no sustituyen `expectedHead`, mensaje, rutas o destino.
+
+
 Copia esos cuatro campos sin modificarlos en las llamadas mutantes posteriores. Nunca reutilices un `requestId` anterior en otro `work_begin`. Si `work_begin` falla, reintenta `work_begin`; no pruebes tools administrativas ni `work_status/work_wait/work_usage(kind="task")` sin contexto válido.
 
 ### Flujo normal
@@ -65,7 +68,7 @@ Copia esos cuatro campos sin modificarlos en las llamadas mutantes posteriores. 
 Un resultado task-bound se pagina con:
 
 ```
-work_status({ workspace, taskId, artifactId, offset })
+work_status({ workspace, taskId, artifactId, section, offset })
 ```
 
 Un `SUPERVISOR_RESULT` global/trace se pagina sin abrir una task:
@@ -128,3 +131,5 @@ Acceptance boundary: `acceptanceCriteria` contains product checks that can pass 
 Diagnóstico de solo lectura: entrega solo afirmaciones respaldadas por EVID; conserva condiciones de rol/tenant y distingue datos sintéticos de producción. No inventes columnas, rutas ni consultas al resumir; si faltan, declara pseudocódigo o el dato pendiente. Una conexión API separada no verifica cambios aún sin commit en otra transacción. Si work_investigate devuelve operationId, continúa work_wait con ese ID hasta recibir el resultado; una respuesta accepted no es un diagnóstico completado.
 
 Al entregar un diagnóstico Scout, conserva el informe y sus condiciones verificadas; no reconstruyas llamadas de funciones ni agregues SQL operativo para hacer la respuesta más completa. Una cita no autoriza inventar argumentos. Reproduce la firma exacta solo si está en la evidencia; de lo contrario usa el nombre del helper. La reparación debe seguir condicionada al mismo rol/alcance y parentesco de recurso comprobados. Si falta ese dato, identifica el paso pendiente en vez de ofrecer un UPDATE universal. El rollback compensatorio compara también relaciones relevantes que no se modificaron. Condensa una sola vez; no conviertas “OTP configurado” en “autenticación OTP completada”, ni “no hay evidencia” en causa descartada universalmente.
+
+Si la respuesta contiene retrieval, copia sus campos (incluido section) sin reconstruirlos y continúa con nextOffset. section="result" entrega el informe directo; omitirlo pagina todo el JSON y sus metadatos, lo que añade lecturas innecesarias. No inspecciones el JSON completo para resumir un diagnóstico ya disponible como informe.

@@ -75,6 +75,7 @@ test('real MCP facade routes planning separately and enforces mode across resume
   const resumed=await client.call('work_begin',{client:'fixture',repo,resumeTaskId:opened.taskId});assert.equal(resumed.appMode.mode,'plan');
   const enabled=await client.call('work_begin',{client:'fixture',repo,resumeTaskId:opened.taskId,appMode:'dangerously-skip-permissions',modeInstruction:'Activate orch-danger for this task'});
   assert.equal(enabled.appMode.mode,'dangerously-skip-permissions');
+  const missing=await client.call('work_exec',{...enabled.workContext,action:'run'});assert.equal(missing.reason,'work_arguments_required');assert.deepEqual(missing.missing,['parameters.commands']);assert.equal(missing.next.tool,'work_exec');assert.equal(missing.next.action,'run');assert.ok(JSON.stringify(missing).length<1100);
   const result=await client.call('work_exec',{...enabled.workContext,action:'run',parameters:{commands:[{program:'bash',args:['-c','printf fixture']}],maxDurationMs:1000}});assert.equal(result.complete,true);assert.equal(result.sandbox,false);
  }finally{await client.close();}
 }));

@@ -226,6 +226,18 @@ test('actual MCP facade lists advertised tools and preserves task, turn and Git 
   const globalDiagnostic=await artifactsModule.saveArtifact(workspace,'SUPERVISOR_RESULT',{kind:'trace',payload:'x'.repeat(5000)},{requirementVersion:1});
   const globalDiagnosticRead=await call('work_status',{workspace,artifactId:globalDiagnostic.artifactId});assert(!globalDiagnosticRead.isError,globalDiagnosticRead.content?.[0]?.text);const globalDiagnosticPage=decoded(globalDiagnosticRead);assert.equal(globalDiagnosticPage.artifactId,globalDiagnostic.artifactId);assert.equal(globalDiagnosticPage.content.length,SUPERVISOR_ARTIFACT_PAGE_DEFAULT);assert.equal(globalDiagnosticPage.nextOffset,SUPERVISOR_ARTIFACT_PAGE_DEFAULT);
   const oversizedPage=decoded(await call('work_status',{workspace,artifactId:globalDiagnostic.artifactId,limit:12000}));assert.equal(oversizedPage.content.length,SUPERVISOR_ARTIFACT_PAGE_MAX);assert.equal(oversizedPage.nextOffset,SUPERVISOR_ARTIFACT_PAGE_MAX);
+  const plainReport='Literal report: "quoted column"\nUUID evidence\n'.repeat(180);
+  const reportArtifact=await artifactsModule.saveArtifact(workspace,'SUPERVISOR_RESULT',{result:plainReport,usage:{doNotInject:'verbose metadata'}},{taskId:work.taskId,requirementVersion:1});
+  // Exercise the real MCP schema/transport, not only artifactRead or a hand-called handler.
+  const descriptor={workspace,taskId:work.taskId,artifactId:reportArtifact.artifactId,section:'result',offset:0,limit:2000};
+  let recoveredReportText='',pageOffset=0;
+  do{const page=decoded(await call('work_status',{...descriptor,offset:pageOffset}));assert.equal(page.section,'result');assert.equal(page.content,plainReport.slice(pageOffset,pageOffset+page.content.length));recoveredReportText+=page.content;if(page.nextOffset===null)break;assert(page.nextOffset>pageOffset);pageOffset=page.nextOffset;}while(true);
+  assert.equal(recoveredReportText,plainReport);assert(!recoveredReportText.includes('doNotInject'));
+  const fullReport=decoded(await call('work_status',{...descriptor,section:undefined}));assert(fullReport.content.includes('"result"'));
+  const globalSection=await artifactsModule.saveArtifact(workspace,'SUPERVISOR_RESULT',{result:plainReport},{});
+  assert.equal(decoded(await call('work_status',{workspace,artifactId:globalSection.artifactId,section:'result',limit:2000})).content,plainReport.slice(0,2000));
+  assert.equal(decoded(await call('work_status',{...descriptor,taskId:'ORCH-other'})).reason,'work_context_invalid');
+  assert.equal(decoded(await call('work_status',{...descriptor,section:'unknown'})).reason,'work_artifact_section_invalid');
   const otherTaskArtifact=await artifactsModule.saveArtifact(workspace,'SUPERVISOR_RESULT',{kind:'other-task'},{taskId:'ORCH-other',requirementVersion:1});
   const crossTaskArtifact=await call('work_status',{workspace,taskId:work.taskId,artifactId:otherTaskArtifact.artifactId});assert(!crossTaskArtifact.isError,crossTaskArtifact.content?.[0]?.text);const crossTaskRepair=decoded(crossTaskArtifact);assert.equal(crossTaskRepair.reason,'work_artifact_invalid');assert.deepEqual(crossTaskRepair.invalid,['artifactId']);assert.equal(crossTaskRepair.next.tool,'work_status');
   for(const name of ['work_implement','work_validate']){const missingArg=await call(name,input);assert(!missingArg.isError,missingArg.content?.[0]?.text);const repair=decoded(missingArg);assert.equal(repair.blocked,true);assert.equal(repair.reason,'work_arguments_required');assert.deepEqual(repair.missing,['instruction']);assert.equal(repair.next.tool,name);}
