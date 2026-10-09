@@ -229,6 +229,7 @@ Scope expansion gate:
 Shell/token discipline:
 - Use worker_exec for command execution. Full local toolchains and project scripts are available inside the writable shadow. Real-repo publication is separate: exact PatchGraph + Validator proof + scope/policy + CAS. No host secrets or direct remote network.
 - worker_exec persists complete stdout/stderr and returns compact excerpts plus an artifactId.
+- evidenceArtifactId identifies the server PROCESS_RESULT, distinct from artifactId (command output). Cite it for execution evidence. For executionFamily=host or generic, report the exact command and exit code with its scope, e.g. "The Node filter assertions completed with exitCode=0 (PROCESS_RESULT id)". Do not turn that into an unqualified "tests passed"/"build passed" claim; toolchain-independent commands remain valid evidence for the named check and FINAL validates actual acceptance separately. Do not re-execute successful commands merely to change the prose.
 - Read additional command output with artifact_read(section="stdout" or "stderr", offset, limit). Do not rerun a command just to recover truncated output.
 - Keep tool output small and group related local inspection where useful.
 
@@ -456,7 +457,11 @@ async function workerSessionTools(
         if (localizedCompilerFailure(result))pack.deterministicEvidenceId=process.artifactId;
         await recordDebugPack(workspace, pack);
       }
-      if(result && typeof result === 'object')result.evidenceArtifactId=process.artifactId;
+      if(result && typeof result === 'object'){
+        result.evidenceArtifactId=process.artifactId;
+        result.executionFamily=commandFamily(args[0].program,args[0].args??[]);
+        if(['host','generic'].includes(result.executionFamily))result.claimGuidance='Report this exact command and exit code with evidenceArtifactId; generic execution does not attest that an entire test suite/build passed. FINAL checks remain separate.';
+      }
     }
     if(tool.name === "source_edit")manager.progress++;
     if (taskId && tool.name === "source_edit" && beforeEditHash!==await observedFingerprint()) {const task=await loadTask(workspace,taskId);const debug=task&&await currentDebug(workspace,task);if(debug&&debug.payload.phase!=="ARCHITECTURE_REVIEW")await recordDebugPack(workspace,{...debug.payload,phase:"FIX",fixSourceHash:await observedFingerprint()});}

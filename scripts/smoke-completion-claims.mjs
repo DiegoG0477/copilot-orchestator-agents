@@ -26,6 +26,9 @@ test('positive claims still need current exact execution evidence and rejected t
   const payload={family:'test',program:'npm',args:['test'],sourceHash:'stale',result:{exitCode:0}};
   await saveArtifact(workspace,'PROCESS_RESULT',payload,{taskId:task.id,requirementVersion:1});await assert.rejects(assertCompletionClaims(workspace,task,'`npm test`: tests passed.'),/COMPLETION_CLAIM_GUARD/);
   payload.sourceHash=await sourceFingerprint(repo);await saveArtifact(workspace,'PROCESS_RESULT',{...payload,sourceChangedDuringExecution:true},{taskId:task.id,requirementVersion:1});await assert.rejects(assertCompletionClaims(workspace,task,'Tests passed.'),/COMPLETION_CLAIM_GUARD/);
+  await saveArtifact(workspace,'PROCESS_RESULT',{...payload,family:'host',program:'bash',args:['-lc','node bench/check.mjs']},{taskId:task.id,requirementVersion:1});
+  await assert.rejects(assertCompletionClaims(workspace,task,'Tests passed.'),/COMPLETION_CLAIM_GUARD/);
+  await assertCompletionClaims(workspace,task,'The Node filter assertions completed with exitCode=0; this checks the named cases only, not full acceptance.');
   await saveArtifact(workspace,'PROCESS_RESULT',payload,{taskId:task.id,requirementVersion:1});await assertCompletionClaims(workspace,task,'`npm test`: tests passed.');
  }finally{await rm(root,{recursive:true,force:true});}
 });

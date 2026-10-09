@@ -205,7 +205,7 @@ function validateProgram(program: string, args: string[], caps: Set<ValidatorCap
 export function makeValidatorExecTool(repo: string, capabilities: ValidatorCapability[], workspace?: string, source?: CapabilitySource, sessionId?: string) {
   const capSet = new Set(capabilities);
   return defineTool("validator_exec", {
-    description: "Run local shell/toolchain/tests/build/localhost in a disposable copy of the exact shadow candidate. The real repo is absent. Git history is synthetic: HEAD^/HEAD~1 and original SHAs may not exist. Use git_inspect for original history and the supplied candidate change manifest for changed paths, not parent-commit guesses. Candidate source mutations invalidate publication evidence. No host Docker socket, credentials or direct remote network.",
+    description: "Run local shell/toolchain/tests/build/localhost in a disposable copy of the exact shadow candidate. evidenceArtifactId is the server PROCESS_RESULT; for generic hosts cite the exact check/exit code, not an unqualified suite-success claim. The real repo is absent. Git history is synthetic: HEAD^/HEAD~1 and original SHAs may not exist. Use git_inspect for original history and the supplied candidate change manifest for changed paths, not parent-commit guesses. Candidate source mutations invalidate publication evidence. No host Docker socket, credentials or direct remote network.",
     parameters: z.object({
       program: z.string().min(1),
       args: z.array(z.string()).default([]),
@@ -308,6 +308,7 @@ Efficiency:
 - For PNG/JPEG/WebP references use repo_read(operation="image",path=...). This returns actual visual input. Do not substitute ASCII art, file metadata or sampled pixels for image inspection.
 - Batch related deterministic checks where the tool permits. Each MANDATORY SOURCE CHECK needs its own validator_exec call with the exact supplied program, args and cwd. A shell wrapper chaining that check with && does not provide its individual command receipt and cannot certify the candidate. Copy those mandatory calls directly; use shell chains only for additional checks.
 - Run only focused tests named by the task/acceptance criteria.
+- For a Bash/Node/Python/custom-script check with executionFamily=host or generic, cite evidenceArtifactId and the exact command/exit code and check scope in the final report. Say "The browser oracle completed with exitCode=0" rather than an unqualified "tests passed" or "build passed"; command evidence and FINAL coverage are distinct. Do not quote generic command stdout as an unqualified suite-success assertion, and do not rerun a successful check just to change report wording.
 - Stop once the requested evidence is established.
 - Do not use the SDK hard cap as a spending goal.
 
