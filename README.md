@@ -2838,3 +2838,32 @@ Prueba reproducible sin SDK ni workers: `npm run build && npm run smoke:incident
 Para comprobar qué instalación atiende la conexión usa `work_usage({kind:"runtime"})`. La respuesta procede del proceso MCP, no del HEAD del repo. BUILD_INFO es metadato de origen capturado al cargar, no certificación de bytes en memoria; si falta, la procedencia es desconocida.
 
 Los rechazos `COMPLETION_CLAIM_GUARD` conservan el texto en `WORKER_OUTPUT_REJECTED` con `trusted:false`. Lee el artifact una vez y respeta `stop/noAutomaticRetry`: no es un bloqueo por worker activo ni permiso para repetir Scout. `npm run smoke:claims` reproduce la salida estática de ORCH-011 y comprueba que las afirmaciones positivas sin evidencia siguen rechazadas.
+
+### Exact Copilot runtime and optional missing-model probe
+
+The worker SDK is pinned separately from the CLI. Updating `copilot` with npm or
+`gh.io/copilot-install` does not update this repository's SDK dependency. Workers
+now use the executable selected by `COPILOT_CLI_PATH` or `PATH` (CLI >= 1.0.95),
+and constrain each session to its requested model with `allowedModels`.
+
+The SDK catalog can omit an executable model. Catalog discovery runs in a separate
+client because it can affect subsequent model selection within that client. To
+check omitted preferred Gemini candidates using a real, minimal tool call:
+
+```sh
+copilot-orchestrator configure-models --probe-missing --dry-run
+./install.sh --probe-models
+```
+
+These opt-in probes consume model credits. Default installation does not invoke a
+model. A probe must return the exact nonce, execute the inert tool once, and report
+only the requested model in its usage events. Catalog-disabled and user-excluded
+models remain excluded. A successful probe is evidence at that time, not a promise
+of future availability; doctor reports catalog omissions as unverified.
+
+Live client benchmarks are available with `node scripts/benchmark-clients.mjs
+--live`. They retain disposable fixtures, transcripts, process receipts and traces
+under `/tmp/orch-matrix-*`. `scripts/analyze-client-benchmarks.mjs` separates worker
+and supervisor usage. Automatic checks do not replace semantic review of the
+produced code, plans or findings. Production repositories and remote services must
+not be used as mutable fixtures.

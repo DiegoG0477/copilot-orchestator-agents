@@ -1,3 +1,4 @@
+import {createOrchestratorCopilotClient} from './copilot-runtime.js';
 import { flexGitEdit, gitReadDetail } from './git-flex.js';
 import { assertAppModeAllows } from './app-mode.js';
 import { finalizeTask } from './task-finalization.js';
@@ -153,8 +154,8 @@ async function productionGetClient(): Promise<CopilotClient> {
   if (client) return client;
   if (!clientStart) {
     clientStart = (async () => {
-      const next = new CopilotClient();
-      recordDiagnosticEvent("copilot.client.starting", { instanceId: MCP_INSTANCE_ID });
+      const {client:next,runtime} = createOrchestratorCopilotClient();
+      recordDiagnosticEvent("copilot.client.starting", { instanceId: MCP_INSTANCE_ID, runtime });
       await next.start();
       client = next;
       recordDiagnosticEvent("copilot.client.started", { instanceId: MCP_INSTANCE_ID });
@@ -468,7 +469,7 @@ async function workerSessionTools(
   if (role === "scout" || role === "planner") return { repo, tools: [guarded(makeCodegraphTool(repo, workspace, source)), guarded(makeReadonlyGitTool(realRepo, workspace, source)), ...(role==="scout"&&shadow?[guarded(makeWorkerExecTool(repo,workspace,source))]:[]), ...boundedReadTools], availableTools: ["codegraph_explore", "git_inspect", ...(role==="scout"&&shadow?["worker_exec"]:[]), ...readNames], hooks };
   if (role === "validator") {
     if (!validatorCapabilities.length) throw new Error("Validator session requires explicit capabilities");
-    return { repo, tools: [guarded(makeValidatorExecTool(repo, validatorCapabilities, workspace, source)), guarded(makeGitOperationReadTool(workspace,taskId)), ...boundedReadTools], availableTools: ["validator_exec", "git_operation_read", ...readNames], hooks };
+    return { repo, tools: [guarded(makeValidatorExecTool(repo, validatorCapabilities, workspace, source)), guarded(makeReadonlyGitTool(realRepo, workspace, source)), guarded(makeGitOperationReadTool(workspace,taskId)), ...boundedReadTools], availableTools: ["validator_exec", "git_inspect", "git_operation_read", ...readNames], hooks };
   }
   if (role === "writer") {
     if (!allowedPaths.length) throw new Error("Writer session requires allowedPaths");
@@ -1226,6 +1227,7 @@ const userActionSchema=z.object({kind:z.literal("USER_ACTION_REQUIRED"),reason:z
 
 export function buildServer(runtime: { getClient?: () => Promise<CopilotClient>; surface?: "admin" | "supervisor" } = {}) {
   const getClient = runtime.getClient ?? productionGetClient;
+  const readModelCatalog=async()=>{if(runtime.getClient)return (await runtime.getClient()).rpc.models.list({});const {client:discovery}=createOrchestratorCopilotClient();try{await discovery.start();return await discovery.rpc.models.list({});}finally{await discovery.stop();}};
   const server = new McpServer(
     { name: "copilot-workers", version: PACKAGE_VERSION },
     {
@@ -4974,6 +4976,7 @@ ${message}`;
       try {
         const capability = await workerSessionTools(workerRole, resolvedRepo, prior.allowedPaths || [], (prior.validatorCapabilities || []) as ValidatorCapability[], prior.allowShell ?? true, attachedReadRoots, workspace, durableTaskId, resolvedSessionId, durableTask?.requirementVersion || 1);
         session = await copilot.resumeSession(resolvedSessionId, {
+          model: prior.model,
           workingDirectory: capability.repo,
           streaming: true,
           tools: capability.tools,
@@ -5798,14 +5801,13 @@ ${message}`, {
     "validate_model_profiles",
     { description: "Validate configured logical profiles against the exact model IDs exposed by the authenticated Copilot runtime/account.", inputSchema: z.object({}) },
     async () => {
-      const copilot = await getClient();
-      const live = await copilot.rpc.models.list({});
+      const live = await readModelCatalog();
       const ids = new Set(live.models.map((m) => m.id));
       let config;
       try { config = await loadModelProfiles(); }
       catch (error) { return textResult({ configPath: modelProfilesPath(), valid: false, error: error instanceof Error ? error.message : String(error), availableModelIds: [...ids] }); }
-      const profiles = Object.fromEntries(Object.entries(config.profiles).map(([name, value]) => [name, { ...value, available: ids.has(value.model) }]));
-      return textResult({ configPath: modelProfilesPath(), valid: Object.values(profiles).every((x: any) => x.available), profiles, availableModelIds: [...ids] });
+      const profiles = Object.fromEntries(Object.entries(config.profiles).map(([name, value]) => [name, { ...value, available: ids.has(value.model) ? true : null, availability: ids.has(value.model) ? 'listed' : 'catalog_omitted_unverified', guidance: ids.has(value.model) ? undefined : 'Catalog omission is not proof of unavailability. Use configure-models --probe-missing for an opt-in exact-model canary.' }]));
+      return textResult({ configPath: modelProfilesPath(), valid: Object.values(profiles).every((x: any) => x.available === true) ? true : null, profiles, availableModelIds: [...ids] });
     },
   );
 
@@ -5823,8 +5825,7 @@ ${message}`, {
     "copilot_models",
     { description: "List model IDs and billing metadata exposed by the current Copilot runtime/account.", inputSchema: z.object({}) },
     async () => {
-      const copilot = await getClient();
-      const result = await copilot.rpc.models.list({});
+      const result = await readModelCatalog();
       return textResult(result.models.map((m) => ({ id: m.id, billing: m.billing ?? null })));
     },
   );

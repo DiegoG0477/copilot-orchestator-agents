@@ -1,5 +1,6 @@
 import { MODEL_PRESETS, normalizePreset } from './model-presets.mjs';
-// Pure policy: catalog membership is authoritative; quota size is never a plan ID.
+import { canaryVerified } from './model-canary.mjs';
+// Catalog or explicitly observed live availability; quota size is never a plan ID.
 export const PROFILE_CANDIDATES = Object.freeze({
   auto_reviewer: ['gpt-6-luna', 'gpt-5.6-luna', 'claude-haiku-4.5'],
   critic: ['gpt-6-luna', 'gpt-5.6-luna', 'claude-haiku-4.5'],
@@ -34,7 +35,7 @@ export function detectCopilotPlan({ auth = {}, quota = {}, override } = {}) {
 function positive(value, fallback, min = Number.MIN_VALUE, max = Infinity) {
   return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max ? value : fallback;
 }
-export function buildModelConfiguration({ models, previous = {}, env = {}, auth = {}, quota = {}, now = new Date().toISOString() }) {
+export function buildModelConfiguration({ models, probes = [], previous = {}, env = {}, auth = {}, quota = {}, now = new Date().toISOString() }) {
   if (!Array.isArray(models) || !models.length) throw new Error('Copilot returned an empty model catalog; previous configuration is unchanged');
   if (!previous || typeof previous !== 'object' || Array.isArray(previous)) throw new Error('Invalid previous models configuration');
   const preset = normalizePreset(env.ORCHESTRATOR_MODEL_PRESET || previous.modelPreset || 'current');
@@ -42,10 +43,11 @@ export function buildModelConfiguration({ models, previous = {}, env = {}, auth 
   const excluded = new Set([...(Array.isArray(previous.excludedModels) ? previous.excludedModels : []), ...(env.ORCHESTRATOR_EXCLUDED_MODELS || '').split(',')].map(x => String(x).trim()).filter(Boolean));
   const rawCatalog = new Map(models.filter(m => m && typeof m.id === 'string' && m.id.trim()).map(m => [m.id, m]));
   const available = new Map([...rawCatalog].filter(([,m]) => m.available !== false && m.isAvailable !== false && m.policy?.state !== 'disabled'));
+  for(const probe of probes)if(canaryVerified(probe)&&!rawCatalog.has(probe.id)&&/^gemini-3\.[78]-flash$/.test(probe.id)&&!excluded.has(probe.id))available.set(probe.id,{id:probe.id,availabilitySource:'verified_live_probe'});
   const allowed = (id, name) => available.has(id) && !excluded.has(id) && !excludedFamily.test(id) && (!mechanicalOnly.test(id) || name === 'mechanical' || (preset !== 'current' && name === 'cheap'));
   const candidateReason = (id, name) => {
     const raw=rawCatalog.get(id);
-    if(!raw)return 'not_returned_by_sdk';
+    if(!raw)return available.has(id)?'verified_live_probe':'not_returned_by_sdk';
     if(raw.available===false||raw.isAvailable===false||raw.policy?.state==='disabled')return 'disabled_by_sdk';
     if(excluded.has(id))return 'excluded';
     if(excludedFamily.test(id))return 'excluded_family';
@@ -95,5 +97,5 @@ export function buildModelConfiguration({ models, previous = {}, env = {}, auth 
   if (plan.plan === 'unknown') warnings.push('Copilot plan is unknown: this runtime did not provide unambiguous explicit subscription metadata. Quota/catalog do not identify a plan.');
   const quotaSnapshots = Object.fromEntries(Object.entries(quota?.quotaSnapshots ?? {}).map(([key, value]) => [key, Object.fromEntries(['entitlementRequests','usedRequests','remainingPercentage','resetDate'].filter(k => ['string','number'].includes(typeof value?.[k])).map(k => [k, value[k]]))]));
   const candidateDiagnostics=Object.fromEntries(Object.entries(choices).map(([name,candidates])=>[name,candidates.map(id=>({id,status:candidateReason(id,name)}))]));
-  return { ...previous, modelPreset:preset, profiles, excludedModels: [...excluded], discovery: { capturedAt: now, plan, quotaSnapshots, selections, candidateDiagnostics, catalog: [...available.values()].map(m => ({ id: m.id, ...(m.billing && typeof m.billing === 'object' ? { billing: { multiplier: m.billing.multiplier ?? null, tokenPrices: m.billing.tokenPrices ?? null } } : {}) })), warnings } };
+  return { ...previous, modelPreset:preset, profiles, excludedModels: [...excluded], discovery: { capturedAt: now, probes, plan, quotaSnapshots, selections, candidateDiagnostics, catalog: [...available.values()].map(m => ({ id: m.id, ...(m.availabilitySource?{availabilitySource:m.availabilitySource}:{}), ...(m.billing && typeof m.billing === 'object' ? { billing: { multiplier: m.billing.multiplier ?? null, tokenPrices: m.billing.tokenPrices ?? null } } : {}) })), warnings } };
 }

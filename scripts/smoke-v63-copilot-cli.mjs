@@ -30,10 +30,10 @@ test('Copilot CLI is an official client and reuses request IDs idempotently', ()
 }));
 
 test('Copilot CLI runtime contract pins a minimum version and detects project MCP precedence', () => fixture(async dir => {
-  assert.equal(MIN_COPILOT_CLI_VERSION,'1.0.92');
-  assert.equal(assertSupportedCopilotVersion('GitHub Copilot CLI 1.0.92'),'1.0.92');
-  assert.equal(assertSupportedCopilotVersion('GitHub Copilot CLI 1.0.92.\nRun \'copilot update\' to check for updates.'),'1.0.92');
-  assert.equal(assertSupportedCopilotVersion('GitHub Copilot CLI v1.0.92.'),'1.0.92');
+  assert.equal(MIN_COPILOT_CLI_VERSION,'1.0.95');
+  assert.equal(assertSupportedCopilotVersion('GitHub Copilot CLI 1.0.95'),'1.0.95');
+  assert.equal(assertSupportedCopilotVersion('GitHub Copilot CLI 1.0.95.\nRun \'copilot update\' to check for updates.'),'1.0.95');
+  assert.equal(assertSupportedCopilotVersion('GitHub Copilot CLI v1.0.95.'),'1.0.95');
   assert.equal(assertSupportedCopilotVersion('copilot version 1.2.0'),'1.2.0');
   assert.throws(()=>assertSupportedCopilotVersion('1.0.91'),/UNSUPPORTED/);
   const expected={command:path.join(dir,'copilot-workers-mcp'),tools:['work_begin','work_status'],disableToolCache:true};
@@ -147,7 +147,7 @@ test('Invalid Copilot CLI config is left untouched', () => fixture(async dir => 
 
 test('generated launcher preflights the actual -C repository and overrides stale inherited cwd',()=>fixture(async dir=>{
  const bin=path.join(dir,'bin'),target=path.join(dir,'target with spaces');await mkdir(bin);await mkdir(target);
- const fake=path.join(bin,'copilot');await writeFile(fake,'#!/usr/bin/env node\nif(process.argv.includes("--version"))console.log("1.0.92");else console.log(JSON.stringify({args:process.argv.slice(2),sessionCwd:process.env.ORCHESTRATOR_SESSION_CWD,copilotHome:process.env.COPILOT_HOME}));\n');await chmod(fake,0o755);
+ const fake=path.join(bin,'copilot');await writeFile(fake,'#!/usr/bin/env node\nif(process.argv.includes("--version"))console.log("1.0.95");else console.log(JSON.stringify({args:process.argv.slice(2),sessionCwd:process.env.ORCHESTRATOR_SESSION_CWD,copilotHome:process.env.COPILOT_HOME}));\n');await chmod(fake,0o755);
  const installer=await readFile(path.join(root,'install.sh'),'utf8'),block=installer.match(/cat > "\$COPILOT_CLI_BIN" <<EOM\n[\s\S]*?\nEOM/)[0];
  const launcher=path.join(bin,'copilot-cli-orchestrator'),mcp=path.join(bin,'copilot-workers-mcp');const env={...process.env,PATH:bin+':'+process.env.PATH,COPILOT_GITHUB_TOKEN:'fixture-not-a-token',INSTALL_DIR:root,MCP_BIN:mcp,COPILOT_CLI_BIN:launcher,COPILOT_HOME:'',COPILOT_HOME_DIR:path.join(dir,'profile'),ORCHESTRATOR_SESSION_CWD:path.join(dir,'stale')};
  const generated=spawnSync('bash',['-c',block],{env,encoding:'utf8'});assert.equal(generated.status,0,generated.stderr);await chmod(launcher,0o755);

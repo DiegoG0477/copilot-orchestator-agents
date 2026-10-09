@@ -41,7 +41,7 @@ export async function readSelection(configPath) {
 if(process.argv[1]&&pathToFileURL(path.resolve(process.argv[1])).href===import.meta.url){
   let rl;try{
     const args=process.argv.slice(2);let requested=process.env.ORCHESTRATOR_MODEL_PRESET,nonInteractive=false;
-    for(let i=0;i<args.length;i++){if(args[i]==='--model-preset'){requested=args[++i];if(!requested)throw new Error('--model-preset requires a value');}else if(args[i].startsWith('--model-preset='))requested=args[i].slice(15);else if(args[i]==='--non-interactive')nonInteractive=true;else throw new Error(`Unknown install option: ${args[i]}`);}
+    for(let i=0;i<args.length;i++){if(args[i]==='--model-preset'){requested=args[++i];if(!requested)throw new Error('--model-preset requires a value');}else if(args[i].startsWith('--model-preset='))requested=args[i].slice(15);else if(args[i]==='--non-interactive')nonInteractive=true;else if(args[i]==='--probe-models'){}else throw new Error(`Unknown install option: ${args[i]}`);}
     const config=path.resolve(process.env.ORCHESTRATOR_MODELS_CONFIG||path.join(os.homedir(),'.config/copilot-orchestrator/models.json'));
     const previous=await readSelection(config),interactive=!nonInteractive&&Boolean(process.stdin.isTTY&&process.stderr.isTTY);
     if(interactive)rl=createInterface({input:process.stdin,output:process.stderr});

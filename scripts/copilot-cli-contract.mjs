@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 
-export const MIN_COPILOT_CLI_VERSION = '1.0.92';
+export const MIN_COPILOT_CLI_VERSION = '1.0.95';
 export const COPILOT_SUPERVISOR_TOOLS = Object.freeze(['work_report_issue','work_begin','work_investigate','work_implement','work_wait','work_validate','work_publish','work_decide','work_git','work_exec','work_plan','work_status','work_usage']);
 
 export function parseCopilotCliVersion(value) {

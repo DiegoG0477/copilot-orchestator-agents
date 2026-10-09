@@ -34,6 +34,10 @@ node "$SRC_DIR/scripts/antigravity-check.mjs" --source-only || die "Invalid supe
 export ORCHESTRATOR_MODELS_CONFIG="$MODELS_CONFIG"
 ORCHESTRATOR_MODEL_PRESET="$(node "$SRC_DIR/scripts/select-model-preset.mjs" "$@")" || die "Model selection failed; installation aborted."
 export ORCHESTRATOR_MODEL_PRESET
+MODEL_PROBE_ARGS=()
+for install_arg in "$@"; do
+  if [[ "$install_arg" == "--probe-models" ]]; then MODEL_PROBE_ARGS=(--probe-missing); fi
+done
 mkdir -p "$BACKUP_ROOT" "$BIN_DIR" "$SPRINTS_ROOT" "$(dirname "$MODELS_CONFIG")"
 
 node "$SRC_DIR/scripts/install-process-check.mjs" "$INSTALL_DIR" || die "Installation aborted before replacing code; existing sessions were preserved."
@@ -117,7 +121,7 @@ fi
 
 log "4/10 Discovering Copilot worker model IDs"
 backup "$MODELS_CONFIG"
-if ORCHESTRATOR_MODELS_CONFIG="$MODELS_CONFIG" node "$INSTALL_DIR/scripts/configure-models.mjs"; then
+if ORCHESTRATOR_MODELS_CONFIG="$MODELS_CONFIG" node "$INSTALL_DIR/scripts/configure-models.mjs" "${MODEL_PROBE_ARGS[@]}"; then
   ok "Model profiles configured"
 else
   warn "No model IDs were synthesized. Any previous models configuration is preserved."

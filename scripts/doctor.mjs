@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { CopilotClient } from "@github/copilot-sdk";
+import { createOrchestratorCopilotClient } from '../dist/copilot-runtime.js';
 
 import { checkAntigravity } from './antigravity-check.mjs';
 import { runCopilotPreflight, MIN_COPILOT_CLI_VERSION } from './copilot-cli-contract.mjs';
@@ -65,15 +65,16 @@ for (const [label, p] of checks) {
 let profiles = null;
 try { profiles = JSON.parse(await readFile(modelsPath, "utf8")); } catch {}
 if (!process.argv.includes("--offline")) {
-const client = new CopilotClient();
+const {client,runtime} = createOrchestratorCopilotClient();
+console.error('[INFO] Worker runtime: '+JSON.stringify(runtime));
 try {
   await client.start();
   const models = await client.rpc.models.list({});
   const ids = new Set(models.models.map((m) => m.id));
   if (profiles?.profiles) {
     for (const [name, p] of Object.entries(profiles.profiles)) {
-      if (!ids.has(p.model)) process.exitCode = 1;
-      console.log(`${ids.has(p.model) ? "[OK]" : "[BAD]"} profile ${name}: ${p.model} (cap ${p.maxAiCredits}${p.targetAiCredits ? `, target ${p.targetAiCredits}` : ""}${p.extensionAiCredits ? `, extension ${p.extensionAiCredits}` : ""})`);
+
+      console.log(`${ids.has(p.model) ? "[OK]" : "[UNVERIFIED: catalog omitted; opt-in probe required]"} profile ${name}: ${p.model} (cap ${p.maxAiCredits}${p.targetAiCredits ? `, target ${p.targetAiCredits}` : ""}${p.extensionAiCredits ? `, extension ${p.extensionAiCredits}` : ""})`);
     }
   }
   try {

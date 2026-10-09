@@ -13,7 +13,7 @@ function clip(value: string, max = 18000) {
 
 export function makeReadonlyGitTool(repo: string, workspace?: string, source?: CapabilitySource) {
   return defineTool("git_inspect", {
-    description: "Read-only Git history/diff/status inspection for scout workers. Cannot commit, checkout, reset, rebase, clean, push, or modify the working tree.",
+    description: "Read-only Git history/diff/status inspection against the ORIGINAL selected repository (not the disposable candidate Git history). Cannot commit, checkout, reset, rebase, clean, push, or modify the working tree.",
     parameters: z.object({
       operation: z.enum(["status", "log", "show", "diff"]),
       ref: z.string().nullish().describe("Commit/ref for show, or revision/range for log/diff. Examples: HEAD, abc123, main..HEAD. Never put options such as -8 here; use maxCount:8 for log."),

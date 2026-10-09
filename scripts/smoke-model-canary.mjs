@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';import {test} from 'node:test';
+import {probeModel,canaryVerified} from './model-canary.mjs';
+import {buildModelConfiguration} from './model-policy.mjs';
+import {MODEL_PRESETS} from './model-presets.mjs';
+import {exactModelConfiguration} from '../dist/copilot-runtime.js';
+function client(mode='valid'){return {createSession:async config=>{let on;return {on:(event,fn)=>{on=fn},sendAndWait:async({prompt})=>{if(mode==='timeout')throw Error('timeout');const nonce=prompt.split(': ')[1];if(mode!=='no-tool')await config.tools[0].handler({nonce});if(mode!=='no-usage')on({data:{model:mode==='fallback'?'claude-sonnet-5':config.model,copilotUsage:{totalNanoAiu:1000}}});return {data:{content:mode==='wrong-nonce'?'wrong':nonce}}},abort:async()=>{},disconnect:async()=>{}}}};}
+for(const mode of ['valid','timeout','no-tool','no-usage','fallback','wrong-nonce'])test('model canary '+mode,async()=>{const p=await probeModel(client(mode),'gemini-3.8-flash');assert.equal(canaryVerified(p),mode==='valid');});
+test('verified absence is eligible, explicit catalog denial and exclusions win',async()=>{
+ const probe=await probeModel(client(),'gemini-3.8-flash');
+ const models=[...new Set(Object.values(MODEL_PRESETS.standard_pro.candidates).flat())].filter(x=>!x.startsWith('gemini-')).map(id=>({id}));
+ const base={models,env:{ORCHESTRATOR_MODEL_PRESET:'standard_pro'},probes:[probe]};
+ assert.equal(buildModelConfiguration(base).profiles.cheap.model,probe.id);
+ assert.equal(buildModelConfiguration({...base,models:[...models,{id:probe.id,available:false}]}).profiles.cheap.model,'mai-code-1.1-flash');
+ assert.equal(buildModelConfiguration({...base,previous:{excludedModels:[probe.id]}}).profiles.cheap.model,'mai-code-1.1-flash');
+ assert.equal(buildModelConfiguration({...base,probes:[{...probe,observedModels:['claude-sonnet-5']}]}).profiles.cheap.model,'mai-code-1.1-flash');
+ const config=exactModelConfiguration({model:probe.id,allowedModels:[probe.id,'other']});assert.deepEqual(config.allowedModels,[probe.id]);assert.throws(()=>exactModelConfiguration({model:probe.id,allowedModels:['other']}),/MODEL_POLICY_CONFLICT/);
+});
