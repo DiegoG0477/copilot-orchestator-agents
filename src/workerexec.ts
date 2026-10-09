@@ -12,6 +12,7 @@ import { assertWriteAllowed, safeRepoPath, resolveCapabilities, type CapabilityS
 import { enforceCommandPolicy, trustedProgram } from "./commandpolicy.js";
 import { serialized } from "./failures.js";
 import { resolveReadRoots } from "./readroots.js";
+import { nextBuildResources, buildResourceEnvironment, buildResourceMetrics } from "./build-resource.js";
 // Older bubblewrap releases can retain setup/control descriptors at exec.
 // Close them inside the completed namespace before handing authority to the command.
 const CLOSE_FDS_AND_EXEC = [
@@ -76,6 +77,12 @@ export function sandboxArgs(repo: string, cwd: string, protectedPaths: string[],
     for(const config of ["/etc/maven/m2.conf","/etc/maven/logging"]) if(existsSync(config)) invocation.push(...mount(realpathSync(config),config,true));
   }
   invocation.push("--dev","/dev","--proc","/proc","--tmpfs","/tmp","--tmpfs","/run","--tmpfs","/home","--dir","/home/worker");
+  const resources = nextBuildResources();
+  // Same host inode for every client/shadow. Only this controlled lock file is
+  // writable; the hook is readonly and neither mount exposes Docker or host data.
+  invocation.push('--dir','/run/orchestrator-resources','--ro-bind',resources.hook,'/run/orchestrator-resources/next-build.cjs','--bind',resources.lock,'/run/orchestrator-resources/next-build.lock');
+  const resourceEnv = buildResourceEnvironment({}, { hook:'/run/orchestrator-resources/next-build.cjs', lock:'/run/orchestrator-resources/next-build.lock' });
+  invocation.push('--setenv','NODE_OPTIONS',resourceEnv.NODE_OPTIONS,'--setenv','ORCHESTRATOR_NEXT_BUILD_LOCK',resourceEnv.ORCHESTRATOR_NEXT_BUILD_LOCK);
   for(const support of caps.supportRoots??[]){const p=realpathSync(support);if(p==="/"||p==="/home"||p===process.env.HOME||/\/(?:\.ssh|\.aws|\.config\/gh)(?:\/|$)/.test(p)||protectedPaths.some(g=>p===g||p.startsWith(g+path.sep)))throw new Error("CAPABILITY_DENIED: unsafe support root");assertUnaliasedTree(p);if(!p.startsWith(root+path.sep)&&p!==root)invocation.push(...mount(p,p,true));}
   // Implementation gets one fully writable shadow mount; host source is absent.
   invocation.push(...(caps.sandboxMode ? mount(root,root,caps.sandboxMode==="readonly") : outputRepoMounts(root,outputs,mount)));
@@ -137,7 +144,7 @@ export async function protectedExec(repo: string, program: string, args: string[
         const timer=setTimeout(()=>{timedOut=true;controller.abort();},timeoutMs);
         const capture=(data:Buffer,err:boolean)=>{bytes+=data.length;if(bytes>8*1024*1024){incomplete=true;controller.abort();return;}if(err)stderr+=data.toString();else stdout+=data.toString();};
         child.stdout!.on("data",d=>capture(d,false));child.stderr!.on("data",d=>capture(d,true));child.on("error",e=>{spawnError=e;});
-        child.on("close",code=>{clearTimeout(timer);if(spawnError?.code==="ENOENT"||/bwrap:/.test(stderr)){reject(new Error(`Protected worker execution unavailable: ${spawnError?.message??stderr}; no unrestricted shell fallback.`));return;}resolve({exitCode:code??1,stdout,stderr:stderr||(controller.signal.aborted?"CAPABILITY_REVOKED or command limit reached":""),gitMetadataReadonly:true,timedOut,outputIncomplete:incomplete,...(!caps.sandboxMode&&/(?:TS5033|EROFS|read.only file system)/i.test(stdout+'\n'+stderr)?{executionDiagnostic:{kind:'READ_ONLY_PROCESS_PATH',outputDirs:caps.executionPolicy?.outputDirs??inferredOutputDirs(repo),guidance:'This process cannot write the reported path. Source edits still use source_edit with its independent scope. For a build output, configure executionPolicy.outputDirs to a validated private output directory; inspect the exact failed path rather than claiming the repository is locked.'}}:{}),sandboxMetrics:{setupMs,descriptorCount:descriptors.length,sourceWritableMounts:caps.sandboxMode&&caps.sandboxMode!=="readonly"?1:0}});});
+        child.on("close",code=>{clearTimeout(timer);if(spawnError?.code==="ENOENT"||/bwrap:/.test(stderr)){reject(new Error(`Protected worker execution unavailable: ${spawnError?.message??stderr}; no unrestricted shell fallback.`));return;}resolve({...buildResourceMetrics(stderr),exitCode:code??1,stdout,stderr:stderr||(controller.signal.aborted?"CAPABILITY_REVOKED or command limit reached":""),gitMetadataReadonly:true,timedOut,outputIncomplete:incomplete,...(!caps.sandboxMode&&/(?:TS5033|EROFS|read.only file system)/i.test(stdout+'\n'+stderr)?{executionDiagnostic:{kind:'READ_ONLY_PROCESS_PATH',outputDirs:caps.executionPolicy?.outputDirs??inferredOutputDirs(repo),guidance:'This process cannot write the reported path. Source edits still use source_edit with its independent scope. For a build output, configure executionPolicy.outputDirs to a validated private output directory; inspect the exact failed path rather than claiming the repository is locked.'}}:{}),sandboxMetrics:{setupMs,descriptorCount:descriptors.length,sourceWritableMounts:caps.sandboxMode&&caps.sandboxMode!=="readonly"?1:0}});});
       });
     }finally{descriptors.forEach(closeSync);if(caps.authorityKey){active.get(caps.authorityKey)?.delete(record);if(!active.get(caps.authorityKey)?.size)active.delete(caps.authorityKey);}release();}
   });

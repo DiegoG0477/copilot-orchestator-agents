@@ -2867,3 +2867,16 @@ under `/tmp/orch-matrix-*`. `scripts/analyze-client-benchmarks.mjs` separates wo
 and supervisor usage. Automatic checks do not replace semantic review of the
 produced code, plans or findings. Production repositories and remote services must
 not be used as mutable fixtures.
+
+Clients run concurrently by default (`--serial-clients` is available for controlled
+timing experiments). Only **Next.js CLI builds** share a host-wide resource lock:
+`next build`, including normal npm/pnpm/yarn or shell descendants. Other Node
+commands, TypeScript builds, tests and other frameworks are not serialized by this
+lock. Workers, Validators and danger execution use the same lock inode; release
+is automatic on exit or kill. Process receipts expose `buildResourceWaitMs`, and
+waiting counts against the existing timeout rather than silently extending it.
+This is cooperative scheduling, not a new toolchain permission: scripts that
+clear `NODE_OPTIONS` or invoke Next's build API through a custom programmatic
+entrypoint are outside coverage. Docker containers are never stopped implicitly
+by the runtime; stop local containers explicitly when the benchmark operator has
+authorized that preparation.

@@ -11,6 +11,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import {listRuns,listTasks} from '../dist/state.js';
 import {listArtifacts} from '../dist/artifacts.js';
 import {buildSessionTrace} from '../dist/trace.js';
+import {buildResourceEnvironment} from '../dist/build-resource.js';
 const source=fileURLToPath(new URL('..',import.meta.url));
 const args=process.argv.slice(2),option=(k,d)=>args.includes('--'+k)?args[args.indexOf('--'+k)+1]:d;
 const clients=option('clients','codex,copilot,agy').split(','),scenarios=option('scenarios','review,plan,danger,small').split(',');
@@ -68,7 +69,7 @@ async function fixture(client,scenario){
 }
 async function run(client,scenario){
  const {dir,repo,prompt,baseline}=await fixture(client,scenario);
- const env={...process.env,ORCHESTRATOR_SESSION_CWD:repo};
+ const env=buildResourceEnvironment({...process.env,ORCHESTRATOR_SESSION_CWD:repo});
  const cli=client==='codex'?'codex-orchestrator':client==='copilot'?'copilot-cli-orchestrator':'agy-orchestrator';
  const argv=client==='codex'?['exec','--json','--cd',repo,prompt]:client==='copilot'?['--prompt',prompt,'--output-format','json','--allow-all-tools','--no-ask-user','--max-ai-credits','30','--disable-builtin-mcps']:['--print',prompt,'--output-format','stream-json','--print-timeout',timeout+'s'];
  const resourceStart={loadAverage:os.loadavg(),freeMemoryBytes:os.freemem(),totalMemoryBytes:os.totalmem()};
@@ -102,6 +103,6 @@ async function run(client,scenario){
  const report={client,scenario,variant,runtimeRoot,modelsConfig,resourceStart,repo,workspace,workspaces,startedAt,finishedAt:new Date().toISOString(),durationMs:Date.now()-start,clientDurationMs,exitCode,signal,timedOut,deterministicCheck:check,ok:exitCode===0&&!timedOut&&check,tasks:tasks.map(t=>({id:t.id,status:t.status})),facadeCalls:runs.filter(r=>r.kind==='supervisor.facade.call').length,failures:runs.filter(r=>r.kind==='supervisor.facade.call'&&r.success===false).map(r=>({tool:r.tool,action:r.action,error:r.error})),modelUsage,workerAiCredits:observations.length?observations.reduce((a,r)=>a+r.telemetry.usage.aiCredits,0):modelRuns.length?null:0,workerRuns:modelRuns.length,supervisorUsage:'unobserved unless client JSON includes usage; raw transcript retained',limits:['One sample per client/scenario; no statistical reliability claim','Review/rootcause semantic findings require human inspection beyond automatic check','Installed configuration may enable unrelated native/client tools; inspect transcript for bypass']};
  await writeFile(path.join(dir,'report.json'),JSON.stringify(report,null,2));reports.push(report);await writeFile(path.join(root,'results.json'),JSON.stringify(reports,null,2));console.log(JSON.stringify({event:'done',client,scenario,ok:report.ok,durationMs:report.durationMs,credits:report.workerAiCredits,failures:report.failures.length,dir}));
 }
-for(const scenario of scenarios){if(args.includes('--parallel-clients'))await Promise.all(clients.map(client=>run(client,scenario)));else for(const client of clients)await run(client,scenario);}
+for(const scenario of scenarios){if(args.includes('--serial-clients')){for(const client of clients)await run(client,scenario);}else await Promise.all(clients.map(client=>run(client,scenario)));}
 const summary=Object.fromEntries(clients.map(client=>{const r=reports.filter(x=>x.client===client),c=r.filter(x=>x.workerAiCredits!==null);return [client,{samples:r.length,passed:r.filter(x=>x.ok).length,meanMs:r.reduce((s,x)=>s+x.durationMs,0)/r.length,meanWorkerAiCredits:c.length?c.reduce((s,x)=>s+x.workerAiCredits,0)/c.length:null,creditSamples:c.length}]}));
 await writeFile(path.join(root,'summary.json'),JSON.stringify(summary,null,2));console.log(JSON.stringify({root,summary}));

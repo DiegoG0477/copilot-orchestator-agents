@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import {readFile,readdir,writeFile} from 'node:fs/promises';import path from 'node:path';import os from 'node:os';
+import {buildResourceMetrics} from '../dist/build-resource.js';
 import {listRuns} from '../dist/state.js';import {listArtifacts} from '../dist/artifacts.js';
 const roots=process.argv.slice(2);if(!roots.length)throw Error('Supply retained matrix directories');
 const records=[];
@@ -44,7 +45,9 @@ for(const root of roots)for(const entry of await readdir(root,{withFileTypes:tru
   if(e.type==='tool.execution_complete'&&e.data?.success===false)clientToolErrors.push({toolCallId:e.data.toolCallId,transportObserved:true,message:JSON.stringify(e.data.error??e.data.result).slice(0,1000)});
   const step=e.step_update;if(step?.step_type==='tool'&&step.state==='DONE'){const out=step.tool_info?.output??'';if(step.error||step.tool_info?.error||/^(?:Error:|Input validation error:)/.test(String(out)))clientToolErrors.push({tool:step.tool_info?.parameters?.ToolName??step.tool_name,transportObserved:true,message:String(step.error??step.tool_info?.error??out).slice(0,1000)});}
  }
- const review={...report,clientToolErrors,supervisorTokens,supervisorCredits,supervisorModel,observedWorkerModels:[...workerModels],byTool,workerTools,workerRunDetails:workerRuns,largestGapBetweenFacadeCallsMs:largestGapMs,nativeCalls:[...nativeCalls,...agyNative,...copilotNative],finalResponse:final,artifactKinds:artifacts.reduce((a,x)=>(a[x.kind]=(a[x.kind]??0)+1,a),{}),outcomeGrade:'mechanical checks only; human outcome review required'};
+ const resourceReceipts=artifacts.flatMap(a=>['COMMAND_OUTPUT','VALIDATOR_OUTPUT'].includes(a.kind)?[{...a.payload,...buildResourceMetrics(a.payload?.stderr??'')}]:a.kind==='DANGEROUS_HOST_RECEIPT'?(a.payload?.results??[]):[]);
+ const buildResources={observedBuilds:resourceReceipts.reduce((n,r)=>n+(r.buildResourceWaits?.length??0),0),waitMs:resourceReceipts.reduce((n,r)=>n+(r.buildResourceWaitMs??0),0),coverage:'Next CLI preload receipts only; absence is not proof that no custom build executed'};
+ const review={...report,buildResources,clientToolErrors,supervisorTokens,supervisorCredits,supervisorModel,observedWorkerModels:[...workerModels],byTool,workerTools,workerRunDetails:workerRuns,largestGapBetweenFacadeCallsMs:largestGapMs,nativeCalls:[...nativeCalls,...agyNative,...copilotNative],finalResponse:final,artifactKinds:artifacts.reduce((a,x)=>(a[x.kind]=(a[x.kind]??0)+1,a),{}),outcomeGrade:'mechanical checks only; human outcome review required'};
  await writeFile(path.join(dir,'analysis.json'),JSON.stringify(review,null,2));records.push(review);
 }
 const summary={generatedAt:new Date().toISOString(),roots,records,byClient:{}};

@@ -1,3 +1,4 @@
+import { buildResourceEnvironment, buildResourceMetrics } from './build-resource.js';
 import { spawn } from 'node:child_process';
 import { realpath } from 'node:fs/promises';
 import path from 'node:path';
@@ -44,14 +45,14 @@ export async function executeDangerousHostPlan(workspace:string,taskId:string,pl
       if(signal?.aborted||Date.now()>=deadline)break;
       const result=await new Promise<any>((resolve)=>{
         const start=Date.now();let out='',err='',bytes=0,termination:string|null=null,settled=false;
-        const child=spawn('/usr/bin/python3',['-I','-S','-c',broker,String(process.pid),c.program,...c.args],{cwd:c.cwd,env:{...process.env},detached:true,stdio:['ignore','pipe','pipe']});
+        const child=spawn('/usr/bin/python3',['-I','-S','-c',broker,String(process.pid),c.program,...c.args],{cwd:c.cwd,env:buildResourceEnvironment(process.env),detached:true,stdio:['ignore','pipe','pipe']});
         const kill=()=>{if(child.pid)try{process.kill(-child.pid,'SIGKILL');}catch{}};
         const cancel=()=>{termination='cancelled';kill();};active.set(key(workspace,taskId),cancel);
         const timer=setTimeout(()=>{termination='timeout';kill();},Math.max(1,deadline-Date.now()));
         signal?.addEventListener('abort',cancel,{once:true});if(signal?.aborted)cancel();
         const collect=(data:Buffer,stderr:boolean)=>{bytes+=data.length;if(bytes>128*1024){termination='output_limit';kill();}if(stderr)err+=data.toString().slice(0,Math.max(0,2000-err.length));else out+=data.toString().slice(0,Math.max(0,6000-out.length));};
         child.stdout.on('data',d=>collect(d,false));child.stderr.on('data',d=>collect(d,true));
-        const finish=(exitCode:number|null,error?:Error)=>{if(settled)return;settled=true;clearTimeout(timer);signal?.removeEventListener('abort',cancel);active.delete(key(workspace,taskId));kill();resolve({program:c.program,exitCode:exitCode??1,termination,stdout:redact(out),stderr:redact(error?String(error):err),durationMs:Date.now()-start});};
+        const finish=(exitCode:number|null,error?:Error)=>{if(settled)return;settled=true;clearTimeout(timer);signal?.removeEventListener('abort',cancel);active.delete(key(workspace,taskId));kill();resolve({...buildResourceMetrics(err),program:c.program,exitCode:exitCode??1,termination,stdout:redact(out),stderr:redact(error?String(error):err),durationMs:Date.now()-start});};
         child.once('error',e=>finish(1,e));child.once('exit',()=>kill());child.once('close',code=>finish(code));
       });
       results.push(result);if(result.exitCode!==0||result.termination)break;
