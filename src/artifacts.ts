@@ -139,16 +139,25 @@ export async function artifactRead(workspace: string | undefined, id: string, op
   const allowedGlobalKinds = new Set(["CODE_PROFILE", "TOOL_FAILURE_ARTIFACT", "SHADOW_PATCH", "PATCH_GRAPH", ...(options.allowGlobalKinds ?? [])]);
   const taskMismatch = Boolean(options.taskId && a.metadata.taskId !== options.taskId);
   if (taskMismatch && !(a.metadata.taskId == null && allowedGlobalKinds.has(a.kind))) throw new Error("Artifact belongs to a different task");
-  let payload = a.payload;
+  let payload = a.payload, source:Record<string,unknown>|undefined;
   if (options.section) {
-    if (!payload || typeof payload !== "object" || !Object.hasOwn(payload, options.section)) throw new Error("Unknown artifact section. Use one of: "+Object.keys(payload??{}).slice(0,12).join(", ")+"; or omit section and follow nextOffset.");
-    payload = payload[options.section];
+    // A virtual selector avoids serializing source JSON inside page JSON, and
+    // avoids storing a second copy of the bytes. Authority was checked above.
+    const sourceText=options.section==='sourceText'&&['TOOL_OBSERVATION','SOURCE_INSPECTION'].includes(a.kind)&&typeof payload?.result?.output==='string'&&(a.kind==='SOURCE_INSPECTION'||['repo_read','context_read'].includes(payload?.tool));
+    if(sourceText){
+      source=Object.fromEntries(['root','path','sha256','startLine','endLine','nextStartLine','totalLines','truncatedByLines','truncatedByCharacters','evidenceArtifactId'].filter(key=>payload.result[key]!==undefined).map(key=>[key,payload.result[key]]));
+      payload=payload.result.output;
+    }
+    else {
+      if (!payload || typeof payload !== "object" || !Object.hasOwn(payload, options.section)) throw new Error("Unknown artifact section. Use one of: "+Object.keys(payload??{}).slice(0,12).join(", ")+"; or omit section and follow nextOffset.");
+      payload = payload[options.section];
+    }
   }
   const text = typeof payload === "string" ? payload : JSON.stringify(payload, null, 2);
   const offset = Math.max(0, Math.floor(options.offset || 0));
   const limit = Math.max(1, Math.min(12000, Math.floor(options.limit || 4000)));
   const end = Math.min(text.length, offset + limit);
-  return { artifactId: id, kind: a.kind, metadata: a.metadata, section: options.section || null, offset, content: text.slice(offset, end), totalCharacters: text.length, truncated: end < text.length, nextOffset: end < text.length ? end : null };
+  return { artifactId: id, kind: a.kind, metadata: a.metadata, ...(source?{source}:{}), section: options.section || null, offset, content: text.slice(offset, end), totalCharacters: text.length, truncated: end < text.length, nextOffset: end < text.length ? end : null };
 }
 export function makeArtifactReadTool(workspace: string | undefined, taskId?: string) {
   return defineTool("artifact_read", {

@@ -15,20 +15,31 @@ test('masked source recovery terminates in visible contiguous pages after budget
  const body='tracking_company_id: Optional[UUID] = ForeignKey("tracking_companies.id")\n'.repeat(160);
  const result={path:'service/models.py',output:body,sha256:'abc',startLine:1329,endLine:1488,nextStartLine:null,totalLines:2378};
  const masked=await budget.observation(workspace,{taskId:'T'},'repo_read',result);
- assert.equal(masked.maskLevel,'handle-only');assert.equal(masked.path,result.path);assert.equal(masked.startLine,1329);assert.equal(masked.retrieval.section,'result');
- const original=await artifactRead(workspace,masked.artifactId,{taskId:'T',section:'result',limit:12000});
+ assert.equal(masked.maskLevel,'handle-only');assert.equal(masked.path,result.path);assert.equal(masked.startLine,1329);assert.equal(masked.retrieval.section,'sourceText');
+ const original=await artifactRead(workspace,masked.artifactId,{taskId:'T',section:'sourceText',limit:12000});
  const count=(await listArtifacts(workspace)).length;let offset=0,combined='';
  do{
-  const raw=await artifactRead(workspace,masked.artifactId,{taskId:'T',section:'result',offset,limit:12000});
+  const raw=await artifactRead(workspace,masked.artifactId,{taskId:'T',section:'sourceText',offset,limit:12000});
   const page=await budget.observation(workspace,{taskId:'T'},'artifact_read',raw);
   assert.equal(page.masked,undefined);assert.equal(page.artifactId,masked.artifactId);assert(canonicalJson(page).length<=4000);
   assert.equal(page.content,raw.content.slice(0,page.content.length));assert(page.content.length>0);combined+=page.content;
   if(page.nextOffset===null)break;
   assert.equal(page.nextOffset,offset+page.content.length);offset=page.nextOffset;
  }while(true);
- assert.equal(combined,JSON.stringify(result,null,2));assert(combined.includes('Optional[UUID]'));
+ assert.equal(combined,body);assert(combined.includes('Optional[UUID]'));
+ const full=await artifactRead(workspace,masked.artifactId,{taskId:'T',section:'result',limit:12000});assert.equal(full.content,JSON.stringify(result,null,2).slice(0,12000));
  assert.equal(original.totalCharacters,combined.length);assert.equal((await listArtifacts(workspace)).length,count);
  assert(budget.categoryOverruns().retrievalTokens>0);
+}));
+
+test('virtual source text retains provenance and checks task authority before selecting bytes',()=>fixture(async workspace=>{
+ const result={root:'repo',path:'models.py',sha256:'full-sha',output:'quoted "column"\nUUID',startLine:9,endLine:10,evidenceArtifactId:'ART-source'};
+ const a=await saveArtifact(workspace,'SOURCE_INSPECTION',{result},{taskId:'OWNER'});
+ await assert.rejects(artifactRead(workspace,a.artifactId,{taskId:'OTHER',section:'sourceText'}),/different task/);
+ const page=await artifactRead(workspace,a.artifactId,{taskId:'OWNER',section:'sourceText'});assert.equal(page.content,result.output);const {output,...provenance}=result;assert.deepEqual(page.source,provenance);
+ const full=await artifactRead(workspace,a.artifactId,{taskId:'OWNER',section:'result'});assert.deepEqual(JSON.parse(full.content),result);
+ const arbitrary=await saveArtifact(workspace,'FIXTURE',{result},{taskId:'OWNER'});
+ await assert.rejects(artifactRead(workspace,arbitrary.artifactId,{taskId:'OWNER',section:'sourceText'}),/Unknown artifact section/);
 }));
 
 test('escaped pages retain nonzero offsets, bounds and terminal state',()=>fixture(async workspace=>{

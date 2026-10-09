@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-09T22:56:06.311Z",
+  "generatedAt": "2026-10-09T23:15:09.098486+00:00",
   "status": "in_progress",
   "records": [
     {
@@ -12157,15 +12157,217 @@
       "facadeFailures": 0,
       "qualityGrade": "Finalized with independently checked reference layout, but client deadline exceeded after redundant receipt/status pagination",
       "fixtureVersion": 3
+    },
+    {
+      "client": "codex",
+      "scenario": "rootcause",
+      "variant": "mai",
+      "startedAt": "2026-10-09T22:57:08.448Z",
+      "finishedAt": "2026-10-09T23:04:11.761Z",
+      "durationMs": 423313,
+      "ok": false,
+      "timedOut": true,
+      "workerAiCredits": 5.3224945,
+      "supervisorCredits": null,
+      "workerRuns": 1,
+      "facadeCalls": 40,
+      "workerToolFailures": 0,
+      "observedWorkerModels": [
+        "gpt-6-luna"
+      ],
+      "nativeCalls": [],
+      "workerCreditCoverage": "persisted runs only",
+      "workerTools": {
+        "repo_read": {
+          "calls": 40,
+          "reportedFailures": 0,
+          "totalMs": 43234,
+          "meanMs": 1080.85
+        },
+        "git_inspect": {
+          "calls": 1,
+          "reportedFailures": 0,
+          "totalMs": 260,
+          "meanMs": 260
+        },
+        "code_search": {
+          "calls": 55,
+          "reportedFailures": 0,
+          "totalMs": 32896,
+          "meanMs": 598.1090909090909
+        },
+        "artifact_read": {
+          "calls": 77,
+          "reportedFailures": 0,
+          "totalMs": 10194,
+          "meanMs": 132.3896103896104
+        }
+      },
+      "supervisorTokens": null,
+      "clientToolErrors": [],
+      "largestGapBetweenFacadeCallsMs": 8832,
+      "matrix": "orch-matrix-9RwCoY",
+      "sourceGitSha": "49fd627",
+      "harnessSourceGitSha": "49fd627ef82c7d7a5fabcd44d5e15e9ab38fefed",
+      "qualityGrade": "Timeout before final diagnosis; correct conditional evidence, excessive discovery and source verification",
+      "fixtureVersion": 2,
+      "facadeFailures": 0,
+      "independentBrowserChecked": false
+    },
+    {
+      "client": "agy",
+      "scenario": "visual",
+      "variant": "mai",
+      "startedAt": "2026-10-09T22:57:07.975Z",
+      "finishedAt": "2026-10-09T23:05:15.008Z",
+      "durationMs": 487033,
+      "ok": false,
+      "timedOut": true,
+      "workerAiCredits": 5.809017,
+      "supervisorCredits": null,
+      "workerRuns": 4,
+      "facadeCalls": 30,
+      "workerToolFailures": 2,
+      "observedWorkerModels": [
+        "gpt-6-luna",
+        "mai-code-1.1-flash"
+      ],
+      "nativeCalls": [],
+      "workerCreditCoverage": "partial; unfinished workers may have unreported cost",
+      "workerTools": {
+        "repo_read": {
+          "calls": 24,
+          "reportedFailures": 0,
+          "totalMs": 2407,
+          "meanMs": 100.29166666666667
+        },
+        "git_inspect": {
+          "calls": 1,
+          "reportedFailures": 0,
+          "totalMs": 128,
+          "meanMs": 128
+        },
+        "artifact_read": {
+          "calls": 14,
+          "reportedFailures": 0,
+          "totalMs": 742,
+          "meanMs": 53
+        },
+        "worker_exec": {
+          "calls": 10,
+          "reportedFailures": 1,
+          "totalMs": 16836,
+          "meanMs": 1683.6
+        },
+        "source_edit": {
+          "calls": 3,
+          "reportedFailures": 0,
+          "totalMs": 266,
+          "meanMs": 88.66666666666667
+        },
+        "validator_exec": {
+          "calls": 3,
+          "reportedFailures": 1,
+          "totalMs": 5586,
+          "meanMs": 1862
+        }
+      },
+      "supervisorTokens": null,
+      "clientToolErrors": [],
+      "largestGapBetweenFacadeCallsMs": 16260,
+      "matrix": "orch-matrix-2mxZWt",
+      "sourceGitSha": "49fd627",
+      "harnessSourceGitSha": "49fd627ef82c7d7a5fabcd44d5e15e9ab38fefed",
+      "qualityGrade": "Independent DOM/reference checks pass; timeout before final validation/publication after a product repair",
+      "fixtureVersion": 4,
+      "facadeFailures": 0,
+      "independentBrowserChecked": true
+    },
+    {
+      "client": "agy",
+      "scenario": "visual",
+      "variant": "gemini",
+      "startedAt": "2026-10-09T22:57:08.000Z",
+      "finishedAt": "2026-10-09T23:05:14.977Z",
+      "durationMs": 486976,
+      "ok": false,
+      "timedOut": true,
+      "workerAiCredits": 16.9812355,
+      "supervisorCredits": null,
+      "workerRuns": 4,
+      "facadeCalls": 35,
+      "workerToolFailures": 0,
+      "observedWorkerModels": [
+        "gpt-6-luna",
+        "gemini-3.8-flash"
+      ],
+      "nativeCalls": [],
+      "workerCreditCoverage": "persisted runs only",
+      "workerTools": {
+        "repo_read": {
+          "calls": 24,
+          "reportedFailures": 0,
+          "totalMs": 2437,
+          "meanMs": 101.54166666666667
+        },
+        "git_inspect": {
+          "calls": 4,
+          "reportedFailures": 0,
+          "totalMs": 449,
+          "meanMs": 112.25
+        },
+        "artifact_read": {
+          "calls": 12,
+          "reportedFailures": 0,
+          "totalMs": 1133,
+          "meanMs": 94.41666666666667
+        },
+        "source_edit": {
+          "calls": 3,
+          "reportedFailures": 0,
+          "totalMs": 271,
+          "meanMs": 90.33333333333333
+        },
+        "worker_exec": {
+          "calls": 2,
+          "reportedFailures": 0,
+          "totalMs": 9086,
+          "meanMs": 4543
+        },
+        "validator_exec": {
+          "calls": 6,
+          "reportedFailures": 0,
+          "totalMs": 8766,
+          "meanMs": 1461
+        }
+      },
+      "supervisorTokens": null,
+      "clientToolErrors": [],
+      "largestGapBetweenFacadeCallsMs": 9578,
+      "matrix": "orch-matrix-1P2JLI",
+      "sourceGitSha": "49fd627",
+      "harnessSourceGitSha": "49fd627ef82c7d7a5fabcd44d5e15e9ab38fefed",
+      "qualityGrade": "Independent DOM/reference checks pass; circular delivery requirement blocks publication; timeout",
+      "fixtureVersion": 4,
+      "facadeFailures": 0,
+      "independentBrowserChecked": true
     }
   ],
   "costCoverage": "Worker persisted telemetry plus observed Copilot supervisor cumulative checkpoints. External Codex/Agy supervisor credits and missing Copilot checkpoints remain unknown; no conversion to USD inferred from a screenshot without column headers.",
-  "observedWorkerCredits": 113.967425,
+  "observedWorkerCredits": 150.602131,
   "observedCopilotSupervisorCredits": 132.1312,
-  "samples": 37,
+  "samples": 42,
   "observedTotals": {
-    "workerCredits": 122.489384,
-    "copilotSupervisorCredits": 132.13119999999998,
-    "records": 39
+    "workerCredits": 150.602131,
+    "copilotSupervisorCredits": 132.1312,
+    "records": 42
+  },
+  "activeSupervisors": {
+    "agy": "preferred",
+    "codex": {
+      "model": "gpt-6-luna",
+      "reasoningEffort": "high"
+    },
+    "copilot": "deprecated as supervisor; historical records retained"
   }
 }

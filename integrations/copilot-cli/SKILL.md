@@ -2,7 +2,7 @@
 
 **Deprecated as a supervisor (2026-10-09).** Prefer `agy-orchestrator` or `codex-orchestrator`. This integration remains for compatibility and critical fixes, without new supervisor-specific features or repeated performance benchmarks. Copilot SDK/CLI workers remain supported. The instructions below describe the retained legacy integration.
 
-Supported Copilot CLI contract: **>= 1.0.92**. The installer and `copilot-cli-orchestrator` launcher run a preflight before use. The preflight validates the binary version, an observable authentication source, and whether a project-level `.mcp.json` / `.github/mcp.json` shadows the user-level `copilot-workers` definition with an incompatible server.
+Supported Copilot CLI contract: **>= 1.0.95**. The installer and `copilot-cli-orchestrator` launcher run a preflight before use. The preflight validates the binary version, an observable authentication source, and whether a project-level `.mcp.json` / `.github/mcp.json` shadows the user-level `copilot-workers` definition with an incompatible server.
 
 The installer registers the `copilot-workers` stdio MCP in the active Copilot config directory (`COPILOT_HOME` when set, otherwise `~/.copilot/mcp-config.json`) and installs the `copilot-orchestrator` custom agent under `agents/`. The agent is intentionally restricted to the public `work_*` supervisor tools.
 

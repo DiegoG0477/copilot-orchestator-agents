@@ -24,10 +24,12 @@ export class ContextBudgetManager {
       if(page){this.used[field]+=Math.ceil(canonicalJson(page).length/4);return page;}
     }
     if(text.length<=this.maxInlineToolChars&&this.used[field]+estimate<=limit){this.used[field]+=estimate;return result;}
+    const sourceText=['repo_read','context_read'].includes(tool)&&typeof result?.output==='string'?result.output:undefined;
     const artifact=await saveArtifact(workspace,'TOOL_OBSERVATION',{tool,result},metadata);this.maskedObservations++;this.maskedCharacters+=text.length;
     const ratio=this.used[field]/limit,summaryLimit=ratio>=1.5?0:ratio>=1.25?200:600;
     const essential:any={};for(const key of ['sha256','sourceHash','expectedHash','evidenceArtifactId','status','exitCode','timedOut','outputIncomplete','ok','errorClass','reason','correctedSuggestion','executionDiagnostic','path','startLine','endLine','nextStartLine','totalLines','truncatedByLines','truncatedByCharacters'])if(result?.[key]!==undefined)essential[key]=result[key];
-    const response={artifactId:artifact.artifactId,tool,...(summaryLimit?{summary:text.slice(0,summaryLimit)}:{}),totalCharacters:text.length,masked:true,maskLevel:summaryLimit===0?'handle-only':summaryLimit===200?'compact':'summary',...essential,retrieval:{tool:'artifact_read',artifactId:artifact.artifactId,section:'result',offset:0,limit:2000},guidance:'Summary is partial evidence. Retrieve section=result using artifact_read and follow its nextOffset; do not re-search or infer absence from this summary.'};
+    if(sourceText!==undefined&&result.root!==undefined)essential.root=result.root;
+    const response={artifactId:artifact.artifactId,tool,...(summaryLimit?{summary:text.slice(0,summaryLimit)}:{}),totalCharacters:text.length,masked:true,maskLevel:summaryLimit===0?'handle-only':summaryLimit===200?'compact':'summary',...essential,retrieval:{tool:'artifact_read',artifactId:artifact.artifactId,section:sourceText!==undefined?'sourceText':'result',offset:0,limit:2000},guidance:'Summary is partial evidence. Follow retrieval.section and nextOffset for the exact original text; do not re-search or infer absence from this summary. Full result and provenance remain in section=result.'};
     this.used[field]+=Math.ceil(canonicalJson(response).length/4);return response;
   }
   accountPrompt(frame:{stablePromptTokens:number;capsuleTokens:number;historyTokens:number}){Object.assign(this.used,{stablePromptTokens:frame.stablePromptTokens,capsuleTokens:frame.capsuleTokens,historyTokens:frame.historyTokens});}
