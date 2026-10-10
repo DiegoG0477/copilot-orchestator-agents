@@ -1175,3 +1175,10 @@ Documentado: 2026-10-10T20:19:37.646+00:00. Versiones: paquete 1.7.12, runtime 9
 - Causa verificada: work_investigate aceptado 20:13:41Z, spawn_scout 20:13:41Z. El MCP (pid 803089) emitio worker.turn.start del scout a las 20:13:42.764Z y despues ningun evento del scout hasta SIGTERM a las 20:18:21Z (del runner). Sin llamadas de modelo, sin tools, sin resultado, sin WORK_INVESTIGATE_RESULT. El registro del scout quedo en running con owner muerto.
 - Defecto: el turno del scout puede quedar colgado sin watchdog interno. El supervisor esperó con work_wait durante 4 min 39 s sin señal de error. El cliente no tiene forma de distinguir un cuelgue de trabajo lento.
 - Pendiente: repetir small para determinar reproducibilidad (orch-matrix-ISNSAQ). Si reincide, añadir timeout de turno para scout con registro terminal.
+
+### 2026-10-10T20:21:16.813+00:00 — Repetición de small (Agy): no reproducido
+
+Documentado: 2026-10-10T20:21:16.813+00:00. Runtime 960ce33, Copilot CLI 1.0.95, Agy 1.3.1. Evidencia: orch-matrix-ISNSAQ/agy-small/report.json.
+
+- small repetido: ok, 106,6 s, 0,78 creditos, 0 fallos de facade, 0 fallos de worker.
+- Estado: el cuelgue del scout de orch-matrix-6hsL5z aparece en 1 de 2 ejecuciones de small con Agy. Intermitente; no hay causa confirmada. Sin watchdog de turno para scout, un cuelgue similar bloquea al supervisor hasta el timeout externo.
