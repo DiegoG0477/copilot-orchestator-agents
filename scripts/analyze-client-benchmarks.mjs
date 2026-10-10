@@ -2,7 +2,7 @@
 import {rootcauseFinalCheck} from './benchmark-process.mjs';
 import {readFile,readdir,writeFile} from 'node:fs/promises';import path from 'node:path';import os from 'node:os';
 import {buildResourceMetrics} from '../dist/build-resource.js';
-import {buildSessionTrace} from '../dist/trace.js';
+import {buildSessionTrace,aggregateSupervisorFacade} from '../dist/trace.js';
 import {listRuns,listWorkers} from '../dist/state.js';import {listArtifacts} from '../dist/artifacts.js';
 import {observeCodexSupervisor} from './benchmark-codex-identity.mjs';
 const roots=process.argv.slice(2);if(!roots.length)throw Error('Supply retained matrix directories');
@@ -20,9 +20,10 @@ for(const root of roots)for(const entry of await readdir(root,{withFileTypes:tru
  }
  if(report.scenario==='rootcause'&&!rootcauseFinalCheck(final))report={...report,originalHarnessCheck:report.deterministicCheck,checkCorrection:'Raw prompt/tool keywords and late evidence do not demonstrate a completed diagnosis; require a concrete final diagnosis for semantic review.',deterministicCheck:false,ok:false};
  const calls=runs.filter(r=>r.kind==='supervisor.facade.call'),byTool={};
- for(const r of calls){const key=r.tool+(r.action?':'+r.action:'');const a=byTool[key]??={calls:0,failures:0,totalMs:0,maxMs:0};a.calls++;a.failures+=r.success===false?1:0;a.totalMs+=r.durationMs??0;a.maxMs=Math.max(a.maxMs,r.durationMs??0)}
+ const scenarioCalls=calls.filter(r=>Date.parse(r.createdAt)>=Date.parse(report.startedAt)&&Date.parse(r.createdAt)<=Date.parse(report.finishedAt)).sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt));
+ for(const r of scenarioCalls){const key=r.tool+(r.action?':'+r.action:'');const a=byTool[key]??={calls:0,failures:0,totalMs:0,maxMs:0};a.calls++;a.failures+=r.success===false?1:0;a.totalMs+=r.durationMs??0;a.maxMs=Math.max(a.maxMs,r.durationMs??0)}
  for(const a of Object.values(byTool))a.meanMs=a.totalMs/a.calls;
- const sorted=[...calls].sort((a,b)=>String(a.createdAt).localeCompare(String(b.createdAt)));let largestGapMs=0;for(let i=1;i<sorted.length;i++)largestGapMs=Math.max(largestGapMs,Date.parse(sorted[i].createdAt)-Date.parse(sorted[i-1].finishedAt??sorted[i-1].createdAt));
+ const sorted=scenarioCalls;let largestGapMs=0;for(let i=1;i<sorted.length;i++)largestGapMs=Math.max(largestGapMs,Date.parse(sorted[i].createdAt)-Date.parse(sorted[i-1].finishedAt??sorted[i-1].createdAt));
  let supervisorTokens=null,supervisorCredits=null,supervisorModel=null;
  const supervisorRuntimeIdentity=report.client==='codex'?await observeCodexSupervisor(events,report.repo,report.startedAt):null;
  const supervisorIdentityMatchesRequest=report.client==='codex'&&report.requestedSupervisor?Boolean(supervisorRuntimeIdentity?.observed&&supervisorRuntimeIdentity.identityConsistent&&supervisorRuntimeIdentity.model===report.requestedSupervisor.model&&supervisorRuntimeIdentity.reasoningEffort===report.requestedSupervisor.reasoningEffort):null;
@@ -69,8 +70,12 @@ for(const root of roots)for(const entry of await readdir(root,{withFileTypes:tru
  const buildResources={observedBuilds:resourceReceipts.reduce((n,r)=>n+(r.buildResourceWaits?.length??0),0),waitMs:resourceReceipts.reduce((n,r)=>n+(r.buildResourceWaitMs??0),0),coverage:'Next CLI preload receipts only; absence is not proof that no custom build executed'};
  const creditedRuns=runs.filter(r=>r.telemetry?.usage?.creditsObserved!==false&&typeof r.telemetry?.usage?.aiCredits==='number');
  const refreshedTrace=buildSessionTrace(runs,1,'full',false,null);
+ const scenarioMetrics=aggregateSupervisorFacade(scenarioCalls);
  const review={...report,analysisAt:new Date().toISOString(),workerCreditsAtClientReport:report.workerAiCredits,workerAiCredits:creditedRuns.length?creditedRuns.reduce((n,r)=>n+r.telemetry.usage.aiCredits,0):unobservedWorkerSessions.length?null:report.workerAiCredits,supervisorMetricsAtAnalysis:refreshedTrace.supervisor,lateWorkerRuns:runs.filter(r=>r.telemetry&&Date.parse(r.finishedAt??'')>Date.parse(report.finishedAt)).map(r=>({runId:r.runId,finishedAt:r.finishedAt,aiCredits:r.telemetry.usage?.aiCredits??null})),unobservedWorkerSessions,workerCreditCoverage:unobservedWorkerSessions.length?"partial; unfinished workers may have unreported cost":"persisted runs only",buildResources,clientToolErrors,supervisorTokens,supervisorCredits,supervisorModel,observedWorkerModels:[...workerModels],byTool,workerTools,workerRunDetails:workerRuns,largestGapBetweenFacadeCallsMs:largestGapMs,nativeCalls:[...nativeCalls,...agyNative,...copilotNative],finalResponse:final,artifactKinds:artifacts.reduce((a,x)=>(a[x.kind]=(a[x.kind]??0)+1,a),{}),outcomeGrade:'mechanical checks only; human outcome review required'};
  review.supervisorRuntimeIdentity=supervisorRuntimeIdentity;review.supervisorIdentityMatchesRequest=supervisorIdentityMatchesRequest;
+ review.supervisorMetricsScope='Last recorded work boundary only; may exclude earlier objectives and recoveries. Never treat it as the complete scenario.';
+ review.toolTimesScope='Calls started within the immutable scenario interval; a persisted completion may occur after its deadline. Gaps exclude later recovery sessions.';
+ review.supervisorScenarioMetricsAtReport={scope:'All actual facade calls started within the immutable scenario report interval, across every authorized objective',from:report.startedAt,to:report.finishedAt,...scenarioMetrics};
  review.clientStructuredFailures=clientStructuredFailures;
  await writeFile(path.join(dir,'analysis.json'),JSON.stringify(review,null,2));records.push(review);
 }

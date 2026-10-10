@@ -41,7 +41,7 @@ function workerLike(run: AnyRun) {
 function facadeLike(run: AnyRun) {
   return run.kind === "supervisor.facade.call";
 }
-function aggregateSupervisorFacade(runs: AnyRun[]) {
+export function aggregateSupervisorFacade(runs: AnyRun[]) {
   const byTool: Record<string,{calls:number;successes:number;failures:number;contractErrors:number}> = {};
   const seen = new Map<string,AnyRun>();
   let successes=0,failures=0,contractErrors=0,retries=0,schemaProbeLikeRetries=0,artifactPaginationCalls=0,pollingCalls=0,sameToolRepairs=0;

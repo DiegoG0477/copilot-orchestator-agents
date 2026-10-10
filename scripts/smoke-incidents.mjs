@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {launchMcp} from './testing/mcp-client.mjs';
-import {buildSessionTrace} from '../dist/trace.js';
+import {buildSessionTrace,aggregateSupervisorFacade} from '../dist/trace.js';
 
 test('public issue discovery, sanitized durable append, failed write and explicit new acceptance contract without SDK',async()=>{
  const root=await mkdtemp(path.join(tmpdir(),'orch-incidents-')),repo=path.join(root,'repo'),workspace=path.join(root,'workspace'),logs=path.join(root,'logs');
@@ -44,4 +44,16 @@ test('Git sequence has one failed-push retry, not four repeated-tool retries',()
  const report=buildSessionTrace([marker,...calls]);assert.equal(report.supervisor.retries,1);assert.equal(report.supervisor.sameToolRepairs,1);assert.equal(report.supervisor.schemaProbeLikeRetries,1);
  const distinct=buildSessionTrace([marker,...calls.map((c,i)=>({...c,action:i===4?'log':c.action}))]);assert.equal(distinct.supervisor.retries,0);
  const legacy=buildSessionTrace([marker,...calls.map(({action,...c})=>c)]);assert.equal(legacy.supervisor.retries,1);
+});
+
+test('whole scenario retains failures from an earlier objective; latest boundary is not scenario scope',()=>{
+ const call=(action,second,taskId,requestId,success=true)=>({kind:'supervisor.facade.call',tool:'work_git',action,taskId,requestId,client:'fixture',success,failureClass:success?null:'contract',createdAt:`2026-10-08T00:00:${String(second).padStart(2,'0')}Z`});
+ const first=[call('status',1,'T1','R1'),call('push',2,'T1','R1',false),call('push',3,'T1','R1')];
+ const second=[call('push',5,'T2','R2'),call('status',6,'T2','R2')];
+ const markers=[{kind:'supervisor.turn',runId:'turn1',createdAt:'2026-10-08T00:00:00Z'},{kind:'supervisor.turn',runId:'turn2',createdAt:'2026-10-08T00:00:04Z'}];
+ const last=buildSessionTrace([...markers,...first,...second]);
+ assert.equal(last.supervisor.calls,2);assert.equal(last.supervisor.failures,0);assert.equal(last.supervisor.retries,0);
+ const whole=aggregateSupervisorFacade([...first,...second]);
+ assert.equal(whole.calls,5);assert.equal(whole.failures,1);assert.equal(whole.contractErrors,1);assert.equal(whole.retries,1);
+ assert.equal(aggregateSupervisorFacade([first[1],second[0]]).retries,0,'different task/request is not a retry');
 });
