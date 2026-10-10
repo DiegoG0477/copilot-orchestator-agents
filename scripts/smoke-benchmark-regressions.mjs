@@ -7,6 +7,36 @@ import {makeRepoReadTool} from '../dist/sourceio.js';
 import {commandFamily,enforceCommandPolicy} from '../dist/commandpolicy.js';
 import {facadeValidationContinuation} from '../dist/supervisor-facade.js';
 
+test('a paired live benchmark refuses a missing explicit variant before paying a supervisor',async()=>{
+ const {assertBenchmarkCheapVariant,benchmarkAgentInstructions}=await import('./benchmark-client-policy.mjs');
+ assert.throws(()=>assertBenchmarkCheapVariant({profiles:{cheap:{model:'gemini-3.8-flash'}},cheapVariants:{bounded:{model:'mai-code-1.1-flash'}}},'coupled'),/BENCHMARK_MODEL_MAPPING_REQUIRED/);
+ assertBenchmarkCheapVariant({cheapVariants:{coupled:{model:'fixture'}}},'coupled');
+ assert.match(benchmarkAgentInstructions,/External supervisor ONLY/);assert.match(benchmarkAgentInstructions,/validator_exec/);
+ assert.match(benchmarkAgentInstructions,/supervisor restriction does not prohibit those worker checks/);
+});
+
+test('masked search advertises only sections valid for its wrapper handle, and preserves original retrieval',async()=>{
+ const {ContextBudgetManager}=await import('../dist/context-budget.js');
+ const {saveArtifact,artifactRead}=await import('../dist/artifacts.js');
+ const root=await mkdtemp(path.join(os.tmpdir(),'orch-masked-search-sections-'));
+ try{
+  const matches=Array.from({length:35},(_,i)=>({path:'source.py',line:i+1,content:'x'.repeat(180)}));
+  const original=await saveArtifact(root,'CODE_SEARCH',{matches},{taskId:'TASK-search'});
+  const result={matches,artifactId:original.artifactId,availableSections:['matches'],retrieval:{tool:'artifact_read',artifactId:original.artifactId,section:'matches',offset:0,limit:2000}};
+  const budget=new ContextBudgetManager();
+  const masked=await budget.observation(root,{taskId:'TASK-search'},'code_search',result);
+  assert.equal(masked.masked,true);assert.notEqual(masked.artifactId,original.artifactId);
+  assert.deepEqual(masked.availableSections,['tool','result']);
+  for(const section of masked.availableSections)await artifactRead(root,masked.artifactId,{section,taskId:'TASK-search'});
+  const page=await artifactRead(root,masked.retrieval.artifactId,{section:masked.retrieval.section,limit:12000,taskId:'TASK-search'});
+  assert.deepEqual(JSON.parse(page.content),result);
+  const originalPage=await artifactRead(root,original.artifactId,{section:'matches',limit:12000,taskId:'TASK-search'});assert.deepEqual(JSON.parse(originalPage.content),matches);
+  const source=await budget.observation(root,{taskId:'TASK-search'},'repo_read',{output:'z'.repeat(5000),path:'source.py',root:'repo'});
+  assert(source.availableSections.includes('sourceText'));
+  assert.equal((await artifactRead(root,source.artifactId,{section:'sourceText',limit:12000,taskId:'TASK-search'})).content,'z'.repeat(5000));
+ }finally{await rm(root,{recursive:true,force:true});}
+});
+
 test('passing FINAL stop points to publication, while missing proof or blockers retain their route',()=>{
  const result={recommendedAction:'stop',guidance:'Stop unless the user changes direction.'};
  const ready={publishReady:true,candidateProofReady:true,finalCoverageReady:true};

@@ -8,6 +8,27 @@ import {pathToFileURL} from 'node:url';
 import {launchMcp} from './testing/mcp-client.mjs';
 import {capabilityOperations,skillOperations} from '../dist/capability-facade.js';
 import {loadArtifact} from '../dist/artifacts.js';
+test('native skill comparison remains owned by candidate but its returned detail is readable in the current authorized trial',async()=>{
+ const {ensureSprint,createTask}=await import('../dist/state.js');
+ const {saveArtifact,artifactRead}=await import('../dist/artifacts.js');
+ const {projectSkillBenchmarkReply}=await import('../dist/supervisor-facade.js');
+ const root=await mkdtemp(path.join(os.tmpdir(),'orch-skill-trial-reply-'));
+ try{
+  await ensureSprint({workspace:root,title:'comparison',projectKey:'COMPARISON'});
+  const owner=await createTask({workspace:root,repo:'/fixture/repo',title:'owner',objectiveKey:'owner',goal:'candidate'});
+  const trial=await createTask({workspace:root,repo:'/fixture/repo',title:'trial',objectiveKey:'trial',goal:'evaluation'});
+  const payload={candidateId:'fixture-candidate',withCapability:{passRate:2/3},withoutCapability:{passRate:1},qualityDelta:-1/3,costIncrease:.2,latencyIncrease:.3,promotionEligible:false};
+  const saved=await saveArtifact(root,'SKILL_BENCHMARK',payload,{taskId:owner.id,requirementVersion:1});
+  const reply=await projectSkillBenchmarkReply(saved,{workspace:root,taskId:trial.id});
+  assert.equal(reply.benchmarkId,saved.artifactId);assert.equal(reply.ownerTaskId,owner.id);assert.equal(reply.promotionEligible,false);
+  const page=await artifactRead(root,reply.retrieval.artifactId,{taskId:trial.id,section:reply.retrieval.section,limit:12000});
+  assert.deepEqual(JSON.parse(page.content),payload);
+  assert.equal((await loadArtifact(root,saved.artifactId)).metadata.taskId,owner.id);
+  await assert.rejects(artifactRead(root,saved.artifactId,{taskId:trial.id}),/different task/);
+  const foreign=await createTask({workspace:root,repo:'/fixture/other',title:'foreign',objectiveKey:'foreign',goal:'foreign'});
+  await assert.rejects(projectSkillBenchmarkReply(saved,{workspace:root,taskId:foreign.id}),/SKILL_SOURCE_SCOPE_DENIED/);
+ }finally{await rm(root,{recursive:true,force:true});}
+});
 test('real supervisor access to resources/configuration and disabled skills, with bounded repairs and exact authority',async()=>{
  const root=await mkdtemp(path.join(os.tmpdir(),'orch-capability-facade-')),repo=path.join(root,'repo'),workspace=path.join(root,'state');await mkdir(repo);
  execFileSync('git',['init','-q',repo]);execFileSync('git',['-C',repo,'-c','user.name=Fixture','-c','user.email=fixture@localhost','commit','--allow-empty','-qm','fixture']);

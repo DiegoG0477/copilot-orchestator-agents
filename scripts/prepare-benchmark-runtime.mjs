@@ -13,7 +13,9 @@ await cp(path.join(source,'node_modules'),path.join(root,'node_modules'),{recurs
 const {vendorStatus,capabilityRegistry,capabilityBody}=await import(pathToFileURL(path.join(root,'dist/capability-registry.js')));
 const vendors=vendorStatus();if(vendors.some(x=>x.status!=='verified'))throw Error('Incomplete pinned capability snapshot: '+JSON.stringify(vendors));
 for(const entry of capabilityRegistry())if(entry.body&&!capabilityBody(entry.id).trim())throw Error('Empty capability '+entry.id);
-const config=JSON.parse(await readFile(path.join(os.homedir(),'.config/copilot-orchestrator/models.json'),'utf8'));
+const configSource=process.argv[2]??path.join(os.homedir(),'.config/copilot-orchestrator/models.json');
+const config=JSON.parse(await readFile(configSource,'utf8'));
+for(const variant of ['bounded','coupled'])if(!config.cheapVariants?.[variant]?.model)throw Error('BENCHMARK_MODEL_MAPPING_REQUIRED: source config lacks '+variant+'; supply the exact verified comparison config explicitly');
 for(const [variant,model] of [['gemini','gemini-3.8-flash'],['mai','mai-code-1.1-flash']]){const value=structuredClone(config);value.profiles.cheap.model=model;await writeFile(path.join(root,variant+'.json'),JSON.stringify(value,null,2));}
 const sourceHead=execFileSync('git',['-C',source,'rev-parse','HEAD'],{encoding:'utf8'}).trim();
 const dirtyEntries=execFileSync('git',['-C',source,'status','--porcelain','--untracked-files=normal'],{encoding:'utf8'}).split('\n').filter(Boolean).length;

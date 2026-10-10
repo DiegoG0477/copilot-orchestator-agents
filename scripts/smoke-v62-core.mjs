@@ -9,7 +9,7 @@ import { requiredChecks, assertRequiredReceipts } from '../dist/validation-profi
 import { ensureSprint, createTask, saveValidationPack, requestDecision, resolveDecision } from '../dist/state.js';
 import { enforceImplementationGovernor } from '../dist/policy.js';
 import { ensureShadow, stageShadow, certifyShadow, publishShadow, materializeShadow, rebaseShadowCandidate, shadowFingerprint, secretPath } from '../dist/shadow.js';
-import { saveArtifact, loadArtifact } from '../dist/artifacts.js';
+import { saveArtifact, loadArtifact, listArtifacts } from '../dist/artifacts.js';
 import { buildPatchGraph } from '../dist/patchgraph.js';
 import { assertWriteAllowed } from '../dist/capabilities.js';
 const git=(root,...args)=>execFileSync('git',['-C',root,...args],{encoding:'utf8',stdio:'pipe'});
@@ -85,6 +85,25 @@ test('Implementation candidate materializes locally before validation and valida
  const validator=await ensureShadow(workspace,repo,task.id,'validator','validator',1,{root:shadow.root,artifactId:candidate.artifactId});const sourceHash=candidate.fingerprint;const metadata={taskId:task.id,sessionId:'validator',requirementVersion:1};
  const receipt=await saveArtifact(workspace,'PROCESS_RESULT',{program:'node',args:['--check','main.js'],cwd:'.',candidateId:candidate.artifactId,sourceRoot:validator.root,sourceHash,result:{ok:true,exitCode:0}},metadata);const proof=await certifyShadow(workspace,validator,candidate.artifactId,true,[receipt.artifactId]);const graph=await buildPatchGraph(workspace,task.id,{repo:shadow.root,baselineCommit:shadow.baselineCommit,shadowPatchId:candidate.artifactId,queryGraph:false});
  const publication=await publishShadow(workspace,candidate.artifactId,proof.artifactId,graph.patchGraphId,caps);assert.equal(publication.kind,'SHADOW_PUBLICATION');assert.equal((await loadArtifact(workspace,publication.artifactId)).payload.publication,'validated-existing-local-materialization');assert.equal(await readFile(path.join(repo,'main.js'),'utf8'),'const value = 2;\n');
+}));
+
+test('bug debug gate applies to local materialization, reuse, and already-materialized publication',()=>fixture(async dir=>{
+ const repo=path.join(dir,'repo'),workspace=path.join(dir,'control');await init(repo);await mkdir(workspace);await put(repo,'main.js','const value = 1;\n');await commit(repo);
+ await ensureSprint({workspace,title:'Debug gate',projectKey:'DEBUG'});
+ const task=await createTask({workspace,repo,title:'Bug fix',objectiveKey:'debug-materialization',goal:'Debug regression before local publication',acceptanceCriteria:['syntax']});
+ const shadow=await ensureShadow(workspace,repo,task.id,'implementation','implementation',1);await put(shadow.root,'main.js','const value = 2;\n');const candidate=await stageShadow(workspace,shadow);
+ const caps={taskId:task.id,requirementVersion:1,writeScope:{exactPaths:['main.js'],allowedDirectories:[],allowCreate:false,allowDelete:false}},guarded={...caps,debugAuthority:{workspace,taskId:task.id}};
+ await assert.rejects(materializeShadow(workspace,candidate.artifactId,guarded),/DEBUG_REPRODUCTION_GATE/);
+ assert.equal(await readFile(path.join(repo,'main.js'),'utf8'),'const value = 1;\n');
+ // Simulate a prior runtime's local materialization, not a valid debug receipt.
+ await materializeShadow(workspace,candidate.artifactId,caps);
+ await assert.rejects(materializeShadow(workspace,candidate.artifactId,guarded),/DEBUG_REPRODUCTION_GATE/);
+ const validator=await ensureShadow(workspace,repo,task.id,'validator','validator',1,{root:shadow.root,artifactId:candidate.artifactId});
+ const receipt=await saveArtifact(workspace,'PROCESS_RESULT',{program:'node',args:['--check','main.js'],cwd:'.',candidateId:candidate.artifactId,sourceRoot:validator.root,sourceHash:candidate.fingerprint,result:{ok:true,exitCode:0}},{taskId:task.id,sessionId:'validator',requirementVersion:1});
+ const proof=await certifyShadow(workspace,validator,candidate.artifactId,true,[receipt.artifactId]);
+ const graph=await buildPatchGraph(workspace,task.id,{repo:shadow.root,baselineCommit:shadow.baselineCommit,shadowPatchId:candidate.artifactId,queryGraph:false});
+ await assert.rejects(publishShadow(workspace,candidate.artifactId,proof.artifactId,graph.patchGraphId,guarded),/DEBUG_REPRODUCTION_GATE/);
+ assert.equal((await listArtifacts(workspace,'SHADOW_PUBLICATION')).length,0);
 }));
 
 test('Local materialization exposes edits before validation, then exact proof finalizes without another copy',()=>fixture(async dir=>{

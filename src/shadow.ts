@@ -137,13 +137,14 @@ export async function materializeShadow(workspace:string|undefined,candidateId:s
   const sh=await loadShadow(workspace,p.sessionId);if(!sh||sh.snapshotKind==='readonly-diagnostic'||!['implementation','writer'].includes(sh.role)||sh.root!==p.root||task.repo!==sh.repo)throw new Error('SHADOW_MATERIALIZATION_DENIED');
   const prior=(await listArtifacts(workspace,'SHADOW_MATERIALIZATION',sh.taskId)).filter(a=>a.metadata.requirementVersion===sh.requirementVersion).at(-1);
   return serialized('source:'+sh.repo,()=>serialized('source:'+sh.root,async()=>{
+    const fresh=await resolveCapabilities(source);if(fresh.requirementVersion!==sh.requirementVersion)throw new Error('SHADOW_AUTHORITY_STALE');
+    if(fresh.debugAuthority){const {assertDebugEdit}=await import('./debug.js');await assertDebugEdit(workspace,{...task,repo:sh.root});}
     if(prior?.payload.candidateId===candidateId){
       const host=await captureWorktree(sh.repo,{allowHardlinks:true});
       const wrong=(prior.payload.changedFiles??p.changedFiles??[]).filter((file:string)=>!sameFile(host[file],p.current[file]));
       if(wrong.length)throw new Error('SHADOW_CONFLICT_FILES: previously materialized files changed after receipt: '+JSON.stringify(wrong));
       return {ok:true,reused:true,candidateId,artifactId:prior.artifactId};
     }
-    const fresh=await resolveCapabilities(source);if(fresh.requirementVersion!==sh.requirementVersion)throw new Error('SHADOW_AUTHORITY_STALE');
     if(await shadowFingerprint(sh.root)!==p.fingerprint)throw new Error('SHADOW_CONFLICT: candidate changed after staging');
     const host=Object.fromEntries(Object.entries(await captureWorktree(sh.repo,{allowHardlinks:true})).filter(([f])=>!secretPath(f)));
     const previousArtifact=prior?await loadArtifact(workspace,prior.payload.candidateId):null;
@@ -254,6 +255,7 @@ export async function publishShadow(workspace:string|undefined,candidateId:strin
   const materialized=(await listArtifacts(workspace,'SHADOW_MATERIALIZATION',s.taskId)).find(a=>a.payload.candidateId===candidateId);
   return serialized('source:'+s.repo,()=>serialized('source:'+s.root,async()=>{
     const fresh=await resolveCapabilities(source);if(fresh.requirementVersion!==s.requirementVersion)throw new Error('SHADOW_AUTHORITY_STALE');
+    if(fresh.debugAuthority){const {assertDebugEdit}=await import('./debug.js');await assertDebugEdit(workspace,{...task,repo:s.root});}
     if(await shadowFingerprint(s.root)!==p.fingerprint||validation.payload.fingerprint!==p.fingerprint)throw new Error('SHADOW_CONFLICT: candidate changed after validation');
     const checks=await detectMandatoryChecks(workspace,s,candidateId);
     if(checks.length){
@@ -279,7 +281,6 @@ export async function publishShadow(workspace:string|undefined,candidateId:strin
     const changes:string[]=p.changedFiles;
     assertNoFileConflicts(host,p,changes);
     for(const file of changes){if(p.current[file]?.type&&p.current[file].type!=='file'||p.baseline[file]?.type&&p.baseline[file].type!=='file')throw new Error('SHADOW_PUBLICATION_DENIED: only regular source files');assertWriteAllowed(s.repo,file,fresh,!p.baseline[file]?'create':!p.current[file]?'delete':'replace',true);}
-    if(fresh.debugAuthority){const {assertDebugEdit}=await import('./debug.js');await assertDebugEdit(workspace,{...task,repo:s.root});}
     // Stage every blob before touching the real tree; rollback cooperating publication failures.
     const backups=new Map<string,Buffer|null>(),staged=new Map<string,string>(),applied:string[]=[];
     try{

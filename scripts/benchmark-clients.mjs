@@ -6,7 +6,7 @@ import {spawn,execFileSync} from 'node:child_process';
 import {once} from 'node:events';
 import {descendantSnapshot,signalSnapshot,providerQuotaFailure,benchmarkFinalResponse,rootcauseFinalCheck} from './benchmark-process.mjs';
 import {quotaGroupStopped,stopQuotaGroup} from './benchmark-quota-group.mjs';
-import {benchmarkClients,codexBenchmarkSupervisor,benchmarkClientInvocation} from './benchmark-client-policy.mjs';
+import {benchmarkClients,codexBenchmarkSupervisor,benchmarkClientInvocation,benchmarkAgentInstructions,assertBenchmarkCheapVariant} from './benchmark-client-policy.mjs';
 import path from 'node:path';
 import os from 'node:os';
 import {createHash} from 'node:crypto';
@@ -64,7 +64,7 @@ async function fixture(client,scenario){
  if(original&&scenario==='rootcause')for(const service of ['PT-auth_service','devsev-gateway']){const from=path.join(original,service),to=path.join(repo,service);try{if(runGit(from,'rev-parse','--show-toplevel')===from){execFileSync('git',['clone','--local','--no-hardlinks','--quiet',from,to]);runGit(to,'remote','remove','origin');}}catch{}}
  runGit(repo,'config','user.name','Orchestrator Benchmark');runGit(repo,'config','user.email','benchmark@localhost');
  const put=async(n,s)=>{await mkdir(path.dirname(path.join(repo,n)),{recursive:true});await writeFile(path.join(repo,n),s);};
- await put('AGENTS.md','This is an isolated benchmark. Use ONLY copilot-workers work_* tools, never native shell/read/edit or other MCP servers. Explicit benchmark prompt controls scope. Never contact production, use secrets, deploy, or modify repositories outside this fixture. Stop on structured stop/noAutomaticRetry. Record limitations honestly.\n');
+ await put('AGENTS.md',benchmarkAgentInstructions);
  if(scenario==='small'){
  await put('bench/value.mjs','export const value = () => 1;\n');
  await put('bench/check.mjs',"import assert from 'node:assert/strict';import {value} from './value.mjs';assert.equal(value(),2);console.log('BENCH_CHECK_OK');\n");
@@ -109,6 +109,8 @@ async function run(client,scenario){
  if(await quotaGroupStopped(quotaGroup))quotaRejected=true;
  if(quotaRejected){console.log(JSON.stringify({event:'skipped',client,scenario,reason:'provider_quota_exhausted'}));return;}
  const {dir,repo,prompt,baseline,extra}=await fixture(client,scenario);
+ const configFile=modelsConfig??path.join(os.homedir(),'.config/copilot-orchestrator/models.json');
+ assertBenchmarkCheapVariant(JSON.parse(await readFile(configFile,'utf8')),extra?.requestedCheapVariant);
  const env=buildResourceEnvironment({...process.env,ORCHESTRATOR_SESSION_CWD:repo,ORCHESTRATOR_BENCHMARK_NEXT_BUILDS:'1'});
  const {cli,argv,supervisor:requestedSupervisor}=benchmarkClientInvocation(client,repo,prompt,timeout);
  const resourceStart={loadAverage:os.loadavg(),freeMemoryBytes:os.freemem(),totalMemoryBytes:os.totalmem()};

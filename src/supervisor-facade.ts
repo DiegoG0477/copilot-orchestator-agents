@@ -32,6 +32,20 @@ import { validateHostExecutionPlan, executeApprovedHostPlan } from './host-exec.
 import { cheapGovernorValidationRequired, facadeValidationRecheckEligibility } from './intelligence.js';
 import { evaluateFinalCoverageContract, finalValidationFreshness } from './final-coverage.js';
 export const SUPERVISOR_TOOLS = ['work_cleanup','work_report_issue','work_begin','work_investigate','work_implement','work_wait','work_validate','work_publish','work_decide','work_git','work_exec','work_plan','work_status','work_usage','work_capabilities','work_skills'] as const;
+
+/** Read a cross-trial comparison through the authorized current turn, retaining its owner. */
+export async function projectSkillBenchmarkReply(result:any,input:{workspace:string;taskId:string}) {
+  const benchmark=await loadArtifact(input.workspace,result.artifactId);
+  const current=await loadTask(input.workspace,input.taskId),owner=await loadTask(input.workspace,benchmark.metadata.taskId);
+  if(benchmark.kind!=='SKILL_BENCHMARK'||!current?.repo||owner?.repo!==current.repo)throw Error('SKILL_SOURCE_SCOPE_DENIED');
+  const detail=await saveArtifact(input.workspace,'SUPERVISOR_RESULT',{result:benchmark.payload,benchmarkId:benchmark.artifactId,ownerTaskId:owner.id},{taskId:current.id,requirementVersion:current.requirementVersion||1});
+  const b=benchmark.payload;
+  return {benchmarkId:benchmark.artifactId,resultArtifactId:detail.artifactId,ownerTaskId:owner.id,candidateId:b.candidateId,
+    withPassRate:b.withCapability.passRate,withoutPassRate:b.withoutCapability.passRate,qualityDelta:b.qualityDelta,
+    costIncrease:b.costIncrease,latencyIncrease:b.latencyIncrease,promotionEligible:b.promotionEligible,automaticPromotion:false,
+    retrieval:{tool:'work_status',workspace:input.workspace,taskId:input.taskId,artifactId:detail.artifactId,section:'result',offset:0,limit:2000},
+    guidance:'The immutable benchmark retains its candidate owner. Read this current-task resultArtifactId for full native comparison; do not switch task/request authority or page the owner artifact through this trial. Worker-only metrics exclude external supervisor and validation cost.'};
+}
 export const SUPERVISOR_ARTIFACT_PAGE_DEFAULT=2000;
 export const SUPERVISOR_ARTIFACT_PAGE_MAX=2500;
 type Dispatch=(name:string,input:any,extra:any)=>Promise<any>;
@@ -439,7 +453,11 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
         }
         for(const id of referencedTasks){const owner=await loadTask(input.workspace,id);if(!owner||owner.repo!==task?.repo)throw Error('SKILL_SOURCE_SCOPE_DENIED: source tasks and candidates must belong to the current repository');}
       }
-      try{return bounded(await invoke(selected.tool,input,extra,parsed.parameters),input);}
+      try{
+        const result=await invoke(selected.tool,input,extra,parsed.parameters);
+        if(name==='work_skills'&&input.action==='benchmark')return text(await projectSkillBenchmarkReply(result,input));
+        return bounded(result,input);
+      }
       catch(error){
         const cause=String((error as any)?.message??error);
         if(name!=='work_skills'||input.action!=='benchmark'||!cause.startsWith('BENCHMARK_'))throw error;
