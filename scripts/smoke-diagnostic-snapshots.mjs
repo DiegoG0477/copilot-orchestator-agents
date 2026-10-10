@@ -42,6 +42,9 @@ test('publication criteria require disambiguation without dropping product requi
  assert.equal(publicationAcceptanceIssues(criteria,'product-test').length,0);
  assert.equal(publicationAcceptanceIssues(['A fixture verifies work_publish returns finalized=true'],'product-test').length,0);
  assert.equal(publicationAcceptanceIssues(['Do not publish','work_publish rejects missing validation']).length,0);
+ assert.equal(publicationAcceptanceIssues(['After successful final validation, work_publish records completion.']).length,1);
+ assert.equal(publicationAcceptanceIssues(['work_publish finalizes the current task','work_publish registra finalización']).length,2);
+ assert.equal(publicationAcceptanceIssues(['work_publish rejects incomplete validation and does not finalize']).length,0);
  assert.deepEqual(criteria,['value returns 2','work_publish returns finalized=true']);
 });
 test('circular ambiguity stops work_begin before boundary/task/worker side effects',async()=>{

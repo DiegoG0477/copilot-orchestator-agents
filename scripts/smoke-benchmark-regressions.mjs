@@ -15,6 +15,13 @@ test('a paired live benchmark refuses a missing explicit variant before paying a
  assert.match(benchmarkAgentInstructions,/supervisor restriction does not prohibit those worker checks/);
 });
 
+test('an explicit debug_record obligation retains bug routing even if the supervisor paraphrases regression out of the goal',async()=>{
+ const {bugIntent}=await import('../dist/capability-router.js');
+ assert.equal(bugIntent('Reproduce the check before edits; record current evidence and one hypothesis with debug_record'),true);
+ assert.equal(bugIntent('documentation-only: describe debug_record fields'),false);
+ assert.equal(bugIntent('Inspect existing conventions without edits'),false);
+});
+
 test('masked search advertises only sections valid for its wrapper handle, and preserves original retrieval',async()=>{
  const {ContextBudgetManager}=await import('../dist/context-budget.js');
  const {saveArtifact,artifactRead}=await import('../dist/artifacts.js');

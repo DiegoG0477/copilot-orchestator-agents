@@ -3,7 +3,7 @@ import {matchCapabilityTriggers} from './capability-triggers.js';
 import {capabilityRegistry,canonicalCapabilityIds,CAPABILITY_ALIASES,type CapabilityManifest} from './capability-registry.js';
 export type CapabilityMode='auto'|'manual'|'off';
 export type RouteInput={intent:string;role:string;executionMode?:string;files?:string[];frameworks?:string[];languages?:string[];signals?:string[];phase?:CapabilityPhase;hasCodeProfile?:boolean;hasDesignProfile?:boolean;visualReference?:boolean;explicitDesign?:boolean;designDriver?:string;capabilityMode?:CapabilityMode;capabilities?:string[];testsAllowed?:boolean;hasTestHarness?:boolean;disabled?:string[]};
-export function bugIntent(text:string){return /\b(?:debug|depurar|bug|failure|failing|regression|crash|exception|NullPointerException|TypeError|ReferenceError|SyntaxError|broken|unexpected runtime|test fails|error de ejecuci[oó]n|fallo|falla|error inesperado)\b/i.test(text) && !/\b(?:docs-only|documentation-only|mechanical rename)\b/i.test(text);}
+export function bugIntent(text:string){return /\b(?:debug|debug_record|depurar|bug|failure|failing|regression|crash|exception|NullPointerException|TypeError|ReferenceError|SyntaxError|broken|unexpected runtime|test fails|error de ejecuci[oó]n|fallo|falla|error inesperado)\b/i.test(text) && !/\b(?:docs-only|documentation-only|mechanical rename)\b/i.test(text);}
 export function reactCategories(input:RouteInput){const text=input.intent+' '+(input.files??[]).join(' ');const categories=new Set<string>();
   if(/fetch|async|server|api|waterfall/i.test(text)){categories.add('async');categories.add('server');}
   if(/import|bundle|dependency|client component/i.test(text))categories.add('bundle');
