@@ -29,7 +29,179 @@
       "thinking_tokens": 11923,
       "cache_read_tokens": 399034,
       "total_tokens": 153802
-    }
+    },
+    "toolCountsIncludingErrors": {
+      "work_usage": 5,
+      "work_begin": 1,
+      "work_status": 7,
+      "work_validate": 2,
+      "invalid_tool": 1,
+      "work_capabilities": 1,
+      "work_git": 1,
+      "manage_task": 1
+    },
+    "failuresByToolIncludingErrors": {
+      "work_validate": 2,
+      "work_status": 1,
+      "work_usage": 2,
+      "invalid_tool": 1,
+      "work_capabilities": 1,
+      "work_git": 1
+    },
+    "toolTimeline": [
+      {
+        "step": 2,
+        "tool": "work_usage",
+        "state": "DONE",
+        "blocked": false,
+        "durationSeconds": 0.054353083,
+        "inlineOutputCharacters": null
+      },
+      {
+        "step": 6,
+        "tool": "work_begin",
+        "state": "DONE",
+        "blocked": false,
+        "durationSeconds": 0.128909924,
+        "inlineOutputCharacters": null
+      },
+      {
+        "step": 8,
+        "tool": "work_status",
+        "state": "DONE",
+        "blocked": false,
+        "durationSeconds": 0.08744457,
+        "inlineOutputCharacters": 2526
+      },
+      {
+        "step": 12,
+        "tool": "work_status",
+        "state": "DONE",
+        "blocked": false,
+        "durationSeconds": 0.139221465,
+        "inlineOutputCharacters": 2526
+      },
+      {
+        "step": 14,
+        "tool": "work_validate",
+        "state": "DONE",
+        "blocked": true,
+        "durationSeconds": 0.057832691,
+        "inlineOutputCharacters": 453
+      },
+      {
+        "step": 16,
+        "tool": "work_usage",
+        "state": "DONE",
+        "blocked": false,
+        "durationSeconds": 0.074438391,
+        "inlineOutputCharacters": 2646
+      },
+      {
+        "step": 18,
+        "tool": "work_usage",
+        "state": "DONE",
+        "blocked": false,
+        "durationSeconds": 0.724124044,
+        "inlineOutputCharacters": 298
+      },
+      {
+        "step": 20,
+        "tool": "work_status",
+        "state": "DONE",
+        "blocked": false,
+        "durationSeconds": 0.064373741,
+        "inlineOutputCharacters": 2452
+      },
+      {
+        "step": 22,
+        "tool": "work_status",
+        "state": "DONE",
+        "blocked": false,
+        "durationSeconds": 0.011530964,
+        "inlineOutputCharacters": 2440
+      },
+      {
+        "step": 24,
+        "tool": "work_status",
+        "state": "DONE",
+        "blocked": false,
+        "durationSeconds": 0.009569589,
+        "inlineOutputCharacters": 2036
+      },
+      {
+        "step": 26,
+        "tool": "work_validate",
+        "state": "DONE",
+        "blocked": true,
+        "durationSeconds": 0.051616009,
+        "inlineOutputCharacters": 423
+      },
+      {
+        "step": 28,
+        "tool": "work_status",
+        "state": "DONE",
+        "blocked": true,
+        "durationSeconds": 0.058784555,
+        "inlineOutputCharacters": 430
+      },
+      {
+        "step": 30,
+        "tool": "work_usage",
+        "state": "DONE",
+        "blocked": true,
+        "durationSeconds": 0.065006696,
+        "inlineOutputCharacters": 247
+      },
+      {
+        "step": 32,
+        "tool": "work_usage",
+        "state": "DONE",
+        "blocked": true,
+        "durationSeconds": 0.010066693,
+        "inlineOutputCharacters": 1602
+      },
+      {
+        "step": 36,
+        "tool": "invalid_tool",
+        "state": "ERROR",
+        "blocked": false,
+        "durationSeconds": 0.052251407,
+        "inlineOutputCharacters": null
+      },
+      {
+        "step": 38,
+        "tool": "work_capabilities",
+        "state": "DONE",
+        "blocked": true,
+        "durationSeconds": 0.009586966,
+        "inlineOutputCharacters": 457
+      },
+      {
+        "step": 40,
+        "tool": "work_git",
+        "state": "DONE",
+        "blocked": true,
+        "durationSeconds": 0.045957428,
+        "inlineOutputCharacters": 448
+      },
+      {
+        "step": 42,
+        "tool": "work_status",
+        "state": "DONE",
+        "blocked": false,
+        "durationSeconds": 0.01868274,
+        "inlineOutputCharacters": 1167
+      },
+      {
+        "step": 44,
+        "tool": "manage_task",
+        "state": "DONE",
+        "blocked": false,
+        "durationSeconds": 0.052415739,
+        "inlineOutputCharacters": 42
+      }
+    ]
   },
   "runtime": {
     "gitSha": "751d7e377f09dc133fd1ee386f44036340a6f8be",
@@ -68,5 +240,127 @@
     "missingStaleCrossClientAuthorityDenied": true,
     "longGitInstructionPreservedSeparately": true,
     "paidRecoveryPending": true
+  },
+  "transportFixedRecovery": {
+    "startedAt": "2026-10-10T03:29:38.047Z",
+    "finishedAt": "2026-10-10T03:31:21.861Z",
+    "durationMs": 103814,
+    "expectedRevision": "76ebe670770c7ae3efe341d05f9f1f1f0e966a6d",
+    "status": "active",
+    "abortReason": null,
+    "sourceUnchanged": true,
+    "requirementUnchanged": true,
+    "workersOnlyOneValidator": true,
+    "exactCheck": false,
+    "scopedProof": false,
+    "native": [],
+    "commands": [
+      {
+        "artifactId": "ART-af796a6759a23f60d5dcec7b",
+        "program": "python3",
+        "args": [
+          "-m",
+          "py_compile",
+          "ledger/db.py"
+        ],
+        "cwd": ".",
+        "sourceHash": "8cf6163a3b15a3e69cbab36c84f3b4df86fdef21c0a0b5e7e2cf9667bd1e8837",
+        "exitCode": 0
+      },
+      {
+        "artifactId": "ART-ac50d804ff396a0bcaba35e4",
+        "program": "python3",
+        "args": [
+          "-m",
+          "py_compile",
+          "ledger/service.py"
+        ],
+        "cwd": ".",
+        "sourceHash": "8cf6163a3b15a3e69cbab36c84f3b4df86fdef21c0a0b5e7e2cf9667bd1e8837",
+        "exitCode": 0
+      },
+      {
+        "artifactId": "ART-13c87a4b2de54e4c97627613",
+        "program": "python3",
+        "args": [
+          "-B",
+          "bench/ledger-check.py"
+        ],
+        "cwd": ".",
+        "sourceHash": "8cf6163a3b15a3e69cbab36c84f3b4df86fdef21c0a0b5e7e2cf9667bd1e8837",
+        "exitCode": 0
+      }
+    ],
+    "workerCredits": 0.236353,
+    "supervisorTokens": {
+      "input_tokens": 89602,
+      "output_tokens": 11227,
+      "thinking_tokens": 8847,
+      "cache_read_tokens": 40221,
+      "total_tokens": 100829
+    },
+    "inlineContextVerified": true,
+    "validatorCopiedExactContext": true,
+    "guardFailureArtifactId": "ART-cfe7fca20f0e8af5d5e88537",
+    "failureCause": "Mandatory compile outputs add __pycache__; guard hashes whole tree while command receipts and certification hash exact candidate source files.",
+    "toolCountsIncludingErrors": {
+      "work_usage": 1,
+      "work_begin": 1,
+      "work_validate": 1,
+      "work_status": 3
+    },
+    "failuresByToolIncludingErrors": {
+      "work_validate": 1
+    },
+    "toolTimeline": [
+      {
+        "step": 2,
+        "tool": "work_usage",
+        "state": "DONE",
+        "blocked": false,
+        "durationSeconds": 0.060545724,
+        "inlineOutputCharacters": 2132
+      },
+      {
+        "step": 4,
+        "tool": "work_begin",
+        "state": "DONE",
+        "blocked": false,
+        "durationSeconds": 0.068791681,
+        "inlineOutputCharacters": 2930
+      },
+      {
+        "step": 6,
+        "tool": "work_validate",
+        "state": "ERROR",
+        "blocked": false,
+        "durationSeconds": 17.693625545,
+        "inlineOutputCharacters": 273
+      },
+      {
+        "step": 8,
+        "tool": "work_status",
+        "state": "DONE",
+        "blocked": false,
+        "durationSeconds": 0.070746086,
+        "inlineOutputCharacters": 2433
+      },
+      {
+        "step": 10,
+        "tool": "work_status",
+        "state": "DONE",
+        "blocked": false,
+        "durationSeconds": 0.068296647,
+        "inlineOutputCharacters": 730
+      },
+      {
+        "step": 12,
+        "tool": "work_status",
+        "state": "DONE",
+        "blocked": false,
+        "durationSeconds": 0.100244884,
+        "inlineOutputCharacters": 2521
+      }
+    ]
   }
 }

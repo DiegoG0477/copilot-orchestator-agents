@@ -50,11 +50,13 @@ function assertUnaliasedTree(root: string) {
     else if (!entry.isSymbolicLink()) throw new Error("READ_SCOPE_DENIED: non-regular host entry in mounted root");
   }
 }
-export function sandboxEnvironment(): NodeJS.ProcessEnv {
+export function sandboxEnvironment(mode?:WorkerCapabilities['sandboxMode']): NodeJS.ProcessEnv {
   // Debian npm splits dependencies into public system module directories. An
   // upstream Node binary does not search those automatically. Use only these
   // readonly system paths, never a NODE_PATH inherited from the host.
-  return {PATH:"/usr/local/bin:/usr/bin:/bin",NODE_PATH:"/usr/share/nodejs:/usr/lib/nodejs",HOME:"/home/worker",TMPDIR:"/tmp",LANG:"C.UTF-8",LC_ALL:"C.UTF-8",TERM:"dumb",NO_COLOR:"1",GIT_OPTIONAL_LOCKS:"0",GIT_CONFIG_NOSYSTEM:"1",PYTHONDONTWRITEBYTECODE:"1",GOCACHE:"/home/worker/.cache/go-build",GOPATH:"/tmp/go",GOMODCACHE:"/home/worker/go/pkg/mod",CARGO_HOME:"/home/worker/.cargo",npm_config_cache:"/home/worker/.npm",GRADLE_USER_HOME:"/home/worker/.gradle",GRADLE_RO_DEP_CACHE:"/home/worker/.gradle-readonly"};
+  // py_compile deliberately ignores PYTHONDONTWRITEBYTECODE. Validator cache
+  // belongs in its disposable /tmp, not in the exact candidate source tree.
+  return {PATH:"/usr/local/bin:/usr/bin:/bin",NODE_PATH:"/usr/share/nodejs:/usr/lib/nodejs",HOME:"/home/worker",TMPDIR:"/tmp",LANG:"C.UTF-8",LC_ALL:"C.UTF-8",TERM:"dumb",NO_COLOR:"1",GIT_OPTIONAL_LOCKS:"0",GIT_CONFIG_NOSYSTEM:"1",PYTHONDONTWRITEBYTECODE:"1",...(mode==='validator'?{PYTHONPYCACHEPREFIX:'/tmp/orchestrator-python-cache'}:{}),GOCACHE:"/home/worker/.cache/go-build",GOPATH:"/tmp/go",GOMODCACHE:"/home/worker/go/pkg/mod",CARGO_HOME:"/home/worker/.cargo",npm_config_cache:"/home/worker/.npm",GRADLE_USER_HOME:"/home/worker/.gradle",GRADLE_RO_DEP_CACHE:"/home/worker/.gradle-readonly"};
 }
 export function sandboxArgs(repo: string, cwd: string, protectedPaths: string[], program: string, args: string[], caps: WorkerCapabilities = {}, bind?: (source:string,dest:string,readonly:boolean)=>string[]) {
   const root=realpathSync(repo),target=realpathSync(path.resolve(root,cwd));
@@ -65,7 +67,7 @@ export function sandboxArgs(repo: string, cwd: string, protectedPaths: string[],
   for (const p of protectedPaths) assertUnaliasedTree(realpathSync(p));
   const mount=bind??((s,d,ro)=>[ro?"--ro-bind":"--bind",s,d]);
   const invocation=["--die-with-parent","--new-session","--unshare-pid","--unshare-ipc","--unshare-uts","--cap-drop","ALL",...(!caps.sandboxMode&&caps.networkPolicy==="unrestricted"?[]:["--unshare-net"]),"--clearenv"];
-  for(const [name,value]of Object.entries(sandboxEnvironment()))invocation.push("--setenv",name,value!);
+  for(const [name,value]of Object.entries(sandboxEnvironment(caps.sandboxMode)))invocation.push("--setenv",name,value!);
   // Build a new root instead of disclosing the host filesystem or host devices.
   for(const sys of ["/usr","/bin","/sbin","/lib","/lib64"])if(existsSync(sys))invocation.push(...mount(realpathSync(sys),sys,true));
   invocation.push("--dir","/etc");
@@ -141,7 +143,7 @@ export async function protectedExec(repo: string, program: string, args: string[
       return await new Promise<{exitCode:number;stdout:string;stderr:string;gitMetadataReadonly:boolean;timedOut:boolean;outputIncomplete:boolean;executionDiagnostic?:{kind:string;guidance:string;outputDirs:string[]};sandboxMetrics:{setupMs:number;descriptorCount:number;sourceWritableMounts:number}}>((resolve,reject)=>{
         const sandbox = (process.env.PATH ?? "").split(path.delimiter).map(d => path.join(d, "bwrap")).find(p => existsSync(p));
         if (!sandbox || !["/usr/", "/bin/"].some(d => realpathSync(sandbox).startsWith(d))) { reject(new Error("Protected worker execution unavailable; no unrestricted shell fallback.")); return; }
-        const child=spawn(realpathSync(sandbox),launchArgs,{env:sandboxEnvironment(),stdio:["ignore","pipe","pipe",...descriptors],signal:controller.signal});
+        const child=spawn(realpathSync(sandbox),launchArgs,{env:sandboxEnvironment(caps.sandboxMode),stdio:["ignore","pipe","pipe",...descriptors],signal:controller.signal});
         let stdout="",stderr="",bytes=0,timedOut=false,incomplete=false,spawnError:any;
         const timer=setTimeout(()=>{timedOut=true;controller.abort();},timeoutMs);
         const capture=(data:Buffer,err:boolean)=>{bytes+=data.length;if(bytes>8*1024*1024){incomplete=true;controller.abort();return;}if(err)stderr+=data.toString();else stdout+=data.toString();};
