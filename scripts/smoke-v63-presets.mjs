@@ -148,10 +148,8 @@ test('installer selection persists without invoking SDK',async()=>{
 test('decks own provider-independent variant mappings; explicit mappings survive rebuilds',()=>{
  const c=build('standard_pro_plus');
  assert.deepEqual(c.cheapVariants,{bounded:{model:'mai-code-1.1-flash',source:'preset'},coupled:{model:'gemini-3.8-flash',source:'preset'}});
- const no38=build('standard_pro_plus',c,{models:models.filter(m=>m.id!=='gemini-3.8-flash')});
- assert.equal(no38.cheapVariants.coupled.model,'gemini-3.7-flash');
- const noGemini=build('standard_pro_plus',c,{models:models.filter(m=>!m.id.startsWith('gemini-'))});
- assert(!noGemini.cheapVariants.coupled);assert.equal(noGemini.profiles.cheap.model,'mai-code-1.1-flash');
+ assert.throws(()=>build('standard_pro_plus',c,{models:models.filter(m=>m.id!=='gemini-3.8-flash')}),/MODEL_CATALOG_OMISSION/);
+ assert.throws(()=>build('standard_pro_plus',c,{models:models.filter(m=>!m.id.startsWith('gemini-'))}),/MODEL_CATALOG_OMISSION/);
  const explicit={...c,cheapVariants:{bounded:{model:'future-small-v2'},coupled:{model:'future-integrated-v4',source:'user'}}};
  const rebuilt=build('standard_pro_plus',explicit,{models:[...models,{id:'future-small-v2'},{id:'future-integrated-v4'}]});
  assert.deepEqual(rebuilt.cheapVariants,{bounded:{model:'future-small-v2',source:'user'},coupled:{model:'future-integrated-v4',source:'user'}});

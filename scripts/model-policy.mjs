@@ -56,6 +56,13 @@ export function buildModelConfiguration({ models, probes = [], previous = {}, en
   };
   const oldProfiles = previous.profiles ?? {};
   if (!oldProfiles || typeof oldProfiles !== 'object' || Array.isArray(oldProfiles)) throw new Error('Invalid profiles map');
+  const previousVariants=previous.cheapVariants??{};
+  if(!previousVariants||typeof previousVariants!=='object'||Array.isArray(previousVariants)||Object.keys(previousVariants).some(k=>!['bounded','coupled'].includes(k)))throw new Error('Invalid cheapVariants; use bounded/coupled only; configuration unchanged');
+  for(const [name,old]of Object.entries(previousVariants)){
+    if(!old||typeof old!=='object'||Array.isArray(old)||!['preset','user',undefined].includes(old.source)||typeof old.model!=='string'||!old.model.trim())throw new Error('Invalid cheapVariants.'+name+'; configuration unchanged');
+    const retained=old.source!=='preset'||MODEL_PRESETS[preset]?.cheapVariants?.[name]?.includes(old.model);
+    if(retained&&!rawCatalog.has(old.model)&&!available.has(old.model)&&!excluded.has(old.model))throw new Error('MODEL_CATALOG_OMISSION: cheapVariants.'+name+': explicit model unavailable from current catalog (omitted, not denied): '+old.model+'. Configuration unchanged; opt in to install --probe-models or configure-models --probe-missing to verify availability. Historical probes are not current admission.');
+  }
   const profiles = {}, selections = {}, warnings = [];
   const optionalProfiles = new Set(['coding_strong']);
   const choices = { ...(preset === 'current' ? PROFILE_CANDIDATES : MODEL_PRESETS[preset].candidates) };
@@ -65,6 +72,7 @@ export function buildModelConfiguration({ models, probes = [], previous = {}, en
     const key = `ORCHESTRATOR_${name.toUpperCase()}_MODEL`;
     const override = env[key]?.trim();
     const pinned = old.pinned === true ? old.model : null;
+    if(!switching&&!override&&candidates.includes(old.model)&&!rawCatalog.has(old.model)&&!available.has(old.model)&&!excluded.has(old.model))throw new Error('MODEL_CATALOG_OMISSION: '+name+': '+old.model+' omitted, not denied. Configuration unchanged; opt in to install --probe-models or configure-models --probe-missing to verify availability.');
     let model, selectedBy;
     if (override || pinned) {
       model = override || pinned;
@@ -95,8 +103,6 @@ export function buildModelConfiguration({ models, probes = [], previous = {}, en
   }
   // Variants describe work, while each deck owns the model candidates. They do
   // not introduce independent profiles, caps, or inferred quality certification.
-  const previousVariants=previous.cheapVariants??{};
-  if(!previousVariants||typeof previousVariants!=='object'||Array.isArray(previousVariants)||Object.keys(previousVariants).some(k=>!['bounded','coupled'].includes(k)))throw new Error('Invalid cheapVariants; use bounded/coupled only; configuration unchanged');
   const cheapVariants={};
   for(const name of ['bounded','coupled']) {
     const old=previousVariants[name];

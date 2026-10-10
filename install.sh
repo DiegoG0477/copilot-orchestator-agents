@@ -125,7 +125,7 @@ if ORCHESTRATOR_MODELS_CONFIG="$MODELS_CONFIG" node "$INSTALL_DIR/scripts/config
   ok "Model profiles configured"
 else
   warn "No model IDs were synthesized. Any previous models configuration is preserved."
-  die "Copilot SDK authentication/catalog validation failed. Authenticate Copilot CLI/GitHub first, then rerun the installer; profile-based execution must not be installed in an unverifiable state."
+  die "Model configuration could not be verified; previous configuration was preserved. For omitted model IDs, rerun with --probe-models; see the reported cause above."
 fi
 
 log "5/10 Configuring Antigravity CLI"

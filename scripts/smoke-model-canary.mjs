@@ -22,3 +22,21 @@ test('worker create/resume configurations exclude recursive MCP without losing s
  for(const name of ['copilot-workers','github-mcp-server','githubiq','custom-disabled'])assert(result.disabledMcpServers.includes(name));
  assert(workerSessionConfiguration({}).disabledMcpServers.includes('copilot-workers'));
 });
+
+test('reinstall preserves configured Gemini on omission without promoting historical proofs to current availability',async()=>{
+ const probe=await probeModel(client(),'gemini-3.8-flash');
+ const models=[...new Set(Object.values(MODEL_PRESETS.standard_pro_plus.candidates).flat())].filter(id=>!id.startsWith('gemini-')).map(id=>({id}));
+ const env={ORCHESTRATOR_MODEL_PRESET:'standard_pro_plus'},previous=buildModelConfiguration({models,env,probes:[probe]});
+ const before=JSON.stringify(previous);
+ assert.equal(previous.cheapVariants.coupled.model,probe.id);assert.equal(previous.profiles.deep.model,'claude-opus-5.5');
+ assert.throws(()=>buildModelConfiguration({models,env,previous}),/MODEL_CATALOG_OMISSION/);
+ assert.equal(JSON.stringify(previous),before,'no prior bytes/state mutated');
+ assert.throws(()=>buildModelConfiguration({models,env,previous,probes:[{...probe,observedModels:['wrong-model']}]}),/MODEL_CATALOG_OMISSION/);
+ const fresh=buildModelConfiguration({models,env,previous,probes:[probe]});assert.equal(fresh.cheapVariants.coupled.model,probe.id);assert.deepEqual(fresh.profiles.cheap,previous.profiles.cheap);
+ const listed=buildModelConfiguration({models:[...models,{id:probe.id}],env,previous});assert.equal(listed.cheapVariants.coupled.model,probe.id);
+ for(const extra of [{models:[...models,{id:probe.id,available:false}]},{previous:{...previous,excludedModels:[probe.id]}}]){
+  const denied=buildModelConfiguration({models,env,previous,...extra,probes:[probe]});
+  assert(!denied.cheapVariants.coupled);assert.equal(denied.profiles.cheap.model,'mai-code-1.1-flash');
+  assert(!buildModelConfiguration({models,env,previous:denied}).cheapVariants.coupled,'historical positive cannot revive denied/excluded availability');
+ }
+});
