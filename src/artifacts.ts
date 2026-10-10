@@ -164,10 +164,42 @@ export async function artifactRead(workspace: string | undefined, id: string, op
   const end = Math.min(text.length, offset + limit);
   return { artifactId: id, kind: a.kind, metadata: a.metadata, ...(source?{source}:{}), section: options.section || null, offset, content: text.slice(offset, end), totalCharacters: text.length, truncated: end < text.length, nextOffset: end < text.length ? end : null };
 }
-export function makeArtifactReadTool(workspace: string | undefined, taskId?: string) {
+export async function sourceInspectionForArtifact(workspace:string|undefined, record:any):Promise<any|null> {
+  if(record.kind==='SOURCE_INSPECTION')return record;
+  const id=record.kind==='TOOL_OBSERVATION'&&['repo_read','artifact_read'].includes(record.payload?.tool)?record.payload?.result?.evidenceArtifactId:null;
+  return typeof id==='string'?sourceInspectionForArtifact(workspace,await loadArtifact(workspace,id)):null;
+}
+export async function assertCurrentSourceEvidence(workspace:string|undefined,task:any,coverage:any,currentHash:()=>Promise<string>) {
+  const ids=new Set<string>(([...(coverage?.criteria??[]),...(coverage?.requirements??[])].flatMap(row=>String(row.evidence??'').match(/ART-[a-f0-9]{24}/g)??[])));
+  let hash:string|undefined;
+  for(const id of ids){
+    let a:any;try{a=await loadArtifact(workspace,id);}catch{throw new Error('COMPLETION_CLAIM_GUARD: FINAL citation cannot be resolved '+id);}
+    const inspection=await sourceInspectionForArtifact(workspace,a);
+    if(!inspection)continue;
+    if(inspection.metadata.taskId!==task.id)throw new Error('COMPLETION_CLAIM_GUARD: FINAL source citation belongs to another task '+id);
+    hash??=await currentHash();
+    if(inspection.metadata.requirementVersion!==(task.requirementVersion??1)||!hash||inspection.payload.sourceHash!==hash)
+      throw new Error('COMPLETION_CLAIM_GUARD: FINAL source citation is stale or unverifiable '+id+'; reread the current candidate with repo_read. Historical source may inform debugging but cannot certify current FINAL criteria.');
+  }
+}
+export async function sourceEvidenceStatus(workspace:string|undefined,task:any,coverage:any,currentHash:()=>Promise<string>){
+  try{await assertCurrentSourceEvidence(workspace,task,coverage,currentHash);return {ready:true,stale:false,message:null};}
+  catch(error:any){const message=String(error.message);if(!message.startsWith('COMPLETION_CLAIM_GUARD:'))throw error;return {ready:false,stale:message.includes('FINAL source citation is stale or unverifiable'),message};}
+}
+export function makeArtifactReadTool(workspace: string | undefined, taskId?: string, currentSourceHash?:()=>Promise<string>) {
   return defineTool("artifact_read", {
     description: "Read a bounded section/range of a persisted artifact handle. Increase offset using nextOffset; never inject full logs by default.",
-    parameters: z.object({ artifactId: z.string(), section: z.string().optional(), offset: z.number().int().min(0).default(0), limit: z.number().int().min(1).describe('Characters requested; values above 12000 are clamped to 12000, then the session inline envelope limit applies. Follow returned nextOffset.').default(4000) }),
-    skipPermission: true, handler: async ({ artifactId, ...options }) => artifactRead(workspace, artifactId, { ...options, taskId: taskId ?? "__unassigned_worker__", allowGlobalKinds: ["CODE_PROFILE"] }),
+    parameters: z.object({ artifactId: z.string(), section: z.string().optional(), offset: z.number().int().min(0).default(0), limit: z.number().int().min(1).describe('Characters requested; values above 12000 are clamped to 12000, then the session inline envelope limit applies. Follow returned nextOffset.').default(4000),historical:z.boolean().default(false),historicalReason:z.string().trim().min(1).optional() }).refine(input=>!input.historical||Boolean(input.historicalReason),{message:'historical=true requires historicalReason'}),
+    skipPermission: true, handler: async ({ artifactId, historical, historicalReason, ...options }) => {
+      const page=await artifactRead(workspace, artifactId, { ...options, taskId: taskId ?? "__unassigned_worker__", allowGlobalKinds: ["CODE_PROFILE"] });
+      if(!currentSourceHash)return page;
+      const a=await loadArtifact(workspace,artifactId),inspection=await sourceInspectionForArtifact(workspace,a);
+      if(!inspection)return page;
+      const currentHash=await currentSourceHash(),recordedHash=inspection.payload.sourceHash??null;
+      const current=typeof recordedHash==='string'&&/^[a-f0-9]{64}$/.test(recordedHash)&&recordedHash===currentHash;
+      const freshness={mode:historical?'historical':'current',status:current?'current':'stale_or_unverifiable',recordedHash,currentHash,...(historical?{historicalReason}:{}),currentFinalEligible:current};
+      if(!historical&&freshness.status!=='current')return {blocked:true,reason:'source_inspection_stale',artifactId,sourceFreshness:freshness,next:{tool:'repo_read',operation:'read',path:inspection.payload.path},guidance:'No historical source text returned. Read the current candidate. Use historical=true with historicalReason only to inspect prior evidence; it cannot certify current FINAL.'};
+      return {...page,sourceFreshness:freshness};
+    },
   });
 }

@@ -88,7 +88,7 @@ test('MCP facade performs granular commit and push with initial intent, without 
   const bundle=await call('bundle',{operations:[{key:'c',kind:'commit',bounds},{key:'p',kind:'push',bounds:push}]});assert.equal(bundle.status,'approved',JSON.stringify(bundle));
   await writeFile(path.join(repo,'.git/index.lock'),'foreign');const blocked=await call('commit_changes',{...bounds,bundleId:bundle.bundleId,operationKey:'c'});assert.equal(blocked.reason,'git_state_conflict');await rm(path.join(repo,'.git/index.lock'));
   const result=await call('commit_changes',{...bounds,bundleId:bundle.bundleId,operationKey:'c'});assert.equal(result.verified,true,JSON.stringify(result));assert.equal(git('show',':b'),'unrelated staged');
-  const pushed=await call('push',{...push,expectedCommit:result.commit,bundleId:bundle.bundleId,operationKey:'p'});assert.ok(!pushed.blocked,JSON.stringify(pushed));assert.equal(execFileSync('git',['--git-dir',remote,'rev-parse','refs/heads/main'],{encoding:'utf8'}).trim(),result.commit);
+  const pushed=await call('push',{...push,bundleId:bundle.bundleId,operationKey:'p'});assert.ok(!pushed.blocked,JSON.stringify(pushed));assert.equal(execFileSync('git',['--git-dir',remote,'rev-parse','refs/heads/main'],{encoding:'utf8'}).trim(),result.commit);
   const replay=await call('commit_changes',{...bounds,bundleId:bundle.bundleId,operationKey:'c'});assert.equal(replay.replayed,true);
   await writeFile(path.join(repo,'a'),'local followup\n');git('commit','--only','-m','local followup','--','a');
   opened=await client.call('work_begin',{client:'fixture',repo,resumeTaskId:opened.taskId,gitAuthorization:{source:'user_request',instruction:'Amend then undo the local commit preserving changes',actions:['history']}});assert.ok(opened.workContext);

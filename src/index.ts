@@ -91,7 +91,7 @@ import { buildPatchGraph } from "./patchgraph.js";
 import { supervisorPacket, supervisionEligibility, parseSupervision, contextRoi } from "./supervision.js";
 import { serialized } from "./failures.js";
 import { compileHandoff, compileTaskCapsule, type HandoffRole } from "./context.js";
-import { saveArtifact, loadArtifact, makeArtifactReadTool, artifactRead, listArtifacts } from "./artifacts.js";
+import { saveArtifact, loadArtifact, makeArtifactReadTool, artifactRead, listArtifacts, assertCurrentSourceEvidence, sourceEvidenceStatus } from "./artifacts.js";
 import { saveInsight, validInsights } from "./insights.js";
 import { makePlannerCheckpointTool, adaptivePlannerEnvelope, plannerEnvelope, plannerFallback, parsePlannerFallback, pendingPlanSliceValidation } from "./planner.js";
 import { assertPlanGroupImplementable, loadPlanHierarchy, materializeLegacyPlanView, persistPlanHierarchy } from "./plan-hierarchy.js";
@@ -232,7 +232,7 @@ Shell/token discipline:
 - Use worker_exec for command execution. Full local toolchains and project scripts are available inside the writable shadow. Real-repo publication is separate: exact PatchGraph + Validator proof + scope/policy + CAS. No host secrets or direct remote network.
 - worker_exec persists complete stdout/stderr and returns compact excerpts plus an artifactId.
 - evidenceArtifactId identifies the server PROCESS_RESULT, distinct from artifactId (command output). Cite it for execution evidence. For executionFamily=host or generic, report the exact command and exit code with its scope, e.g. "The Node filter assertions completed with exitCode=0 (PROCESS_RESULT id)". Do not turn that into an unqualified "tests passed"/"build passed" claim; toolchain-independent commands remain valid evidence for the named check and FINAL validates actual acceptance separately. Do not re-execute successful commands merely to change the prose.
-- For a current acceptance criterion beginning with literal argv followed by " exits with code 0", an exact successful PROCESS_RESULT at cwd="." supports a standalone line: Declared check \`python3 -B bench/ledger-check.py\` passed (ART-exact-evidenceArtifactId). Use the real handle and final period. This certifies only that predeclared command, not all tests/builds or semantic completeness; retain broader claims only with their own evidence. Shell expressions are not literal argv declarations.
+- In an implementation report, use exact command/exitCode/evidenceArtifactId/scope. Do not copy the Validator's special Declared check success format: worker receipts refer to the writable shadow, and command output artifacts are not PROCESS_RESULT receipts. Publication-grade matching and declared-check claims belong to the Validator on the exact current candidate. Do not rerun a successful command or alter criteria merely to obtain different prose.
 - Read additional command output with artifact_read(section="stdout" or "stderr", offset, limit). Do not rerun a command just to recover truncated output.
 - Keep tool output small and group related local inspection where useful.
 
@@ -471,7 +471,7 @@ async function workerSessionTools(
     if(result?.binaryResultsForLlm){await manager.observation(workspace,{taskId,sessionId,requirementVersion},tool.name,{textResultForLlm:result.textResultForLlm,imageCount:result.binaryResultsForLlm.length});return result;}
     return ["debug_record","source_edit"].includes(tool.name) ? result : manager.observation(workspace,{taskId,sessionId,requirementVersion},tool.name,result);
   } }, {workspace, taskId, sessionId, requirementVersion,recoverable:true,repo,originalRepo:realRepo});
-  const readTools = [makeRepoReadTool(repo), makeArtifactReadTool(workspace, taskId), makeCodeSearchTool(repo,workspace,source,readRoots), ...(taskId ? [makeDebugTool(workspace,taskId),makeCapabilityResourceTool(workspace,taskId,role)] : []), ...(readRoots.length ? [makeContextReadTool(readRoots)] : [])];
+  const readTools = [makeRepoReadTool(repo), makeArtifactReadTool(workspace, taskId,observedFingerprint), makeCodeSearchTool(repo,workspace,source,readRoots), ...(taskId ? [makeDebugTool(workspace,taskId),makeCapabilityResourceTool(workspace,taskId,role)] : []), ...(readRoots.length ? [makeContextReadTool(readRoots)] : [])];
   if(role==="planner"&&taskId&&sessionId)readTools.push(makePlannerCheckpointTool(workspace,taskId,sessionId,requirementVersion||1) as any);
   const boundedReadTools = readTools.map(guarded);
   const readNames = [...(role==="planner"?["planner_checkpoint"]:[]),"repo_read", "artifact_read", "code_search", ...(taskId ? ["debug_record","capability_resource"] : []), ...(readRoots.length ? ["context_read"] : [])];
@@ -2270,8 +2270,9 @@ When the user changes to a materially different technical objective (for example
     async (input) => {
       const task = await loadTask(input.workspace, input.taskId);
       if (!task) throw new Error(`Unknown task ${input.taskId}`);
-      await authorizeGitOperation({ workspace: input.workspace, task, decisionId: input.decisionId, bundleId: input.bundleId, operationKey: input.operationKey, action: "push", request: { repo: resolveRepoPath(input.repo), remote: input.remote, branch: input.branch, expectedCommit: input.expectedCommit, tags: input.tags, fetchFirst: input.fetchFirst, allowCreateBranch: input.allowCreateBranch } });
-      return textResult(await pushScoped({ ...input, repo: resolveRepoPath(input.repo) }));
+      const authorization = await authorizeGitOperation({ workspace: input.workspace, task, decisionId: input.decisionId, bundleId: input.bundleId, operationKey: input.operationKey, action: "push", request: { repo: resolveRepoPath(input.repo), remote: input.remote, branch: input.branch, expectedCommit: input.expectedCommit, tags: input.tags, fetchFirst: input.fetchFirst, allowCreateBranch: input.allowCreateBranch } });
+      const bounds = authorization?.bounds as {expectedCommit:string;tags:Array<{name:string;expectedCommit:string}>}|undefined;
+      return textResult(await pushScoped({ ...input, ...(bounds?{expectedCommit:bounds.expectedCommit,tags:bounds.tags}:{}), repo: resolveRepoPath(input.repo) }));
     },
   );
 
@@ -2720,8 +2721,11 @@ The read-only question limits your discovery work, not the remaining objective. 
       const governorRequiresValidation=cheapGovernorValidationRequired(taskRunsForValidation,durableTask.id);
       let facadeRecheckRequiresValidation=false;
       if(controlRecheckValidationId){
-        const eligibility=facadeValidationRecheckEligibility(priorValidation,controlRecheckValidationId);
+        const sourceEvidence=await sourceEvidenceStatus(workspace,durableTask,priorValidation?.finalCoverage,()=>sourceFingerprint(resolvedRepo));
+        if(sourceEvidence.stale&&taskRunsForValidation.some(r=>r.kind==='validation.source_recheck_reserved'&&r.taskId===durableTask!.id&&r.controlRecheckValidationId===controlRecheckValidationId))throw new Error('VALIDATION_RECHECK_INVALID: current source recheck already consumed');
+        const eligibility=facadeValidationRecheckEligibility(priorValidation,controlRecheckValidationId,sourceEvidence.stale);
         if(!eligibility.allowed)throw new Error(`VALIDATION_RECHECK_INVALID: ${eligibility.reason}`);
+        if(sourceEvidence.stale)await saveRun(workspace,{runId:'recheck-'+randomUUID(),kind:'validation.source_recheck_reserved',taskId:durableTask.id,controlRecheckValidationId,sourceHash:await sourceFingerprint(resolvedRepo),createdAt:new Date().toISOString()});
         facadeRecheckRequiresValidation=true;
       }
       const controlRequiresValidation=governorRequiresValidation||facadeRecheckRequiresValidation||validatorRequiredByControlPlane({pendingPlanSliceValidation:planRequiresSliceValidation,finalValidation,pendingGitPrepareReview,activeValidationEnvelope:validationAuthorization.allowed});
@@ -2869,6 +2873,8 @@ Use artifact_read for a precise omitted detail. Never claim a referenced durable
               (run.validationFailure?.fingerprint || run.failure?.fingerprint) === validationFailure.fingerprint
             ).length
           : 0;
+        try{await assertCurrentSourceEvidence(workspace,durableTask,finalCoverage,()=>sourceFingerprint(resolvedRepo));}
+        catch(error:any){const rejected=await saveArtifact(workspace,'COMPLETION_CLAIM_REJECTED',{content:String(response?.data?.content??''),message:String(error.message),sourceHash:await sourceFingerprint(resolvedRepo)},{taskId:durableTask.id,sessionId,requirementVersion:durableTask.requirementVersion??1});throw new Error(String(error.message)+'; rejectedArtifactId='+rejected.artifactId);}
         const validation = await saveValidationPack(workspace, {
           taskId: durableTask.id,
           requirementVersion: durableTask.requirementVersion || 1,

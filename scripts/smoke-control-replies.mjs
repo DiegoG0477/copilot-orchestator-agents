@@ -6,11 +6,20 @@ import os from 'node:os';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {cheapRoutingPolicy} from '../dist/cheap-routing.js';
-import {projectSupervisorControlReply,SUPERVISOR_CONTROL_REPLY_MAX} from '../dist/supervisor-facade.js';
+import {projectSupervisorControlReply,SUPERVISOR_CONTROL_REPLY_MAX,facadeCandidateNext,facadeWorkerOutputRepair} from '../dist/supervisor-facade.js';
 import {saveArtifact,loadArtifact} from '../dist/artifacts.js';
 import {launchMcp} from './testing/mcp-client.mjs';
 const config={modelPreset:'standard_pro_plus',profiles:{cheap:{model:'gemini-3.8-flash',maxAiCredits:30,targetAiCredits:12}},cheapVariants:{bounded:{model:'mai-code-1.1-flash'},coupled:{model:'gemini-3.8-flash'}},discovery:{catalog:[{id:'gemini-3.8-flash'},{id:'mai-code-1.1-flash'}]}};
 const assurance={explicitContract:true,semanticCompletenessGuaranteed:false,evidence:'Criteria coverage is model assessed; inspect concrete tests and evidence.'};
+test('resume candidate routing retains current control gates and claim errors do not manufacture ownership failures',()=>{
+ const task={status:'active'},candidate={localApplied:true,validationReady:false,candidateProofReady:false};
+ assert.equal(facadeCandidateNext(task,candidate).tool,'work_validate');
+ assert.equal(facadeCandidateNext(task,{...candidate,validationRepair:{next:{tool:'work_implement',parameters:{fix:'exact'}}}}).tool,'work_implement');
+ assert.equal(facadeCandidateNext(task,{...candidate,validationBlocker:{classification:'infrastructure',retriable:false}}).reason,'validation_infrastructure_blocked');
+ assert.equal(facadeCandidateNext(task,{...candidate,validationReady:true,publishReady:true}).tool,'work_publish');
+ assert.equal(facadeCandidateNext({status:'completed'},{...candidate,validationReady:true,publishReady:true}),null);
+ const repair=facadeWorkerOutputRepair('work_implement','COMPLETION_CLAIM_GUARD: named command requires its own fresh result');assert.equal(repair.failureClass,'completion_claim');assert.equal(repair.next.noAutomaticRetry,true);
+});
 test('real danger plus Git regression preserves complete authority, mode, stop and unknown fields',async()=>{
  const value=JSON.parse(await readFile(new URL('./testing/control-danger-fixture.json',import.meta.url),'utf8'));
  const brief=projectSupervisorControlReply(value,value.workspace,'ART-'+ '1'.repeat(24));

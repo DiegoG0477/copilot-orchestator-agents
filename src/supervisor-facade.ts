@@ -21,7 +21,8 @@ import { assertCoverageDeferrals } from './requirements.js';
 import { randomUUID, createHash } from 'node:crypto';
 import { listTasks, listRuns, listWorkers, listGitOperations, loadTask, loadSprint, latestCurrentPackForTask, decisionIsCurrent, saveRun, resolveWorkspace } from './state.js';
 import { assertWorkTurn, type WorkTurn } from './turns.js';
-import { artifactRead, listArtifacts, loadArtifact, saveArtifact } from './artifacts.js';
+import { artifactRead, listArtifacts, loadArtifact, saveArtifact, sourceEvidenceStatus } from './artifacts.js';
+import { sourceFingerprint } from './debug.js';
 import { loadShadow } from './shadow.js';
 import { buildPatchGraph } from './patchgraph.js';
 import { loadPlanHierarchy } from './plan-hierarchy.js';
@@ -170,6 +171,7 @@ export function selectFacadeFreshStopOverrideDecision(decisions:any[]){
 }
 
 export function facadeWorkerOutputRepair(tool:'work_implement'|'work_validate',message:string,parameters:any={}){
+  if(/COMPLETION_CLAIM_GUARD/.test(String(message||'')))return {...facadeCompletionClaimFailure(message),tool};
   if(!/EXECUTION_OWNERSHIP_GUARD/.test(String(message||'')))return null;
   if(tool==='work_validate')return {blocked:true,reason:'validator_output_invalid',failureClass:'execution_ownership',tool,next:{stop:true,noAutomaticRetry:true},guidance:'Validator prose failed its ownership contract. Preserve command results and inspect the raw output once as untrusted text. Do not rerun tests or Validator merely to repair prose; no FINAL acceptance was granted.'};
   return {blocked:true,reason:'worker_output_invalid',failureClass:'execution_ownership',tool,next:{tool:'work_implement',instruction:'Continue the SAME implementation lane from preserved edits. Do not hand executable work to the user when the system has the capability. If human action is genuinely unavoidable, emit a valid USER_ACTION_REQUIRED_JSON with an allowed reason, concrete inability evidence, action, and resumeCondition. Do not run another Scout.'},guidance:'Worker output violated the execution-ownership contract. Repair in the same implementation lane; do not investigate orchestrator internals or spawn a replacement lane.'};
@@ -241,9 +243,11 @@ export async function facadeCandidateState(workspace:string|undefined,task:any){
   // Completed tasks consult durable proof/coverage, never reopen a retired tree
   // merely to calculate an implementation repair transition.
   const validationShadow=!['completed','completed_with_deferred_validation'].includes(task.status)&&validation?.sessionId?await loadShadow(workspace,validation.sessionId):null;
-  const validationRepair=rejected?.payload?.blocker?.classification==='infrastructure'?null:facadeValidationRepairTransition(validation,validationShadow,candidate,version);
+  const sourceEvidence=validation?.finalCoverage?await sourceEvidenceStatus(workspace,task,validation.finalCoverage,()=>task.repo?sourceFingerprint(task.repo):Promise.resolve('')):{ready:true,stale:false,message:null};
+  const sourceRecheckConsumed=Boolean(validation&&(await listRuns(workspace)).some(r=>r.kind==='validation.source_recheck_reserved'&&r.taskId===task.id&&r.controlRecheckValidationId===validation.id));
+  const validationRepair=!sourceEvidence.ready?{blocked:true,reason:'validation_source_evidence_invalid',validationPackId:validation?.id,message:sourceEvidence.message,next:sourceEvidence.stale&&!sourceRecheckConsumed?{tool:'work_validate',required:['instruction'],instruction:'Reread the CURRENT candidate source with repo_read. The prior FINAL cites stale source and is not evidence of a current product defect. Recheck the unchanged candidate once; do not reimplement or reuse historical source text.',parameters:{finalValidation:true,controlRecheckValidationId:validation!.id}}:{stop:true,noAutomaticRetry:true},guidance:'Source citation freshness is checked by the server. Preserve code and rejected/prior evidence; stale source does not authorize implementation repair.'}:rejected?.payload?.blocker?.classification==='infrastructure'?null:facadeValidationRepairTransition(validation,validationShadow,candidate,version);
   const finalCoverageStatus=await facadeCoverageStatus(workspace,task,validation,candidate);
-  const finalCoverageReady=finalCoverageStatus.ready;
+  const finalCoverageReady=finalCoverageStatus.ready&&sourceEvidence.ready;
   const workers=(await listWorkers(workspace)).filter(w=>w.status==='running'&&(w.taskId===task.id||task.workerSessions?.includes(w.sessionId)));
   const pendingDecisions=((await loadSprint(workspace))?.pendingDecisions??[]).filter(d=>d.status==='pending'&&decisionIsCurrent(d,task));
   const freshness=finalValidationFreshness(validation,(await listRuns(workspace)).filter(r=>r.taskId===task.id),await listGitOperations(workspace,task.id));
@@ -488,7 +492,10 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       const appMode=input.appMode?await setAppMode(boundary.workspace,task.id,input.appMode,input.modeInstruction!,effectiveRequestId,input.client):await currentAppMode(boundary.workspace,task.id);
       const gitAuthorization=input.gitAuthorization?await recordGitIntent(boundary.workspace,task.id,effectiveRequestId,input.client,input.gitAuthorization):undefined;
       const candidate=await facadeCandidateState(boundary.workspace,task);
-      return text({cheapRoutingPolicy:cheapRoutingPolicy(await loadModelProfiles().catch(()=>null)),workspace:boundary.workspace,taskId:task.id,objectiveKey:task.objectiveKey??null,title:task.title,goal:task.goal,repo:task.repo,created:false,resumed:true,appMode,gitAuthorization,status:task.status,requirementVersion:task.requirementVersion||1,candidate,requestIdSource:requestedRequestId?'legacy_hint_ignored':'server_generated',requestIdRebased,workContext:{workspace:boundary.workspace,client:input.client,requestId:effectiveRequestId,taskId:task.id},next:{status:{tool:'work_status'},implement:{tool:'work_implement',required:['instruction'],optional:['profile','benchmarkReason','parameters']},validate:{tool:'work_validate',required:['instruction'],optional:['mode','parameters']},publish:{tool:'work_publish'}},guidance:'Exact durable task resumed by taskId. Reuse its existing EVID/VALID/PLAN/shadow/worker state; candidate summarizes the current SHADOW_PATCH/proof/publication state. Do not call work_investigate unless the facade explicitly proves new investigation is required. Never create another task to continue this objective.'});
+      const workers=await listWorkers(boundary.workspace),sprint=await loadSprint(boundary.workspace);
+      const pendingDecisions=(sprint?.pendingDecisions??[]).filter(d=>d.status!=='resolved'&&decisionIsCurrent(d,task));
+      const next=workers.some(w=>w.taskId===task.id&&w.status==='running')?{tool:'work_status',reason:'worker_state_required'}:facadeCandidateNext(task,candidate,pendingDecisions)??{tool:'work_status'};
+      return text({cheapRoutingPolicy:cheapRoutingPolicy(await loadModelProfiles().catch(()=>null)),workspace:boundary.workspace,taskId:task.id,objectiveKey:task.objectiveKey??null,title:task.title,goal:task.goal,repo:task.repo,created:false,resumed:true,appMode,gitAuthorization,status:task.status,requirementVersion:task.requirementVersion||1,candidate,requestIdSource:requestedRequestId?'legacy_hint_ignored':'server_generated',requestIdRebased,workContext:{workspace:boundary.workspace,client:input.client,requestId:effectiveRequestId,taskId:task.id},next,guidance:'Exact durable task resumed by taskId. Reuse its existing EVID/VALID/PLAN/shadow/worker state; candidate summarizes the current SHADOW_PATCH/proof/publication state. Do not call work_investigate unless the facade explicitly proves new investigation is required. Never create another task to continue this objective.'});
     }
     const existingObjective=(await listTasks(boundary.workspace)).find(t=>t.objectiveKey?.trim().toLowerCase()===input.objectiveKey?.trim().toLowerCase()&&t.status!=='cancelled');
     if(!existingObjective && (!input.acceptanceCriteria.length || input.acceptanceCriteria.some((c:string)=>!c.trim())))return text({blocked:true,reason:'work_begin_arguments_required',missing:['acceptanceCriteria'],next:{tool:'work_begin'},guidance:'New objectives require nonblank observable product checks covering the user request. Supply acceptanceCriteria:["<observable behavior and how it will be checked>"]. Do not use task finalization itself as a criterion. Existing tasks should resume by resumeTaskId.'});
@@ -707,7 +714,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       const ownershipRepair=facadeWorkerOutputRepair('work_implement',message,implementationParameters);
       if(ownershipRepair){
         if(candidateAfter?.candidateId&&candidateAfter.candidateId!==candidateBefore?.candidateId&&candidateAfter.changedFiles?.length){
-          return bounded({blocked:true,reason:'worker_output_invalid_but_candidate_preserved',failureClass:'execution_ownership',tool:'work_implement',message:message.slice(0,1200),candidate:{...candidateAfter,candidateId:activeCandidateId,localApplied:Boolean(materialization)||candidateAfter.localApplied},activeCandidateId,rebased,localApplied:Boolean(materialization)||candidateAfter.localApplied,materialization,next:{tool:'work_validate',instruction:'Validate the preserved implementation candidate. Do not rerun implementation merely to repair worker prose/output ownership.',parameters:{finalValidation:true}},guidance:(materialization||candidateAfter.localApplied)?'The worker response violated the ownership contract, but its edits were preserved AND are visible in the local working tree. Continue to validation; do not spend another implementation turn.':'The worker response violated the ownership contract, but a new candidate exists. Continue to validation; do not spend another implementation turn.'},input);
+          return bounded({blocked:true,reason:'worker_output_invalid_but_candidate_preserved',failureClass:ownershipRepair.failureClass,tool:'work_implement',message:message.slice(0,1200),candidate:{...candidateAfter,candidateId:activeCandidateId,localApplied:Boolean(materialization)||candidateAfter.localApplied},activeCandidateId,rebased,localApplied:Boolean(materialization)||candidateAfter.localApplied,materialization,next:{tool:'work_validate',instruction:'Validate the preserved implementation candidate. Do not rerun implementation merely to repair worker prose/output ownership.',parameters:{finalValidation:true}},guidance:(materialization||candidateAfter.localApplied)?'The worker response failed its output evidence contract, but its edits were preserved AND are visible in the local working tree. Continue to validation; do not spend another implementation turn.':'The worker response failed its output evidence contract, but a new candidate exists. Continue to validation; do not spend another implementation turn.'},input);
         }
         return bounded({...ownershipRepair,message:message.slice(0,1200)},input);
       }
@@ -820,7 +827,8 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     if(input.mode==='source'&&candidateBefore?.validationRepair){
       if(candidateBefore.finalizationBlockers.some(b=>b.reason==='pending_decision'))return bounded({blocked:true,reason:'pending_decision',next:{tool:'work_status'},guidance:'Resolve the existing pending decision before implementation repair; no Validator was started.'},input);
       const current=await latestCurrentPackForTask(input.workspace,'VALID',task!);
-      const recheck=input.parameters?.controlRecheckValidationId===current?.id&&facadeValidationRecheckEligibility(current,current?.id).allowed;
+      const repairNext=candidateBefore.validationRepair.next as any;
+      const recheck=input.parameters?.controlRecheckValidationId===current?.id&&repairNext?.tool==='work_validate'&&repairNext?.parameters?.controlRecheckValidationId===current?.id;
       if(!recheck)return bounded({...candidateBefore.validationRepair,taskId:input.taskId,candidateProofReady:candidateBefore.candidateProofReady,localApplied:candidateBefore.localApplied,validatorStarted:false},input);
     }
     if(input.mode==='source'&&candidateBefore?.validationBlocker?.classification==='infrastructure'&&candidateBefore.validationBlocker.retriable===false&&input.parameters?.infrastructureChanged!==true){
@@ -1139,24 +1147,8 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       ? {reason:'worker_wait_no_progress',noAutomaticRetry:true,waitArtifactId:noProgress.artifactId}
       : worker?.activeInProcess===true&&worker?.worker?.status==='running'
       ? {tool:'work_wait',reason:'worker_live'}
-      : candidate?.conflictFixPack&&!candidate.localApplied
-      ? {tool:'work_implement',reason:'local_conflict_repair_required',instruction:'Resolve only the FIX_PACK overlapping hunks against the current host-based shadow. Preserve host changes and run the project checks.',parameters:{rebaseFixPackId:candidate.conflictFixPack.fixPackId}}
-      : candidate?.materializationConflict&&!candidate.localApplied
-      ? {requiresFreshRebase:true,reason:'local_rebase_required',conflictPaths:candidate.materializationConflict.conflictPaths??[]}
-      : candidate&&!candidate.localApplied
-      ? {tool:'work_publish',reason:'apply_existing_shadow_locally'}
-      : candidate?.validationBlocker?.classification==='infrastructure'&&candidate.validationBlocker.retriable===false
-      ? {reason:'validation_infrastructure_blocked'}
-      : candidate?.finalCoverageReason==='unauthorized_deferral'
-      ? {reason:'validation_contract_invalid',noAutomaticRetry:true}
-      : pendingDecisions.length
-      ? {reason:'pending_decision',noAutomaticRetry:true,decisionIds:pendingDecisions.map(d=>d.id)}
-      : candidate?.validationRepair
-      ? candidate.validationRepair.next
-      : candidate&&!candidate.validationReady
-      ? {tool:'work_validate',reason:candidate.candidateProofReady?'final_coverage_required':'candidate_proof_required',parameters:{finalValidation:true}}
-      : candidate?.publishReady&&!['completed','completed_with_deferred_validation'].includes(task.status)
-      ? {tool:'work_publish',reason:'candidate_ready'}
+      : facadeCandidateNext(task,candidate,pendingDecisions)
+      ? facadeCandidateNext(task,candidate,pendingDecisions)
       : worker?.orphanedRunning||worker?.staleRunning
       ? {reason:'worker_orphaned_running',recoveryRequired:true}
       : null;
@@ -1217,4 +1209,17 @@ export function facadeValidationContinuation(result:any,state:any,finalValidatio
   if(!finalValidation||state?.publishReady!==true||state?.candidateProofReady!==true||state?.finalCoverageReady!==true)return result;
   return {...result,workerRecommendedAction:result.recommendedAction,recommendedAction:'publish',finalCoverageReady:true,publishReady:true,
     next:{tool:'work_publish'},guidance:'FINAL and exact candidate proof are ready. Stop further validation/repair. If publication is requested, call work_publish to finish; no new user direction or repeated Validator is needed. This does not authorize Git operations.'};
+}
+
+export function facadeCandidateNext(task:any,candidate:any,pendingDecisions:any[]=[]):any {
+  if(candidate?.conflictFixPack&&!candidate.localApplied)return {tool:'work_implement',reason:'local_conflict_repair_required',instruction:'Resolve only the FIX_PACK overlapping hunks against the current host-based shadow. Preserve host changes and run the project checks.',parameters:{rebaseFixPackId:candidate.conflictFixPack.fixPackId}};
+  if(candidate?.materializationConflict&&!candidate.localApplied)return {requiresFreshRebase:true,reason:'local_rebase_required',conflictPaths:candidate.materializationConflict.conflictPaths??[]};
+  if(candidate&&!candidate.localApplied)return {tool:'work_publish',reason:'apply_existing_shadow_locally'};
+  if(candidate?.validationBlocker?.classification==='infrastructure'&&candidate.validationBlocker.retriable===false)return {reason:'validation_infrastructure_blocked'};
+  if(candidate?.finalCoverageReason==='unauthorized_deferral')return {reason:'validation_contract_invalid',noAutomaticRetry:true};
+  if(pendingDecisions.length)return {reason:'pending_decision',noAutomaticRetry:true,decisionIds:pendingDecisions.map(d=>d.id)};
+  if(candidate?.validationRepair)return candidate.validationRepair.next;
+  if(candidate&&!candidate.validationReady)return {tool:'work_validate',required:['instruction'],reason:candidate.candidateProofReady?'final_coverage_required':'candidate_proof_required',parameters:{finalValidation:true}};
+  if(candidate?.publishReady&&!['completed','completed_with_deferred_validation'].includes(task.status))return {tool:'work_publish',reason:'candidate_ready'};
+  return null;
 }

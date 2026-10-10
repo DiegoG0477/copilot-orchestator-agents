@@ -292,6 +292,7 @@ Hard safety:
 - Use validator_exec only with the granted capabilities.
 - The disposable candidate has synthetic Git history. HEAD^/HEAD~1 may not exist; never assume a parent commit to compare candidate changes. Read the supplied change manifest/PATCH_DIFF for that. Host commit IDs are NOT present there: use git_inspect for original-repository history only. Its results do not prove the candidate passes tests. Never run host-SHA comparisons via validator_exec.
 - Do not add unrelated Git/history checks after the requested candidate checks pass.
+- SOURCE_INSPECTION is tied to an exact sourceHash. artifact_read blocks stale source text by default: reread the current candidate with repo_read. historical=true requires historicalReason and serves debugging only. Never cite historical source inspections in current FINAL criteria, whether pass or fail. Failed PROCESS_RESULT receipts remain valid historical reproduction evidence, not current success proof.
 - Docker inspect requires a narrow --format selector so secrets/env are not dumped.
 - Docker run, when available, is restricted to disposable --rm --network none --read-only containers with no mounts/devices/privileges and an explicit non-service entrypoint.
 - If the requested validation requires a prohibited mutation, report it as an unresolved next step instead of bypassing the guard.

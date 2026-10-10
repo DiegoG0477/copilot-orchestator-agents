@@ -119,9 +119,10 @@ export function automaticCheapRollover(task: any, prior: any, runs: any[], curre
   return prior.profile === "cheap" && (!requestedProfile || requestedProfile === "cheap") && prior.taskId === task.id && prior.rolloverAuthority === currentAuthority && automatic.length < 2 && sameSlice.length < 1;
 }
 
-export function facadeValidationRecheckEligibility(validation:any,requestedId?:string|null){
+export function facadeValidationRecheckEligibility(validation:any,requestedId?:string|null,sourceEvidenceStale=false){
   if(!validation)return {allowed:false,reason:'missing_validation'};
   if(requestedId&&validation.id!==requestedId)return {allowed:false,reason:'not_current_validation'};
+  if(sourceEvidenceStale)return {allowed:true,reason:'bounded_current_source_recheck',classification:'stale_expectation'};
   const classification=String(validation.failure?.classification??'');
   if(validation.recommendedAction!=='stop')return {allowed:false,reason:'validation_not_stop'};
   if(validation.finalCoverage)return {allowed:false,reason:'final_coverage_present'};

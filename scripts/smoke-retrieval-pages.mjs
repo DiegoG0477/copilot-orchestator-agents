@@ -1,16 +1,36 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp,rm,mkdir,writeFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {ContextBudgetManager} from '../dist/context-budget.js';
-import {artifactRead,saveArtifact,listArtifacts,makeArtifactReadTool} from '../dist/artifacts.js';
+import {artifactRead,saveArtifact,listArtifacts,makeArtifactReadTool,loadArtifact,assertCurrentSourceEvidence} from '../dist/artifacts.js';
 import {canonicalJson} from '../dist/prompt-frame.js';
 import {assertClaims} from '../dist/intelligence.js';
 import {captureToolExceptions} from '../dist/toolhealth.js';
 import {attachTurnTelemetry} from '../dist/telemetry.js';
 
 async function fixture(fn){const root=await mkdtemp(path.join(os.tmpdir(),'orch-pages-'));try{await fn(root);}finally{await rm(root,{recursive:true,force:true});}}
+
+test('current candidate source retrieval and FINAL reject prior inspections, including masked reads; history stays immutable',()=>fixture(async workspace=>{
+ let currentHash='a'.repeat(64);const task={id:'T',requirementVersion:1};
+ const old=await saveArtifact(workspace,'SOURCE_INSPECTION',{path:'src/service.mjs',sourceHash:currentHash,result:{output:'old duplicated validators',sha256:'1'.repeat(64)}},{taskId:'T',requirementVersion:1});
+ const original=await loadArtifact(workspace,old.artifactId);
+ const masked=await saveArtifact(workspace,'TOOL_OBSERVATION',{tool:'repo_read',result:{output:'old duplicated validators',evidenceArtifactId:old.artifactId}},{taskId:'T',requirementVersion:1});
+ const tool=makeArtifactReadTool(workspace,'T',async()=>currentHash),read=(artifactId,extra={})=>tool.handler(tool.parameters.parse({artifactId,...extra}),{});
+ assert.match((await read(old.artifactId)).content,/duplicated/);
+ currentHash='b'.repeat(64);
+ for(const id of [old.artifactId,masked.artifactId]){const blocked=await read(id);assert.equal(blocked.reason,'source_inspection_stale');assert.equal(blocked.content,undefined);assert.equal(blocked.next.tool,'repo_read');await assert.rejects(assertCurrentSourceEvidence(workspace,task,{criteria:[{evidence:id}]},async()=>currentHash),/FINAL source citation is stale/);}
+ assert.throws(()=>tool.parameters.parse({artifactId:old.artifactId,historical:true}),/historicalReason/);
+ const history=await read(old.artifactId,{historical:true,historicalReason:'Compare previous failed candidate'});assert.match(history.content,/duplicated/);assert.equal(history.sourceFreshness.mode,'historical');assert.equal(history.sourceFreshness.currentFinalEligible,false);
+ await assert.rejects(makeArtifactReadTool(workspace,'OTHER',async()=>currentHash).handler(tool.parameters.parse({artifactId:old.artifactId,historical:true,historicalReason:'History'}),{}),/different task/);
+ const fresh=await saveArtifact(workspace,'SOURCE_INSPECTION',{path:'src/service.mjs',sourceHash:currentHash,result:{output:'shared validators',sha256:'2'.repeat(64)}},{taskId:'T',requirementVersion:1});
+ await assertCurrentSourceEvidence(workspace,task,{criteria:[{evidence:fresh.artifactId}]},async()=>currentHash);assert.match((await read(fresh.artifactId)).content,/shared/);
+ const failure=await saveArtifact(workspace,'PROCESS_RESULT',{sourceHash:'a'.repeat(64),result:{exitCode:1}},{taskId:'T',requirementVersion:1});
+ await assertCurrentSourceEvidence(workspace,task,{criteria:[{evidence:failure.artifactId}]},async()=>currentHash);
+ assert.deepEqual(await loadArtifact(workspace,old.artifactId),original);
+ const unknown=await saveArtifact(workspace,'SOURCE_INSPECTION',{path:'src/service.mjs',result:{output:'unverifiable'}},{taskId:'T',requirementVersion:1});assert.equal((await read(unknown.artifactId)).content,undefined);
+}));
 
 test('reading historical failures succeeds without recursive artifacts or a false circuit',()=>fixture(async workspace=>{
  const listeners=new Map();let aborts=0;
@@ -125,3 +145,18 @@ test('local Spanish cause denials do not promote hypotheses or hide another asse
  assert.throws(()=>assertClaims([],'No hay causa raíz confirmada en OTP. La causa exacta es el tenant.'),/language promotes/);
  assert.throws(()=>assertClaims([],'Hay causa raíz confirmada: es el tenant.'),/language promotes/);
 });
+
+test('legacy FINAL with stale inspection offers only one bounded recheck, never product repair or finalization',()=>fixture(async workspace=>{
+ const {execFileSync}=await import('node:child_process');const {ensureSprint,createTask,saveValidationPack,saveRun}=await import('../dist/state.js');const {sourceFingerprint}=await import('../dist/debug.js');const {facadeCandidateState}=await import('../dist/supervisor-facade.js');const {finalizeTask}=await import('../dist/task-finalization.js');
+ const repo=path.join(workspace,'repo');await mkdir(repo);execFileSync('git',['init','-q',repo]);await writeFile(path.join(repo,'service.mjs'),'duplicated');execFileSync('git',['-C',repo,'add','.']);execFileSync('git',['-C',repo,'-c','user.name=Fixture','-c','user.email=fixture@localhost','commit','-qm','fixture']);
+ await ensureSprint({workspace});const task=await createTask({workspace,repo,id:'T',title:'Current-source check',goal:'Check shared validation',acceptanceCriteria:['No duplicate validation']});
+ const old=await saveArtifact(workspace,'SOURCE_INSPECTION',{path:'service.mjs',sourceHash:await sourceFingerprint(repo),result:{output:'duplicated'}},{taskId:'T',requirementVersion:1});
+ await writeFile(path.join(repo,'service.mjs'),'shared');
+ const candidate=await saveArtifact(workspace,'SHADOW_PATCH',{fingerprint:await sourceFingerprint(repo),changedFiles:['service.mjs'],current:{}},{taskId:'T',requirementVersion:1});
+ await saveArtifact(workspace,'SHADOW_PUBLICATION',{candidateId:candidate.artifactId},{taskId:'T',requirementVersion:1});
+ const validation=await saveValidationPack(workspace,{taskId:'T',sessionId:'fixture',model:'fixture',profile:'validator',content:'Legacy wrong FINAL',recommendedAction:'cheap',finalCoverage:{requirementVersion:1,criteria:[{index:1,criterion:'No duplicate validation',status:'fail',evidence:old.artifactId,reason:'Old inspection duplicates'}]}});
+ let state=await facadeCandidateState(workspace,task);assert.equal(state.validationRepair.reason,'validation_source_evidence_invalid');assert.equal(state.validationRepair.next.tool,'work_validate');assert.equal(state.validationRepair.next.parameters.controlRecheckValidationId,validation.id);assert.equal(state.finalCoverageReady,false);
+ await saveRun(workspace,{runId:'reserved',kind:'validation.source_recheck_reserved',taskId:'T',controlRecheckValidationId:validation.id});state=await facadeCandidateState(workspace,task);assert.equal(state.validationRepair.next.stop,true);assert.equal(state.validationRepair.next.noAutomaticRetry,true);
+ const claimed=await saveValidationPack(workspace,{taskId:'T',sessionId:'fixture',model:'fixture',profile:'validator',content:'Legacy wrong PASS',recommendedAction:'stop',finalCoverage:{requirementVersion:1,criteria:[{index:1,criterion:'No duplicate validation',status:'pass',evidence:old.artifactId}]}});
+ await assert.rejects(finalizeTask({workspace,taskId:'T',validationId:claimed.id}),/FINAL source citation is stale/);
+}));

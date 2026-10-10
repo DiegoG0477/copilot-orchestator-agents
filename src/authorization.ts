@@ -92,8 +92,9 @@ export async function consumeBundleOperation(workspace:string|undefined,task:any
     if(!op)deny('bundle_operation_unknown','Unknown operation key or kind.');
     if(op.consumedAt)deny('bundle_operation_consumed','Operation is already consumed/reserved; inspect its receipt before any retry.');
     const bounds=await resolveBundleBounds(workspace,task.id,b,op.bounds);
-    if(canonical(bounds)!==canonical(request))deny('bundle_bounds_mismatch','Operation exceeds approved exact bounds.');
-    op.consumedAt=new Date().toISOString();await updateCheckpoint(workspace,bundleId,b);return op;
+    const resolvedRequest=await resolveBundleBounds(workspace,task.id,b,request);
+    if(canonical(bounds)!==canonical(resolvedRequest))deny('bundle_bounds_mismatch','Operation exceeds approved exact bounds.');
+    op.consumedAt=new Date().toISOString();await updateCheckpoint(workspace,bundleId,b);return {...op,bounds};
   },workspace);
 }
 export async function recordBundleReceipt(workspace:string|undefined,bundleId:string,key:string,receipt:any) {

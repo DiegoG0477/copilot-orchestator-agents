@@ -1,6 +1,7 @@
 import { withStateLock } from './state-lock.js';
 import { loadTask, updateTask, listWorkers, reconcileTaskWorkers, loadValidationPack, latestCurrentPackForTask, listRuns, listGitOperations, loadSprint, decisionIsCurrent, resolveWorkspace } from './state.js';
-import { listArtifacts } from './artifacts.js';
+import { listArtifacts, assertCurrentSourceEvidence } from './artifacts.js';
+import { sourceFingerprint } from './debug.js';
 import { assertCoverageDeferrals } from './requirements.js';
 import { evaluateFinalCoverageContract, finalValidationFreshness, currentShadowPublicationStatus } from './final-coverage.js';
 function clip(text:unknown,max:number){const value=String(text??'');return value.length<=max?value:`${value.slice(0,max)}\n...[truncated by orchestrator]`;}
@@ -74,6 +75,7 @@ export async function finalizeTask(input:{workspace?:string;taskId:string;valida
       }
 
       await assertCoverageDeferrals(workspace,task,coverage.criteria);
+      await assertCurrentSourceEvidence(workspace,task,coverage,()=>task.repo?sourceFingerprint(task.repo):Promise.resolve(''));
       const requirements=(task.requirementItems ?? []).filter(r=>r.status==="active" && r.authority!=="DERIVED");
       const requirementCoverage=coverage.requirements ?? [];
       for(const requirement of requirements) {
