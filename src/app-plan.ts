@@ -11,7 +11,7 @@ export const appPlanSourceSchema=z.object({name:z.string().min(1),path:z.string(
 export const appPlanSchema=z.object({
   objective:z.string().min(1),outOfScope:z.array(z.string()),
   requirements:z.array(z.object({id:z.string().min(1),text:z.string().min(1),sources:z.array(z.string()).min(1)})).min(1),
-  phases:z.array(z.object({id:z.string().min(1),title:z.string().min(1),details:z.string().min(1),dependsOn:z.array(z.string()),requirementIds:z.array(z.string()).min(1),validation:z.array(z.string()).min(1)})).min(1),
+  phases:z.array(z.object({id:z.string().min(1),title:z.string().min(1),details:z.string().min(1),dependsOn:z.array(z.string()),requirementIds:z.array(z.string()).min(1),validation:z.preprocess(v=>typeof v==="string"?[v]:v,z.array(z.string()).min(1))})).min(1),
   decisions:z.array(z.string()),risks:z.array(z.string()),openQuestions:z.array(z.string()),
 });
 async function planningTask(workspace:string,taskId:string){

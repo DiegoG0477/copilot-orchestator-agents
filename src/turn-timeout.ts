@@ -1,0 +1,13 @@
+// Turn budgets. A Scout is bounded read-only discovery, so a silent turn is a
+// hang rather than legitimate work; it gets a much shorter ceiling than other
+// roles. The ceiling is configurable and never below one minute.
+export const WORKER_TURN_TIMEOUT_MS = Math.max(60_000, Number(process.env.ORCHESTRATOR_WORKER_TURN_TIMEOUT_MS || 60 * 60 * 1000));
+export const SCOUT_TURN_TIMEOUT_MS = Math.max(60_000, Number(process.env.ORCHESTRATOR_SCOUT_TURN_TIMEOUT_MS || 10 * 60 * 1000));
+export function workerTurnTimeoutMs(profile?: string | null): number {
+  return profile === "scout" ? SCOUT_TURN_TIMEOUT_MS : WORKER_TURN_TIMEOUT_MS;
+}
+// Progress watchdog for scout turns. A scout is alive while it makes model or tool
+// calls or compacts context. Silence beyond the stall window is a hang; a tool-call
+// ceiling catches exploration loops that still emit events.
+export const SCOUT_STALL_MS = Math.max(60_000, Number(process.env.ORCHESTRATOR_SCOUT_STALL_MS || 6 * 60 * 1000));
+export const SCOUT_MAX_TOOL_CALLS = Math.max(20, Number(process.env.ORCHESTRATOR_SCOUT_MAX_TOOL_CALLS || 80));

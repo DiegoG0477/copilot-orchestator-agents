@@ -6,6 +6,28 @@ import { ownerActivity } from './worker-lifecycle.js';
 
 // Operator-only maintenance. A quiet local census is not proof of exclusive remote access.
 export const EXCLUSIVE_ATTESTATION = 'I confirm this workspace is local, exclusively controlled by me, and all orchestration clients and worker descendants are stopped.';
+// A bwrap sandbox belongs to orchestration when it is orphaned or its lineage is unknown,
+// when its argv names orchestrator paths, or when an ancestor is an orchestrator process.
+// Live desktop sandboxes (parent is a non-orchestrator app) are not orchestration; they must
+// not block maintenance. Unknown evidence stays blocking.
+async function parentPid(procRoot:string,pid:number):Promise<number|null> {
+  try { const stat=await readFile(path.join(procRoot,String(pid),'stat'),'utf8'); return Number(stat.slice(stat.lastIndexOf(')')+2).split(' ')[1]); } catch { return null; }
+}
+async function orchestrationSandbox(procRoot:string,name:string,args:string[]):Promise<boolean> {
+  if (args.some(arg => /orch-bwrap-|copilot-orchestrator|ai-sprints/.test(arg))) return true;
+  let ppid = await parentPid(procRoot, Number(name));
+  if (ppid === null || ppid <= 1) return true;
+  for (let depth = 0; depth < 32; depth++) {
+    const cmd = await readFile(path.join(procRoot,String(ppid),'cmdline')).then(b => b.toString().split('\0').filter(Boolean), () => null);
+    if (!cmd) return true;
+    if (cmd.some(arg => /(?:^|\/)(?:bin\/mcp-launcher\.mjs|dist\/index\.js|src\/index\.ts)$/.test(arg) || /^(?:copilot-workers-mcp|agy-orchestrator|codex-orchestrator|copilot-cli-orchestrator)$/.test(path.basename(arg)))) return true;
+    const next = await parentPid(procRoot, ppid);
+    if (next === null) return true;
+    if (next <= 1) return false;
+    ppid = next;
+  }
+  return true;
+}
 export async function orchestrationProcesses(procRoot = '/proc') {
   const processes: Array<{pid:number;program:string}> = [];
   const uncertain: string[] = [];
@@ -15,7 +37,8 @@ export async function orchestrationProcesses(procRoot = '/proc') {
       const args = (await readFile(path.join(procRoot,name,'cmdline'))).toString().split('\0').filter(Boolean);
       const program = path.basename(args[0] ?? '');
       // Match executable arguments, never shell command text or another process's environment.
-      if (/^(?:bwrap|copilot(?:-.*)?|copilot-workers-mcp|agy-orchestrator|codex-orchestrator|copilot-cli-orchestrator)$/.test(program) || args.some(arg => /(?:^|\/)(?:bin\/mcp-launcher\.mjs|dist\/index\.js|src\/index\.ts)$/.test(arg))) processes.push({pid:Number(name),program});
+      const orchestratorProgram=/^(?:copilot(?:-.*)?|copilot-workers-mcp|agy-orchestrator|codex-orchestrator|copilot-cli-orchestrator)$/.test(program) || args.some(arg => /(?:^|\/)(?:bin\/mcp-launcher\.mjs|dist\/index\.js|src\/index\.ts)$/.test(arg));
+      if (orchestratorProgram || (program === 'bwrap' && await orchestrationSandbox(procRoot,name,args))) processes.push({pid:Number(name),program});
     } catch (error:any) { if (!['ENOENT','ESRCH'].includes(error.code)) uncertain.push(name); }
   }
   return {processes,uncertain};

@@ -119,7 +119,7 @@ process.on("exit", (code) => {
   recordDiagnosticEvent("mcp.process.exit", { instanceId: MCP_INSTANCE_ID, code });
 });
 
-const WORKER_TURN_TIMEOUT_MS = Math.max(60_000, Number(process.env.ORCHESTRATOR_WORKER_TURN_TIMEOUT_MS || 60 * 60 * 1000));
+import { workerTurnTimeoutMs, WORKER_TURN_TIMEOUT_MS, SCOUT_STALL_MS, SCOUT_MAX_TOOL_CALLS } from "./turn-timeout.js";
 const WORKER_BUDGET_RESERVE_CREDITS = Math.max(0.5, Number(process.env.ORCHESTRATOR_BUDGET_RESERVE_CREDITS || 2));
 const SCOUT_OUTPUT_MAX_CHARS = Math.max(6000, Number(process.env.ORCHESTRATOR_SCOUT_OUTPUT_MAX_CHARS || 18000));
 const CODE_PROFILE_TARGET_AI_CREDITS = Math.max(1, Number(process.env.ORCHESTRATOR_CODE_PROFILE_TARGET_AI_CREDITS || 6));
@@ -745,13 +745,15 @@ async function sendWorkerTurn(
   });
 
   let watchdogTimer: ReturnType<typeof setInterval> | null = null;
-  let abortKind: "expensive-no-edit" | "cheap-turn-governor" | "premium-probe-budget" | "scout-delta-budget" | "sparse-budget" | null = null;
+  let abortKind: "expensive-no-edit" | "cheap-turn-governor" | "premium-probe-budget" | "scout-delta-budget" | "scout-stalled" | "scout-tool-ceiling" | "sparse-budget" | null = null;
+  let scoutSignature = "";
+  let scoutProgressAt = Date.now();
   let expensiveSteeringSent = false;
   let cheapSteeringSent = false;
   let premiumProbeSteeringSent = false;
   let scoutDeltaSteeringSent = false;
 
-  if ((options.expensiveImplementation || options.cheapImplementation || options.premiumProbe || options.scoutDelta || options.sparseReasoning) && options.telemetry?.liveSnapshot) {
+  if ((options.expensiveImplementation || options.cheapImplementation || options.premiumProbe || options.scoutDelta || options.sparseReasoning || options.profile === "scout") && options.telemetry?.liveSnapshot) {
     watchdogTimer = setInterval(async () => {
       try {
         const live = options.telemetry!.liveSnapshot!();
@@ -761,6 +763,13 @@ async function sendWorkerTurn(
         const contextPct = Number(live?.maxContextUtilizationPct || 0);
         const compactions = Number(live?.compactions || 0);
         const toolCalls = Number(live?.toolCalls || 0);
+        if (options.profile === "scout" && !abortKind) {
+          // Progress is measured by model, tool and compaction counters, not wall clock alone.
+          const signature = `${modelCalls}|${toolCalls}|${compactions}`;
+          if (signature !== scoutSignature) { scoutSignature = signature; scoutProgressAt = Date.now(); }
+          else if (Date.now() - scoutProgressAt >= SCOUT_STALL_MS) { abortKind = "scout-stalled"; try { await session.abort(); } catch {} }
+          else if (toolCalls >= SCOUT_MAX_TOOL_CALLS) { abortKind = "scout-tool-ceiling"; try { await session.abort(); } catch {} }
+        }
         let currentTurnCredits = 0;
         if (options.expensiveImplementation || options.premiumProbe || options.scoutDelta || options.sparseReasoning) {
           try {
@@ -875,7 +884,8 @@ async function sendWorkerTurn(
   }
 
   try {
-    const result = await session.sendAndWait({ prompt }, WORKER_TURN_TIMEOUT_MS);
+    const turnTimeoutMs = workerTurnTimeoutMs(options.profile);
+    const result = await session.sendAndWait({ prompt }, turnTimeoutMs);
     const sentFrame=sessionPromptFrames.get(sessionId);if(sentFrame)sentFrame.acknowledged=true;
     await options.telemetry?.flushFailures?.();
     const toolHealth = options.telemetry?.liveSnapshot?.();
@@ -889,6 +899,9 @@ async function sendWorkerTurn(
     }
     if (abortKind === "scout-delta-budget") {
       throw new Error(`SCOUT_DELTA_BUDGET_GUARD: bounded follow-up Scout exceeded ${SCOUT_DELTA_ABORT_AI_CREDITS} credits or ${SCOUT_DELTA_ABORT_TOOL_CALLS} tool calls. Reuse prior evidence and the partial Scout result; do not start another broad Scout.`);
+    }
+    if (abortKind === "scout-stalled" || abortKind === "scout-tool-ceiling") {
+      throw new Error(`SCOUT_WATCHDOG: ${abortKind === "scout-stalled" ? `no progress for ${SCOUT_STALL_MS} ms` : `tool-call ceiling ${SCOUT_MAX_TOOL_CALLS} reached`}; the Scout was aborted. Preserve partial evidence; do not repeat the same broad discovery.`);
     }
     if (abortKind === "cheap-turn-governor") {
       const live = options.telemetry?.liveSnapshot?.() || {};
@@ -996,6 +1009,9 @@ Do not restart broad discovery. Run Validator/read-only diff inspection on the c
     if (abortKind === "scout-delta-budget") {
       throw new Error(`SCOUT_DELTA_BUDGET_GUARD: bounded follow-up Scout exceeded ${SCOUT_DELTA_ABORT_AI_CREDITS} credits or ${SCOUT_DELTA_ABORT_TOOL_CALLS} tool calls. Preserve prior EVID/VALID/PLAN; do not repeat broad discovery. Original error: ${message}`);
     }
+    if (abortKind === "scout-stalled" || abortKind === "scout-tool-ceiling") {
+      throw new Error(`SCOUT_WATCHDOG: ${abortKind === "scout-stalled" ? `no progress for ${SCOUT_STALL_MS} ms` : `tool-call ceiling ${SCOUT_MAX_TOOL_CALLS} reached`}; the Scout was aborted. Preserve partial evidence; do not repeat the same broad discovery.`);
+    }
     if (abortKind === "cheap-turn-governor") {
       const live = options.telemetry?.liveSnapshot?.() || {};
       return {
@@ -1014,7 +1030,7 @@ Underlying SDK abort: ${message}`,
     }
     if (/timeout|timed out/i.test(message)) {
       try { await session.abort(); } catch {}
-      throw new Error(`Worker turn exceeded ${WORKER_TURN_TIMEOUT_MS} ms and was explicitly aborted to prevent background credit burn. Original error: ${message}`);
+      throw new Error(`Worker turn exceeded ${workerTurnTimeoutMs(options.profile)} ms and was explicitly aborted to prevent background credit burn. Original error: ${message}`);
     }
     throw error;
   } finally {
