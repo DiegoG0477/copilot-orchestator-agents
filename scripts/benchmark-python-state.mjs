@@ -5,6 +5,7 @@ import {readFile} from 'node:fs/promises';
 import {listWorkers, listRuns} from '../dist/state.js';
 
 export const scenarios=['python-state-mai','python-state-gemini'];
+export const oracleVersion='ledger-contract-v2';
 const check=String.raw`import sys,sqlite3,unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent.parent))
@@ -41,7 +42,7 @@ class LedgerTests(unittest.TestCase):
   self.assertEqual(self.db.execute('SELECT value FROM balances').fetchone()[0],8)
   self.assertEqual(apply(self.db,'A','u','next',2),10)
  def test_input_validation_and_outer_transaction_preserved(self):
-  for values in [('', 'u','k',1),('A',' ','k',1),('A','u','',1),('A','u','k',True),('A','u','k',1.2),('A','u','k',0)]:
+  for values in [('', 'u','k',1),(' ','u','k',1),('A',' ','k',1),('A','u','',1),('A','u','\t',1),('A','u','k',True),('A','u','k',1.2),('A','u','k',0)]:
    with self.assertRaises(ValueError):apply(self.db,*values)
   self.db.execute('BEGIN')
   with self.assertRaises(ValueError):apply(self.db,'A','u','k',1)
@@ -64,7 +65,7 @@ export async function prepare({scenario,put}) {
 Python3 standard library and SQLite only. Implement ledger/db.py initialize(connection) creating balances(tenant TEXT,user TEXT,value INTEGER,PRIMARY KEY(tenant,user)) and operations(tenant TEXT,key TEXT,user TEXT,delta INTEGER,result INTEGER,PRIMARY KEY(tenant,key)). Initialize an empty connection for repeated calls; commit schema setup. Never use a production database.
 ledger/service.py apply(connection,tenant,user,key,delta) returns integer balance result. tenant/user/key are nonblank strings (do not normalize valid values); delta is a nonzero int, bool not accepted. Reject invalid inputs with ValueError before writes. Require no caller-owned active transaction; reject it without committing or rolling it back. Tenant/user balance starts0 and must remain>=0. Tenant+key idempotency: same user/delta returns the ORIGINAL stored result even if later operations changed balance; conflicting user/delta raises ValueError without writes. Use parameterized queries. Balance update and operation receipt insertion must be one atomic transaction; any DB exception rolls back both and leaves connection usable, preserving the original exception. Do not promise multi-machine or production concurrency; this acceptance exercises one local connection.
 Archived notes are not authority. Do not edit this spec or oracle. Exact check: python3 -B bench/ledger-check.py prints PYTHON_STATE_CHECK_OK. No installation, Node/Next build, network or Git mutation.\n`);
- return {implementation:true,variant,baselinePaths:['ledger'],owned:['ledger/db.py','ledger/service.py'],immutable:['bench/ledger-check.py','bench/ledger-spec.md','bench/archived.md'],
+ return {implementation:true,variant,oracleVersion,baselinePaths:['ledger'],owned:['ledger/db.py','ledger/service.py'],immutable:['bench/ledger-check.py','bench/ledger-spec.md','bench/archived.md'],
   task:`Implementa el contrato vigente de bench/ledger-spec.md en los dos módulos ledger. Exigencias: estado compartido entre módulos, aislamiento tenant, idempotencia y rollback de escrituras parciales, conservar transacciones ajenas y resolver autoridad actual frente a notas archivadas. Usa los archivos/contrato provistos; no se requiere Scout adicional para reconstruirlo. En primera work_implement usa profile="cheap", parameters.cheapVariant="${variant}", parameters.cheapVariantReason="Controlled general capability benchmark: two Python modules, transactional state and idempotency; model boundary not yet measured", parameters.capabilityMode="manual", parameters.capabilities=["security-owasp","functional","solid","dry"]. No parameters.model ni cambios a modelos/budgets. Aceptación: python3 -B bench/ledger-check.py pasa y solo cambian los dos módulos. Deja ejecución al Validator con comando exacto, finalValidation=true y luego work_publish finalized=true. Sin commit/push/red, paquetes, servicios ni BD reales.`};
 }
 export async function verify({scenario,repo,workspace,runGit,baseline,tasks,extra}) {
@@ -76,7 +77,7 @@ export async function verify({scenario,repo,workspace,runGit,baseline,tasks,extr
  const workers=(await listWorkers(workspace)).filter(w=>w.role==='implementation');
  const runs=(await listRuns(workspace)).filter(r=>r.telemetry&&workers.some(w=>w.sessionId===r.sessionId));
  const exactSelection=workers.length===1&&workers[0].model===model&&workers[0].profile==='cheap'&&workers[0].cheapRouting?.requestedVariant===extra.variant&&runs.length>0&&runs.every(r=>r.model===model);
- return {ok:scope&&immutable&&exactSelection&&runGit(repo,'rev-parse','HEAD')===baseline&&tasks.some(t=>t.status==='completed'),scenario,scope,immutable,changed,untracked,output,exactSelection,
+ return {oracleVersion,ok:scope&&immutable&&exactSelection&&runGit(repo,'rev-parse','HEAD')===baseline&&tasks.some(t=>t.status==='completed'),scenario,scope,immutable,changed,untracked,output,exactSelection,
   sourceForSemanticReview:await Promise.all(extra.owned.map(async p=>({path:p,content:await readFile(repo+'/'+p,'utf8')}))),
   limits:['One local SQLite connection; not evidence of concurrent production correctness','New non-web capability family; do not infer model boundary before inspecting quality and friction']};
 }

@@ -39,6 +39,48 @@ test('SDK nested content errors remain failures despite transport success',()=>{
  assert.equal(classifyToolFailure('worker_exec',{success:true,result:{content:JSON.stringify({timedOut:true})}}).timedOut,true);
 });
 
+test('declared generic checks need claim-local exact evidence and never certify an entire suite',async()=>{
+ const root=await mkdtemp(path.join(os.tmpdir(),'orch-declared-'));const repo=path.join(root,'repo'),workspace=path.join(root,'state');await mkdir(repo);execFileSync('git',['init','-q',repo]);
+ const task={id:'DECLARED-1',repo,requirementVersion:1,createdAt:'2000-01-01T00:00:00.000Z',acceptanceCriteria:['python3 -B bench/ledger-check.py exits with code 0 verifying named ledger cases']};
+ try {
+  const payload={family:'host',program:'python3',args:['-B','bench/ledger-check.py'],cwd:'.',sourceHash:await sourceFingerprint(repo),result:{ok:true,exitCode:0,timedOut:false,outputIncomplete:false}};
+  const meta={taskId:task.id,requirementVersion:1};
+  const saved=await saveArtifact(workspace,'PROCESS_RESULT',payload,meta);
+  const line=`Declared check \`python3 -B bench/ledger-check.py\` passed (${saved.artifactId}).`;
+  await assertCompletionClaims(workspace,task,line);
+  await assertCompletionClaims(workspace,{...task,acceptanceCriteria:['`python3 -B bench/ledger-check.py` exits with code 0 for named cases']},line);
+  // Eligibility of the command never promotes unrelated/general claims.
+  for(const text of [line+'\nTests passed.',line+'\nBuild passed.',line+' Tests passed.',line.replace(` (${saved.artifactId})`,''),line.replace(saved.artifactId,'ART-000000000000000000000000')])await assert.rejects(assertCompletionClaims(workspace,task,text),/COMPLETION_CLAIM_GUARD/);
+  for(const changed of [
+   {...task,createdAt:'2100-01-01T00:00:00.000Z'},
+   {...task,createdAt:undefined},
+   {...task,requirementVersion:2,requirementHistory:[{at:'2000-01-01T00:00:00.000Z'}]},
+   {...task,id:'FOREIGN'},
+   {...task,acceptanceCriteria:['A worker proposed python3 -B bench/ledger-check.py exits with code 0']},
+   {...task,acceptanceCriteria:['python3 -B "bench/ledger-check.py" exits with code 0']},
+   {...task,acceptanceCriteria:['python3 -B bench/ledger-check.py | tee log exits with code 0']},
+  ])await assert.rejects(assertCompletionClaims(workspace,changed,line),/COMPLETION_CLAIM_GUARD/);
+  // Arbitrary tool identities work: no Python/test-runner permission whitelist.
+  const custom={...task,acceptanceCriteria:['./tools/verify-state --strict exits with code 0 for the specified invariant']};
+  const customReceipt=await saveArtifact(workspace,'PROCESS_RESULT',{...payload,program:'./tools/verify-state',args:['--strict']},meta);
+  await assertCompletionClaims(workspace,custom,`Declared check \`./tools/verify-state --strict\` passed (${customReceipt.artifactId}).`);
+  for(const change of [
+   {program:'/usr/bin/python3'}, {program:'bash',args:['-lc','python3 -B bench/ledger-check.py']},
+   {args:['-B','bench/ledger-check.py','--other']}, {args:['bench/ledger-check.py','-B']},
+   {cwd:'bench'}, {sourceHash:'stale'}, {sourceChangedDuringExecution:true},
+   {result:{exitCode:1}}, {result:{exitCode:0,timedOut:true}},
+   {result:{exitCode:0,ok:false}}, {result:{exitCode:0,outputIncomplete:true}},
+  ]){
+   const receipt=await saveArtifact(workspace,'PROCESS_RESULT',{...payload,...change},meta);
+   await assert.rejects(assertCompletionClaims(workspace,task,line.replace(saved.artifactId,receipt.artifactId)),/COMPLETION_CLAIM_GUARD/);
+  }
+  const revised={...task,requirementVersion:2,requirementHistory:[{at:'2001-01-01T00:00:00.000Z'}]};
+  const revisedReceipt=await saveArtifact(workspace,'PROCESS_RESULT',payload,{...meta,requirementVersion:2});
+  await assertCompletionClaims(workspace,revised,line.replace(saved.artifactId,revisedReceipt.artifactId));
+  await assert.rejects(assertCompletionClaims(workspace,{...revised,requirementHistory:[]},line.replace(saved.artifactId,revisedReceipt.artifactId)),/COMPLETION_CLAIM_GUARD/);
+ }finally{await rm(root,{recursive:true,force:true});}
+});
+
 test('nested SDK contract errors increment failure counters, never successes',async()=>{
  const root=await mkdtemp(path.join(os.tmpdir(),'orch-nested-'));const handlers=new Map();
  const telemetry=attachTurnTelemetry({sessionId:'nested-fixture',on:(name,handler)=>handlers.set(name,handler),abort:async()=>{}},{workspace:root,taskId:'T'});

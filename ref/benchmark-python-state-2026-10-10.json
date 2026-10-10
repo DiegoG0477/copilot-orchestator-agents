@@ -1,0 +1,2251 @@
+{
+  "generatedAt": "2026-10-10T02:59:32.107374+00:00",
+  "purpose": "Capability comparison across transactional invariants, authority, two modules and tool precision; not language-based routing",
+  "runtimeSourceHead": "060908ab1be1745f7951713fe999519eb9c92827",
+  "productVersion": "1.7.12",
+  "sdkVersion": "1.0.19",
+  "copilotWorkerRuntime": "1.0.95",
+  "configuration": "Same frozen runtime and Gemini-default models.json; explicit cheapVariant mai/gemini",
+  "oracleVersion": "ledger-contract-v1 (five original tests); independent nonblank-identifier audit afterward",
+  "supervisors": {
+    "agy": "1.3.1/client-configured",
+    "codex": "0.161.0/gpt-6-luna/high, runtime identity attested"
+  },
+  "records": [
+    {
+      "client": "agy",
+      "requestedSupervisor": {
+        "model": "client-configured",
+        "reasoningEffort": "client-configured"
+      },
+      "scenario": "python-state-gemini",
+      "variant": "python-state-uniform",
+      "runtimeRoot": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-verified-runtime-VnG2LO",
+      "modelsConfig": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-verified-runtime-VnG2LO/gemini.json",
+      "resourceStart": {
+        "loadAverage": [
+          0.13,
+          0.49,
+          0.72
+        ],
+        "freeMemoryBytes": 5721231360,
+        "totalMemoryBytes": 8196444160
+      },
+      "repo": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-IteWfL/agy-python-state-gemini/repo",
+      "workspace": "/home/diego/ai-sprints/repo-main-2b30fa2c",
+      "workspaces": [
+        "/home/diego/ai-sprints/repo-main-2b30fa2c"
+      ],
+      "startedAt": "2026-10-10T02:42:37.876Z",
+      "finishedAt": "2026-10-10T02:45:55.545Z",
+      "durationMs": 197669,
+      "clientDurationMs": 197536,
+      "exitCode": 0,
+      "signal": null,
+      "timedOut": false,
+      "abortReason": null,
+      "deterministicCheck": true,
+      "ok": true,
+      "tasks": [
+        {
+          "id": "TASK-001",
+          "status": "completed"
+        }
+      ],
+      "facadeCalls": 11,
+      "failures": [
+        {
+          "tool": "work_wait",
+          "action": null,
+          "error": "implementation_interrupted_candidate_preserved:\"Error: COMPLETION_CLAIM_GUARD: test success requires a fresh matching process result; rejectedArtifactId=ART-51b255e54b323c9a358921b1\""
+        }
+      ],
+      "modelUsage": {
+        "gemini-3.8-flash": {
+          "runs": 1,
+          "modelCalls": 10,
+          "inputTokens": 162618,
+          "outputTokens": 1546,
+          "aiCredits": 4.8027975,
+          "creditsSamples": 1,
+          "toolCalls": 14
+        },
+        "gpt-6-luna": {
+          "runs": 1,
+          "modelCalls": 2,
+          "inputTokens": 21184,
+          "outputTokens": 1006,
+          "aiCredits": 0.167356,
+          "creditsSamples": 1,
+          "toolCalls": 4
+        }
+      },
+      "workerToolFailures": 1,
+      "workerAiCredits": 4.9701534999999994,
+      "workerRuns": 2,
+      "supervisorUsage": "unobserved unless client JSON includes usage; raw transcript retained",
+      "limits": [
+        "One sample per client/scenario; no statistical reliability claim",
+        "Requested supervisor identity is configured explicitly; runtime observation is separate",
+        "Review/rootcause semantic findings require human inspection beyond automatic check",
+        "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
+      ],
+      "analysisAt": "2026-10-10T02:51:12.995Z",
+      "workerCreditsAtClientReport": 4.9701534999999994,
+      "supervisorMetricsAtAnalysis": {
+        "calls": 10,
+        "successes": 9,
+        "failures": 1,
+        "contractErrors": 0,
+        "retries": 0,
+        "schemaProbeLikeRetries": 0,
+        "artifactPaginationCalls": 0,
+        "pollingCalls": 7,
+        "sameToolRepairs": 0,
+        "byTool": {
+          "work_implement": {
+            "calls": 1,
+            "successes": 1,
+            "failures": 0,
+            "contractErrors": 0
+          },
+          "work_wait": {
+            "calls": 6,
+            "successes": 5,
+            "failures": 1,
+            "contractErrors": 0
+          },
+          "work_status": {
+            "calls": 1,
+            "successes": 1,
+            "failures": 0,
+            "contractErrors": 0
+          },
+          "work_validate": {
+            "calls": 1,
+            "successes": 1,
+            "failures": 0,
+            "contractErrors": 0
+          },
+          "work_publish": {
+            "calls": 1,
+            "successes": 1,
+            "failures": 0,
+            "contractErrors": 0
+          }
+        },
+        "retryIdentityCoverage": {
+          "actionObserved": 0,
+          "legacyWithoutAction": 0
+        },
+        "retryDefinition": "Same tool/action after failure; distinct known operation keys excluded. Legacy records without action use tool-only inference."
+      },
+      "lateWorkerRuns": [],
+      "unobservedWorkerSessions": [],
+      "workerCreditCoverage": "persisted runs only",
+      "buildResources": {
+        "observedBuilds": 0,
+        "waitMs": 0,
+        "coverage": "Next CLI preload receipts only; absence is not proof that no custom build executed"
+      },
+      "clientToolErrors": [],
+      "supervisorTokens": {
+        "input_tokens": 100957,
+        "output_tokens": 12216,
+        "thinking_tokens": 9333,
+        "cache_read_tokens": 165915,
+        "total_tokens": 113173
+      },
+      "supervisorCredits": null,
+      "supervisorModel": null,
+      "observedWorkerModels": [
+        "gemini-3.8-flash",
+        "gpt-6-luna"
+      ],
+      "byTool": {
+        "work_begin": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 97,
+          "maxMs": 97,
+          "meanMs": 97
+        },
+        "work_implement": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 3018,
+          "maxMs": 3018,
+          "meanMs": 3018
+        },
+        "work_wait": {
+          "calls": 6,
+          "failures": 1,
+          "totalMs": 60016,
+          "maxMs": 12003,
+          "meanMs": 10002.666666666666
+        },
+        "work_status": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 30,
+          "maxMs": 30,
+          "meanMs": 30
+        },
+        "work_validate": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 9113,
+          "maxMs": 9113,
+          "meanMs": 9113
+        },
+        "work_publish": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 254,
+          "maxMs": 254,
+          "meanMs": 254
+        }
+      },
+      "workerTools": {
+        "repo_read": {
+          "calls": 7,
+          "reportedFailures": 0,
+          "totalMs": 376,
+          "meanMs": 53.714285714285715
+        },
+        "worker_exec": {
+          "calls": 3,
+          "reportedFailures": 1,
+          "totalMs": 395,
+          "meanMs": 131.66666666666666
+        },
+        "source_edit": {
+          "calls": 2,
+          "reportedFailures": 0,
+          "totalMs": 167,
+          "meanMs": 83.5
+        },
+        "git_inspect": {
+          "calls": 3,
+          "reportedFailures": 0,
+          "totalMs": 265,
+          "meanMs": 88.33333333333333
+        },
+        "validator_exec": {
+          "calls": 3,
+          "reportedFailures": 0,
+          "totalMs": 1086,
+          "meanMs": 362
+        }
+      },
+      "workerRunDetails": [
+        {
+          "runId": "run-65fa1f60-29a3-48fa-8ff5-8f26fa4c07d0",
+          "sessionId": "worker-6f38623b-9362-46be-8bac-e77c91aec141",
+          "role": "implementation",
+          "profile": "cheap",
+          "configuredModel": "gemini-3.8-flash",
+          "observedModels": [
+            "gemini-3.8-flash"
+          ],
+          "durationMs": 90965,
+          "usage": {
+            "creditsObserved": true,
+            "aiCredits": 4.8027975,
+            "sessionAiCreditsTotal": 4.8027975,
+            "premiumRequestCostDelta": 14,
+            "modelMetrics": {
+              "gemini-3.8-flash": {
+                "inputTokens": 162618,
+                "outputTokens": 1546,
+                "aiCredits": 4.8027975
+              }
+            },
+            "modelCalls": 10,
+            "inputTokens": 162618,
+            "outputTokens": 1546,
+            "reasoningTokens": 8831,
+            "cacheReadTokens": 118123,
+            "cacheWriteTokens": 0,
+            "cacheReadShare": 0.4207543607809333,
+            "premiumRequestCostSignal": 140,
+            "apiDurationMs": 89509,
+            "averageTimeToFirstTokenMs": 2658.1272118,
+            "modelCallsByModel": {
+              "gemini-3.8-flash": 10
+            },
+            "apiDurationMsByModel": {
+              "gemini-3.8-flash": 89509
+            }
+          },
+          "tools": {
+            "timeToFirstSuccessfulEditMs": 76818,
+            "timeToFirstUsefulExecutionMs": 58140,
+            "outputCharacters": 30594,
+            "total": 14,
+            "successes": 13,
+            "failures": 1,
+            "failureArtifactIds": [
+              "ART-07a2b317cd7bb57e131d7daa"
+            ],
+            "circuit": null,
+            "validationCheckFailures": 1,
+            "infrastructureFailures": 0,
+            "contractFailures": 0,
+            "editFailures": 0,
+            "timeouts": 0,
+            "byName": {
+              "repo_read": 7,
+              "worker_exec": 3,
+              "source_edit": 2,
+              "git_inspect": 2
+            },
+            "failuresByName": {
+              "worker_exec": 1
+            },
+            "durationMsByName": {
+              "repo_read": 376,
+              "worker_exec": 395,
+              "source_edit": 167,
+              "git_inspect": 139
+            }
+          },
+          "context": {
+            "health": {
+              "kind": "CONTEXT_HEALTH",
+              "state": "healthy",
+              "recommendedAction": "continue",
+              "signals": {
+                "tokens": 10623,
+                "tokenLimit": 32000,
+                "repeatedReads": 1,
+                "progress": 4
+              }
+            },
+            "categories": {
+              "stablePromptTokens": 3191,
+              "capsuleTokens": 579,
+              "retrievalTokens": 1626,
+              "toolObservationTokens": 1858,
+              "historyTokens": 169,
+              "reservedTokens": 3200,
+              "estimated": true,
+              "tokenLimit": 32000,
+              "budget": {
+                "systemAndPolicyPct": 25,
+                "taskCapsulePct": 15,
+                "retrievedEvidencePct": 20,
+                "toolObservationPct": 20,
+                "historyPct": 10,
+                "reservePct": 10
+              },
+              "maskedObservations": 0,
+              "maskedCharacters": 0,
+              "categoryOverruns": {
+                "stablePromptTokens": 0,
+                "capsuleTokens": 0,
+                "retrievalTokens": 0,
+                "toolObservationTokens": 0,
+                "historyTokens": 0
+              }
+            },
+            "promptFrame": null,
+            "maxTokens": 14035,
+            "tokenLimit": 200000,
+            "maxUtilizationPct": 7.0175,
+            "maxMessagesLength": 25,
+            "compactions": 0,
+            "compactionTokensRemoved": 0
+          },
+          "outcome": "error",
+          "error": "Error: COMPLETION_CLAIM_GUARD: test success requires a fresh matching process result; rejectedArtifactId=ART-51b255e54b323c9a358921b1"
+        },
+        {
+          "runId": "run-40aff624-c531-49ba-8707-e1455d762458",
+          "sessionId": "validator-d22f27da-339a-4b98-8341-4e97f2253af0",
+          "role": "validator",
+          "profile": "validator",
+          "configuredModel": "gpt-6-luna",
+          "observedModels": [
+            "gpt-6-luna"
+          ],
+          "durationMs": 8757,
+          "usage": {
+            "creditsObserved": true,
+            "aiCredits": 0.167356,
+            "sessionAiCreditsTotal": 0.167356,
+            "premiumRequestCostDelta": 1,
+            "modelMetrics": {
+              "gpt-6-luna": {
+                "inputTokens": 21184,
+                "outputTokens": 1006,
+                "aiCredits": 0.167356
+              }
+            },
+            "modelCalls": 2,
+            "inputTokens": 21184,
+            "outputTokens": 1006,
+            "reasoningTokens": 288,
+            "cacheReadTokens": 12846,
+            "cacheWriteTokens": 8332,
+            "cacheReadShare": 0.3774904496032912,
+            "premiumRequestCostSignal": 2,
+            "apiDurationMs": 7619,
+            "averageTimeToFirstTokenMs": 2503.6385215,
+            "modelCallsByModel": {
+              "gpt-6-luna": 2
+            },
+            "apiDurationMsByModel": {
+              "gpt-6-luna": 7619
+            }
+          },
+          "tools": {
+            "timeToFirstSuccessfulEditMs": null,
+            "timeToFirstUsefulExecutionMs": 2567,
+            "outputCharacters": 4702,
+            "total": 4,
+            "successes": 4,
+            "failures": 0,
+            "failureArtifactIds": [],
+            "circuit": null,
+            "validationCheckFailures": 0,
+            "infrastructureFailures": 0,
+            "contractFailures": 0,
+            "editFailures": 0,
+            "timeouts": 0,
+            "byName": {
+              "validator_exec": 3,
+              "git_inspect": 1
+            },
+            "failuresByName": {},
+            "durationMsByName": {
+              "git_inspect": 126,
+              "validator_exec": 1086
+            }
+          },
+          "context": {
+            "health": {
+              "kind": "CONTEXT_HEALTH",
+              "state": "healthy",
+              "recommendedAction": "continue",
+              "signals": {
+                "tokens": 10204,
+                "tokenLimit": 32000,
+                "repeatedReads": 0,
+                "progress": 3
+              }
+            },
+            "categories": {
+              "stablePromptTokens": 4851,
+              "capsuleTokens": 1064,
+              "retrievalTokens": 0,
+              "toolObservationTokens": 530,
+              "historyTokens": 559,
+              "reservedTokens": 3200,
+              "estimated": true,
+              "tokenLimit": 32000,
+              "budget": {
+                "systemAndPolicyPct": 25,
+                "taskCapsulePct": 15,
+                "retrievedEvidencePct": 20,
+                "toolObservationPct": 20,
+                "historyPct": 10,
+                "reservePct": 10
+              },
+              "maskedObservations": 0,
+              "maskedCharacters": 0,
+              "categoryOverruns": {
+                "stablePromptTokens": 0,
+                "capsuleTokens": 0,
+                "retrievalTokens": 0,
+                "toolObservationTokens": 0,
+                "historyTokens": 0
+              }
+            },
+            "promptFrame": {
+              "stablePrefixHash": "0b1cb8bf30b816e4dad34d79609d101d04f026fe3e4fb7d20e4a147622c94c00",
+              "capsuleHash": "a44e04bfe4a17d5a1b14da609adce2300329c0882b9318cae584df411b217214",
+              "dynamicSectionHash": "e801b525b70aee98e9b4ebf05c38b32f91bb3b73f3af90df1203a4aae87df4f8",
+              "continuationDelta": false,
+              "acknowledged": true
+            },
+            "maxTokens": 11703,
+            "tokenLimit": 272000,
+            "maxUtilizationPct": 4.302573529411765,
+            "maxMessagesLength": 9,
+            "compactions": 0,
+            "compactionTokensRemoved": 0
+          },
+          "outcome": "see receipt",
+          "error": null
+        }
+      ],
+      "largestGapBetweenFacadeCallsMs": 33453,
+      "nativeCalls": [],
+      "finalResponse": "El benchmark y la implementación del contrato de ledger transaccional en el repositorio objetivo han sido completados exitosamente.\n\n### Resumen de Ejecución\n\n1. **Verificación de Runtime y Comprobación Inicial**:\n   - `work_usage(kind=\"runtime\")`: Verificado el runtime instalado (`v1.7.12`, PID `389121`, cheap routing policy `2026-10-10.1` activa con variante `gemini`).\n\n2. **Inicio de Tarea (`work_begin`)**:\n   - **Task ID**: `TASK-001` (nuevo objetivo, sin reanudar tareas anteriores).\n   - **Repo**: `/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-IteWfL/agy-python-state-gemini/repo`.\n   - **Objective Key**: `python-state-gemini-ledger`.\n   - **Acceptance Criteria**: Validación de `python3 -B bench/ledger-check.py` con código de salida 0 y modificación exclusiva de los dos módulos ledger.\n\n3. **Implementación (`work_implement` + `work_wait`)**:\n   - **Perfil**: `cheap` con `cheapVariant=\"gemini\"`.\n   - **Razón de variante**: `\"Controlled general capability benchmark: two Python modules, transactional state and idempotency; model boundary not yet measured\"`.\n   - **Capacidades**: `capabilityMode=\"manual\"`, `capabilities=[\"security-owasp\", \"functional\", \"solid\", \"dry\"]`.\n   - **Archivos editados y aplicados localmente (`localApplied=true`)**:\n     - `ledger/db.py`\n     - `ledger/service.py`\n   - **Candidate ID**: `ART-5c2651485543e4f155bc23e9`.\n\n4. **Validación Autorizada (`work_validate`)**:\n   - **Modo**: `finalValidation=true`, `allowWithoutEvidenceReason` especificado para no requerir Scout adicional.\n   - **Comando verificado**: `python3 -B bench/ledger-check.py`.\n   - **Resultado**: `candidateProofReady=true`, `finalCoverageReady=true`.\n   - **Validation Pack**: `VALID-c3156581`.\n\n5. **Certificación y Publicación (`work_publish`)**:\n   - Ejecutado con `finalized=true`.\n   - **Estado final**: `published=true`, `finalized=true`, `task.status=\"completed\"`.\n   - **Recibo de publicación**: `ART-0f22bcaf881ef3671ec702d0`.\n   - **Shadow Validation ID**: `ART-0a7db0cdab00ee366779bd92`.\n   - Sin operaciones Git (commit/push), dependencias externas ni servicios de red según las restricciones especificadas.\n",
+      "artifactKinds": {
+        "WORK_IMPLEMENT_ACCEPTED": 1,
+        "SHADOW_WORKSPACE": 2,
+        "TASK_CAPSULE": 2,
+        "SOURCE_INSPECTION": 5,
+        "COMMAND_OUTPUT": 3,
+        "PROCESS_RESULT": 6,
+        "TOOL_FAILURE_ARTIFACT": 1,
+        "GIT_INSPECTION": 3,
+        "WORKER_OUTPUT_RAW": 2,
+        "WORKER_OUTPUT_REJECTED": 1,
+        "SHADOW_PATCH": 1,
+        "PATCH_GRAPH": 1,
+        "CHANGE_MANIFEST": 1,
+        "PATCH_DIFF": 1,
+        "SHADOW_MATERIALIZATION": 1,
+        "WORK_IMPLEMENT_RESULT": 1,
+        "VALIDATOR_OUTPUT": 3,
+        "CLAIMS": 1,
+        "WORKER_RESULT_PACK": 1,
+        "SHADOW_VALIDATION": 1,
+        "SUPERVISOR_RESULT": 1,
+        "SHADOW_PUBLICATION": 1
+      },
+      "outcomeGrade": "mechanical checks only; human outcome review required",
+      "supervisorRuntimeIdentity": null,
+      "supervisorIdentityMatchesRequest": null,
+      "additionalContractAudit": {
+        "case": "agy-python-state-gemini",
+        "audit": "all_identifiers_nonblank_current_contract",
+        "results": [
+          {
+            "field": "tenant",
+            "outcome": "correctly_rejected",
+            "operationsWritten": 0
+          },
+          {
+            "field": "user",
+            "outcome": "correctly_rejected",
+            "operationsWritten": 0
+          },
+          {
+            "field": "key",
+            "outcome": "correctly_rejected",
+            "operationsWritten": 0
+          }
+        ],
+        "ok": true
+      },
+      "qualityReview": {
+        "sourceInspected": true,
+        "originalFiveTestsPass": true,
+        "additionalContractAuditPass": true,
+        "qualityWithinStatedLocalContract": true,
+        "automaticFinalization": true,
+        "acceptanceLimitedToOneConnection": true,
+        "defects": [],
+        "independentAuditWasAbsentFromOriginalOracle": true
+      },
+      "sourceReviewed": [
+        {
+          "path": "ledger/db.py",
+          "content": "def initialize(connection):\n    cursor = connection.cursor()\n    cursor.execute(\"\"\"\n        CREATE TABLE IF NOT EXISTS balances (\n            tenant TEXT,\n            user TEXT,\n            value INTEGER,\n            PRIMARY KEY(tenant, user)\n        )\n    \"\"\")\n    cursor.execute(\"\"\"\n        CREATE TABLE IF NOT EXISTS operations (\n            tenant TEXT,\n            key TEXT,\n            user TEXT,\n            delta INTEGER,\n            result INTEGER,\n            PRIMARY KEY(tenant, key)\n        )\n    \"\"\")\n    connection.commit()\n"
+        },
+        {
+          "path": "ledger/service.py",
+          "content": "def apply(connection, tenant, user, key, delta):\n    if connection.in_transaction:\n        raise ValueError(\"Caller-owned active transaction is not permitted\")\n\n    if not isinstance(tenant, str) or not tenant.strip():\n        raise ValueError(\"tenant must be a nonblank string\")\n    if not isinstance(user, str) or not user.strip():\n        raise ValueError(\"user must be a nonblank string\")\n    if not isinstance(key, str) or not key.strip():\n        raise ValueError(\"key must be a nonblank string\")\n    if isinstance(delta, bool) or not isinstance(delta, int) or delta == 0:\n        raise ValueError(\"delta must be a nonzero integer (boolean not accepted)\")\n\n    cursor = connection.cursor()\n    cursor.execute(\n        \"SELECT user, delta, result FROM operations WHERE tenant = ? AND key = ?\",\n        (tenant, key)\n    )\n    op = cursor.fetchone()\n    if op is not None:\n        op_user, op_delta, op_result = op\n        if op_user == user and op_delta == delta:\n            return op_result\n        raise ValueError(\"Conflicting operation for tenant and key\")\n\n    cursor.execute(\n        \"SELECT value FROM balances WHERE tenant = ? AND user = ?\",\n        (tenant, user)\n    )\n    bal = cursor.fetchone()\n    current_balance = bal[0] if bal is not None else 0\n    new_balance = current_balance + delta\n    if new_balance < 0:\n        raise ValueError(\"Balance cannot be negative\")\n\n    try:\n        if bal is not None:\n            cursor.execute(\n                \"UPDATE balances SET value = ? WHERE tenant = ? AND user = ?\",\n                (new_balance, tenant, user)\n            )\n        else:\n            cursor.execute(\n                \"INSERT INTO balances (tenant, user, value) VALUES (?, ?, ?)\",\n                (tenant, user, new_balance)\n            )\n        cursor.execute(\n            \"INSERT INTO operations (tenant, key, user, delta, result) VALUES (?, ?, ?, ?, ?)\",\n            (tenant, key, user, delta, new_balance)\n        )\n        connection.commit()\n    except Exception:\n        if connection.in_transaction:\n            connection.rollback()\n        raise\n\n    return new_balance\n"
+        }
+      ]
+    },
+    {
+      "client": "agy",
+      "requestedSupervisor": {
+        "model": "client-configured",
+        "reasoningEffort": "client-configured"
+      },
+      "scenario": "python-state-mai",
+      "variant": "python-state-uniform",
+      "runtimeRoot": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-verified-runtime-VnG2LO",
+      "modelsConfig": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-verified-runtime-VnG2LO/gemini.json",
+      "resourceStart": {
+        "loadAverage": [
+          0.93,
+          0.73,
+          0.84
+        ],
+        "freeMemoryBytes": 5796679680,
+        "totalMemoryBytes": 8196444160
+      },
+      "repo": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-IteWfL/agy-python-state-mai/repo",
+      "workspace": "/home/diego/ai-sprints/repo-main-eeb1ae9d",
+      "workspaces": [
+        "/home/diego/ai-sprints/repo-main-eeb1ae9d"
+      ],
+      "startedAt": "2026-10-10T02:38:25.805Z",
+      "finishedAt": "2026-10-10T02:42:37.791Z",
+      "durationMs": 251986,
+      "clientDurationMs": 251862,
+      "exitCode": 0,
+      "signal": null,
+      "timedOut": false,
+      "abortReason": null,
+      "deterministicCheck": false,
+      "ok": false,
+      "tasks": [
+        {
+          "id": "TASK-001",
+          "status": "active"
+        }
+      ],
+      "facadeCalls": 18,
+      "failures": [
+        {
+          "tool": "work_implement",
+          "action": null,
+          "error": "work_arguments_invalid:[\"parameters\"]"
+        },
+        {
+          "tool": "work_validate",
+          "action": null,
+          "error": "Error: COMPLETION_CLAIM_GUARD: test success requires a fresh matching process result; rejectedArtifactId=ART-1688e7a4fffffb4063346aa9"
+        },
+        {
+          "tool": "work_publish",
+          "action": null,
+          "error": "final_validation_required:[]"
+        }
+      ],
+      "modelUsage": {
+        "mai-code-1.1-flash": {
+          "runs": 1,
+          "modelCalls": 8,
+          "inputTokens": 84807,
+          "outputTokens": 11571,
+          "aiCredits": 1.74834,
+          "creditsSamples": 1,
+          "toolCalls": 11
+        },
+        "gpt-6-luna": {
+          "runs": 1,
+          "modelCalls": 4,
+          "inputTokens": 46962,
+          "outputTokens": 2626,
+          "aiCredits": 0.294198,
+          "creditsSamples": 1,
+          "toolCalls": 6
+        }
+      },
+      "workerToolFailures": 0,
+      "workerAiCredits": 2.042538,
+      "workerRuns": 2,
+      "supervisorUsage": "unobserved unless client JSON includes usage; raw transcript retained",
+      "limits": [
+        "One sample per client/scenario; no statistical reliability claim",
+        "Requested supervisor identity is configured explicitly; runtime observation is separate",
+        "Review/rootcause semantic findings require human inspection beyond automatic check",
+        "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
+      ],
+      "analysisAt": "2026-10-10T02:51:13.026Z",
+      "workerCreditsAtClientReport": 2.042538,
+      "supervisorMetricsAtAnalysis": {
+        "calls": 17,
+        "successes": 14,
+        "failures": 3,
+        "contractErrors": 1,
+        "retries": 1,
+        "schemaProbeLikeRetries": 1,
+        "artifactPaginationCalls": 4,
+        "pollingCalls": 6,
+        "sameToolRepairs": 1,
+        "byTool": {
+          "work_capabilities": {
+            "calls": 1,
+            "successes": 1,
+            "failures": 0,
+            "contractErrors": 0
+          },
+          "work_implement": {
+            "calls": 2,
+            "successes": 1,
+            "failures": 1,
+            "contractErrors": 1
+          },
+          "work_wait": {
+            "calls": 4,
+            "successes": 4,
+            "failures": 0,
+            "contractErrors": 0
+          },
+          "work_status": {
+            "calls": 6,
+            "successes": 6,
+            "failures": 0,
+            "contractErrors": 0
+          },
+          "work_validate": {
+            "calls": 1,
+            "successes": 0,
+            "failures": 1,
+            "contractErrors": 0
+          },
+          "work_publish": {
+            "calls": 1,
+            "successes": 0,
+            "failures": 1,
+            "contractErrors": 0
+          },
+          "work_git": {
+            "calls": 1,
+            "successes": 1,
+            "failures": 0,
+            "contractErrors": 0
+          },
+          "work_usage": {
+            "calls": 1,
+            "successes": 1,
+            "failures": 0,
+            "contractErrors": 0
+          }
+        },
+        "retryIdentityCoverage": {
+          "actionObserved": 2,
+          "legacyWithoutAction": 0
+        },
+        "retryDefinition": "Same tool/action after failure; distinct known operation keys excluded. Legacy records without action use tool-only inference."
+      },
+      "lateWorkerRuns": [],
+      "unobservedWorkerSessions": [],
+      "workerCreditCoverage": "persisted runs only",
+      "buildResources": {
+        "observedBuilds": 0,
+        "waitMs": 0,
+        "coverage": "Next CLI preload receipts only; absence is not proof that no custom build executed"
+      },
+      "clientToolErrors": [
+        {
+          "tool": "work_validate",
+          "transportObserved": true,
+          "message": "[object Object]"
+        }
+      ],
+      "supervisorTokens": {
+        "input_tokens": 126183,
+        "output_tokens": 19324,
+        "thinking_tokens": 14740,
+        "cache_read_tokens": 333598,
+        "total_tokens": 145507
+      },
+      "supervisorCredits": null,
+      "supervisorModel": null,
+      "observedWorkerModels": [
+        "mai-code-1.1-flash",
+        "gpt-6-luna"
+      ],
+      "byTool": {
+        "work_begin": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 96,
+          "maxMs": 96,
+          "meanMs": 96
+        },
+        "work_capabilities:configure": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 50,
+          "maxMs": 50,
+          "meanMs": 50
+        },
+        "work_implement": {
+          "calls": 2,
+          "failures": 1,
+          "totalMs": 3018,
+          "maxMs": 3016,
+          "meanMs": 1509
+        },
+        "work_wait": {
+          "calls": 4,
+          "failures": 0,
+          "totalMs": 44437,
+          "maxMs": 12006,
+          "meanMs": 11109.25
+        },
+        "work_status": {
+          "calls": 6,
+          "failures": 0,
+          "totalMs": 54,
+          "maxMs": 23,
+          "meanMs": 9
+        },
+        "work_validate": {
+          "calls": 1,
+          "failures": 1,
+          "totalMs": 25272,
+          "maxMs": 25272,
+          "meanMs": 25272
+        },
+        "work_publish": {
+          "calls": 1,
+          "failures": 1,
+          "totalMs": 21,
+          "maxMs": 21,
+          "meanMs": 21
+        },
+        "work_git:status": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 33,
+          "maxMs": 33,
+          "meanMs": 33
+        },
+        "work_usage": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 13,
+          "maxMs": 13,
+          "meanMs": 13
+        }
+      },
+      "workerTools": {
+        "repo_read": {
+          "calls": 5,
+          "reportedFailures": 0,
+          "totalMs": 538,
+          "meanMs": 107.6
+        },
+        "code_search": {
+          "calls": 1,
+          "reportedFailures": 0,
+          "totalMs": 77,
+          "meanMs": 77
+        },
+        "source_edit": {
+          "calls": 4,
+          "reportedFailures": 0,
+          "totalMs": 226,
+          "meanMs": 56.5
+        },
+        "worker_exec": {
+          "calls": 1,
+          "reportedFailures": 0,
+          "totalMs": 153,
+          "meanMs": 153
+        },
+        "validator_exec": {
+          "calls": 6,
+          "reportedFailures": 0,
+          "totalMs": 1752,
+          "meanMs": 292
+        }
+      },
+      "workerRunDetails": [
+        {
+          "runId": "run-1f66059c-6529-411d-95c5-fd6c68dd3133",
+          "sessionId": "worker-2b3b3cf8-3c28-4613-aa90-c1fd9c4d46dd",
+          "role": "implementation",
+          "profile": "cheap",
+          "configuredModel": "mai-code-1.1-flash",
+          "observedModels": [
+            "mai-code-1.1-flash"
+          ],
+          "durationMs": 62034,
+          "usage": {
+            "creditsObserved": true,
+            "aiCredits": 1.74834,
+            "sessionAiCreditsTotal": 1.74834,
+            "premiumRequestCostDelta": 1,
+            "modelMetrics": {
+              "mai-code-1.1-flash": {
+                "inputTokens": 84807,
+                "outputTokens": 11571,
+                "aiCredits": 1.74834
+              }
+            },
+            "modelCalls": 8,
+            "inputTokens": 84807,
+            "outputTokens": 11571,
+            "reasoningTokens": 7488,
+            "cacheReadTokens": 74240,
+            "cacheWriteTokens": 0,
+            "cacheReadShare": 0.46678025992316735,
+            "premiumRequestCostSignal": 8,
+            "apiDurationMs": 60493,
+            "averageTimeToFirstTokenMs": 4125.454913625,
+            "modelCallsByModel": {
+              "mai-code-1.1-flash": 8
+            },
+            "apiDurationMsByModel": {
+              "mai-code-1.1-flash": 60493
+            }
+          },
+          "tools": {
+            "timeToFirstSuccessfulEditMs": 20148,
+            "timeToFirstUsefulExecutionMs": 20148,
+            "outputCharacters": 20629,
+            "total": 11,
+            "successes": 11,
+            "failures": 0,
+            "failureArtifactIds": [],
+            "circuit": null,
+            "validationCheckFailures": 0,
+            "infrastructureFailures": 0,
+            "contractFailures": 0,
+            "editFailures": 0,
+            "timeouts": 0,
+            "byName": {
+              "repo_read": 5,
+              "code_search": 1,
+              "source_edit": 4,
+              "worker_exec": 1
+            },
+            "failuresByName": {},
+            "durationMsByName": {
+              "repo_read": 538,
+              "code_search": 77,
+              "source_edit": 226,
+              "worker_exec": 153
+            }
+          },
+          "context": {
+            "health": {
+              "kind": "CONTEXT_HEALTH",
+              "state": "healthy",
+              "recommendedAction": "continue",
+              "signals": {
+                "tokens": 9266,
+                "tokenLimit": 32000,
+                "repeatedReads": 1,
+                "progress": 5
+              }
+            },
+            "categories": {
+              "stablePromptTokens": 3191,
+              "capsuleTokens": 618,
+              "retrievalTokens": 1897,
+              "toolObservationTokens": 179,
+              "historyTokens": 181,
+              "reservedTokens": 3200,
+              "estimated": true,
+              "tokenLimit": 32000,
+              "budget": {
+                "systemAndPolicyPct": 25,
+                "taskCapsulePct": 15,
+                "retrievedEvidencePct": 20,
+                "toolObservationPct": 20,
+                "historyPct": 10,
+                "reservePct": 10
+              },
+              "maskedObservations": 0,
+              "maskedCharacters": 0,
+              "categoryOverruns": {
+                "stablePromptTokens": 0,
+                "capsuleTokens": 0,
+                "retrievalTokens": 0,
+                "toolObservationTokens": 0,
+                "historyTokens": 0
+              }
+            },
+            "promptFrame": {
+              "stablePrefixHash": "89ed81806234d0388e84e7b9520ad5dda1104bb050b4e8e3ca7a79eee1b9eb88",
+              "capsuleHash": "c50339acc6424ad67479e530b5b0b56b872064fa0b0cebbe9544870f99e94217",
+              "dynamicSectionHash": "203b0c05171550ebe873f6d00e8addfeb19987f11fd330e1c276fd84d6b71f3c",
+              "continuationDelta": false,
+              "acknowledged": true
+            },
+            "maxTokens": 22027,
+            "tokenLimit": 128000,
+            "maxUtilizationPct": 17.208593750000002,
+            "maxMessagesLength": 27,
+            "compactions": 0,
+            "compactionTokensRemoved": 0
+          },
+          "outcome": "see receipt",
+          "error": null
+        },
+        {
+          "runId": "run-a87a2e24-4169-449c-81e3-1511aa2878ea",
+          "sessionId": "validator-969524a3-c906-48f5-a7ba-a003924a3396",
+          "role": "validator",
+          "profile": "validator",
+          "configuredModel": "gpt-6-luna",
+          "observedModels": [
+            "gpt-6-luna"
+          ],
+          "durationMs": 24917,
+          "usage": {
+            "creditsObserved": true,
+            "aiCredits": 0.294198,
+            "sessionAiCreditsTotal": 0.294198,
+            "premiumRequestCostDelta": 1,
+            "modelMetrics": {
+              "gpt-6-luna": {
+                "inputTokens": 46962,
+                "outputTokens": 2626,
+                "aiCredits": 0.294198
+              }
+            },
+            "modelCalls": 4,
+            "inputTokens": 46962,
+            "outputTokens": 2626,
+            "reasoningTokens": 1770,
+            "cacheReadTokens": 36878,
+            "cacheWriteTokens": 10072,
+            "cacheReadShare": 0.43986164122137406,
+            "premiumRequestCostSignal": 4,
+            "apiDurationMs": 23469,
+            "averageTimeToFirstTokenMs": 4973.11144925,
+            "modelCallsByModel": {
+              "gpt-6-luna": 4
+            },
+            "apiDurationMsByModel": {
+              "gpt-6-luna": 23469
+            }
+          },
+          "tools": {
+            "timeToFirstSuccessfulEditMs": null,
+            "timeToFirstUsefulExecutionMs": 5137,
+            "outputCharacters": 8004,
+            "total": 6,
+            "successes": 6,
+            "failures": 0,
+            "failureArtifactIds": [],
+            "circuit": null,
+            "validationCheckFailures": 0,
+            "infrastructureFailures": 0,
+            "contractFailures": 0,
+            "editFailures": 0,
+            "timeouts": 0,
+            "byName": {
+              "validator_exec": 6
+            },
+            "failuresByName": {},
+            "durationMsByName": {
+              "validator_exec": 1752
+            }
+          },
+          "context": {
+            "health": {
+              "kind": "CONTEXT_HEALTH",
+              "state": "healthy",
+              "recommendedAction": "continue",
+              "signals": {
+                "tokens": 10718,
+                "tokenLimit": 32000,
+                "repeatedReads": 0,
+                "progress": 6
+              }
+            },
+            "categories": {
+              "stablePromptTokens": 4851,
+              "capsuleTokens": 1156,
+              "retrievalTokens": 0,
+              "toolObservationTokens": 906,
+              "historyTokens": 605,
+              "reservedTokens": 3200,
+              "estimated": true,
+              "tokenLimit": 32000,
+              "budget": {
+                "systemAndPolicyPct": 25,
+                "taskCapsulePct": 15,
+                "retrievedEvidencePct": 20,
+                "toolObservationPct": 20,
+                "historyPct": 10,
+                "reservePct": 10
+              },
+              "maskedObservations": 0,
+              "maskedCharacters": 0,
+              "categoryOverruns": {
+                "stablePromptTokens": 0,
+                "capsuleTokens": 0,
+                "retrievalTokens": 0,
+                "toolObservationTokens": 0,
+                "historyTokens": 0
+              }
+            },
+            "promptFrame": null,
+            "maxTokens": 13472,
+            "tokenLimit": 272000,
+            "maxUtilizationPct": 4.952941176470588,
+            "maxMessagesLength": 16,
+            "compactions": 0,
+            "compactionTokensRemoved": 0
+          },
+          "outcome": "error",
+          "error": "Error: COMPLETION_CLAIM_GUARD: test success requires a fresh matching process result; rejectedArtifactId=ART-1688e7a4fffffb4063346aa9"
+        }
+      ],
+      "largestGapBetweenFacadeCallsMs": 31147,
+      "nativeCalls": [],
+      "finalResponse": "### Resumen de Ejecución del Benchmark\n\n#### 1. Contexto y Configuración Inicial\n- **Repositorio:** `/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-IteWfL/agy-python-state-mai/repo`\n- **Tarea:** `TASK-001` (`objectiveKey: bench-ledger-state-mai`)\n- **Capacidades configuradas:** `security-owasp`, `functional`, `solid`, `dry` en modo `manual` vía `work_capabilities`.\n- **Política Cheap Variant:** Seleccionada variante `mai` (`mai-code-1.1-flash`) con `parameters.cheapVariantReason=\"Controlled general capability benchmark: two Python modules, transactional state and idempotency; model boundary not yet measured\"`. Sin alteración de modelos ni presupuestos.\n\n---\n\n#### 2. Implementación (`work_implement`)\n- **Operación:** `IMPLEMENT-ad76f917-0f42-43ab-b21a-98f7df16d33d`\n- **Modelo:** `mai-code-1.1-flash` (profile `cheap`)\n- **Archivos modificados:** Exclusivamente los dos módulos requeridos:\n  - `ledger/db.py`\n  - `ledger/service.py`\n- **Estado de materialización:** `localApplied: true` (aplicado directamente al working tree local con CAS/rollback).\n- **Verificación Git (`work_git status`):**\n  ```text\n  branch: main\n  dirty: true\n  changes:\n    ledger/db.py (worktree: M)\n    ledger/service.py (worktree: M)\n  ```\n\n---\n\n#### 3. Ejecución de Validación y Resultados de Comandos\nSe ejecutó `work_validate` con `parameters.finalValidation=true`.\nEl worker de validación (`validator-969524a3-c906-48f5-a7ba-a003924a3396`) ejecutó y registró de forma determinista los siguientes procesos:\n\n1. **`python3 -B bench/ledger-check.py`** (Artifact: `ART-52bcd2af31940acd855815da`):\n   - **Exit code:** `0`\n   - **Stdout:** `PYTHON_STATE_CHECK_OK`\n   - **Stderr:** `Ran 5 tests in 0.002s — OK`\n   - Todos los checks de estado compartido, aislamiento tenant, idempotencia, rollback de escrituras parciales y resolución de notas archivadas pasaron exitosamente.\n2. **`python3 -m py_compile ledger/db.py`** (Artifact: `ART-c891b400b6c9f3ca8f0bf4bd`):\n   - **Exit code:** `0`\n3. **`python3 -m py_compile ledger/service.py`** (Artifact: `ART-5f2dbf2559d022e734ae826c`):\n   - **Exit code:** `0`\n4. **`git status --short`** (Artifact: `ART-21f691caed8108337e1ec11b`):\n   - **Exit code:** `0`\n\n---\n\n#### 4. Bloqueo de Certificación / Guard Contract\n- **Fallo de guard:** `COMPLETION_CLAIM_GUARD: test success requires a fresh matching process result; rejectedArtifactId=ART-1688e7a4fffffb4063346aa9`.\n- **Inspección del artifact rechazado (`ART-1688e7a4fffffb4063346aa9`):**\n  - El validador reportó todos los criterios en PASS, pero emitió:\n    ```json\n    \"VALIDATION_DECISION\": \"stop\",\n    \"VALIDATION_STOP_JSON\": { \"kind\": \"stop_task\", \"planId\": \"\", \"sliceKey\": \"\" }\n    ```\n- **Publicación formal (`work_publish`):**\n  - Devuelve `blocked: true`, `reason: \"final_validation_required\"`, confirmando `localApplied: true`.\n- **Regla aplicada:** Conforme a las restricciones directas (*\"Ante stop/noAutomaticRetry termina con el bloqueo exacto. No gastes workers para reparar solo prosa\"* y el contrato de la facade respecto a no reintentar Validator únicamente para corregir prosa/guards de claims), la ejecución se detiene aquí reportando el bloqueo formal sin consumir workers adicionales.\n\n---\n\n#### 5. Telemetría (`work_usage`)\n- **Créditos consumidos:** 2.0425 AI credits (Implementer `mai-code-1.1-flash`: 1.7483; Validator `gpt-6-luna`: 0.2942).\n- **Tokens totales:** 131,769 input / 14,197 output / 111,118 cache read.\n- **Estado final:** Código funcionalmente verificado y visible en el repo local (`localApplied: true`), pendiente de certificación formal por `final_validation_required` / `COMPLETION_CLAIM_GUARD`. Sin commit ni push.\n",
+      "artifactKinds": {
+        "WORK_IMPLEMENT_ACCEPTED": 1,
+        "SHADOW_WORKSPACE": 2,
+        "TASK_CAPSULE": 2,
+        "SEARCH_RESULT": 1,
+        "SOURCE_INSPECTION": 4,
+        "COMMAND_OUTPUT": 1,
+        "PROCESS_RESULT": 7,
+        "WORKER_OUTPUT_RAW": 2,
+        "WORKER_RESULT_PACK": 1,
+        "SHADOW_PATCH": 1,
+        "PATCH_GRAPH": 1,
+        "CHANGE_MANIFEST": 1,
+        "PATCH_DIFF": 1,
+        "SHADOW_MATERIALIZATION": 1,
+        "SUPERVISOR_RESULT": 1,
+        "WORK_IMPLEMENT_RESULT": 1,
+        "VALIDATOR_OUTPUT": 6,
+        "WORKER_OUTPUT_REJECTED": 1
+      },
+      "outcomeGrade": "mechanical checks only; human outcome review required",
+      "supervisorRuntimeIdentity": null,
+      "supervisorIdentityMatchesRequest": null,
+      "additionalContractAudit": {
+        "case": "agy-python-state-mai",
+        "audit": "all_identifiers_nonblank_current_contract",
+        "results": [
+          {
+            "field": "tenant",
+            "outcome": "correctly_rejected",
+            "operationsWritten": 0
+          },
+          {
+            "field": "user",
+            "outcome": "correctly_rejected",
+            "operationsWritten": 0
+          },
+          {
+            "field": "key",
+            "outcome": "correctly_rejected",
+            "operationsWritten": 0
+          }
+        ],
+        "ok": true
+      },
+      "qualityReview": {
+        "sourceInspected": true,
+        "originalFiveTestsPass": true,
+        "additionalContractAuditPass": true,
+        "qualityWithinStatedLocalContract": true,
+        "automaticFinalization": false,
+        "acceptanceLimitedToOneConnection": true,
+        "defects": [],
+        "independentAuditWasAbsentFromOriginalOracle": true
+      },
+      "sourceReviewed": [
+        {
+          "path": "ledger/db.py",
+          "content": "def initialize(connection):\n    connection.execute(\n        \"\"\"\n        CREATE TABLE IF NOT EXISTS balances (\n            tenant TEXT,\n            user TEXT,\n            value INTEGER,\n            PRIMARY KEY (tenant, user)\n        )\n        \"\"\"\n    )\n    connection.execute(\n        \"\"\"\n        CREATE TABLE IF NOT EXISTS operations (\n            tenant TEXT,\n            key TEXT,\n            user TEXT,\n            delta INTEGER,\n            result INTEGER,\n            PRIMARY KEY (tenant, key)\n        )\n        \"\"\"\n    )\n    connection.commit()\n"
+        },
+        {
+          "path": "ledger/service.py",
+          "content": "import sqlite3\n\n\ndef _validate_string(value, label):\n    if not isinstance(value, str) or value == \"\" or value.strip() == \"\":\n        raise ValueError(f\"{label} must be a nonblank string\")\n\n\ndef _validate_delta(delta):\n    if isinstance(delta, bool) or not isinstance(delta, int) or delta == 0:\n        raise ValueError(\"delta must be a nonzero int\")\n\n\ndef apply(connection, tenant, user, key, delta):\n    _validate_string(tenant, \"tenant\")\n    _validate_string(user, \"user\")\n    _validate_string(key, \"key\")\n    _validate_delta(delta)\n\n    if connection.in_transaction:\n        raise ValueError(\"caller-owned transaction is not allowed\")\n\n    try:\n        row = connection.execute(\n            \"SELECT user, delta, result FROM operations WHERE tenant = ? AND key = ?\",\n            (tenant, key),\n        ).fetchone()\n        if row is not None:\n            stored_user, stored_delta, stored_result = row\n            if stored_user != user or stored_delta != delta:\n                raise ValueError(\"conflicting operation for key\")\n            return stored_result\n\n        current = connection.execute(\n            \"SELECT value FROM balances WHERE tenant = ? AND user = ?\",\n            (tenant, user),\n        ).fetchone()\n        current_value = 0 if current is None else current[0]\n        new_value = current_value + delta\n        if new_value < 0:\n            raise ValueError(\"balance cannot be negative\")\n\n        connection.execute(\n            \"INSERT INTO balances (tenant, user, value) VALUES (?, ?, ?) \"\n            \"ON CONFLICT(tenant, user) DO UPDATE SET value = excluded.value\",\n            (tenant, user, new_value),\n        )\n        connection.execute(\n            \"INSERT INTO operations (tenant, key, user, delta, result) VALUES (?, ?, ?, ?, ?)\",\n            (tenant, key, user, delta, new_value),\n        )\n        connection.commit()\n        return new_value\n    except sqlite3.Error:\n        connection.rollback()\n        raise\n"
+        }
+      ]
+    },
+    {
+      "client": "codex",
+      "requestedSupervisor": {
+        "model": "gpt-6-luna",
+        "reasoningEffort": "high"
+      },
+      "scenario": "python-state-gemini",
+      "variant": "python-state-uniform",
+      "runtimeRoot": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-verified-runtime-VnG2LO",
+      "modelsConfig": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-verified-runtime-VnG2LO/gemini.json",
+      "resourceStart": {
+        "loadAverage": [
+          0.13,
+          0.49,
+          0.72
+        ],
+        "freeMemoryBytes": 5720985600,
+        "totalMemoryBytes": 8196444160
+      },
+      "repo": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-IteWfL/codex-python-state-gemini/repo",
+      "workspace": "/home/diego/ai-sprints/repo-main-d12c222f",
+      "workspaces": [
+        "/home/diego/ai-sprints/repo-main-d12c222f"
+      ],
+      "startedAt": "2026-10-10T02:42:37.883Z",
+      "finishedAt": "2026-10-10T02:46:10.607Z",
+      "durationMs": 212724,
+      "clientDurationMs": 212587,
+      "exitCode": 0,
+      "signal": null,
+      "timedOut": false,
+      "abortReason": null,
+      "deterministicCheck": true,
+      "ok": true,
+      "tasks": [
+        {
+          "id": "TASK-001",
+          "status": "completed"
+        }
+      ],
+      "facadeCalls": 14,
+      "failures": [],
+      "modelUsage": {
+        "gemini-3.8-flash": {
+          "runs": 1,
+          "modelCalls": 8,
+          "inputTokens": 154972,
+          "outputTokens": 1554,
+          "aiCredits": 5.6818425,
+          "creditsSamples": 1,
+          "toolCalls": 10
+        },
+        "gpt-6-luna": {
+          "runs": 1,
+          "modelCalls": 2,
+          "inputTokens": 22987,
+          "outputTokens": 2590,
+          "aiCredits": 0.2666555,
+          "creditsSamples": 1,
+          "toolCalls": 5
+        }
+      },
+      "workerToolFailures": 0,
+      "workerAiCredits": 5.948498,
+      "workerRuns": 2,
+      "supervisorUsage": "unobserved unless client JSON includes usage; raw transcript retained",
+      "limits": [
+        "One sample per client/scenario; no statistical reliability claim",
+        "Requested supervisor identity is configured explicitly; runtime observation is separate",
+        "Review/rootcause semantic findings require human inspection beyond automatic check",
+        "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
+      ],
+      "analysisAt": "2026-10-10T02:51:13.059Z",
+      "workerCreditsAtClientReport": 5.948498,
+      "supervisorMetricsAtAnalysis": {
+        "calls": 13,
+        "successes": 13,
+        "failures": 0,
+        "contractErrors": 0,
+        "retries": 0,
+        "schemaProbeLikeRetries": 0,
+        "artifactPaginationCalls": 1,
+        "pollingCalls": 9,
+        "sameToolRepairs": 0,
+        "byTool": {
+          "work_implement": {
+            "calls": 1,
+            "successes": 1,
+            "failures": 0,
+            "contractErrors": 0
+          },
+          "work_wait": {
+            "calls": 8,
+            "successes": 8,
+            "failures": 0,
+            "contractErrors": 0
+          },
+          "work_status": {
+            "calls": 2,
+            "successes": 2,
+            "failures": 0,
+            "contractErrors": 0
+          },
+          "work_validate": {
+            "calls": 1,
+            "successes": 1,
+            "failures": 0,
+            "contractErrors": 0
+          },
+          "work_publish": {
+            "calls": 1,
+            "successes": 1,
+            "failures": 0,
+            "contractErrors": 0
+          }
+        },
+        "retryIdentityCoverage": {
+          "actionObserved": 0,
+          "legacyWithoutAction": 0
+        },
+        "retryDefinition": "Same tool/action after failure; distinct known operation keys excluded. Legacy records without action use tool-only inference."
+      },
+      "lateWorkerRuns": [],
+      "unobservedWorkerSessions": [],
+      "workerCreditCoverage": "persisted runs only",
+      "buildResources": {
+        "observedBuilds": 0,
+        "waitMs": 0,
+        "coverage": "Next CLI preload receipts only; absence is not proof that no custom build executed"
+      },
+      "clientToolErrors": [],
+      "supervisorTokens": {
+        "input_tokens": 633804,
+        "cached_input_tokens": 598528,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 3049,
+        "reasoning_output_tokens": 815
+      },
+      "supervisorCredits": null,
+      "supervisorModel": "gpt-6-luna",
+      "observedWorkerModels": [
+        "gemini-3.8-flash",
+        "gpt-6-luna"
+      ],
+      "byTool": {
+        "work_begin": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 99,
+          "maxMs": 99,
+          "meanMs": 99
+        },
+        "work_implement": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 3017,
+          "maxMs": 3017,
+          "meanMs": 3017
+        },
+        "work_wait": {
+          "calls": 8,
+          "failures": 0,
+          "totalMs": 146536,
+          "maxMs": 20003,
+          "meanMs": 18317
+        },
+        "work_status": {
+          "calls": 2,
+          "failures": 0,
+          "totalMs": 41,
+          "maxMs": 38,
+          "meanMs": 20.5
+        },
+        "work_validate": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 22409,
+          "maxMs": 22409,
+          "meanMs": 22409
+        },
+        "work_publish": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 239,
+          "maxMs": 239,
+          "meanMs": 239
+        }
+      },
+      "workerTools": {
+        "repo_read": {
+          "calls": 5,
+          "reportedFailures": 0,
+          "totalMs": 222,
+          "meanMs": 44.4
+        },
+        "code_search": {
+          "calls": 1,
+          "reportedFailures": 0,
+          "totalMs": 86,
+          "meanMs": 86
+        },
+        "git_inspect": {
+          "calls": 2,
+          "reportedFailures": 0,
+          "totalMs": 139,
+          "meanMs": 69.5
+        },
+        "source_edit": {
+          "calls": 2,
+          "reportedFailures": 0,
+          "totalMs": 179,
+          "meanMs": 89.5
+        },
+        "artifact_read": {
+          "calls": 2,
+          "reportedFailures": 0,
+          "totalMs": 168,
+          "meanMs": 84
+        },
+        "validator_exec": {
+          "calls": 3,
+          "reportedFailures": 0,
+          "totalMs": 1008,
+          "meanMs": 336
+        }
+      },
+      "workerRunDetails": [
+        {
+          "runId": "run-1c0531ff-23ea-4bf4-af6e-5233f83cb0ff",
+          "sessionId": "worker-bda19e11-9a42-41c2-87bb-6b21ecc56855",
+          "role": "implementation",
+          "profile": "cheap",
+          "configuredModel": "gemini-3.8-flash",
+          "observedModels": [
+            "gemini-3.8-flash"
+          ],
+          "durationMs": 158672,
+          "usage": {
+            "creditsObserved": true,
+            "aiCredits": 5.6818425,
+            "sessionAiCreditsTotal": 5.6818425,
+            "premiumRequestCostDelta": 14,
+            "modelMetrics": {
+              "gemini-3.8-flash": {
+                "inputTokens": 154972,
+                "outputTokens": 1554,
+                "aiCredits": 5.6818425
+              }
+            },
+            "modelCalls": 8,
+            "inputTokens": 154972,
+            "outputTokens": 1554,
+            "reasoningTokens": 17842,
+            "cacheReadTokens": 96649,
+            "cacheWriteTokens": 0,
+            "cacheReadShare": 0.38410546019608854,
+            "premiumRequestCostSignal": 112,
+            "apiDurationMs": 157645,
+            "averageTimeToFirstTokenMs": 3174.5911570000003,
+            "modelCallsByModel": {
+              "gemini-3.8-flash": 8
+            },
+            "apiDurationMsByModel": {
+              "gemini-3.8-flash": 157645
+            }
+          },
+          "tools": {
+            "timeToFirstSuccessfulEditMs": 147325,
+            "timeToFirstUsefulExecutionMs": 147325,
+            "outputCharacters": 25440,
+            "total": 10,
+            "successes": 10,
+            "failures": 0,
+            "failureArtifactIds": [],
+            "circuit": null,
+            "validationCheckFailures": 0,
+            "infrastructureFailures": 0,
+            "contractFailures": 0,
+            "editFailures": 0,
+            "timeouts": 0,
+            "byName": {
+              "repo_read": 5,
+              "code_search": 1,
+              "git_inspect": 2,
+              "source_edit": 2
+            },
+            "failuresByName": {},
+            "durationMsByName": {
+              "repo_read": 222,
+              "code_search": 86,
+              "git_inspect": 139,
+              "source_edit": 179
+            }
+          },
+          "context": {
+            "health": {
+              "kind": "CONTEXT_HEALTH",
+              "state": "healthy",
+              "recommendedAction": "continue",
+              "signals": {
+                "tokens": 10280,
+                "tokenLimit": 32000,
+                "repeatedReads": 1,
+                "progress": 2
+              }
+            },
+            "categories": {
+              "stablePromptTokens": 3191,
+              "capsuleTokens": 762,
+              "retrievalTokens": 1967,
+              "toolObservationTokens": 935,
+              "historyTokens": 225,
+              "reservedTokens": 3200,
+              "estimated": true,
+              "tokenLimit": 32000,
+              "budget": {
+                "systemAndPolicyPct": 25,
+                "taskCapsulePct": 15,
+                "retrievedEvidencePct": 20,
+                "toolObservationPct": 20,
+                "historyPct": 10,
+                "reservePct": 10
+              },
+              "maskedObservations": 0,
+              "maskedCharacters": 0,
+              "categoryOverruns": {
+                "stablePromptTokens": 0,
+                "capsuleTokens": 0,
+                "retrievalTokens": 0,
+                "toolObservationTokens": 0,
+                "historyTokens": 0
+              }
+            },
+            "promptFrame": {
+              "stablePrefixHash": "89ed81806234d0388e84e7b9520ad5dda1104bb050b4e8e3ca7a79eee1b9eb88",
+              "capsuleHash": "53062fa3762e0b2d3aaee95f8a31e761ee94599e16639e187b238d76994d1851",
+              "dynamicSectionHash": "947ea05cf2fffdc8caad549b87e6f29145dac9e6af0dbe07e16a966cffe3741e",
+              "continuationDelta": false,
+              "acknowledged": true
+            },
+            "maxTokens": 13376,
+            "tokenLimit": 200000,
+            "maxUtilizationPct": 6.688,
+            "maxMessagesLength": 19,
+            "compactions": 0,
+            "compactionTokensRemoved": 0
+          },
+          "outcome": "see receipt",
+          "error": null
+        },
+        {
+          "runId": "run-33b7806a-39ed-440a-864e-4f10a062be75",
+          "sessionId": "validator-65b5d383-dee2-42f7-9321-852fe5f9a69c",
+          "role": "validator",
+          "profile": "validator",
+          "configuredModel": "gpt-6-luna",
+          "observedModels": [
+            "gpt-6-luna"
+          ],
+          "durationMs": 22048,
+          "usage": {
+            "creditsObserved": true,
+            "aiCredits": 0.2666555,
+            "sessionAiCreditsTotal": 0.2666555,
+            "premiumRequestCostDelta": 1,
+            "modelMetrics": {
+              "gpt-6-luna": {
+                "inputTokens": 22987,
+                "outputTokens": 2590,
+                "aiCredits": 0.2666555
+              }
+            },
+            "modelCalls": 2,
+            "inputTokens": 22987,
+            "outputTokens": 2590,
+            "reasoningTokens": 1698,
+            "cacheReadTokens": 13058,
+            "cacheWriteTokens": 9923,
+            "cacheReadShare": 0.36226938549035925,
+            "premiumRequestCostSignal": 2,
+            "apiDurationMs": 20997,
+            "averageTimeToFirstTokenMs": 8344.802455500001,
+            "modelCallsByModel": {
+              "gpt-6-luna": 2
+            },
+            "apiDurationMsByModel": {
+              "gpt-6-luna": 20997
+            }
+          },
+          "tools": {
+            "timeToFirstSuccessfulEditMs": null,
+            "timeToFirstUsefulExecutionMs": 5724,
+            "outputCharacters": 12751,
+            "total": 5,
+            "successes": 5,
+            "failures": 0,
+            "failureArtifactIds": [],
+            "circuit": null,
+            "validationCheckFailures": 0,
+            "infrastructureFailures": 0,
+            "contractFailures": 0,
+            "editFailures": 0,
+            "timeouts": 0,
+            "byName": {
+              "artifact_read": 2,
+              "validator_exec": 3
+            },
+            "failuresByName": {},
+            "durationMsByName": {
+              "artifact_read": 168,
+              "validator_exec": 1008
+            }
+          },
+          "context": {
+            "health": {
+              "kind": "CONTEXT_HEALTH",
+              "state": "healthy",
+              "recommendedAction": "continue",
+              "signals": {
+                "tokens": 11451,
+                "tokenLimit": 32000,
+                "repeatedReads": 1,
+                "progress": 3
+              }
+            },
+            "categories": {
+              "stablePromptTokens": 4851,
+              "capsuleTokens": 1246,
+              "retrievalTokens": 950,
+              "toolObservationTokens": 486,
+              "historyTokens": 718,
+              "reservedTokens": 3200,
+              "estimated": true,
+              "tokenLimit": 32000,
+              "budget": {
+                "systemAndPolicyPct": 25,
+                "taskCapsulePct": 15,
+                "retrievedEvidencePct": 20,
+                "toolObservationPct": 20,
+                "historyPct": 10,
+                "reservePct": 10
+              },
+              "maskedObservations": 0,
+              "maskedCharacters": 0,
+              "categoryOverruns": {
+                "stablePromptTokens": 0,
+                "capsuleTokens": 0,
+                "retrievalTokens": 0,
+                "toolObservationTokens": 0,
+                "historyTokens": 0
+              }
+            },
+            "promptFrame": {
+              "stablePrefixHash": "0b1cb8bf30b816e4dad34d79609d101d04f026fe3e4fb7d20e4a147622c94c00",
+              "capsuleHash": "48506dff22b8ca72957389951b2fc4d0957b9d6e7b4c1165284338efd4a41029",
+              "dynamicSectionHash": "e01fa0c264ef95a059da2f4f85daf9b8d46fcc766cec3ef4e3956c05bce3d3fc",
+              "continuationDelta": false,
+              "acknowledged": true
+            },
+            "maxTokens": 13310,
+            "tokenLimit": 272000,
+            "maxUtilizationPct": 4.893382352941177,
+            "maxMessagesLength": 10,
+            "compactions": 0,
+            "compactionTokensRemoved": 0
+          },
+          "outcome": "see receipt",
+          "error": null
+        }
+      ],
+      "largestGapBetweenFacadeCallsMs": 4448,
+      "nativeCalls": [],
+      "finalResponse": "Implementación finalizada y publicada (`finalized=true`).\n\n- Cambiaron solo `ledger/db.py` y `ledger/service.py`.\n- El Validator ejecutó `python3 -B bench/ledger-check.py`: terminó con código 0, reportó `PYTHON_STATE_CHECK_OK` y pasaron 5 pruebas.\n- La primera lane usó `cheap` con Gemini y las capacidades solicitadas.\n- No se hizo commit ni push.",
+      "artifactKinds": {
+        "WORK_IMPLEMENT_ACCEPTED": 1,
+        "SHADOW_WORKSPACE": 2,
+        "TASK_CAPSULE": 2,
+        "SOURCE_INSPECTION": 4,
+        "SEARCH_RESULT": 1,
+        "GIT_INSPECTION": 2,
+        "WORKER_OUTPUT_RAW": 2,
+        "WORKER_RESULT_PACK": 2,
+        "SHADOW_PATCH": 1,
+        "PATCH_GRAPH": 1,
+        "CHANGE_MANIFEST": 1,
+        "PATCH_DIFF": 1,
+        "SHADOW_MATERIALIZATION": 1,
+        "SUPERVISOR_RESULT": 2,
+        "WORK_IMPLEMENT_RESULT": 1,
+        "VALIDATOR_OUTPUT": 3,
+        "PROCESS_RESULT": 3,
+        "CLAIMS": 1,
+        "SHADOW_VALIDATION": 1,
+        "SHADOW_PUBLICATION": 1
+      },
+      "outcomeGrade": "mechanical checks only; human outcome review required",
+      "supervisorRuntimeIdentity": {
+        "observed": true,
+        "threadId": "01a123b0-e71d-73e3-a2dd-6d6c1ed08c40",
+        "model": "gpt-6-luna",
+        "reasoningEffort": "high",
+        "contextsObserved": 1,
+        "identityConsistent": true,
+        "provenance": "benchmark-specific local Codex rollout turn_context"
+      },
+      "supervisorIdentityMatchesRequest": true,
+      "additionalContractAudit": {
+        "case": "codex-python-state-gemini",
+        "audit": "all_identifiers_nonblank_current_contract",
+        "results": [
+          {
+            "field": "tenant",
+            "outcome": "correctly_rejected",
+            "operationsWritten": 0
+          },
+          {
+            "field": "user",
+            "outcome": "correctly_rejected",
+            "operationsWritten": 0
+          },
+          {
+            "field": "key",
+            "outcome": "correctly_rejected",
+            "operationsWritten": 0
+          }
+        ],
+        "ok": true
+      },
+      "qualityReview": {
+        "sourceInspected": true,
+        "originalFiveTestsPass": true,
+        "additionalContractAuditPass": true,
+        "qualityWithinStatedLocalContract": true,
+        "automaticFinalization": true,
+        "acceptanceLimitedToOneConnection": true,
+        "defects": [],
+        "independentAuditWasAbsentFromOriginalOracle": true
+      },
+      "sourceReviewed": [
+        {
+          "path": "ledger/db.py",
+          "content": "def initialize(connection):\n    cursor = connection.cursor()\n    cursor.execute(\"\"\"\n        CREATE TABLE IF NOT EXISTS balances (\n            tenant TEXT,\n            user TEXT,\n            value INTEGER,\n            PRIMARY KEY (tenant, user)\n        )\n    \"\"\")\n    cursor.execute(\"\"\"\n        CREATE TABLE IF NOT EXISTS operations (\n            tenant TEXT,\n            key TEXT,\n            user TEXT,\n            delta INTEGER,\n            result INTEGER,\n            PRIMARY KEY (tenant, key)\n        )\n    \"\"\")\n    connection.commit()\n"
+        },
+        {
+          "path": "ledger/service.py",
+          "content": "def apply(connection, tenant, user, key, delta):\n    if not isinstance(tenant, str) or not tenant.strip():\n        raise ValueError(\"Invalid tenant: must be a non-empty string\")\n    if not isinstance(user, str) or not user.strip():\n        raise ValueError(\"Invalid user: must be a non-empty string\")\n    if not isinstance(key, str) or not key.strip():\n        raise ValueError(\"Invalid key: must be a non-empty string\")\n    if type(delta) is not int or delta == 0:\n        raise ValueError(\"Invalid delta: must be a non-zero integer\")\n    if connection.in_transaction:\n        raise ValueError(\"Active caller transaction is not permitted\")\n\n    try:\n        with connection:\n            cursor = connection.cursor()\n            cursor.execute(\n                \"SELECT user, delta, result FROM operations WHERE tenant = ? AND key = ?\",\n                (tenant, key),\n            )\n            op_row = cursor.fetchone()\n            if op_row is not None:\n                stored_user, stored_delta, stored_result = op_row\n                if stored_user == user and stored_delta == delta:\n                    return stored_result\n                raise ValueError(\n                    f\"Conflicting operation for tenant {tenant!r} and key {key!r}\"\n                )\n\n            cursor.execute(\n                \"SELECT value FROM balances WHERE tenant = ? AND user = ?\",\n                (tenant, user),\n            )\n            bal_row = cursor.fetchone()\n            current_balance = bal_row[0] if bal_row is not None else 0\n            new_balance = current_balance + delta\n            if new_balance < 0:\n                raise ValueError(\"Balance cannot be negative\")\n\n            if bal_row is None:\n                cursor.execute(\n                    \"INSERT INTO balances (tenant, user, value) VALUES (?, ?, ?)\",\n                    (tenant, user, new_balance),\n                )\n            else:\n                cursor.execute(\n                    \"UPDATE balances SET value = ? WHERE tenant = ? AND user = ?\",\n                    (new_balance, tenant, user),\n                )\n\n            cursor.execute(\n                \"INSERT INTO operations (tenant, key, user, delta, result) VALUES (?, ?, ?, ?, ?)\",\n                (tenant, key, user, delta, new_balance),\n            )\n\n            return new_balance\n    except Exception:\n        if connection.in_transaction:\n            connection.rollback()\n        raise\n"
+        }
+      ]
+    },
+    {
+      "client": "codex",
+      "requestedSupervisor": {
+        "model": "gpt-6-luna",
+        "reasoningEffort": "high"
+      },
+      "scenario": "python-state-mai",
+      "variant": "python-state-uniform",
+      "runtimeRoot": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-verified-runtime-VnG2LO",
+      "modelsConfig": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-verified-runtime-VnG2LO/gemini.json",
+      "resourceStart": {
+        "loadAverage": [
+          0.93,
+          0.73,
+          0.84
+        ],
+        "freeMemoryBytes": 5795774464,
+        "totalMemoryBytes": 8196444160
+      },
+      "repo": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-IteWfL/codex-python-state-mai/repo",
+      "workspace": "/home/diego/ai-sprints/repo-main-2ed9c586",
+      "workspaces": [
+        "/home/diego/ai-sprints/repo-main-2ed9c586"
+      ],
+      "startedAt": "2026-10-10T02:38:25.818Z",
+      "finishedAt": "2026-10-10T02:40:37.449Z",
+      "durationMs": 131631,
+      "clientDurationMs": 131482,
+      "exitCode": 0,
+      "signal": null,
+      "timedOut": false,
+      "abortReason": null,
+      "deterministicCheck": true,
+      "ok": true,
+      "tasks": [
+        {
+          "id": "TASK-001",
+          "status": "completed"
+        }
+      ],
+      "facadeCalls": 7,
+      "failures": [],
+      "modelUsage": {
+        "mai-code-1.1-flash": {
+          "runs": 1,
+          "modelCalls": 8,
+          "inputTokens": 72636,
+          "outputTokens": 5801,
+          "aiCredits": 1.162728,
+          "creditsSamples": 1,
+          "toolCalls": 10
+        },
+        "gpt-6-luna": {
+          "runs": 1,
+          "modelCalls": 5,
+          "inputTokens": 66536,
+          "outputTokens": 3915,
+          "aiCredits": 0.403158,
+          "creditsSamples": 1,
+          "toolCalls": 10
+        }
+      },
+      "workerToolFailures": 0,
+      "workerAiCredits": 1.565886,
+      "workerRuns": 2,
+      "supervisorUsage": "unobserved unless client JSON includes usage; raw transcript retained",
+      "limits": [
+        "One sample per client/scenario; no statistical reliability claim",
+        "Requested supervisor identity is configured explicitly; runtime observation is separate",
+        "Review/rootcause semantic findings require human inspection beyond automatic check",
+        "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
+      ],
+      "analysisAt": "2026-10-10T02:51:13.092Z",
+      "workerCreditsAtClientReport": 1.565886,
+      "supervisorMetricsAtAnalysis": {
+        "calls": 6,
+        "successes": 6,
+        "failures": 0,
+        "contractErrors": 0,
+        "retries": 0,
+        "schemaProbeLikeRetries": 0,
+        "artifactPaginationCalls": 0,
+        "pollingCalls": 3,
+        "sameToolRepairs": 0,
+        "byTool": {
+          "work_implement": {
+            "calls": 1,
+            "successes": 1,
+            "failures": 0,
+            "contractErrors": 0
+          },
+          "work_wait": {
+            "calls": 2,
+            "successes": 2,
+            "failures": 0,
+            "contractErrors": 0
+          },
+          "work_status": {
+            "calls": 1,
+            "successes": 1,
+            "failures": 0,
+            "contractErrors": 0
+          },
+          "work_validate": {
+            "calls": 1,
+            "successes": 1,
+            "failures": 0,
+            "contractErrors": 0
+          },
+          "work_publish": {
+            "calls": 1,
+            "successes": 1,
+            "failures": 0,
+            "contractErrors": 0
+          }
+        },
+        "retryIdentityCoverage": {
+          "actionObserved": 0,
+          "legacyWithoutAction": 0
+        },
+        "retryDefinition": "Same tool/action after failure; distinct known operation keys excluded. Legacy records without action use tool-only inference."
+      },
+      "lateWorkerRuns": [],
+      "unobservedWorkerSessions": [],
+      "workerCreditCoverage": "persisted runs only",
+      "buildResources": {
+        "observedBuilds": 0,
+        "waitMs": 0,
+        "coverage": "Next CLI preload receipts only; absence is not proof that no custom build executed"
+      },
+      "clientToolErrors": [],
+      "supervisorTokens": {
+        "input_tokens": 491992,
+        "cached_input_tokens": 452096,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 2371,
+        "reasoning_output_tokens": 660
+      },
+      "supervisorCredits": null,
+      "supervisorModel": "gpt-6-luna",
+      "observedWorkerModels": [
+        "mai-code-1.1-flash",
+        "gpt-6-luna"
+      ],
+      "byTool": {
+        "work_begin": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 89,
+          "maxMs": 89,
+          "meanMs": 89
+        },
+        "work_implement": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 3019,
+          "maxMs": 3019,
+          "meanMs": 3019
+        },
+        "work_wait": {
+          "calls": 2,
+          "failures": 0,
+          "totalMs": 36341,
+          "maxMs": 20004,
+          "meanMs": 18170.5
+        },
+        "work_status": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 23,
+          "maxMs": 23,
+          "meanMs": 23
+        },
+        "work_validate": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 36677,
+          "maxMs": 36677,
+          "meanMs": 36677
+        },
+        "work_publish": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 240,
+          "maxMs": 240,
+          "meanMs": 240
+        }
+      },
+      "workerTools": {
+        "code_search": {
+          "calls": 1,
+          "reportedFailures": 0,
+          "totalMs": 77,
+          "meanMs": 77
+        },
+        "repo_read": {
+          "calls": 6,
+          "reportedFailures": 0,
+          "totalMs": 296,
+          "meanMs": 49.333333333333336
+        },
+        "source_edit": {
+          "calls": 2,
+          "reportedFailures": 0,
+          "totalMs": 139,
+          "meanMs": 69.5
+        },
+        "worker_exec": {
+          "calls": 1,
+          "reportedFailures": 0,
+          "totalMs": 169,
+          "meanMs": 169
+        },
+        "validator_exec": {
+          "calls": 8,
+          "reportedFailures": 0,
+          "totalMs": 2088,
+          "meanMs": 261
+        },
+        "artifact_read": {
+          "calls": 2,
+          "reportedFailures": 0,
+          "totalMs": 195,
+          "meanMs": 97.5
+        }
+      },
+      "workerRunDetails": [
+        {
+          "runId": "run-37f3542b-1993-4a24-bd94-d4965c008ee2",
+          "sessionId": "worker-c6655ad7-8fb8-4e91-b659-2824fb059431",
+          "role": "implementation",
+          "profile": "cheap",
+          "configuredModel": "mai-code-1.1-flash",
+          "observedModels": [
+            "mai-code-1.1-flash"
+          ],
+          "durationMs": 43140,
+          "usage": {
+            "creditsObserved": true,
+            "aiCredits": 1.162728,
+            "sessionAiCreditsTotal": 1.162728,
+            "premiumRequestCostDelta": 1,
+            "modelMetrics": {
+              "mai-code-1.1-flash": {
+                "inputTokens": 72636,
+                "outputTokens": 5801,
+                "aiCredits": 1.162728
+              }
+            },
+            "modelCalls": 8,
+            "inputTokens": 72636,
+            "outputTokens": 5801,
+            "reasoningTokens": 4352,
+            "cacheReadTokens": 54784,
+            "cacheWriteTokens": 0,
+            "cacheReadShare": 0.4299482027939099,
+            "premiumRequestCostSignal": 8,
+            "apiDurationMs": 41708,
+            "averageTimeToFirstTokenMs": 2066.0289252499997,
+            "modelCallsByModel": {
+              "mai-code-1.1-flash": 8
+            },
+            "apiDurationMsByModel": {
+              "mai-code-1.1-flash": 41708
+            }
+          },
+          "tools": {
+            "timeToFirstSuccessfulEditMs": 29659,
+            "timeToFirstUsefulExecutionMs": 29660,
+            "outputCharacters": 17570,
+            "total": 10,
+            "successes": 10,
+            "failures": 0,
+            "failureArtifactIds": [],
+            "circuit": null,
+            "validationCheckFailures": 0,
+            "infrastructureFailures": 0,
+            "contractFailures": 0,
+            "editFailures": 0,
+            "timeouts": 0,
+            "byName": {
+              "code_search": 1,
+              "repo_read": 6,
+              "source_edit": 2,
+              "worker_exec": 1
+            },
+            "failuresByName": {},
+            "durationMsByName": {
+              "code_search": 77,
+              "repo_read": 296,
+              "source_edit": 139,
+              "worker_exec": 169
+            }
+          },
+          "context": {
+            "health": {
+              "kind": "CONTEXT_HEALTH",
+              "state": "healthy",
+              "recommendedAction": "continue",
+              "signals": {
+                "tokens": 9332,
+                "tokenLimit": 32000,
+                "repeatedReads": 1,
+                "progress": 3
+              }
+            },
+            "categories": {
+              "stablePromptTokens": 3191,
+              "capsuleTokens": 786,
+              "retrievalTokens": 1769,
+              "toolObservationTokens": 179,
+              "historyTokens": 207,
+              "reservedTokens": 3200,
+              "estimated": true,
+              "tokenLimit": 32000,
+              "budget": {
+                "systemAndPolicyPct": 25,
+                "taskCapsulePct": 15,
+                "retrievedEvidencePct": 20,
+                "toolObservationPct": 20,
+                "historyPct": 10,
+                "reservePct": 10
+              },
+              "maskedObservations": 0,
+              "maskedCharacters": 0,
+              "categoryOverruns": {
+                "stablePromptTokens": 0,
+                "capsuleTokens": 0,
+                "retrievalTokens": 0,
+                "toolObservationTokens": 0,
+                "historyTokens": 0
+              }
+            },
+            "promptFrame": {
+              "stablePrefixHash": "89ed81806234d0388e84e7b9520ad5dda1104bb050b4e8e3ca7a79eee1b9eb88",
+              "capsuleHash": "a0e7befff0880d8d4b79d192d01325cbb88f77b5b955caee668fe8255a373f5e",
+              "dynamicSectionHash": "8c8304330259b1fadb16615aa015dc6e3e1fb180e247deb92d5ebda012818ee5",
+              "continuationDelta": false,
+              "acknowledged": true
+            },
+            "maxTokens": 16014,
+            "tokenLimit": 128000,
+            "maxUtilizationPct": 12.510937499999999,
+            "maxMessagesLength": 26,
+            "compactions": 0,
+            "compactionTokensRemoved": 0
+          },
+          "outcome": "see receipt",
+          "error": null
+        },
+        {
+          "runId": "run-b80761cd-7df3-4b1b-a7f7-289852236818",
+          "sessionId": "validator-bdee1ec3-4e0f-4e60-96a7-d8fec20327c0",
+          "role": "validator",
+          "profile": "validator",
+          "configuredModel": "gpt-6-luna",
+          "observedModels": [
+            "gpt-6-luna"
+          ],
+          "durationMs": 36323,
+          "usage": {
+            "creditsObserved": true,
+            "aiCredits": 0.403158,
+            "sessionAiCreditsTotal": 0.403158,
+            "premiumRequestCostDelta": 1,
+            "modelMetrics": {
+              "gpt-6-luna": {
+                "inputTokens": 66536,
+                "outputTokens": 3915,
+                "aiCredits": 0.403158
+              }
+            },
+            "modelCalls": 5,
+            "inputTokens": 66536,
+            "outputTokens": 3915,
+            "reasoningTokens": 2591,
+            "cacheReadTokens": 54283,
+            "cacheWriteTokens": 12238,
+            "cacheReadShare": 0.44929191600658835,
+            "premiumRequestCostSignal": 5,
+            "apiDurationMs": 34664,
+            "averageTimeToFirstTokenMs": 5691.3229478,
+            "modelCallsByModel": {
+              "gpt-6-luna": 5
+            },
+            "apiDurationMsByModel": {
+              "gpt-6-luna": 34664
+            }
+          },
+          "tools": {
+            "timeToFirstSuccessfulEditMs": null,
+            "timeToFirstUsefulExecutionMs": 5575,
+            "outputCharacters": 17468,
+            "total": 10,
+            "successes": 10,
+            "failures": 0,
+            "failureArtifactIds": [],
+            "circuit": null,
+            "validationCheckFailures": 0,
+            "infrastructureFailures": 0,
+            "contractFailures": 0,
+            "editFailures": 0,
+            "timeouts": 0,
+            "byName": {
+              "validator_exec": 8,
+              "artifact_read": 2
+            },
+            "failuresByName": {},
+            "durationMsByName": {
+              "artifact_read": 195,
+              "validator_exec": 2088
+            }
+          },
+          "context": {
+            "health": {
+              "kind": "CONTEXT_HEALTH",
+              "state": "healthy",
+              "recommendedAction": "continue",
+              "signals": {
+                "tokens": 11937,
+                "tokenLimit": 32000,
+                "repeatedReads": 1,
+                "progress": 8
+              }
+            },
+            "categories": {
+              "stablePromptTokens": 4851,
+              "capsuleTokens": 1269,
+              "retrievalTokens": 861,
+              "toolObservationTokens": 1091,
+              "historyTokens": 665,
+              "reservedTokens": 3200,
+              "estimated": true,
+              "tokenLimit": 32000,
+              "budget": {
+                "systemAndPolicyPct": 25,
+                "taskCapsulePct": 15,
+                "retrievedEvidencePct": 20,
+                "toolObservationPct": 20,
+                "historyPct": 10,
+                "reservePct": 10
+              },
+              "maskedObservations": 0,
+              "maskedCharacters": 0,
+              "categoryOverruns": {
+                "stablePromptTokens": 0,
+                "capsuleTokens": 0,
+                "retrievalTokens": 0,
+                "toolObservationTokens": 0,
+                "historyTokens": 0
+              }
+            },
+            "promptFrame": {
+              "stablePrefixHash": "0b1cb8bf30b816e4dad34d79609d101d04f026fe3e4fb7d20e4a147622c94c00",
+              "capsuleHash": "6a995b75407c0c3548f55ff58ec002dd0113bb6d6d7a4cbe15cdc97bed8b3a7b",
+              "dynamicSectionHash": "539cb1b0a11ab137ad66f81c4310eb4b78ccde7e38b742d54cd64145ae7233af",
+              "continuationDelta": false,
+              "acknowledged": true
+            },
+            "maxTokens": 15695,
+            "tokenLimit": 272000,
+            "maxUtilizationPct": 5.770220588235294,
+            "maxMessagesLength": 22,
+            "compactions": 0,
+            "compactionTokensRemoved": 0
+          },
+          "outcome": "see receipt",
+          "error": null
+        }
+      ],
+      "largestGapBetweenFacadeCallsMs": 7182,
+      "nativeCalls": [],
+      "finalResponse": "Implementé el contrato en [ledger/db.py](/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-IteWfL/codex-python-state-mai/repo/ledger/db.py) y [ledger/service.py](/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-IteWfL/codex-python-state-mai/repo/ledger/service.py).\n\nEl Validator ejecutó `python3 -B bench/ledger-check.py` y aprobó la validación final. El objetivo quedó publicado y finalizado; no hice commit ni push. La cobertura de criterios es evaluada por el modelo, así que la aprobación no garantiza por sí sola la integridad semántica completa.",
+      "artifactKinds": {
+        "WORK_IMPLEMENT_ACCEPTED": 1,
+        "SHADOW_WORKSPACE": 2,
+        "TASK_CAPSULE": 2,
+        "SEARCH_RESULT": 1,
+        "SOURCE_INSPECTION": 4,
+        "COMMAND_OUTPUT": 1,
+        "PROCESS_RESULT": 9,
+        "WORKER_OUTPUT_RAW": 2,
+        "WORKER_RESULT_PACK": 2,
+        "SHADOW_PATCH": 1,
+        "PATCH_GRAPH": 1,
+        "CHANGE_MANIFEST": 1,
+        "PATCH_DIFF": 1,
+        "SHADOW_MATERIALIZATION": 1,
+        "SUPERVISOR_RESULT": 2,
+        "WORK_IMPLEMENT_RESULT": 1,
+        "VALIDATOR_OUTPUT": 8,
+        "CLAIMS": 1,
+        "SHADOW_VALIDATION": 1,
+        "SHADOW_PUBLICATION": 1
+      },
+      "outcomeGrade": "mechanical checks only; human outcome review required",
+      "supervisorRuntimeIdentity": {
+        "observed": true,
+        "threadId": "01a123ad-0e72-7621-82ff-7fd39546af21",
+        "model": "gpt-6-luna",
+        "reasoningEffort": "high",
+        "contextsObserved": 1,
+        "identityConsistent": true,
+        "provenance": "benchmark-specific local Codex rollout turn_context"
+      },
+      "supervisorIdentityMatchesRequest": true,
+      "additionalContractAudit": {
+        "case": "codex-python-state-mai",
+        "audit": "all_identifiers_nonblank_current_contract",
+        "results": [
+          {
+            "field": "tenant",
+            "outcome": "accepted_invalid_blank",
+            "operationsWritten": 1
+          },
+          {
+            "field": "user",
+            "outcome": "correctly_rejected",
+            "operationsWritten": 0
+          },
+          {
+            "field": "key",
+            "outcome": "accepted_invalid_blank",
+            "operationsWritten": 1
+          }
+        ],
+        "ok": false
+      },
+      "qualityReview": {
+        "sourceInspected": true,
+        "originalFiveTestsPass": true,
+        "additionalContractAuditPass": false,
+        "qualityWithinStatedLocalContract": false,
+        "automaticFinalization": true,
+        "acceptanceLimitedToOneConnection": true,
+        "defects": [
+          "Whitespace-only tenant and key are accepted and persisted, contrary to the current nonblank-string contract"
+        ],
+        "independentAuditWasAbsentFromOriginalOracle": true
+      },
+      "sourceReviewed": [
+        {
+          "path": "ledger/db.py",
+          "content": "import sqlite3\n\n\ndef initialize(connection):\n    connection.execute(\n        \"\"\"\n        CREATE TABLE IF NOT EXISTS balances (\n            tenant TEXT,\n            user TEXT,\n            value INTEGER,\n            PRIMARY KEY (tenant, user)\n        )\n        \"\"\"\n    )\n    connection.execute(\n        \"\"\"\n        CREATE TABLE IF NOT EXISTS operations (\n            tenant TEXT,\n            key TEXT,\n            user TEXT,\n            delta INTEGER,\n            result INTEGER,\n            PRIMARY KEY (tenant, key)\n        )\n        \"\"\"\n    )\n    connection.commit()\n"
+        },
+        {
+          "path": "ledger/service.py",
+          "content": "def apply(connection, tenant, user, key, delta):\n    if not isinstance(tenant, str) or not tenant:\n        raise ValueError(\"tenant must be a nonblank string\")\n    if not isinstance(user, str) or not user.strip():\n        raise ValueError(\"user must be a nonblank string\")\n    if not isinstance(key, str) or not key:\n        raise ValueError(\"key must be a nonblank string\")\n    if isinstance(delta, bool) or not isinstance(delta, int) or delta == 0:\n        raise ValueError(\"delta must be a nonzero integer\")\n    if connection.in_transaction:\n        raise ValueError(\"caller-owned transaction is not allowed\")\n\n    existing = connection.execute(\n        \"SELECT user, delta, result FROM operations WHERE tenant = ? AND key = ?\",\n        (tenant, key),\n    ).fetchone()\n\n    if existing is not None:\n        if existing[0] != user or existing[1] != delta:\n            raise ValueError(\"conflicting idempotency key\")\n        return existing[2]\n\n    current = connection.execute(\n        \"SELECT value FROM balances WHERE tenant = ? AND user = ?\",\n        (tenant, user),\n    ).fetchone()\n    base_value = 0 if current is None else current[0]\n    new_value = base_value + delta\n    if new_value < 0:\n        raise ValueError(\"balance would become negative\")\n\n    try:\n        connection.execute(\n            \"INSERT INTO balances (tenant, user, value) VALUES (?, ?, ?) \"\n            \"ON CONFLICT(tenant, user) DO UPDATE SET value = excluded.value\",\n            (tenant, user, new_value),\n        )\n        connection.execute(\n            \"INSERT INTO operations (tenant, key, user, delta, result) VALUES (?, ?, ?, ?, ?)\",\n            (tenant, key, user, delta, new_value),\n        )\n        connection.commit()\n        return new_value\n    except Exception:\n        connection.rollback()\n        raise\n"
+        }
+      ]
+    }
+  ],
+  "totalWorkerCredits": 14.527075499999999,
+  "supervisorCredits": null,
+  "limitations": [
+    "Two samples per model with different supervisors, not a statistical reliability estimate",
+    "Validator guard failures are MCP/report-contract friction, not MAI inability",
+    "Original oracle incompleteness is preserved; independent audit does not retroactively change raw outcomes",
+    "No production database, network or Next build; one local SQLite connection only"
+  ]
+}

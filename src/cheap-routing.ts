@@ -1,6 +1,6 @@
 import type { ModelProfilesFile } from './models.js';
 
-export const CHEAP_POLICY_VERSION = '2026-10-10.1';
+export const CHEAP_POLICY_VERSION = '2026-10-10.2';
 export type CheapVariant = 'configured' | 'mai' | 'gemini';
 const identities = { mai: 'mai-code-1.1-flash', gemini: 'gemini-3.8-flash' } as const;
 export type CheapRoutingDecision = {
@@ -28,8 +28,8 @@ export function cheapRoutingPolicy(config: ModelProfilesFile | null) {
       model, available: Boolean(config && verified(config, model) && (!configured?.pinned || configured.model === model)),
     }])),
     recommendations: {
-      mai: 'Prefer for the sampled bounded nonvisual code/filter/mapping tasks: equal checked quality, lower worker credits.',
-      gemini: 'Prefer for the sampled image-driven React integration or a concrete demonstrated MAI limitation; not a guarantee of correctness.',
+      mai: 'Prefer when a measured comparable task has equivalent independently checked quality with lower cost: exact scope, stable contract and bounded dependencies. Bounded size alone is insufficient.',
+      gemini: 'Prefer for coupled constraints where a comparable sample exposed a concrete MAI quality/recovery limitation. Evidence includes reference integration and transactional invariants; no universal language/framework rule or correctness guarantee.',
       mechanical: 'Use the existing mechanical role for exact transformations only; no extra savings over MAI cheap demonstrated.',
     },
     decisionDimensions: ['scope boundedness and independent acceptance oracle', 'ambiguity and conflicting authority', 'context dependencies', 'cross-component or cross-repository coordination', 'tool protocol and path precision', 'reference interpretation and coupled constraints', 'autonomy and recovery after a failed attempt'],
@@ -37,12 +37,12 @@ export function cheapRoutingPolicy(config: ModelProfilesFile | null) {
     examples: {
       prescribedTransformation: 'mechanical for an exact authorized edit with a clear oracle; no autonomous redesign.',
       boundedImplementation: 'mai when a measured comparable family has equal checked quality at lower cost; test unfamiliar toolchains before promoting that analogy.',
-      coupledConstraints: 'gemini has limited observed advantage in the image/reference integration sample; state the actual constraints and retain independent checks, including server/client state when applicable.',
+      coupledConstraints: 'gemini has limited observed advantage for simultaneous reference/layout constraints and a two-module transactional-invariant sample; state the actual invariants and retain independent checks. One MAI transactional result missed nonblank identifiers; another passed quality but hit a Validator guard, which is not model incapacity.',
       ambiguousOrMultirepo: 'unmeasured model boundary: retain configured, gather missing authority and divide verifiable units; language or repository count alone cannot establish a Gemini advantage.',
       recovery: 'repair an evidenced local defect on the existing lane; infrastructure errors do not justify automatic model migration or fresh tasks.',
     },
-    limitations: 'Provisional: one sample per family/client/model. Gemini also failed the additional persisted-preference SSR hydration audit. Validate product behavior; exclude MCP/harness failures from model blame. Unclassified work retains configured cheap.',
-    evidence: ['ref/benchmark-boundaries-2026-10-10.json', 'ref/benchmark-uniform-2026-10-10.json'],
+    limitations: 'Provisional: one sample per family/client/model. Gemini also failed the additional persisted-preference SSR hydration audit. The first transactional oracle missed whitespace identifiers; an independent contract audit exposed this. Validate product behavior; exclude MCP/harness failures from model blame. Unclassified work retains configured cheap.',
+    evidence: ['ref/benchmark-boundaries-2026-10-10.json', 'ref/benchmark-uniform-2026-10-10.json', 'ref/benchmark-cheap-selection-2026-10-10.json', 'ref/benchmark-python-state-2026-10-10.json'],
     usage: { profile: 'cheap', parameters: { cheapVariant: 'mai|gemini|configured', cheapVariantReason: '<specific task facts supporting this choice>' } },
     continuity: 'Only selects the first lane. Existing lanes keep their model/candidate; no automatic replacement, budget increase or expensive-tier authorization.',
   };

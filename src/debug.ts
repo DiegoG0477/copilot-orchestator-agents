@@ -80,12 +80,49 @@ function affirmativeClaim(content:string, pattern:RegExp) {
     });
   });
 }
+/** Literal argv only: this is evidence matching, never shell interpretation. */
+function literalCheck(command:string):string[]|null {
+  const argv=command.trim().split(/\s+/);
+  return argv.length && argv.every(token=>/^[-A-Za-z0-9_./:=,@%+]+$/.test(token)) ? argv : null;
+}
+function declaredChecks(task:any):string[][] {
+  return (task.acceptanceCriteria??[]).flatMap((criterion:unknown)=>{
+    if(typeof criterion!=='string')return [];
+    const match=criterion.trim().match(/^(`?)([^`\r\n]+?)\1 exits with code 0\b/);
+    const argv=match && literalCheck(match[2]);
+    return argv ? [argv] : [];
+  });
+}
+function requirementDeclaredAt(task:any):number {
+  const version=task.requirementVersion||1;
+  if(version===1)return Date.parse(task.createdAt);
+  const history=task.requirementHistory;
+  return Array.isArray(history)&&history.length===version-1 ? Date.parse(history.at(-1)?.at) : NaN;
+}
+function assertDeclaredCheckClaims(task:any,content:string,results:any[]) {
+  const declared=declaredChecks(task),declaredAt=requirementDeclaredAt(task);
+  for(const line of content.split(/\r?\n/)) {
+    // The evidence link belongs to this single claim. It cannot certify the
+    // rest of the report, another command, or a whole test/build suite.
+    if(!/^\s*(?:[-*] )?Declared check\s+`[^`\r\n]+`\s+passed\b/i.test(line))continue;
+    const claim=line.match(/^\s*(?:[-*] )?Declared check `([^`\r\n]+)` passed \((ART-[a-f0-9]{24})\)\.\s*$/);
+    const argv=claim && literalCheck(claim[1]);
+    const receipt=claim && results.find(a=>a.artifactId===claim[2]);
+    const matching=argv&&declared.some(d=>JSON.stringify(d)===JSON.stringify(argv))&&receipt&&
+      receipt.payload.program===argv[0]&&JSON.stringify(receipt.payload.args??[])===JSON.stringify(argv.slice(1))&&
+      receipt.payload.cwd==='.'&&receipt.payload.result?.ok!==false&&!receipt.payload.result?.outputIncomplete&&
+      Number.isFinite(declaredAt)&&declaredAt<=Date.parse(receipt.createdAt);
+    if(!matching)throw new Error('COMPLETION_CLAIM_GUARD: scoped declared check requires an exact predeclared argv and its current PROCESS_RESULT at cwd="."; use Declared check `command` passed (ART-...). This does not prove unrelated tests or builds.');
+  }
+}
 export async function assertCompletionClaims(workspace:string|undefined,task:any,content:string){
   const claims:Array<{kind:string,pattern:RegExp}>=[{kind:'test',pattern:/\b(?:tests? (?:pass|passed|are passing)|pruebas (?:pasan|pasaron))\b/i},{kind:'build',pattern:/\b(?:build (?:passes|passed|succeeds|successful)|compilaci[oó]n (?:exitosa|correcta))\b/i}];
   const needs=claims.filter(c=>affirmativeClaim(content,c.pattern));const fixed=/\b(?:bug fixed|bug is fixed|regression fixed|fallo corregido)\b/i.test(content)&&!/static-only|unverified|not verified|sin verificar/i.test(content);
-  if(!needs.length&&!fixed)return;
+  const scoped=/^\s*(?:[-*] )?Declared check\s+`[^`\r\n]+`\s+passed\b/im.test(content);
+  if(!needs.length&&!fixed&&!scoped)return;
   const sourceHash=task.repo?await sourceFingerprint(task.repo):null;
   const results=(await listArtifacts(workspace,'PROCESS_RESULT',task.id)).filter(a=>a.metadata.requirementVersion===(task.requirementVersion||1)&&a.payload.sourceHash===sourceHash&&a.payload.result?.exitCode===0&&!a.payload.result?.timedOut&&!a.payload.sourceChangedDuringExecution);
+  assertDeclaredCheckClaims(task,content,results);
   const commands=[...content.matchAll(/`((?:npm|pnpm|yarn|mvn|gradle|go|cargo|pytest|jest|vitest) [^`\n]{1,200})`/g)].map(m=>m[1].trim().split(/\s+/));
   for(const command of commands){const family=commandFamily(command[0],command.slice(1));if(needs.some(c=>c.kind===family)&&!results.some(a=>path.basename(a.payload.program??'')===command[0]&&JSON.stringify(a.payload.args??[])===JSON.stringify(command.slice(1))))throw new Error('COMPLETION_CLAIM_GUARD: named command requires its own fresh result');}
   for(const claim of needs)if(!results.some(a=>a.payload.family===claim.kind))throw new Error('COMPLETION_CLAIM_GUARD: '+claim.kind+' success requires a fresh matching process result');
