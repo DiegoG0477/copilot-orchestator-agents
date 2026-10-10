@@ -1122,3 +1122,12 @@ Documentado: 2026-10-10T19:50:14.297+00:00. Versiones: paquete 1.7.12, Node 22.2
 - Directorio ~/ai-sprints/repo-main-4253c106: NO se elimina. Lo referencia el brazo coupled del par settings de X5HbYB (report.json: workspace y workspaces), así que interviene en otro benchmark. Queda como evidencia del defecto de workspace inventado.
 - Política (versión 2026-10-10.7, src/cheap-routing.ts): los tiers bounded y coupled son contratos de capacidad agnósticos al modelo; el modelo de cada tier se configura fuera de la política (cheapVariants en models.json). observedUnder es sólo procedencia; un mapeo distinto marca currentMappingMatchesObserved=false sin degradar la recomendación de tier. Se añade decisionRule ordenada (ambigüedad→configured; invariantes acoplados→coupled; varias rondas o oráculo sin fijar→coupled; pasada única, localizada y verificable→bounded; resto→configured). bounded: sólo pasada única, como máximo una reparación guiada; el servidor no impone límites de iteración. Skills de Codex y Agy actualizadas.
 - Pendiente: reinstalar para que el MCP instalado use la política nueva; suite completa tras el cambio.
+
+### 2026-10-10T19:58:03.132+00:00 — Instalación de política 2026-10-10.7 y corrección de "pasada única"
+
+Documentado: 2026-10-10T19:58:03.132+00:00. Versiones: paquete 1.7.12, Node 22.22.2, Copilot CLI 1.0.95. Commit instalado 5c80e2c (build inputs dirty=0). Evidencia: intento 1 sin probe, intento 2 con --probe-models, runtime /home/diego/.local/share/copilot-orchestrator-v4 (dist/cheap-routing.js: version 2026-10-10.7, 5 reglas, sin nombres de modelo en decisionRule/tiers).
+
+- Intento 1 (`install.sh --non-interactive`): falló en paso 4/10 con MODEL_CATALOG_OMISSION para cheapVariants.coupled = gemini-3.8-flash (omitido por el catálogo actual, no denegado). El instalador conservó la configuración anterior. El runtime ya se había recompilado en el paso 1.
+- Intento 2 (`--non-interactive --probe-models`): exit 0. Probe de gemini-3.8-flash verificado, 0,06825 créditos, 10,96 s, nonce comprobado. Advertencia: el plan de Copilot es desconocido; no se infiere.
+- Corrección de texto: "pasada única" no describe el trabajo real. Ambos tiers pueden requerir varias pasadas; se elige el que llegue al oráculo con menos pasadas, menos tiempo y mejor resultado. Commit 5c80e2c; skills de Codex y Agy actualizadas.
+- Pendiente de los clientes: reiniciar sesiones de cliente tras terminar su trabajo para cargar el build instalado (aviso del instalador).
