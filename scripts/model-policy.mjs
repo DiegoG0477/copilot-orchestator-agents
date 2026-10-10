@@ -93,9 +93,26 @@ export function buildModelConfiguration({ models, probes = [], previous = {}, en
     if (!old || !allowed(old.model, name)) throw new Error(`Custom profile ${name} is unavailable or excluded; configuration unchanged`);
     profiles[name] = { ...old };
   }
+  // Variants describe work, while each deck owns the model candidates. They do
+  // not introduce independent profiles, caps, or inferred quality certification.
+  const previousVariants=previous.cheapVariants??{};
+  if(!previousVariants||typeof previousVariants!=='object'||Array.isArray(previousVariants)||Object.keys(previousVariants).some(k=>!['bounded','coupled'].includes(k)))throw new Error('Invalid cheapVariants; use bounded/coupled only; configuration unchanged');
+  const cheapVariants={};
+  for(const name of ['bounded','coupled']) {
+    const old=previousVariants[name];
+    if(Object.hasOwn(previousVariants,name) && (!old||typeof old!=='object'||Array.isArray(old)||!['preset','user',undefined].includes(old.source)||typeof old.model!=='string'||!old.model.trim()))throw new Error('Invalid cheapVariants.'+name+'; configuration unchanged');
+    if(old && old.source!=='preset') {
+      if(!allowed(old.model,'cheap'))throw new Error('cheapVariants.'+name+': explicit model unavailable or excluded; configuration unchanged');
+      cheapVariants[name]={model:old.model,source:'user'};
+    } else {
+      const candidates=MODEL_PRESETS[preset]?.cheapVariants?.[name]??[];
+      const model=candidates.find(id=>allowed(id,'cheap'));
+      if(model)cheapVariants[name]={model,source:'preset'};
+    }
+  }
   const plan = detectCopilotPlan({ auth, quota, override: env.ORCHESTRATOR_COPILOT_PLAN });
   if (plan.plan === 'unknown') warnings.push('Copilot plan is unknown: this runtime did not provide unambiguous explicit subscription metadata. Quota/catalog do not identify a plan.');
   const quotaSnapshots = Object.fromEntries(Object.entries(quota?.quotaSnapshots ?? {}).map(([key, value]) => [key, Object.fromEntries(['entitlementRequests','usedRequests','remainingPercentage','resetDate'].filter(k => ['string','number'].includes(typeof value?.[k])).map(k => [k, value[k]]))]));
   const candidateDiagnostics=Object.fromEntries(Object.entries(choices).map(([name,candidates])=>[name,candidates.map(id=>({id,status:candidateReason(id,name)}))]));
-  return { ...previous, modelPreset:preset, profiles, excludedModels: [...excluded], discovery: { capturedAt: now, probes, plan, quotaSnapshots, selections, candidateDiagnostics, catalog: [...available.values()].map(m => ({ id: m.id, ...(m.availabilitySource?{availabilitySource:m.availabilitySource}:{}), ...(m.billing && typeof m.billing === 'object' ? { billing: { multiplier: m.billing.multiplier ?? null, tokenPrices: m.billing.tokenPrices ?? null } } : {}) })), warnings } };
+  return { ...previous, modelPreset:preset, profiles, cheapVariants, excludedModels: [...excluded], discovery: { capturedAt: now, probes, plan, quotaSnapshots, selections, candidateDiagnostics, catalog: [...available.values()].map(m => ({ id: m.id, ...(m.availabilitySource?{availabilitySource:m.availabilitySource}:{}), ...(m.billing && typeof m.billing === 'object' ? { billing: { multiplier: m.billing.multiplier ?? null, tokenPrices: m.billing.tokenPrices ?? null } } : {}) })), warnings } };
 }

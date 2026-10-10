@@ -54,6 +54,7 @@ try {
   console.log(`${dryRun?"Diagnosed (configuration unchanged)":"Configured"} ${configPath}; preset=${out.modelPreset}`);
   console.log(`Copilot plan: ${out.discovery.plan.plan} (${out.discovery.plan.source}; detected=${out.discovery.plan.detected})`);
   for (const [name, p] of Object.entries(out.profiles)) console.log(`  ${name} -> ${p.model}; SDK cap=${p.maxAiCredits}; soft target=${p.targetAiCredits}`);
+  for(const [name,variant] of Object.entries(out.cheapVariants)) console.log(`  cheap/${name} -> ${variant.model}; mapping=${variant.source}; shared cheap budgets`);
   for(const candidate of out.discovery.candidateDiagnostics?.cheap??[])console.log(`  cheap candidate ${candidate.id}: ${candidate.status}`);
   for (const warning of out.discovery.warnings) console.warn(`[WARN] ${warning}`);
 } catch (e) {

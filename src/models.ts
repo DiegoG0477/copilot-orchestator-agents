@@ -17,6 +17,7 @@ export type ModelProfile = {
 export type ModelProfilesFile = {
   modelPreset?: string;
   profiles: Record<string, ModelProfile>;
+  cheapVariants?: Partial<Record<'bounded' | 'coupled', { model: string; source?: 'preset' | 'user' }>>;
   excludedModels?: string[];
   discovery?: { catalog?: Array<{ id: string; availabilitySource?: string }> };
 };

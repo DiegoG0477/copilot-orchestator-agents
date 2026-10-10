@@ -5,6 +5,7 @@ const standardLuna = ['gpt-6-luna', 'gpt-5.6-luna'];
 const sonnet = ['claude-sonnet-5.5'];
 const opus = ['claude-opus-5.5', ...sonnet];
 const legacyFlash = ['gemini-3.8-flash', 'claude-haiku-4.5', 'gpt-6-luna'];
+const cheapVariants = {bounded:['mai-code-1.1-flash'],coupled:['gemini-3.8-flash','gemini-3.7-flash']};
 const standardCheap = ['gemini-3.8-flash', 'gemini-3.7-flash', 'mai-code-1.1-flash'];
 const agentic = ['grok-4.7', 'claude-sonnet-5.5', 'gpt-5.3-codex'];
 const codingStrong = ['gpt-5.3-codex'];
@@ -40,11 +41,13 @@ export const MODEL_PRESETS = Object.freeze({
   },
 
   standard_pro: {
+    cheapVariants,
     label:'Estándar — Pro',
     description:'Baraja especializada por resultado: Luna control; MAI mechanical; cheap Gemini 3.8 → 3.7 → MAI; Grok agentic; GPT-5.3-Codex como coding_strong experimental; Sonnet 5.5 planner/default/deep.',
     candidates:{...standardBase,deep:sonnet,deep_coding:sonnet,deep_architecture:sonnet,fallback:['gpt-5.6-terra',...sonnet]}
   },
   standard_pro_plus: {
+    cheapVariants,
     label:'Estándar — Pro+',
     description:'Como Estándar Pro, con Opus 5.5 como deep/deep coding/deep architecture. GPT-6.1 Sol no forma parte del auto-route.',
     candidates:{...standardBase,deep:opus,deep_coding:opus,deep_architecture:opus,fallback:['gpt-5.6-terra',...sonnet]}
@@ -52,11 +55,13 @@ export const MODEL_PRESETS = Object.freeze({
 
   // Preserve the former "Nueva — Pro/Pro+" behavior as the explicit Cheap strategy.
   cheap_pro: {
+    cheapVariants,
     label:'Cheap — Pro',
     description:'Baraja barata anterior: MAI como cheap principal, Gemini/Haiku recovery, Luna planning pequeño y Sonnet 5.5 premium/deep.',
     candidates:{...cheapBase,deep:sonnet,deep_coding:sonnet,deep_architecture:sonnet,fallback:['gemini-3.8-flash','gpt-5.6-terra']}
   },
   cheap_pro_plus: {
+    cheapVariants,
     label:'Cheap — Pro+',
     description:'Baraja barata anterior Pro+: MAI cheap; Sol preferido para deep coding y Opus 5.5 para arquitectura cuando el SDK los expone.',
     candidates:{...cheapBase,deep:['gpt-6.1-sol',...sonnet],deep_coding:['gpt-6.1-sol',...sonnet],deep_architecture:['claude-opus-5.5',...sonnet],fallback:['gemini-3.8-flash','gpt-5.6-terra']}

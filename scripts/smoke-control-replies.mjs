@@ -9,7 +9,7 @@ import {cheapRoutingPolicy} from '../dist/cheap-routing.js';
 import {projectSupervisorControlReply,SUPERVISOR_CONTROL_REPLY_MAX} from '../dist/supervisor-facade.js';
 import {saveArtifact,loadArtifact} from '../dist/artifacts.js';
 import {launchMcp} from './testing/mcp-client.mjs';
-const config={modelPreset:'standard_pro_plus',profiles:{cheap:{model:'gemini-3.8-flash',maxAiCredits:30,targetAiCredits:12}},discovery:{catalog:[{id:'gemini-3.8-flash'},{id:'mai-code-1.1-flash'}]}};
+const config={modelPreset:'standard_pro_plus',profiles:{cheap:{model:'gemini-3.8-flash',maxAiCredits:30,targetAiCredits:12}},cheapVariants:{bounded:{model:'mai-code-1.1-flash'},coupled:{model:'gemini-3.8-flash'}},discovery:{catalog:[{id:'gemini-3.8-flash'},{id:'mai-code-1.1-flash'}]}};
 const assurance={explicitContract:true,semanticCompletenessGuaranteed:false,evidence:'Criteria coverage is model assessed; inspect concrete tests and evidence.'};
 test('large resume keeps exact authority, candidate gates and policy selection inline after wrapper assurance',()=>{
  const workspace='/home/fixture/ai-sprints/repo-main-eeb1ae9d',workContext={workspace,client:'antigravity',requestId:'facade-msg-87ec4897-948e-401d-b2e1-8d70167b39e9',taskId:'TASK-001'};
@@ -37,7 +37,7 @@ test('stdio runtime and large resume remain readable with no SDK; full details a
  const readSection=async(reply,section)=>{const {tool,...args}=reply.details;let content='',offset=0;do{const page=await client.call(tool,{...args,section,offset});assert(!page.blocked,JSON.stringify(page));content+=page.content;if(page.nextOffset===null)break;offset=page.nextOffset;}while(true);return JSON.parse(content);};
  try{
   await client.initialize();
-  const runtime=await client.call('work_usage',{kind:'runtime'});checkSize('work_usage');assert(runtime.truncated);assert.equal(runtime.cheapRoutingPolicy.variants.mai.available,true);
+  const runtime=await client.call('work_usage',{kind:'runtime'});checkSize('work_usage');assert(runtime.truncated);assert.equal(runtime.cheapRoutingPolicy.variants.bounded.available,true);
   assert.deepEqual(await readSection(runtime,'cheapRoutingPolicy'),cheapRoutingPolicy(config));
   const opened=await client.call('work_begin',{client:'antigravity',repo,objectiveKey:'bounded-resume',title:'Control transport fixture',goal:'Large input '.repeat(1000),acceptanceCriteria:['Check exact candidate']});checkSize('work_begin');assert(opened.workContext);assert.deepEqual(opened.acceptanceAssurance,assurance);
   const patch=await saveArtifact(opened.workspace,'SHADOW_PATCH',{sessionId:'worker-transport-fixture',fingerprint:'a'.repeat(64),changedFiles:Array.from({length:100},(_,i)=>'src/module-'+i+'.py')},{taskId:opened.taskId,requirementVersion:1});
