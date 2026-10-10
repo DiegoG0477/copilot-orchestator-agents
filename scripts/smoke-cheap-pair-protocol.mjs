@@ -26,11 +26,12 @@ test('family evidence does not transfer to rotated models, unavailable models or
   assert.equal(rows.find(r=>r.family==='sqlite-state-original').recommendation,'coupled');
   assert.equal(rows.find(r=>r.family==='persisted-preference-hydration').recommendation,'configured');
   const rotated={...config,cheapVariants:{...config.cheapVariants,coupled:{model:'future-model'}}};
-  assert(cheapFamilyRecommendations(rotated).every(r=>r.recommendation==='configured'&&!r.mappingMatchesEvidence));
+  // Tier recommendations are model-agnostic; a changed mapping is flagged as provenance, never a silent downgrade.
+  assert(cheapFamilyRecommendations(rotated).every(r=>r.recommendation===r.tier&&r.currentMappingMatchesObserved===false));
   const unavailable={...config,discovery:{catalog:[]}};
-  assert(cheapFamilyRecommendations(unavailable).every(r=>r.recommendation==='configured'));
+  assert(cheapFamilyRecommendations(unavailable).every(r=>r.recommendation===r.tier&&r.available===false));
   const pinned={...config,profiles:{cheap:{model:'gemini-3.8-flash',pinned:true}}};
-  assert.equal(cheapFamilyRecommendations(pinned).find(r=>r.family==='shared-policy-evolution').recommendation,'configured');
+  const pinnedRow=cheapFamilyRecommendations(pinned).find(r=>r.family==='shared-policy-evolution');assert.equal(pinnedRow.recommendation,'bounded');assert.equal(pinnedRow.available,false);
 });
 
 async function fixture(run) {

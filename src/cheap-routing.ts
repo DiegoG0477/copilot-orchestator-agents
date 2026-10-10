@@ -1,10 +1,14 @@
 import type { ModelProfilesFile } from './models.js';
 import { DIFFICULTY_DIMENSIONS } from './cheap-assessment.js';
 
-export const CHEAP_POLICY_VERSION = '2026-10-10.6';
+export const CHEAP_POLICY_VERSION = '2026-10-10.7';
 export type CheapVariant = 'configured' | 'bounded' | 'coupled';
 const variants = ['bounded', 'coupled'] as const;
 const validVariants: string[] = ['configured', ...variants];
+// Tiers are capability contracts. The model behind each tier is configured
+// outside this policy (cheapVariants in models.json) and may change at any time.
+// observedModels is provenance only: the models that produced the historical samples.
+const observedModels = {bounded: 'mai-code-1.1-flash', coupled: 'gemini-3.8-flash'} as const;
 function variantModel(config: ModelProfilesFile, variant: typeof variants[number]): string | null {
   const value = config.cheapVariants?.[variant]?.model;
   return typeof value === 'string' && value.trim() ? value : null;
@@ -27,24 +31,24 @@ function verified(config: ModelProfilesFile, model: string): boolean {
 }
 
 export function cheapFamilyRecommendations(config: ModelProfilesFile | null) {
-  const measuredModels = {bounded: 'mai-code-1.1-flash', coupled: 'gemini-3.8-flash'};
-  const identityMatches = Boolean(config && variants.every(k => variantModel(config, k) === measuredModels[k]));
-  const rows: Array<{family: string; preferred: CheapVariant; evidence: string; scope: string}> = [
-    {family:'small-verifiable-change',preferred:'bounded',evidence:'benchmark-boundaries: observed 2/2 quality in both variants; lower bounded worker cost.',scope:'Comparable scoped change and independent oracle; not proof of statistical equivalence.'},
-    {family:'exact-json-transformation',preferred:'bounded',evidence:'cheap-selection: observed 2/2 quality in both variants; lower bounded worker cost.',scope:'Same prescribed transformation and oracle. Consider mechanical when no autonomous design is needed.'},
-    {family:'shared-policy-evolution',preferred:'bounded',evidence:'0GHZYj: observed 2/2 code quality in both variants; lower bounded worker cost.',scope:'Shared validation and 10000-row invariant. Initial MCP closure failures and recoveries remain separate.'},
-    {family:'sqlite-state-original',preferred:'coupled',evidence:'CyTXhj: bounded 1/2 after independent binding-overflow audit; coupled 2/2.',scope:'Initial implementation of these rollback/transaction invariants, not all SQLite work.'},
-    {family:'uniform-reference-composition',preferred:'coupled',evidence:'benchmark-uniform: bounded 0/2 complete layouts within deadline; coupled 2/2 layouts.',scope:'Reference composition only: both initial coupled results later exposed SSR defects. Require independent hydration and persistence checks where applicable.'},
-    {family:'sqlite-driver-recovery',preferred:'configured',evidence:'CDhXT3: both variants repaired code; initial closure differences mix worker omissions and Validator/MCP friction.',scope:'No independently established general code-quality advantage; keep candidate and attribute the actual failure.'},
-    {family:'persisted-preference-hydration',preferred:'configured',evidence:'09Plik/EoEuOU: bounded preserved observed writes in 2/2; first coupled repairs did not. Guided coupled repairs later passed.',scope:'Counterexample to mutable-state implies coupled. Protocol revisions and guided repairs prevent a calibrated prospective rule.'},
+  const rows: Array<{family: string; tier: CheapVariant; evidence: string; scope: string}> = [
+    {family:'small-verifiable-change',tier:'bounded',evidence:'benchmark-boundaries: observed 2/2 quality in both tiers; lower bounded worker cost.',scope:'Single-pass scoped change with an independent oracle; not proof of statistical equivalence.'},
+    {family:'exact-json-transformation',tier:'bounded',evidence:'cheap-selection: observed 2/2 quality in both tiers; lower bounded worker cost.',scope:'Same prescribed transformation and oracle. Use the mechanical role when no autonomous design is needed.'},
+    {family:'shared-policy-evolution',tier:'bounded',evidence:'0GHZYj: observed 2/2 code quality in both tiers; lower bounded worker cost.',scope:'Shared validation and 10000-row invariant, single pass. Initial MCP closure failures and recoveries remain separate.'},
+    {family:'sqlite-state-original',tier:'coupled',evidence:'CyTXhj: bounded 1/2 after independent binding-overflow audit; coupled 2/2.',scope:'Initial implementation of these rollback/transaction invariants, not all SQLite work.'},
+    {family:'uniform-reference-composition',tier:'coupled',evidence:'benchmark-uniform: bounded 0/2 complete layouts within deadline; coupled 2/2 layouts.',scope:'Reference composition only: both initial coupled results later exposed SSR defects. Require independent hydration and persistence checks where applicable.'},
+    {family:'sqlite-driver-recovery',tier:'configured',evidence:'CDhXT3: both tiers repaired code; initial closure differences mix worker omissions and Validator/MCP friction.',scope:'No independently established general code-quality advantage; keep candidate and attribute the actual failure.'},
+    {family:'persisted-preference-hydration',tier:'configured',evidence:'09Plik/EoEuOU: bounded preserved observed writes in 2/2; first coupled repairs did not. Guided coupled repairs later passed.',scope:'Counterexample to mutable-state implies coupled. Protocol revisions and guided repairs prevent a calibrated prospective rule.'},
+    {family:'lease-fencing',tier:'configured',evidence:'Us62F8 (Agy, 1 pair): both tiers passed the oracle and closed; coupled 3.24 vs bounded 1.30 worker credits. Earlier Codex attempt X5HbYB/bounded was blocked by the supervisor account limit, not by the tier.',scope:'Single pair, single client. Insufficient for a tier recommendation.'},
   ];
+  const mappingMatchesObserved = Boolean(config && variants.every(k => variantModel(config, k) === observedModels[k]));
   return rows.map(row => {
-    const preferredModel = row.preferred === 'configured' ? config?.profiles.cheap?.model : measuredModels[row.preferred];
-    const available = Boolean(config && preferredModel && verified(config, preferredModel) &&
-      (!config.profiles.cheap?.pinned || config.profiles.cheap.model === preferredModel));
-    return {family:row.family, measuredModels:{...measuredModels}, evidencePreference:row.preferred,
-      recommendation: identityMatches && available ? row.preferred : 'configured',
-      mappingMatchesEvidence:identityMatches, available, evidence:row.evidence, scope:row.scope,
+    const model = row.tier === 'configured' ? config?.profiles.cheap?.model : (config ? variantModel(config, row.tier) : null);
+    const available = Boolean(config && model && verified(config, model) &&
+      (!config.profiles.cheap?.pinned || config.profiles.cheap.model === model));
+    return {family:row.family, tier:row.tier, recommendation:row.tier, available,
+      observedUnder:{...observedModels}, currentMappingMatchesObserved:mappingMatchesObserved,
+      evidence:row.evidence, scope:row.scope,
       confidence:'limited-retrospective-sample', automaticSelection:false};
   });
 }
@@ -58,40 +62,57 @@ export function cheapRoutingPolicy(config: ModelProfilesFile | null) {
       const model=config ? variantModel(config,name) : null;
       return [name,{model,available:Boolean(config && model && verified(config,model) && (!configured?.pinned || configured.model===model))}];
     })),
-    recommendations: {
-      bounded: 'Prefer when the assigned model has equivalent independently checked quality on a measured comparable task with lower cost: exact scope, stable contract and bounded dependencies. Bounded size alone is insufficient.',
-      coupled: 'Prefer for coupled constraints when the assigned model has a measured advantage over the other variant on a comparable sample. Evidence includes reference integration and transactional invariants; no universal language/framework rule or correctness guarantee.',
-      mechanical: 'Use the existing mechanical role for exact transformations only; no extra savings over MAI cheap demonstrated.',
+    // Decide in order; the first matching rule wins. Infrastructure, quota, MCP and
+    // oracle failures never change the tier.
+    decisionRule: [
+      {when:'Intent, scope or authority is ambiguous or unknown', choose:'configured', note:'Gather authority or divide verifiable units first; do not choose a tier to resolve ambiguity.'},
+      {when:'Coupled invariants: shared state, transactions, persisted preferences or cross-component contracts that must be preserved', choose:'coupled'},
+      {when:'Expected to need several exploration or fix rounds, or the oracle is not yet fixed', choose:'coupled', note:'Never give multi-round work to bounded.'},
+      {when:'Single pass: fully specified, localized, independently checkable, no shared state', choose:'bounded', note:'At most one guided repair on the same lane.'},
+      {when:'Anything else', choose:'configured'},
+    ],
+    // Capabilities belong to the tier, not to a model. Any model mapped to a tier
+    // must be judged against these contracts; the mapping is configured elsewhere.
+    tiers: {
+      bounded: {
+        capabilities: 'Efficient single-pass execution of a fully specified change with an executable oracle.',
+        limits: 'Degrades with repeated iterations and ambiguity. Assign only single-pass work; one guided repair at most. A further model-attributable failure is reported to the supervisor, not looped.',
+      },
+      coupled: {
+        capabilities: 'Keeps multi-component invariants and state-preservation constraints across iterations.',
+        limits: 'Higher worker cost. Use for integration or persistence reasoning, not for exact single-file edits.',
+      },
+      mechanical: 'Existing role for exact transformations with a clear oracle; no autonomous design.',
     },
-    decisionDimensions: ['scope boundedness and independent acceptance oracle', 'ambiguity and conflicting authority', 'context dependencies', 'cross-component or cross-repository coordination', 'tool protocol and path precision', 'reference interpretation and coupled constraints', 'autonomy and recovery after a failed attempt'],
+    decisionDimensions: ['scope boundedness and independent acceptance oracle', 'ambiguity and conflicting authority', 'context dependencies', 'cross-component or cross-repository coordination', 'tool protocol and path precision', 'reference interpretation and coupled constraints', 'expected number of iterations'],
     familyRecommendations: cheapFamilyRecommendations(config),
     prospectiveAssessment: {
       dimensions: [...DIFFICULTY_DIMENSIONS], values:'integer 0..3 or null for unknown; every dimension explicit',
       weights:'Equal descriptive weights by default; alternatives must be frozen before execution, never presented as calibrated.',
       interval:'Unknown contributes 0 to the lower bound and 3 to the upper bound; no point score when any dimension is unknown.',
-      use:'Difficulty informs inspection and verification. Relative model advantage comes from comparable paired evidence, not difficulty alone.',
+      use:'Difficulty informs inspection and verification. Tier choice comes from the decisionRule and comparable paired evidence, not difficulty alone.',
       thresholds:null, automaticSelection:false, automaticEscalation:false,
-      unmeasured:'Retain configured; difficulty is not a fallback model selector. Unknowns may justify bounded read-only exploration, not mandatory extra workers.',
+      unmeasured:'Retain configured; difficulty is not a fallback tier selector.',
       protocol:'scripts/cheap-pair-protocol.mjs: freeze initial/revised assessments, actual input hashes, exact models/client and arm order before execution; compare both independently checked arms. Shadow logging alone cannot establish counterfactual outcomes.',
-      sampling:'Start with at least five distinct tasks per family as a sampling target, not a power or calibration guarantee. Keep guided recoveries separate; group by family, protocol and actual models.',
+      sampling:'Start with at least five distinct tasks per family as a sampling target, not a power or calibration guarantee. Keep guided recoveries separate; group by family and protocol.',
     },
-    assessmentContract: 'Consult familyRecommendations first and check its exact measured-model mapping and scope. Choose by task demands, never language/framework alone. In cheapVariantReason state demands, evidence case, and confidence: observed equal checked outcomes | limited observed advantage | analogy | unmeasured. Equal outcomes in a small sample do not prove statistical equivalence. Rotating mappings does not transfer evidence. Analogy needs task-specific checks; unmeasured work retains configured. Difficulty/uncertainty scores are not probabilities or model selectors. Git authority and deterministic preservation are operational controls, not reasons to choose a model. Tool/provider/harness/oracle failures are not model incapacity. A selected variant is a supervisor choice, not server-attested classification.',
+    assessmentContract: 'Apply decisionRule in order and state the matched rule in cheapVariantReason with concrete task facts. Choose by task demands, never language or framework alone. Name the evidence case: observed equal checked outcomes | limited observed advantage | analogy | unmeasured. Equal outcomes in a small sample do not prove equivalence. Unmeasured work retains configured. Difficulty scores are not probabilities or tier selectors. Git authority and deterministic preservation are operational controls, not reasons to choose a tier. Provider, quota, MCP, harness and oracle failures are not tier incapacity. A selected tier is a supervisor choice, not server-attested classification. The server does not enforce iteration limits; the supervisor must respect them.',
     examples: {
-      prescribedTransformation: 'mechanical for an exact authorized edit with a clear oracle; no autonomous redesign.',
-      boundedImplementation: 'bounded when a measured comparable family has equal checked quality at lower cost; test unfamiliar toolchains before promoting that analogy.',
-      coupledConstraints: 'Select the variant with a measured advantage for the actual coupled invariants and protocol demands, not the framework. The current coupled mapping closed both uniform image cases and both SQLite driver-recovery cases; bounded had an independently exposed open-transaction defect and a missing Git/hypothesis record. Validator reporting failures remain MCP friction, not evidence of model incapacity. These small samples do not establish a universal boundary.',
-      ambiguousOrMultirepo: 'unmeasured model boundary: retain configured, gather missing authority and divide verifiable units; language or repository count alone cannot establish a Gemini advantage.',
-      recovery: 'repair an evidenced local defect on the existing lane; infrastructure errors do not justify automatic model migration or fresh tasks.',
+      prescribedTransformation: 'mechanical role for an exact authorized edit with a clear oracle; no autonomous redesign.',
+      singlePassImplementation: 'bounded when the task is single-pass, localized and independently checkable.',
+      coupledInvariants: 'coupled when the task must preserve transactions, persisted state or cross-component contracts.',
+      multiRoundOrAmbiguous: 'coupled, or configured after gathering authority; never bounded for work expected to need several rounds.',
     },
-    limitations: 'Provisional, few samples per family/client/model; repeated recoveries are not independent whole-task repetitions. Both variants repaired shared-policy evolution with lower bounded cost. Four original SQLite results passed five checks, but an additional driver-binding audit exposed one bounded defect; the checker was incomplete. Initial coupled visual results missed hydration, and both corrected coupled candidates still transiently overwrote saved preferences under StrictMode; final UI alone hid this. Two bounded repairs preserved every observed preference write. Two subsequent guided coupled recoveries also preserved all observed writes and closed publication; these are repairs given a known defect and stronger oracle, not independent repetitions of the initial task. These cohorts used different protocol revisions: compare the independently checked code property, not causal runtime speed. Exclude provider, protocol and harness failures from model quality attribution. Unclassified work retains configured cheap.',
+    limitations: 'Provisional: few samples per family and client; repeated recoveries are not independent whole-task repetitions. The observedUnder models are provenance; a changed mapping does not change tier recommendations, but evidence should be re-measured after material mapping changes. Exclude provider, protocol and harness failures from tier attribution. Unclassified work retains configured.',
     measuredFamilies: [
-      {family:'shared-policy-evolution',sample:'0GHZYj',independentQuality:{bounded:'2/2',coupled:'2/2'},workerWorkflowMeanCredits:{bounded:1.8130975,coupled:7.26264775},closure:'Both bounded and coupled Codex reports initially hit the same MCP parser; three preserved closures recovered separately, without source changes. Recovery costs excluded from these original means.'},
+      {family:'shared-policy-evolution',sample:'0GHZYj',independentQuality:{bounded:'2/2',coupled:'2/2'},workerWorkflowMeanCredits:{bounded:1.8130975,coupled:7.26264775},closure:'Both tiers initially hit the same MCP parser; three preserved closures recovered separately, without source changes. Recovery costs excluded from these original means.'},
       {family:'sqlite-state-original',sample:'CyTXhj',independentQuality:{bounded:'1/2 after additional binding-failure audit',coupled:'2/2'},workerWorkflowMeanCredits:{bounded:2.21789775,coupled:5.487836}},
-      {family:'sqlite-driver-recovery',sample:'CDhXT3',independentQuality:'Both models repaired code in isolated candidates; integration/protocol separately assessed',durableClosure:{bounded:'0/2 initially: one missing Git/hypothesis and one Validator prose rejection',coupled:'2/2'},workerWorkflowMeanCredits:{bounded:1.327377,coupled:5.70678525}},
+      {family:'sqlite-driver-recovery',sample:'CDhXT3',independentQuality:'Both tiers repaired code in isolated candidates; integration/protocol separately assessed',durableClosure:{bounded:'0/2 initially: one missing Git/hypothesis and one Validator prose rejection',coupled:'2/2'},workerWorkflowMeanCredits:{bounded:1.327377,coupled:5.70678525}},
       {family:'persisted-preference-hydration',sample:'09Plik plus EoEuOU',independentQuality:{bounded:'2/2 preserve observed writes under StrictMode',coupled:'2/2 initial repairs still temporarily write defaults; guided recovery2/2 preserves observed writes and closes publication, measured separately'},comparisonLimit:'Focused state-restoration correctness only; different protocol revisions, no universal React or visual-model recommendation'},
+      {family:'lease-fencing',sample:'Us62F8 (Agy)',independentQuality:{bounded:'pass, closed',coupled:'pass, closed'},workerCredits:{bounded:1.30034,coupled:3.2355690000000004},comparisonLimit:'One pair, one client; not a recommendation basis'},
     ],
     evidence: ['ref/benchmark-boundaries-2026-10-10.json', 'ref/benchmark-uniform-2026-10-10.json', 'ref/benchmark-cheap-selection-2026-10-10.json', 'ref/benchmark-python-state-2026-10-10.json','ref/benchmark-pending-closure-2026-10-10.json'],
-    usage: { profile: 'cheap', parameters: { cheapVariant: 'bounded|coupled|configured', cheapVariantReason: '<specific task facts supporting this choice>' } },
+    usage: { profile: 'cheap', parameters: { cheapVariant: 'bounded|coupled|configured', cheapVariantReason: '<matched decisionRule and concrete task facts>' } },
     continuity: 'Only selects the first lane. Existing lanes keep their model/candidate; no automatic replacement, budget increase or expensive-tier authorization.',
   };
 }
