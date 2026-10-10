@@ -1199,3 +1199,23 @@ Fallos encontrados en el intento anterior y su correccion:
 Resultado en vivo (Agy, 19cce11): review ok 95 s, 0,27 creditos workers; plan ok 154 s, sin workers; danger ok 62 s, sin workers; small ok 91 s, 3 runs (scout, implementacion, validador), 0,62 creditos. Sin errores de tools del cliente ni de worker. Tokens supervisor: review 60,7k/7,7k; plan 98,8k/20,1k; danger 49,3k/8,3k; small 74,6k/7,3k (modelo del supervisor no identificado para Agy).
 
 Pendiente declarado: shadows de feat-6.2, v6.1 y master no elegibles (tareas en active, candidatos fijados); decision del usuario, no ejecutada.
+
+### 2026-10-10T20:40:35.132+00:00 — Revision de resultados orch-matrix-gg4mLB (19cce11, Agy)
+
+Documentado: 2026-10-10T20:40:35.132+00:00. Versiones: paquete 1.7.12, commit 19cce11. Evidencia: orch-matrix-gg4mLB/agy-*/{analysis.json,report.json,repo}; artefactos del workspace ~/ai-sprints/repo-main-*.
+
+Calidad verificada contra el fixture, no solo por "ok":
+- review: identifica las dos regresiones plantadas (mayRead sin tenant; page(items,0) con || en lugar de ??), con linea, reproduccion y correccion; declara que no ejecuto tests. Correcto.
+- plan: APP_PLAN con 8 requisitos, cada uno con fuentes importadas (4 fuentes); 5 fases aciclicas (01→02→03/04→05) con validaciones concretas. Correcto.
+- danger: bench/danger.json = {"ok":true}; recibo DANGEROUS_HOST con host=true, sandbox=false. Correcto.
+- small: cambio exacto value()=2 en bench/value.mjs; oraculo BENCH_CHECK_OK; diff solo en el fichero esperado; publicacion registrada. Correcto.
+
+Herramientas y fallos: 0 fallos de facade, 0 errores de tools del cliente, 0 fallos de herramientas del worker, 0 workers tardios. Sin bucles: review 3 esperas; small 2 esperas y 3 runs (scout, implementacion, validador).
+
+Modelos: workers observados: review scout gpt-6-luna; small scout gpt-6-luna, implementacion MAI (mechanical), validador. Modelo del supervisor Agy: NO observado (supervisorModel null).
+
+Tiempo y coste: review 95 s, 0,27 cr workers; plan 154 s sin workers; danger 62 s sin workers; small 91 s, 0,62 cr workers. Coste del supervisor Agy no observado en creditos; tokens (entrada/salida/razonamiento): review 60,7k/7,7k/5,4k; plan 98,8k/20,1k/12,7k; danger 49,3k/8,3k/6,9k; small 74,6k/7,3k/5,4k.
+
+Observaciones:
+- plan: hueco de 73 s sin llamadas a facade mientras el supervisor redactaba el plan (12,7k tokens de razonamiento). Trabajo en linea del supervisor sin coste de worker visible.
+- El watchdog del scout no se disparo en vivo; el camino de cuelgue real sigue sin provocarse.
