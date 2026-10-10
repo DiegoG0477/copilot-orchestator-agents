@@ -2,6 +2,8 @@
 
 Estado en curso. Se conservan los intentos fallidos; finalizar un cliente o pasar una búsqueda de palabras no prueba que el diagnóstico sea correcto.
 
+**La batería original no está terminada.** Consulta [cobertura vigente y pendientes](benchmark-coverage-2026-10-09.md). Las secciones siguientes conservan la cronología: sus estados e instalaciones corresponden a cada iteración y pueden haber sido superados por las entradas posteriores.
+
 **Cambio de alcance solicitado el 2026-10-09:** Copilot CLI se retira de la evaluación de rendimiento como supervisor y queda deprecado para ese uso. Se conservan sus resultados, consumo e integración de compatibilidad; Copilot SDK sigue ejecutando workers. Los próximos controles usan Agy y Codex, este último con GPT-6 Luna High explícito. El objetivo vigente es aprobar ambos clientes (2/2); los resultados históricos 3/3 se mantienen como históricos. Cambiar el supervisor de Codex inicia una serie distinta, sin mezclarla como comparación idéntica con ejecuciones anteriores.
 
 ## Cómo se ejecutan y qué se factura
