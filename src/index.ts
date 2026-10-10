@@ -79,7 +79,7 @@ import { makeValidatorExecTool, parseFinalCoverage, parseValidationDecision, par
 import { declaredCheckReporting } from "./debug.js";
 import { authorizedHistoryOperation, commitScoped, prepareScopedCommit, pushScoped, releaseReceipt, tagAnnotated, createPullRequest } from "./gitops.js";
 import { loadPluginOverlay, normalizePluginIds, pluginCatalog } from "./plugins.js";
-import { CODE_PROFILE_POLICY, scopedCodeProfile } from "./style.js";
+import { CODE_PROFILE_POLICY, scopedCodeProfile, assertCodeProfileScan } from "./style.js";
 import { describeReadRoots, makeContextReadTool, resolveReadRoots, validateSupportRoot, type ReadRootSpec } from "./readroots.js";
 import { buildSessionTrace, buildTaskTrace } from "./trace.js";
 import { buildGlobalUsageReport } from "./usage.js";
@@ -1412,13 +1412,22 @@ When the user changes to a materially different technical objective (for example
       const runId = `run-${randomUUID()}`;
       const startedAt=new Date().toISOString();
       const capability = await workerSessionTools("scout", resolvedRepo, [], [], false, [], effectiveWorkspace, undefined, sessionId);
+      const sourceEvidence:string[]=[];
+      const styleTools=capability.tools.map(tool=>tool.name!=='repo_read'?tool:{...tool,handler:async(input:any,invocation:any)=>{
+        const result:any=await (tool.handler as any)(input,invocation);
+        if(typeof result?.sha256==='string'&&typeof result?.output==='string'&&result.output.trim()){
+          const receipt=await saveArtifact(effectiveWorkspace,'SOURCE_INSPECTION',{repo:resolvedRepo,path:result.path,result,observedFileHash:result.sha256},{taskId,sessionId});
+          sourceEvidence.push(receipt.artifactId);result.evidenceArtifactId=receipt.artifactId;
+        }
+        return result;
+      }});
       const copilot = await getClient();
       const session = await copilot.createSession({
         sessionId,
         model: styleProfile.model,
         workingDirectory: capability.repo,
         streaming: true,
-        tools: capability.tools,
+        tools: styleTools,
         availableTools: capability.availableTools,
         sessionLimits: { maxAiCredits },
         hooks: capability.hooks,
@@ -1427,12 +1436,14 @@ When the user changes to a materially different technical objective (for example
 
       const usageBefore = await safeUsageSnapshot(session);
       const telemetryCollector = attachTurnTelemetry(session, { workspace: effectiveWorkspace, sessionId });
+      let scanTelemetry:any=null;
       try {
         const response = await sendWorkerTurn(session, CODE_PROFILE_POLICY, { workspace:effectiveWorkspace,telemetry:telemetryCollector,profile:"scout" });
         const usageAfter = await safeUsageSnapshot(session);
         const telemetry = telemetryCollector.finish(usageBefore, usageAfter);
         const content = clip(response?.data?.content ?? null, 18000);
-        if(!content?.trim())throw Error('CODE_PROFILE_EMPTY: no persisted profile was created');
+        scanTelemetry=telemetry;
+        assertCodeProfileScan(content??'',sourceEvidence.length);
         const project = currentProjectContext(resolvedRepo);
         const saved = await saveCodeProfile(effectiveWorkspace, {
           schemaVersion: 1,
@@ -1443,6 +1454,7 @@ When the user changes to a materially different technical objective (for example
           profile: "scout",
           content,
           usage: compactTelemetry(telemetry),
+          sourceEvidence,
         });
         await saveRun(effectiveWorkspace, {
           runId,
@@ -1466,8 +1478,11 @@ When the user changes to a materially different technical objective (for example
           guidance: "Use plugin 'repo-style' on implementation/review workers so new code follows this durable profile.",
         });
       } catch (error) {
+        if(scanTelemetry)await saveRun(effectiveWorkspace,{runId,kind:'worker.style-profile',taskId,sessionId,repo:resolvedRepo,role:'scout',profile:'scout',model:styleProfile.model,outcome:'error',error:String(error),aiCredits:scanTelemetry.usage.aiCredits,telemetry:scanTelemetry,createdAt:startedAt,finishedAt:new Date().toISOString()});
         try { await session.abort(); } catch {}
         throw error;
+      } finally {
+        try { await session.disconnect(); } catch {}
       }
     },
   );

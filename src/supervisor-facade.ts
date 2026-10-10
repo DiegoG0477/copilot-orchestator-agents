@@ -19,6 +19,7 @@ import * as z from 'zod/v4';
 import { serialized } from './failures.js';
 import { assertCoverageDeferrals } from './requirements.js';
 import { randomUUID, createHash } from 'node:crypto';
+import path from 'node:path';
 import { listTasks, listRuns, listWorkers, listGitOperations, loadTask, loadSprint, latestCurrentPackForTask, decisionIsCurrent, saveRun, resolveWorkspace } from './state.js';
 import { assertWorkTurn, type WorkTurn } from './turns.js';
 import { artifactRead, listArtifacts, loadArtifact, saveArtifact, sourceEvidenceStatus } from './artifacts.js';
@@ -334,6 +335,9 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
   const register:Register=(name,config,handler)=>registerBase(name,config,async(input:any,extra:any)=>{
     const started=Date.now(),createdAt=new Date().toISOString();
     let workspace=typeof input?.workspace==='string'&&input.workspace&&!input.workspace.startsWith(missingContextPrefix)?input.workspace:null;
+    // Reject damaged server-issued context before any state access or repair
+    // persistence. A leading space otherwise resolves relative to MCP's cwd.
+    if(workspace&&(workspace!==workspace.trim()||!path.isAbsolute(workspace)||workspace!==path.resolve(workspace)))return text({blocked:true,reason:'work_context_invalid',tool:name,invalid:['workspace'],next:{tool:name},guidance:'Copy the exact absolute workspace from work_begin.workContext, without added spaces or path rewriting. Repair this same call; do not open another work_begin to escape the existing boundary.'});
     const persistRepair=async(payload:any)=>{
       recordDiagnosticIncident({timestamp:new Date().toISOString(),source:'supervisor',category:'facade_contract',tool:name,message:String(payload.reason),details:{missing:payload.missing,invalid:payload.invalid}});
       if(workspace)await saveRun(workspace,{runId:`facade-${randomUUID()}`,kind:'supervisor.facade.call',tool:name,action:typeof input?.action==='string'?input.action:null,operationKey:typeof input?.parameters?.operationKey==='string'?input.parameters.operationKey:null,operationClass:facadeOperationClass(name,input),taskId:typeof input?.taskId==='string'&&!input.taskId.startsWith(missingContextPrefix)?input.taskId:null,client:input?.client??null,requestId:input?.requestId??null,success:false,failureClass:'contract',error:`${payload.reason}:${JSON.stringify(payload.missing??payload.invalid??payload.issues??[])}`.slice(0,1200),durationMs:Date.now()-started,createdAt,finishedAt:new Date().toISOString()}).catch(()=>{});

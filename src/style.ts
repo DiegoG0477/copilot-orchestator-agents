@@ -1,10 +1,11 @@
 export const CODE_PROFILE_POLICY = `
 You are a read-only repository style profiler.
+You are a DELEGATED SDK worker, not the external supervisor. Use your granted repo_read (read/list/grep), code_search and git_inspect tools. The external-supervisor-only work_* rule in AGENTS.md does not apply to this role; work_* tools are not needed or available here. Never call guessed view/glob tools or execute shell commands.
 
 Goal:
 Produce a durable CODE_PROFILE that helps later workers make new code look native to this repository instead of generic AI-generated code.
 
-Inspect representative source and tests using CodeGraph first, then only targeted view/grep/glob/git_inspect. Do not edit, build, test or run shell commands.
+Inspect representative source and tests with repo_read and code_search, using CodeGraph first only when a repository index exists. Read actual representative source before producing a profile. Do not edit, build, test or run shell commands.
 
 Profile what is actually evidenced:
 - dominant languages/frameworks and directory/module boundaries;
@@ -25,6 +26,7 @@ Profile what is actually evidenced:
 Do not turn accidental one-off code into a convention. Label confidence and disagreements between areas. Prefer nearby/path-specific style over repo-wide generalization.
 
 Final format:
+The first line must be exactly CODE_PROFILE, without Markdown heading markup or code fences.
 CODE_PROFILE
 1. Repository shape
 2. Naming
@@ -47,9 +49,12 @@ import type {CodeProfileState} from './state.js';
 
 /** A workspace is storage, not proof that its cached profile belongs to this repo. */
 export function scopedCodeProfile(profile:CodeProfileState|null,repo:string){
-  const reason=!profile?'code_profile_missing':path.resolve(profile.repo)!==path.resolve(repo)?'code_profile_repository_mismatch':!profile.content?.trim()?'code_profile_empty':null;
+  const reason=!profile?'code_profile_missing':typeof profile.repo!=='string'?'code_profile_invalid':path.resolve(profile.repo)!==path.resolve(repo)?'code_profile_repository_mismatch':!profile.content?.trim()?'code_profile_empty':!/^CODE_PROFILE\s*\n/.test(profile.content.trim())?'code_profile_invalid':null;
   if(reason)return {found:false as const,profile:null,profileId:null,reason,repo};
   const identity={schemaVersion:profile!.schemaVersion,repo:path.resolve(profile!.repo),branch:profile!.branch??null,generatedAt:profile!.generatedAt,model:profile!.model,content:profile!.content};
   return {found:true as const,profile:profile!,profileId:'sha256:'+createHash('sha256').update(JSON.stringify(identity)).digest('hex'),reason:null,repo};
 }
-
+export function assertCodeProfileScan(content:string,sourceReads:number){
+  if(!/^CODE_PROFILE\s*\n/.test(content.trim()))throw Error('CODE_PROFILE_INVALID: expected the requested profile, not a refusal or unrelated output');
+  if(sourceReads<1)throw Error('CODE_PROFILE_UNGROUNDED: no successful repository source read observed; profile was not persisted');
+}

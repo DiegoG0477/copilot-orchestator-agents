@@ -312,6 +312,7 @@ export type CodeProfileState = {
   profile: string;
   content: string;
   usage?: Record<string, unknown> | null;
+  sourceEvidence?:string[];
 };
 
 export async function saveCodeProfile(workspace: string | undefined, value: CodeProfileState) {

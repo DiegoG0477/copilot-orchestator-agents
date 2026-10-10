@@ -8,6 +8,13 @@ import {pathToFileURL} from 'node:url';
 import {launchMcp} from './testing/mcp-client.mjs';
 import {capabilityOperations,skillOperations} from '../dist/capability-facade.js';
 import {loadArtifact} from '../dist/artifacts.js';
+import {assertCodeProfileScan,scopedCodeProfile} from '../dist/style.js';
+test('refusals and ungrounded profiles cannot be accepted as a style scan',()=>{
+ assert.throws(()=>assertCodeProfileScan('I cannot produce CODE_PROFILE',0),/CODE_PROFILE_INVALID/);
+ assert.throws(()=>assertCodeProfileScan('CODE_PROFILE\nInvented conventions',0),/CODE_PROFILE_UNGROUNDED/);
+ assert.doesNotThrow(()=>assertCodeProfileScan('CODE_PROFILE\nObserved conventions',2));
+ assert.equal(scopedCodeProfile({repo:'/fixture',content:'I cannot inspect the repo'},'/fixture').reason,'code_profile_invalid');
+});
 test('native skill comparison remains owned by candidate but its returned detail is readable in the current authorized trial',async()=>{
  const {ensureSprint,createTask}=await import('../dist/state.js');
  const {saveArtifact,artifactRead}=await import('../dist/artifacts.js');
@@ -41,6 +48,10 @@ test('real supervisor access to resources/configuration and disabled skills, wit
   let context;const ids=[];
   for(let i=0;i<3;i++){const begin=await client.call('work_begin',{client:'fixture',repo,objectiveKey:'source-'+i,title:'Source '+i,goal:'Inspect local conventions',acceptanceCriteria:['Describe existing conventions without edits']});context=begin.workContext;ids.push(begin.taskId);}
   const call=(name,action,parameters={})=>client.call(name,{...context,action,parameters});
+  for(const workspace of [' '+context.workspace,context.workspace+' ',context.workspace+'/../state','relative-workspace']){
+   const malformed=await client.call('work_capabilities',{...context,workspace,action:'style_scan',parameters:{force:false}});
+   assert.equal(malformed.reason,'work_context_invalid');assert.deepEqual(malformed.invalid,['workspace']);assert.equal(malformed.next.tool,'work_capabilities');
+  }
   const {saveCodeProfile}=await import('../dist/state.js');
   const {adaptiveContext}=await import('../dist/adaptive.js');
   const {loadTask}=await import('../dist/state.js');
