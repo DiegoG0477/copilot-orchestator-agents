@@ -85,13 +85,19 @@ function literalCheck(command:string):string[]|null {
   const argv=command.trim().split(/\s+/);
   return argv.length && argv.every(token=>/^[-A-Za-z0-9_./:=,@%+]+$/.test(token)) ? argv : null;
 }
-function declaredChecks(task:any):string[][] {
+export function declaredChecks(task:any):string[][] {
   return (task.acceptanceCriteria??[]).flatMap((criterion:unknown)=>{
     if(typeof criterion!=='string')return [];
     const match=criterion.trim().match(/^(`?)([^`\r\n]+?)\1 exits with code 0\b/);
     const argv=match && literalCheck(match[2]);
     return argv ? [argv] : [];
   });
+}
+/** Give the runner the same eligibility list used by the claim guard. */
+export function declaredCheckReporting(task:any):string {
+  const checks=declaredChecks(task);
+  if(!checks.length)return 'No current durable criterion declares literal argv followed by " exits with code 0". Do not emit a Declared check success line. Report the exact executed command, exitCode, PROCESS_RESULT handle and checked scope instead; do not change the criteria to make reporting eligible.';
+  return 'Only these current durable argv declarations are eligible for a Declared check success line: '+JSON.stringify(checks)+'. Eligibility is not proof: use a current matching successful PROCESS_RESULT at cwd=".", with the exact actual handle and final period. Other commands must be reported as command/exitCode/scope; no broader suite claim.';
 }
 function requirementDeclaredAt(task:any):number {
   const version=task.requirementVersion||1;

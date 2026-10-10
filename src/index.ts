@@ -75,6 +75,7 @@ import { createScopedBranch } from "./gitops.js";
 import { makeReadonlyGitTool, parseScoutRoutingDecision, parseScoutImplementationProfile, parseScoutCoordinationRisk, parseScoutDecisionFallback, SCOUT_POLICY } from "./scout.js";
 import { makeWriterFileTool, WRITER_POLICY } from "./writer.js";
 import { makeValidatorExecTool, parseFinalCoverage, parseValidationDecision, parseValidationFailure, parseValidationDecomposition, VALIDATOR_POLICY, type ValidatorCapability } from "./validator.js";
+import { declaredCheckReporting } from "./debug.js";
 import { authorizedHistoryOperation, commitScoped, prepareScopedCommit, pushScoped, releaseReceipt, tagAnnotated, createPullRequest } from "./gitops.js";
 import { loadPluginOverlay, normalizePluginIds, pluginCatalog } from "./plugins.js";
 import { CODE_PROFILE_POLICY } from "./style.js";
@@ -2824,6 +2825,8 @@ VALIDATION INSTRUCTION
 ${instruction}
 ACCEPTANCE CRITERIA
 ${JSON.stringify(effectiveAcceptanceCriteria)}
+DECLARED CHECK REPORTING (current durable requirement version; not inferred from mandatory checks)
+${declaredCheckReporting(durableTask)}
 COST TARGET: ${validatorTargetAiCredits}; SDK cap: ${resolvedMaxAiCredits}.
 Use artifact_read for a precise omitted detail. Never claim a referenced durable pack is unavailable without trying its handle.`;
 

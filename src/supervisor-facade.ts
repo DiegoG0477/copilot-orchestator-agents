@@ -98,6 +98,14 @@ export function projectSupervisorControlReply(value:any,workspace:string,artifac
     // authorize an action; the exact workContext, next and mode still do.
     delete result.created;delete result.resumed;delete result.requestIdSource;delete result.requestIdRebased;
   }
+  if(JSON.stringify(result).length>SUPERVISOR_CONTROL_REPLY_MAX&&result.appMode?.kind==='APPLICATION_MODE'&&result.appMode.source==='supervisor_attested_user_request'&&typeof result.appMode.instruction==='string'){
+    // setAppMode stores this as activation provenance; currentAppMode and
+    // assertAppModeAllows never interpret it as an execution constraint. All
+    // bindings, expiry, source and unknown fields remain exact. Never shorten
+    // an unknown mode/constraint by guessing its meaning.
+    result.appMode={...result.appMode,summary:true,detailSection:'appMode'};
+    delete result.appMode.instruction;
+  }
   if(JSON.stringify(result).length>SUPERVISOR_CONTROL_REPLY_MAX){const failure:any={
     blocked:true,reason:'work_control_reply_too_large',resultArtifactId:artifactId,details,
     next:{stop:true,noAutomaticRetry:true},guidance:'Required control fields exceed the reply budget. Authority was not truncated or inferred; report this transport limitation. No worker was started by this response.',
@@ -806,8 +814,8 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
   const validationOutputStop=async(input:any,message:string)=>{const raw=(await listArtifacts(input.workspace,'WORKER_OUTPUT_RAW',input.taskId)).filter(a=>a.payload.role==='validator').at(-1);const results=raw?(await listArtifacts(input.workspace,'PROCESS_RESULT',input.taskId)).filter(a=>a.metadata.sessionId===raw.metadata.sessionId).map(a=>a.artifactId):[];return {...facadeWorkerOutputRepair('work_validate',message,input.parameters),message:message.slice(0,800),rawOutputArtifactId:raw?.artifactId??null,processResultArtifactIds:results.slice(-12),next:{stop:true,noAutomaticRetry:true,...(raw?{tool:'work_status',artifactId:raw.artifactId}:{})}};};
   register('work_validate',{description:'Validate the current candidate through the bounded Validator. REQUIRED: copy workspace/client/requestId/taskId from work_begin.workContext unchanged. The facade hydrates objectiveKey and a unique fresh resolved Scout user_decision automatically. Set parameters.finalValidation=true for completion-grade validation. Repeated non-retriable infrastructure blockers are short-circuited server-side; set parameters.infrastructureChanged=true only after the local host/toolchain environment actually changed.',inputSchema:z.object({...work,instruction:argumentRequired('instruction'),mode:z.enum(['source','physical']).default('source').catch('__WORK_ARGUMENT_INVALID_mode__' as any),parameters:z.record(z.string(),z.unknown()).default({}).catch('__WORK_ARGUMENT_INVALID_parameters__' as any)})},async(input,extra)=>{
     const {task}=await facadeAuthority(input);
-    const previousRejected=(await listRuns(input.workspace)).find(r=>r.kind==='supervisor.facade.call'&&r.tool==='work_validate'&&r.requestId===input.requestId&&r.taskId===input.taskId&&r.success===false&&String(r.error??'').includes('EXECUTION_OWNERSHIP_GUARD'));
-    if(previousRejected)return text(await validationOutputStop(input,String(previousRejected.error)));
+    const previousRejected=(await listRuns(input.workspace)).find(r=>r.kind==='supervisor.facade.call'&&r.tool==='work_validate'&&r.requestId===input.requestId&&r.taskId===input.taskId&&r.success===false&&/EXECUTION_OWNERSHIP_GUARD|COMPLETION_CLAIM_GUARD/.test(String(r.error??'')));
+    if(previousRejected)return text(String(previousRejected.error).includes('COMPLETION_CLAIM_GUARD')?facadeCompletionClaimFailure(String(previousRejected.error)):await validationOutputStop(input,String(previousRejected.error)));
     const candidateBefore=await facadeCandidateState(input.workspace,task!);
     if(input.mode==='source'&&candidateBefore?.validationRepair){
       if(candidateBefore.finalizationBlockers.some(b=>b.reason==='pending_decision'))return bounded({blocked:true,reason:'pending_decision',next:{tool:'work_status'},guidance:'Resolve the existing pending decision before implementation repair; no Validator was started.'},input);
@@ -858,6 +866,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
         return text(await validationOutputStop(input,message));
       }
       if(message.includes('spawn_validator requires a scout'))return text({blocked:true,reason:'validation_evidence_required',next:{tool:'work_validate'},guidance:'If the user requested a precisely known verification target, provide parameters.allowWithoutEvidenceReason describing that target and why Scout is unnecessary. Otherwise obtain Scout evidence. No Validator was started; do not guess authorization or repeat the empty call.'});
+      if(message.includes('COMPLETION_CLAIM_GUARD'))return text(facadeCompletionClaimFailure(message));
       if(/Validator is not the automatic next route/i.test(message)){
         return bounded({blocked:true,reason:'validation_route_not_authorized',message:message.slice(0,1200),next:{tool:'work_status'},guidance:'This Validator call is not a current control-plane requirement. Follow the latest EVID/VALID transition instead of manufacturing route_validator or asking the user about internal validation mechanics.'},input);
       }

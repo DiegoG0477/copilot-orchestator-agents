@@ -19,6 +19,11 @@ test('real danger plus Git regression preserves complete authority, mode, stop a
  assert.equal(brief.gitAuthorization.status,value.gitAuthorization.status);assert.deepEqual(brief.gitAuthorization.actions,value.gitAuthorization.actions);
  for(const name of ['investigate','implement','validate','decide'])for(const key of ['tool','required','optional'])assert.deepEqual(brief.next[name][key],value.next[name][key]);
  assert.equal(brief.controlProse.version,1);assert.match(brief.next.investigate.instruction,/materially insufficient evidence/);assert.match(brief.next.decide.actions.resolve,/actual new user reply/);
+ const longActivation={...value,appMode:{...value.appMode,instruction:'Explicitly activate orch-danger for the local fixture. '+ 'Original activation provenance. '.repeat(600)}};
+ const summarized=projectSupervisorControlReply(longActivation,value.workspace,'ART-'+ '5'.repeat(24));
+ assert(!summarized.blocked,JSON.stringify(summarized));assert(JSON.stringify(summarized).length<=SUPERVISOR_CONTROL_REPLY_MAX);assert.equal(summarized.appMode.summary,true);assert.equal(summarized.appMode.detailSection,'appMode');assert.equal(summarized.appMode.instruction,undefined);
+ for(const [key,entry]of Object.entries(value.appMode).filter(([k])=>k!=='instruction'))assert.deepEqual(summarized.appMode[key],entry);
+ assert.equal(longActivation.appMode.instruction.length>10000,true);assert.deepEqual(summarized.workContext,value.workContext);
  const unknown={...value,next:{...value.next,stop:true,noAutomaticRetry:true,unrecognized:{permission:'must not be omitted'}},appMode:{...value.appMode,unrecognizedConstraint:'explicitly deny unrelated shell commands'}};
  const stop=projectSupervisorControlReply(unknown,value.workspace,'ART-'+ '2'.repeat(24));
  if(stop.blocked){assert.equal(stop.reason,'work_control_reply_too_large');assert.deepEqual(stop.next,{stop:true,noAutomaticRetry:true});}

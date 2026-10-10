@@ -5,9 +5,19 @@ import {mkdtemp,mkdir,readFile,rm} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
 import path from 'node:path';
 import os from 'node:os';
-import {assertCompletionClaims,assertCompletionClaimsPreservingOutput,sourceFingerprint} from '../dist/debug.js';
+import {assertCompletionClaims,assertCompletionClaimsPreservingOutput,sourceFingerprint,declaredChecks,declaredCheckReporting} from '../dist/debug.js';
 import {saveArtifact,listArtifacts} from '../dist/artifacts.js';
 import {facadeCompletionClaimFailure} from '../dist/supervisor-facade.js';
+
+test('reporting eligibility uses the guard parser and does not infer declarations from prose',()=>{
+ const prose={acceptanceCriteria:['node bench/engineering-check.mjs pasa (10000filas y un solo load)']};
+ assert.deepEqual(declaredChecks(prose),[]);
+ assert.match(declaredCheckReporting(prose),/Do not emit a Declared check/);
+ const exact={acceptanceCriteria:['node bench/engineering-check.mjs exits with code 0 for named cases']};
+ assert.deepEqual(declaredChecks(exact),[['node','bench/engineering-check.mjs']]);
+ assert.match(declaredCheckReporting(exact),/\[\["node","bench\/engineering-check.mjs"\]\]/);
+ for(const criterion of ['node "bench/engineering-check.mjs" exits with code 0','node bench/engineering-check.mjs | tee output exits with code 0'])assert.deepEqual(declaredChecks({acceptanceCriteria:[criterion]}),[]);
+});
 
 test('actual ORCH-011 Scout output is a static audit, not a runtime test success claim',async()=>{
  const content=await readFile(new URL('./fixtures/scout-unverified-tests.txt',import.meta.url),'utf8');

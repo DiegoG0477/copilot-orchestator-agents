@@ -880,7 +880,7 @@ Instalación verificada UTC:2026-10-10T04:09:01.647699+00:00: runtime695e3f6 lim
 
 ### 2026-10-10T04:32:01.795129+00:00 — Nueva cohorte de pendientes y fallos de control observados
 
-Documentación: 2026-10-10T04:32:01.795129+00:00; incidentes: 2026-10-10T04:19–04:30Z (timestamps exactos en recibos retenidos). Runtime congelado 6ec808d, producto695e3f6,1.7.12, SDK1.0.19; supervisores Codex GPT6Luna/high y Antigravity1.3.1. Evidencia: matrices privadas `orch-matrix-UQc6je`, `orch-matrix-09Plik`, `orch-matrix-vaZYEp`.
+Documentación: 2026-10-10T04:32:01.795129+00:00; incidentes: ventanas de ejecución de las tres matrices 2026-10-10T04:18:16.210Z–2026-10-10T04:38:24.668Z (mínimo startedAt y máximo finishedAt de report.json; hora particular de cada fallo en los recibos retenidos). Runtime congelado 6ec808d, producto695e3f6,1.7.12, SDK1.0.19; supervisores Codex GPT6Luna/high y Antigravity1.3.1. Evidencia: matrices privadas `orch-matrix-UQc6je`, `orch-matrix-09Plik`, `orch-matrix-vaZYEp`.
 
 - Codex/hydration-bounded copió correctamente la autoridad en work_implement, pero omitió `criteria` del workspace en work_wait y repitió la ruta errónea después de reanudar. Tres rechazos `work_context_invalid`, ningún cierre; el contador facadeFailures informó0 porque las llamadas se registraron en el workspace mal copiado y ese reason no estaba clasificado como contrato. La corrección conservará el rechazo, repetirá la autoridad válida en el progreso y registrará fallos estructurados del cliente; no adivinará rutas ni inferirá permisos desde un handle.
 - Codex/Git multirepo: ambos work_begin danger+Git fallaron con `work_control_reply_too_large` antes de ejecutar Git. Artifact real ART-1a89b73c124efd127e083c89, información obligatoria de mode/grant/next desplazada por prosa repetida. Fixture local independiente de dos repos pasó: pullff, hunk aislado, amend, resetsoft, recombinación, staging ajeno y bytes del worktree preservados. No sustituye el benchmark real que falló.
@@ -889,3 +889,25 @@ Documentación: 2026-10-10T04:32:01.795129+00:00; incidentes: 2026-10-10T04:19�
 - Advisor: primer paquete rechazado por títulos de secciones incorrectos antes de lanzar modelo (consulta053ea413, attempts=[]); fallo del root, corregido en nuevo paquete. Consulta dc2fb42f completada, Astra/high, aislamiento read-only, cero herramientas,53113ms,19908input/1482output/301reasoning. Root modifica recomendación: sin disclosure de autoridad cuando falta identidad independiente.
 
 No se ejecutaron builds de Next, no se accedió a producción, no se eliminó historial/shadows. Las nuevas pruebas de control y verificaciones reales posteriores deben corroborar las correcciones antes de calificarlas como resueltas.
+
+
+### 2026-10-10T04:50:51.017438+00:00 — Segunda regresión danger y cierre del Validator
+
+Documentación: 2026-10-10T04:50:51.017438+00:00; incidentes: Git/Codex 2026-10-10T04:40:04.156Z en adelante, timestamps individuales en stdout.jsonl; engineering/Codex ventana2026-10-10T04:40:02.700Z–2026-10-10T04:44:43.379Z. Runtime94bc461,1.7.12,SDK1.0.19,CodexGPT6Luna/high,Agy1.3.1. Matrices privadas TUVGv4 y ci5FHN.
+
+- La primera corrección danger+Git no cubrió instrucciones de activación de225caracteres; Codex volvió a recibir work_control_reply_too_large. AppMode.instruction se conserva íntegra en SUPERVISOR_RESULT; solo su proyección breve puede omitir esa evidencia de procedencia cuando desborda. Se mantienen exactamente modo, source, task,repo,client,request,version,activationId,expiry y campos desconocidos. Revisión de app-mode.ts confirmó que instruction no se interpreta como permisos; no se eliminan condiciones de ejecución ni se infiere autoridad. Regresión añade una instrucción de más de10k.
+- Engineering bounded: ambos códigos pasan el oráculo independiente completo. Agy finaliza225514ms,1.8017555créditos,0fallos facade,2fallos tools. Codex280679ms,3.1344855créditos,5workers,2fallos facade,1fallo tools: Validator escribió Declared check para un criterio en prosa no elegible; comando actual sí exit0. Se añade lista de elegibilidad calculada por el mismo parser del guard, sin relajar pruebas ni modificar criterios. Rechazos de completitud de Validator se devuelven estructurados con stop, sin repetir modelo para reparar prosa.
+- Git/Agy ejecutó hunk aislado y amend con recibos, pero agotó300s antes de reset-soft/recombinación/push y segundo repo. No se declara éxito multirepo ni se atribuye fallo a workers inexistentes.
+- Hydration MAI/Agy intentó npm ci/install pese a prohibición explícita; los comandos fallaron y consumieron tiempo en sandbox sin red. Esto es incumplimiento observado, no necesidad de repetir implementación: el código preservado pasa los4checks independientes.
+- Se corrige el intervalo de incidentes de la entrada04:32 con extremos exactos de report.json; el intervalo anterior resumido no era un timestamp individual válido.
+
+Pruebas enfocadas actuales9/9 tras corregir una expectativa errónea del root sobre el parser de argv (Run es un nombre literal permitido; no se cambia el parser por esa expectativa). Benchmarks activos usan runtime congelado previo; los siguientes usarán snapshot limpio nuevo. No Nextbuilds, producción ni purga histórica.
+
+
+### 2026-10-10T04:54:40.586318+00:00 — Lectura excesiva de plan y confusión de ámbito de herramientas
+
+Documentación: 2026-10-10T04:54:40.586318+00:00. Plan/Agy hora particular de incidente desconocida aquí, consultar UQc6je/report.json y stdout.jsonl para límites exactos. Runtime6ec808d/producto695e3f6,1.7.12,SDK1.0.19,Agy1.3.1. Solicitó34páginas de2000caracteres a work_plan, que admite6000por defecto y12000máximo. Importó/leyó fuentes, pero no entregó APP_PLAN antes del deadline600s. Se clarifica la página propia en skill/import, conservando lectura contigua y evidencia exacta, sin reducir contexto ni cambiar límites.
+
+PT/Codex atribución: ejecución en OcVJhf, hora de afirmación individual desconocida aquí. El Scout completó work_investigate pero escribió que esa herramienta no estaba disponible; el supervisor reconoció y conservó la contradicción. Se añade separación explícita de availableTools del worker frente al control del supervisor en EVIDENCE_DISCIPLINE. Tipos ORM verificados independientemente: FindingMetadata.report_id es UUID/FK nullable, el engagement del tracker es entero. No se accedió a BD viva. Nueva ejecución requerida para demostrar desaparición de la afirmación; no se oculta en el resultado histórico.
+
+Full npm test completó exit0 para el cambio de control/claim anterior; posteriormente se añaden solo instrucciones de plan y ámbito de tools, con build y checks enfocados.
