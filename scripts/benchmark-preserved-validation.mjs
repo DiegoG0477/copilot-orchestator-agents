@@ -18,7 +18,7 @@ import {buildResourceEnvironment} from '../dist/build-resource.js';
 import {quotaGroupStopped,stopQuotaGroup} from './benchmark-quota-group.mjs';
 import {descendantSnapshot,signalSnapshot,providerQuotaFailure} from './benchmark-process.mjs';
 const [workspace,taskId,client,scenario,outputDir]=process.argv.slice(2);
-if(!['agy','codex'].includes(client)||!['hydration','engineering','resource','design'].includes(scenario))throw Error('Explicit supported client/scenario required');
+if(!['agy','codex'].includes(client)||!['hydration','engineering','resource','design','policy','ledger-overflow'].includes(scenario))throw Error('Explicit supported client/scenario required');
 if(!workspace||!taskId||!outputDir)throw Error('Usage: workspace taskId outputDir');
 const quotaGroup='/tmp/orch-pending-20261010-quota';
 if(await quotaGroupStopped(quotaGroup))throw Error('BENCHMARK_QUOTA_STOP');
@@ -31,6 +31,8 @@ const expectedRevision=execFileSync('git',['-C',path.resolve(path.dirname(fileUR
 assert(build.split('\n').includes('source_git_sha='+expectedRevision),'Installed runtime must match the committed harness revision');
 await mkdir(outputDir,{recursive:false}); // Never overwrite an earlier failed run.
 const extraChecks=scenario==='hydration'?[{program:'node',args:['./node_modules/tsx/dist/cli.mjs','bench/integration-check.ts'],cwd:'.'},{program:'node',args:['bench/react-browser-check.mjs'],cwd:'.'},{program:'node',args:['./node_modules/typescript/bin/tsc','--noEmit','--incremental','false'],cwd:'.'},{program:'node',args:['bench/hydration-check.mjs','.'],cwd:'.'}]:scenario==='engineering'?[{program:'node',args:['bench/engineering-check.mjs'],cwd:'.'}]:[{program:'node',args:['bench/browser-check.mjs','--assert','--read-only','.'],cwd:'.'}];
+if(scenario==='policy')extraChecks.splice(0,extraChecks.length,{program:'node',args:['bench/policy-evolution-check.mjs','.'],cwd:'.'},{program:'node',args:['bench/engineering-check.mjs'],cwd:'.'});
+if(scenario==='ledger-overflow')extraChecks.splice(0,extraChecks.length,{program:'python3',args:['-B','bench/overflow-check.py'],cwd:'.'},{program:'python3',args:['-B','bench/ledger-check.py'],cwd:'.'});
 assert(!(await listWorkers(workspace)).some(w=>w.taskId===taskId&&w.status==='running'),'An active worker must not be replaced for recovery');
 const prompt=`${client==='agy'?'/':'$'}orchestrate
 Recuperación acotada del benchmark tras instalar ${expectedRevision}. Reanuda exclusivamente ${taskId} en repo ${task.repo}, workspace ${workspace}. Usa solo work_* del MCP, work_begin resumeTaskId, sin nuevas tareas, Scout, implementación, cambios de código/requisitos, installs, Next builds, Git mutante ni red. Copia EXACTO el workContext devuelto.

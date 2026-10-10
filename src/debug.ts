@@ -177,7 +177,8 @@ function assertDeclaredCheckClaims(task:any,content:string,results:any[]) {
     // The evidence link belongs to this single claim. It cannot certify the
     // rest of the report, another command, or a whole test/build suite.
     if(!/^\s*(?:[-*] )?Declared check\s+`[^`\r\n]+`\s+passed\b/i.test(line))continue;
-    const claim=line.match(/^\s*(?:[-*] )?Declared check `([^`\r\n]+)` passed \((ART-[a-f0-9]{24})\)\.\s*$/);
+    const claim=line.match(/^\s*(?:[-*] )?Declared check `([^`\r\n]+)` passed \((ART-[a-f0-9]{24})\)\.(?=\s|$)/);
+    if((line.match(/Declared check\s+`[^`\r\n]+`\s+passed\b/gi)??[]).length!==1)throw new Error('COMPLETION_CLAIM_GUARD: each declared check requires its own evidence-bearing line');
     const argv=claim && literalCheck(claim[1]);
     const receipt=claim && results.find(a=>a.artifactId===claim[2]);
     const matching=argv&&declared.some(d=>JSON.stringify(d)===JSON.stringify(argv))&&receipt&&

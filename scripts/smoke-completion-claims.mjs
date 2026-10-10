@@ -58,6 +58,9 @@ test('declared generic checks need claim-local exact evidence and never certify 
   const saved=await saveArtifact(workspace,'PROCESS_RESULT',payload,meta);
   const line=`Declared check \`python3 -B bench/ledger-check.py\` passed (${saved.artifactId}).`;
   await assertCompletionClaims(workspace,task,line);
+  await assertCompletionClaims(workspace,task,line+' Exit code 0; scope: the named ledger check.');
+  await assert.rejects(assertCompletionClaims(workspace,task,line+' Declared check `other --check` passed (ART-000000000000000000000000).'),/COMPLETION_CLAIM_GUARD/);
+  await assert.rejects(assertCompletionClaims(workspace,task,line.replace(/\.$/,'')+' Exit code 0.'),/COMPLETION_CLAIM_GUARD/);
   await assertCompletionClaims(workspace,{...task,acceptanceCriteria:['`python3 -B bench/ledger-check.py` exits with code 0 for named cases']},line);
   // Eligibility of the command never promotes unrelated/general claims.
   for(const text of [line+'\nTests passed.',line+'\nBuild passed.',line+' Tests passed.',line.replace(` (${saved.artifactId})`,''),line.replace(saved.artifactId,'ART-000000000000000000000000')])await assert.rejects(assertCompletionClaims(workspace,task,text),/COMPLETION_CLAIM_GUARD/);

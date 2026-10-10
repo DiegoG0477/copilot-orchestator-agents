@@ -5,6 +5,8 @@ import {workspaceCapabilities,latestSkillProfile,approvedProfileEntries} from '.
 import * as z from 'zod/v4';
 import {defineTool} from '@github/copilot-sdk';
 import {readFileSync,readdirSync} from 'node:fs';
+import {access} from 'node:fs/promises';
+import {constants} from 'node:fs';
 import path from 'node:path';
 import {capabilityRegistry,capabilityBody,CAPABILITY_ROOT,vendorStatus,canonicalCapabilityIds,CAPABILITY_ALIASES} from './capability-registry.js';
 import {routeCapabilities,type CapabilityMode} from './capability-router.js';
@@ -14,18 +16,34 @@ import {loadArtifact,saveArtifact,latestArtifact} from './artifacts.js';
 import {boundedFile,codeSearch,codeSearchSchema} from './code-search.js';
 import {taskCapabilitySource} from './capabilities.js';
 import {resolveReadRoots} from './readroots.js';
-import {workerDebugSchema,recordWorkerDebug,ensureDebugPack} from './debug.js';
+import {workerDebugSchema,recordWorkerDebug,ensureDebugPack,declaredChecks} from './debug.js';
 import {visualSpecSchema,analyzeImage,visualCompare} from './visual-spec.js';
 import {skillCandidate,skillBenchmark,promoteSkill,repetitionCandidates} from './capability-evals.js';
 import {contextHealth} from './context-budget.js';
 const json=(value:any)=>({content:[{type:'text' as const,text:JSON.stringify(value)}]});
+/** Availability of a predeclared local checker, never execution or quality proof.
+ * Commands are literal argv; do not interpret shell or infer success from files. */
+export async function existingDeclaredCheck(repo:string,task:any):Promise<boolean>{
+  for(const argv of declaredChecks(task).slice(0,16)){
+    const entries=path.isAbsolute(argv[0])?[argv[0]]:argv[0].includes('/')?[path.resolve(repo,argv[0])]:(process.env.PATH??'').split(path.delimiter).filter(Boolean).map(dir=>path.join(dir,argv[0]));
+    let runnerAvailable=false;
+    for(const entry of entries){try{await access(entry,constants.X_OK);runnerAvailable=true;break;}catch{}}
+    if(!runnerAvailable)continue;
+    for(const token of argv.slice(0,32)){
+      if(token.startsWith('-')||path.isAbsolute(token)||token.split('/').includes('..')||!token.includes('/'))continue;
+      try{if((await boundedFile(repo,token)).length>0)return true;}catch{/* unavailable paths cannot establish a harness */}
+    }
+  }
+  return false;
+}
 export async function adaptiveContext(workspace:string|undefined,task:any,role:string,files:string[]=[],explicit:string[]=[],maxOverlayChars=25000,phase:CapabilityPhase=capabilityPhaseForRole(role)) {
   if(!task.repo)return {route:routeCapabilities({intent:task.goal,role,phase,executionMode:'ANALYSIS_ONLY'}),sections:[],designProfile:null,visualSpec:null,debug:null};
   let packageInfo:any={};try{packageInfo=JSON.parse((await boundedFile(task.repo,'package.json')).toString('utf8'));}catch(e:any){if(e.code!=='ENOENT'&&e.code!=='ENOTDIR')throw e;}
   const dependencies={...packageInfo.dependencies,...packageInfo.devDependencies},frameworks=['react','next'].filter(x=>dependencies[x]);
   const design=await discoverDesignProfile(workspace,task),visual=await latestArtifact(workspace,'VISUAL_SPEC',task.id),profile=await loadCodeProfile(workspace);
   const settings=task.capabilitySettings??{};
-  const route=routeCapabilities({intent:task.goal,role,phase,executionMode:task.executionMode??'REPO_ENGINEERING',files,frameworks,hasDesignProfile:!!design,visualReference:visual?.metadata.requirementVersion===(task.requirementVersion||1),hasCodeProfile:!!profile,capabilityMode:settings.mode??'auto',capabilities:[...(settings.capabilities??[]),...explicit],designDriver:settings.designDriver,explicitDesign:settings.explicitDesign,testsAllowed:task.workflowConstraints?.testsRequired!==false&&task.executionPolicy?.runTests!==false,hasTestHarness:!!packageInfo.scripts?.test,disabled:settings.disabled??[]});
+  const hasTestHarness=!!packageInfo.scripts?.test||await existingDeclaredCheck(task.repo,task);
+  const route=routeCapabilities({intent:task.goal,role,phase,executionMode:task.executionMode??'REPO_ENGINEERING',files,frameworks,hasDesignProfile:!!design,visualReference:visual?.metadata.requirementVersion===(task.requirementVersion||1),hasCodeProfile:!!profile,capabilityMode:settings.mode??'auto',capabilities:[...(settings.capabilities??[]),...explicit],designDriver:settings.designDriver,explicitDesign:settings.explicitDesign,testsAllowed:task.workflowConstraints?.testsRequired!==false&&task.executionPolicy?.runTests!==false,hasTestHarness,disabled:settings.disabled??[]});
   const custom=await workspaceCapabilities(workspace,task,role);for(const c of custom){const kind=c.kind==='workflow'?'workflows':c.kind==='resource'?'resources':'overlays';route[kind].push(c.id);route.reasons[c.id]=c.origin;}
   const sections:Array<{id:string;priority:number;text:string}>=[];let available=Math.max(0,maxOverlayChars);
   async function appendBody(id:string,priority:number,body:string,extra:any={}){const selected=await materializeCapabilityBody(workspace,{taskId:task.id,role,requirementVersion:task.requirementVersion||1},id,body,available,extra);sections.push({id,priority,text:selected.text});available=Math.max(0,available-selected.text.length);}
