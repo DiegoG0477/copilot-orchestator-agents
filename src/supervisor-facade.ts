@@ -439,7 +439,14 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
         }
         for(const id of referencedTasks){const owner=await loadTask(input.workspace,id);if(!owner||owner.repo!==task?.repo)throw Error('SKILL_SOURCE_SCOPE_DENIED: source tasks and candidates must belong to the current repository');}
       }
-      return bounded(await invoke(selected.tool,input,extra,parsed.parameters),input);
+      try{return bounded(await invoke(selected.tool,input,extra,parsed.parameters),input);}
+      catch(error){
+        const cause=String((error as any)?.message??error);
+        if(name!=='work_skills'||input.action!=='benchmark'||!cause.startsWith('BENCHMARK_'))throw error;
+        return text({blocked:true,reason:'skill_benchmark_evidence_invalid',cause,
+          next:{stop:true,noAutomaticRetry:true,reason:'skill_benchmark_evidence_invalid'},
+          guidance:'The native comparison lacks valid matched evidence. Preserve these runs; do not page unrelated artifacts, alter telemetry, guess task IDs or repeat workers in this turn. Report this exact cause. Candidate implementation and FINAL evidence are separate from this comparison.'});
+      }
     });
   }
   const applyWithThreeWayRecovery=async(input:any,extra:any,task:any,candidateId:string)=>{

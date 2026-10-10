@@ -43,7 +43,8 @@ test('real supervisor access to resources/configuration and disabled skills, wit
   const created=await call('work_skills','create',{id:'fixture-local-rule',repeatedPattern:'same local convention',sourceTasks:ids,proposedKind:'overlay',triggerExamples:['local convention'],negativeTriggerExamples:['unrelated'],expectedBenefit:'bounded discovery',body:'Preserve the local convention.'});assert.ok(created.artifactId);
   const candidate=await loadArtifact(context.workspace,created.artifactId);assert.equal(candidate.payload.status,'candidate');
   await call('work_skills','evaluate',{candidates:[created.artifactId]});
-  await assert.rejects(()=>call('work_skills','benchmark',{candidateId:created.artifactId,withRunIds:['invented-with'],withoutRunIds:['invented-without'],stochastic:false,triggers:[]}),/BENCHMARK_NATIVE_TELEMETRY_REQUIRED/);
+  const invalidComparison=await call('work_skills','benchmark',{candidateId:created.artifactId,withRunIds:['invented-with'],withoutRunIds:['invented-without'],stochastic:false,triggers:[]});
+  assert.equal(invalidComparison.reason,'skill_benchmark_evidence_invalid');assert.equal(invalidComparison.cause,'BENCHMARK_NATIVE_TELEMETRY_REQUIRED');assert.equal(invalidComparison.next.stop,true);assert.equal(invalidComparison.next.noAutomaticRetry,true);
   await assert.rejects(()=>call('work_skills','promote',{candidateId:created.artifactId,benchmarkId:created.artifactId,decisionId:'invented'}),/SKILL_PROMOTION_DENIED/);
   const planning=await client.call('work_begin',{client:'fixture',repo,resumeTaskId:context.taskId,appMode:'plan',modeInstruction:'explicit plan'});context=planning.workContext;
   await call('work_capabilities','theme');

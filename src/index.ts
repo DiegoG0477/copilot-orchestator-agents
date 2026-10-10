@@ -1,4 +1,5 @@
 import { evaluateFinalCoverageContract } from "./final-coverage.js";
+import { validatorControlFacts } from './validator-control.js';
 import {prepareWorkerSession} from './worker-startup.js';
 import { assertNoShadowMaintenance } from './shadow-cleanup.js';
 import {createOrchestratorCopilotClient} from './copilot-runtime.js';
@@ -12,7 +13,7 @@ import { registerSupervisorFacade, implementationHandoffState } from './supervis
 import { ensureShadow, loadShadow, stageShadow, certifyShadow, publishShadow, materializeShadow, rebaseShadowCandidate, shadowFingerprint, detectMandatoryChecks } from './shadow.js';
 import { makeBoundaryTool, type AmberReviewer } from './boundary.js';
 import {PACKAGE_VERSION} from './version.js';
-import {benchmarkCaseSignature} from './capability-evals.js';
+import {benchmarkCaseSignature,saveAdaptiveContext} from './capability-evals.js';
 import { adaptiveContext, registerAdaptiveTools, makeCapabilityResourceTool } from './adaptive.js';
 import { makeCodeSearchTool } from './code-search.js';
 import { makeDebugTool, assertCompletionClaimsPreservingOutput, sourceFingerprint, currentDebug, recordDebugPack, localizedCompilerFailure } from './debug.js';
@@ -737,7 +738,7 @@ async function sendWorkerTurn(
     sessionPromptFrames.set(sessionId,{stablePrefixHash:frame.stablePrefixHash,capsuleHash:frame.capsuleHash,dynamicSectionHash:frame.dynamicSectionHash,continuationDelta:frame.continuationDelta,acknowledged:false});
     budget.progress=0; // A new turn starts a fresh progress window.
     budget.accountPrompt(frame);
-    await saveRun(options.workspace,{kind:"adaptive.context",sessionId,taskId:activeTask.id,role,requirementVersion:activeTask.requirementVersion||1,caseSignature:benchmarkCaseSignature(activeTask),sourceBeforeHash:await sourceFingerprint(activeTask.repo),route:adaptive.route,promptFrame:sessionPromptFrames.get(sessionId),health:contextHealth({tokens:frame.stablePromptTokens+frame.capsuleTokens+frame.historyTokens,progress:1})});
+    await saveAdaptiveContext(options.workspace,{sessionId,taskId:activeTask.id,role,requirementVersion:activeTask.requirementVersion||1,caseSignature:benchmarkCaseSignature(activeTask),sourceBeforeHash:await sourceFingerprint(activeTask.repo),route:adaptive.route,promptFrame:sessionPromptFrames.get(sessionId),health:contextHealth({tokens:frame.stablePromptTokens+frame.capsuleTokens+frame.historyTokens,progress:1})});
   }
 
   if(!activeTask?.repo){const budget=sessionContextBudgets.get(sessionId);if(budget)budget.used.stablePromptTokens=Math.ceil(prompt.length/4);}
@@ -2815,9 +2816,13 @@ The read-only question limits your discovery work, not the remaining objective. 
       const usageBefore = await safeUsageSnapshot(session);
       const telemetryCollector = attachTurnTelemetry(session, { workspace, taskId: durableTask.id, requirementVersion: durableTask.requirementVersion || 1, sessionId });
       const effectiveAcceptanceCriteria = finalValidation ? durableTask.acceptanceCriteria : acceptanceCriteria;
+      const controlFacts=validatorControlFacts(durableTask,await listRuns(workspace));
+      const controlEvidence=await saveArtifact(workspace,'VALIDATOR_CONTROL_EVIDENCE',controlFacts,{taskId:durableTask.id,sessionId,requirementVersion:durableTask.requirementVersion??1});
       const prompt = `${VALIDATOR_POLICY}
 TASK_CAPSULE
 ${attachedPackContext}
+CONTROL PLANE SETUP EVIDENCE (authoritative server snapshot; does not prove candidate behavior)
+${controlEvidence.artifactId}: ${JSON.stringify(controlFacts)}
 TASK ID: ${durableTask.id}; REQUIREMENT VERSION: ${durableTask.requirementVersion || 1}.
 FINAL VALIDATION: ${finalValidation ? "YES — cover every durable criterion exactly once" : "no; validate the exact changed/failing checks first"}.
 GRANTED CAPABILITIES: ${JSON.stringify(validatorCaps)}

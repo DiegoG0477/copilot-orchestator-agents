@@ -1,8 +1,11 @@
 import {serialized} from './failures.js';
 import {assertCustomCapabilityId,latestSkillProfile,approvedProfileEntries,approvedBenchmarkRoles} from './skill-profile.js';
 import {loadArtifact,saveArtifact,saveCheckpoint,updateCheckpoint} from './artifacts.js';
-import {listRuns,loadTask,latestCurrentPackForTask,consumeFreshAuthorizationDecision} from './state.js';
+import {listRuns,loadTask,latestCurrentPackForTask,consumeFreshAuthorizationDecision,saveRun} from './state.js';
 import {contentHash} from './prompt-frame.js';
+// Capture the actual observation time before sending the worker turn. Historical
+// contexts without a timestamp remain unverifiable; never backfill them.
+export function saveAdaptiveContext(workspace:string|undefined,value:Record<string,unknown>){return saveRun(workspace,{...value,kind:'adaptive.context',createdAt:new Date().toISOString()});}
 export function benchmarkCaseSignature(task:any){const {updatedAt:_updated,requirementVersion:_version,...policy}=task.executionPolicy??{};return contentHash({goal:task.goal,acceptanceCriteria:task.acceptanceCriteria,constraints:task.constraints??[],requirements:(task.requirementItems??[]).map((r:any)=>({text:r.text,status:r.status})),workflowConstraints:task.workflowConstraints??{},executionPolicy:policy,writeScope:task.writeScope??null});}
 export function stats(values:number[]){const mean=values.length?values.reduce((a,b)=>a+b,0)/values.length:null;return {samples:values.length,mean,variance:mean==null?null:values.reduce((a,b)=>a+(b-mean)**2,0)/values.length,min:values.length?Math.min(...values):null,max:values.length?Math.max(...values):null};}
 export function triggerEvaluation(cases:Array<{shouldTrigger:boolean;triggered:boolean;split:'train'|'holdout'}>){const rows=cases.filter(c=>c.split==='holdout'),negative=rows.filter(c=>!c.shouldTrigger),positive=rows.filter(c=>c.shouldTrigger);return {holdout:rows.length,falseTriggerRate:negative.length?negative.filter(c=>c.triggered).length/negative.length:null,recall:positive.length?positive.filter(c=>c.triggered).length/positive.length:null};}
