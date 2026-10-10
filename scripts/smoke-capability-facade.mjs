@@ -30,7 +30,9 @@ test('real supervisor access to resources/configuration and disabled skills, wit
   const own=await call('work_capabilities','design_profile');assert(own.payload||own.resultArtifactId);
   await call('work_capabilities','design_catalog',{query:''});
   await call('work_capabilities','context',{repeatedReads:8,progress:0});
-  await call('work_capabilities','debug');
+  const debugAbsent=await call('work_capabilities','debug');
+  assert.equal(debugAbsent.found,false);assert.equal(debugAbsent.reason,'bug_intent_not_identified');
+  assert.equal(debugAbsent.taskId,context.taskId);assert.match(debugAbsent.guidance,/No DEBUG_PACK|read-only investigation/);
   // Every published operation gets selected-operation validation, without an
   // unrelated schema dump or an arbitrary internal dispatch escape.
   for(const [name,ops] of [['work_capabilities',capabilityOperations],['work_skills',skillOperations]])for(const action of Object.keys(ops)){

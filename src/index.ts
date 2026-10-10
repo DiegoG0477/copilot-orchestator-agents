@@ -1,4 +1,5 @@
 import { evaluateFinalCoverageContract } from "./final-coverage.js";
+import {prepareWorkerSession} from './worker-startup.js';
 import { assertNoShadowMaintenance } from './shadow-cleanup.js';
 import {createOrchestratorCopilotClient} from './copilot-runtime.js';
 import { flexGitEdit, gitReadDetail } from './git-flex.js';
@@ -2469,7 +2470,7 @@ When the user changes to a materially different technical objective (for example
       });
       await updateTask({ workspace, id: durableTask.id, workerSessionId: sessionId, status: "active" });
 
-      const session = await copilot.createSession({
+      const session = await prepareWorkerSession({workspace, taskId: durableTask.id, sessionId, runId, kind: "worker.scout"}, () => copilot.createSession({
         sessionId,
         model: resolvedScout.model,
         workingDirectory: capability.repo,
@@ -2479,7 +2480,7 @@ When the user changes to a materially different technical objective (for example
         sessionLimits: { maxAiCredits: resolvedMaxAiCredits },
         hooks: capability.hooks,
         onPermissionRequest: async () => ({ kind: "approve-once" }),
-      });
+      }));
 
       const usageBefore = await safeUsageSnapshot(session);
       const turnTelemetry = attachTurnTelemetry(session, { workspace, taskId: durableTask.id, requirementVersion: durableTask.requirementVersion || 1, sessionId });
@@ -2786,20 +2787,23 @@ The read-only question limits your discovery work, not the remaining objective. 
       });
       await updateTask({ workspace, id: durableTask.id, workerSessionId: sessionId, status: "active" });
 
-      const copilot = await getClient();
-      const capability = await workerSessionTools("validator", resolvedRepo, [], validatorCaps, true, attachedReadRoots, workspace, durableTask.id, sessionId, durableTask.requirementVersion || 1);
-      const validationShadow=await loadShadow(workspace,sessionId);
-      const mandatoryChecks=validationShadow?.candidateId ? await detectMandatoryChecks(workspace,validationShadow,validationShadow.candidateId) : [];
-      const session = await copilot.createSession({
-        sessionId,
-        model: validatorProfile.model,
-        workingDirectory: capability.repo,
-        streaming: true,
-        tools: capability.tools,
-        availableTools: capability.availableTools,
-        sessionLimits: { maxAiCredits: resolvedMaxAiCredits },
-        hooks: capability.hooks,
-        onPermissionRequest: async () => ({ kind: "approve-once" }),
+      const {session, mandatoryChecks} = await prepareWorkerSession({workspace, taskId: durableTask.id, sessionId, runId, kind: "worker.validator"}, async () => {
+        const copilot = await getClient();
+        const capability = await workerSessionTools("validator", resolvedRepo, [], validatorCaps, true, attachedReadRoots, workspace, durableTask.id, sessionId, durableTask.requirementVersion || 1);
+        const validationShadow=await loadShadow(workspace,sessionId);
+        const mandatoryChecks=validationShadow?.candidateId ? await detectMandatoryChecks(workspace,validationShadow,validationShadow.candidateId) : [];
+        const session = await copilot.createSession({
+          sessionId,
+          model: validatorProfile.model,
+          workingDirectory: capability.repo,
+          streaming: true,
+          tools: capability.tools,
+          availableTools: capability.availableTools,
+          sessionLimits: { maxAiCredits: resolvedMaxAiCredits },
+          hooks: capability.hooks,
+          onPermissionRequest: async () => ({ kind: "approve-once" }),
+        });
+        return {session, mandatoryChecks};
       });
 
       const usageBefore = await safeUsageSnapshot(session);
@@ -3110,18 +3114,21 @@ Use artifact_read for a precise omitted detail. Never claim a referenced durable
       });
       await updateTask({ workspace, id: durableTask.id, workerSessionId: sessionId, status: "active" });
 
-      const copilot = await getClient();
-      const capability = await workerSessionTools("writer", resolvedRepo, allowedPaths, [], true, attachedReadRoots, workspace, durableTask.id, sessionId, durableTask.requirementVersion || 1);
-      const session = await copilot.createSession({
-        sessionId,
-        model: writerProfile.model,
-        workingDirectory: capability.repo,
-        streaming: true,
-        tools: capability.tools,
-        availableTools: capability.availableTools,
-        sessionLimits: { maxAiCredits: resolvedMaxAiCredits },
-        hooks: capability.hooks,
-        onPermissionRequest: async () => ({ kind: "approve-once" }),
+      const {session} = await prepareWorkerSession({workspace, taskId: durableTask.id, sessionId, runId, kind: "worker.writer"}, async () => {
+        const copilot = await getClient();
+        const capability = await workerSessionTools("writer", resolvedRepo, allowedPaths, [], true, attachedReadRoots, workspace, durableTask.id, sessionId, durableTask.requirementVersion || 1);
+        const session = await copilot.createSession({
+          sessionId,
+          model: writerProfile.model,
+          workingDirectory: capability.repo,
+          streaming: true,
+          tools: capability.tools,
+          availableTools: capability.availableTools,
+          sessionLimits: { maxAiCredits: resolvedMaxAiCredits },
+          hooks: capability.hooks,
+          onPermissionRequest: async () => ({ kind: "approve-once" }),
+        });
+        return {session};
       });
 
       const usageBefore = await safeUsageSnapshot(session);
@@ -4306,18 +4313,21 @@ BUDGET
       await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", allowedPaths:effectiveRepairOwnedPaths, profile: resolvedProfileName, model: resolvedModel, cheapRouting: mappedProfile.cheapRouting, maxAiCredits: resolvedMaxAiCredits, targetAiCredits: resolvedTargetAiCredits, plugins: pluginBundle.ids, readRoots: attachedReadRoots.map((r) => r.path), allowShell: resolvedAllowShell, planId: currentPremiumPlan?.id || null, planSliceKey: planSliceKey || null, escalationContract: verifiedEscalationContract, status: "running", createdAt, updatedAt: createdAt, lastCredits: 0, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
       await updateTask({ workspace, id: durableTask.id, workerSessionId: sessionId, status: "active" });
 
-      const copilot = await getClient();
-      const capability = await workerSessionTools("implementation", resolvedRepo, effectiveRepairOwnedPaths, [], resolvedAllowShell, attachedReadRoots, workspace, durableTask.id, sessionId, durableTask.requirementVersion || 1);
-      const session = await copilot.createSession({
-        sessionId,
-        model: resolvedModel,
-        workingDirectory: capability.repo,
-        streaming: true,
-        tools: capability.tools,
-        availableTools: capability.availableTools,
-        sessionLimits: { maxAiCredits: resolvedMaxAiCredits },
-        hooks: capability.hooks,
-        onPermissionRequest: async () => ({ kind: "approve-once" }),
+      const {session} = await prepareWorkerSession({workspace, taskId: durableTask.id, sessionId, runId, kind: "worker.spawn"}, async () => {
+        const copilot = await getClient();
+        const capability = await workerSessionTools("implementation", resolvedRepo, effectiveRepairOwnedPaths, [], resolvedAllowShell, attachedReadRoots, workspace, durableTask.id, sessionId, durableTask.requirementVersion || 1);
+        const session = await copilot.createSession({
+          sessionId,
+          model: resolvedModel,
+          workingDirectory: capability.repo,
+          streaming: true,
+          tools: capability.tools,
+          availableTools: capability.availableTools,
+          sessionLimits: { maxAiCredits: resolvedMaxAiCredits },
+          hooks: capability.hooks,
+          onPermissionRequest: async () => ({ kind: "approve-once" }),
+        });
+        return {session};
       });
 
       const turnTelemetry = attachTurnTelemetry(session, { workspace, taskId: durableTask.id, requirementVersion: durableTask.requirementVersion || 1, sessionId });

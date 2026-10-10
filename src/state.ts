@@ -189,6 +189,7 @@ export type TaskState = {
 };
 
 export type WorkerState = {
+  startupFailure?: {phase: 'before_first_turn'; error: string; creditsObserved: false};
   cheapRouting?: import('./cheap-routing.js').CheapRoutingDecision;
   contextAiCreditsSpent?: number;
   recoveredFromSessionId?: string | null;
