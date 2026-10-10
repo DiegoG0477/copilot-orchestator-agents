@@ -96,7 +96,12 @@ export async function certifyShadow(workspace:string|undefined,s:Shadow,candidat
   if(!passed||!evidence.length)throw new Error('SHADOW_VALIDATION_FAILED: passing validation and process evidence required');
   const processes=(await listArtifacts(workspace,'PROCESS_RESULT',s.taskId)).filter(a=>a.metadata.sessionId===s.sessionId&&a.metadata.requirementVersion===s.requirementVersion);
   const latest=new Map<string,any>();for(const a of processes){if(a.payload.sourceChangedDuringExecution)throw new Error('SHADOW_VALIDATOR_SOURCE_CHANGED');latest.set(JSON.stringify([a.payload.program,a.payload.args,a.payload.cwd]),a);}
-  for(const a of latest.values())if(a.payload.result?.ok===false||a.payload.result?.exitCode!==0||a.payload.result?.timedOut||a.payload.result?.outputIncomplete)throw new Error('SHADOW_VALIDATION_FAILED: latest command failed or was incomplete');
+  const failedCommands=[...latest.values()].filter(a=>a.payload.result?.ok===false||a.payload.result?.exitCode!==0||a.payload.result?.timedOut||a.payload.result?.outputIncomplete);
+  if(failedCommands.length){
+    const error=new Error('SHADOW_VALIDATION_FAILED: latest command failed or was incomplete');
+    Object.assign(error,{failedCommands:failedCommands.slice(0,8).map(a=>({artifactId:a.artifactId,program:a.payload.program,args:a.payload.args,cwd:a.payload.cwd,sourceHash:a.payload.sourceHash,exitCode:a.payload.result?.exitCode??null,timedOut:Boolean(a.payload.result?.timedOut),outputIncomplete:Boolean(a.payload.result?.outputIncomplete)})),failedCommandCount:failedCommands.length});
+    throw error;
+  }
 
   for(const id of evidence){const a=await loadArtifact(workspace,id);if(a.kind!=='PROCESS_RESULT'||a.metadata.taskId!==s.taskId||a.metadata.sessionId!==s.sessionId||a.metadata.requirementVersion!==s.requirementVersion||a.payload.sourceHash!==fingerprint||a.payload.result?.exitCode!==0||a.payload.result?.timedOut||a.payload.result?.outputIncomplete)throw new Error('SHADOW_VALIDATION_EVIDENCE_INVALID');}
   const mandatoryChecks=await detectMandatoryChecks(workspace,s,candidateId);

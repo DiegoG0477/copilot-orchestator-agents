@@ -79,7 +79,7 @@ export async function loadArtifact(workspace: string | undefined, id: string) {
     if (!pack) throw new Error("Unknown durable pack");
     return { artifactId: id, kind: id.split("-")[0], metadata: { taskId: "taskId" in pack ? pack.taskId : null }, payload: pack };
   }
-  if (!/^ART-[a-f0-9]{24}$/.test(id)) throw new Error("Invalid artifact handle: use the exact ART/EVID/VALID/PLAN/CHK/GITOP handle returned by a tool, not a kind or guessed token.");
+  if (!/^ART-[a-f0-9]{24}$/.test(id)) throw Object.assign(new Error("TOOL_ARGUMENT_INVALID: Invalid artifact handle: use the exact ART/EVID/VALID/PLAN/CHK/GITOP handle returned by a tool, not a kind or guessed token."),{code:'TOOL_ARGUMENT_INVALID'});
   const record = JSON.parse(await readFile(path.join(root(workspace), `${id}.json`), "utf8"));
   if (record.schemaVersion === 2) {
     const serialized = typeof record.payload === "string" ? record.payload : JSON.stringify(record.payload, null, 2);
@@ -149,7 +149,12 @@ export async function artifactRead(workspace: string | undefined, id: string, op
       payload=payload.result.output;
     }
     else {
-      if (!payload || typeof payload !== "object" || !Object.hasOwn(payload, options.section)) throw new Error("Unknown artifact section. Use one of: "+Object.keys(payload??{}).slice(0,12).join(", ")+"; or omit section and follow nextOffset.");
+      if (!payload || typeof payload !== "object" || !Object.hasOwn(payload, options.section)) {
+        const availableSections=payload&&typeof payload==='object'?Object.keys(payload).slice(0,12):[];
+        const error=new Error("TOOL_ARGUMENT_INVALID: Unknown artifact section. Use one of: "+availableSections.join(", ")+"; or omit section and follow nextOffset.");
+        Object.assign(error,{code:'TOOL_ARGUMENT_INVALID',availableSections,correctedArguments:{artifactId:id,offset:options.offset??0,limit:Math.min(options.limit??2000,3000)},correctedSuggestion:'Retry artifact_read with correctedArguments, omitting section; choose only an availableSections value for a specific field. Follow nextOffset.'});
+        throw error;
+      }
       payload = payload[options.section];
     }
   }

@@ -7,8 +7,28 @@ import {ContextBudgetManager} from '../dist/context-budget.js';
 import {artifactRead,saveArtifact,listArtifacts,makeArtifactReadTool} from '../dist/artifacts.js';
 import {canonicalJson} from '../dist/prompt-frame.js';
 import {assertClaims} from '../dist/intelligence.js';
+import {captureToolExceptions} from '../dist/toolhealth.js';
+import {attachTurnTelemetry} from '../dist/telemetry.js';
 
 async function fixture(fn){const root=await mkdtemp(path.join(os.tmpdir(),'orch-pages-'));try{await fn(root);}finally{await rm(root,{recursive:true,force:true});}}
+
+test('invalid search artifact sections return precise repairs and never open the infrastructure circuit',()=>fixture(async workspace=>{
+ const payload={engine:'text',matches:[{path:'file.ts',line:7}],query:'pattern',bounded:false};const a=await saveArtifact(workspace,'SEARCH_RESULT',payload,{taskId:'T'});
+ const listeners=new Map();const telemetry=attachTurnTelemetry({sessionId:'section-fixture',on:(name,handler)=>listeners.set(name,handler),abort:async()=>{throw Error('MUST_NOT_ABORT')}},{workspace,taskId:'T'});
+ try{
+  const tool=captureToolExceptions(makeArtifactReadTool(workspace,'T'),{workspace,taskId:'T',sessionId:'section-fixture',recoverable:true});
+  let repair;
+  for(let i=0;i<3;i++){
+   const id='bad-section-'+i;listeners.get('tool.execution_start')({data:{toolCallId:id,toolName:'artifact_read'}});
+   repair=await tool.handler({artifactId:a.artifactId,section:'result',offset:0,limit:12000},{toolCallId:id});
+   assert.equal(repair.errorClass,'MODEL_ARGUMENT_ERROR');assert.deepEqual(repair.availableSections,['engine','matches','query','bounded']);assert.equal(repair.correctedArguments.artifactId,a.artifactId);assert.equal(repair.correctedArguments.section,undefined);
+   listeners.get('tool.execution_complete')({data:{toolCallId:id,success:true,result:{content:JSON.stringify(repair)}}});
+  }
+  const corrected=await tool.handler(repair.correctedArguments,{});assert.deepEqual(JSON.parse(corrected.content),payload);
+  const stats=telemetry.liveSnapshot();assert.equal(stats.toolContractFailures,3);assert.equal(stats.infrastructureFailuresInTurn,0);assert.equal(stats.circuitBreakerTriggered,false);
+  await assert.rejects(makeArtifactReadTool(workspace,'OTHER').handler(repair.correctedArguments,{}),/different task/);
+ }finally{await telemetry.flushFailures();}
+}));
 
 test('worker pagination clamps oversized requests and retains exact continuation and task isolation',()=>fixture(async workspace=>{
  const a=await saveArtifact(workspace,'FIXTURE','x'.repeat(15000),{taskId:'T'});

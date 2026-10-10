@@ -191,6 +191,8 @@ export async function facadeCandidateState(workspace:string|undefined,task:any){
     finalValidationFreshness:freshness,
     rejectedProofArtifactId:rejected?.artifactId??null,
     rejectedProofError:rejected?.payload?.error??null,
+    rejectedProofFailedCommands:rejected?.payload?.failedCommands??[],
+    rejectedProofFailedCommandCount:rejected?.payload?.failedCommandCount??0,
     validationBlocker:rejected?.payload?.blocker??null,
     localApplied:Boolean(materialization),
     materializationId:materialization?.artifactId??null,
@@ -224,7 +226,7 @@ function resultObject(result:any){
 function facadeFailureClass(error:any){
   const message=String(error?.message??error??'');
   if(facadeModelQuotaStop(error))return 'quota';
-  if(error?.name==='ZodError'||Array.isArray(error?.issues)||/Invalid arguments|Invalid input|expected (?:string|number|boolean|one of)|unrecognized key/i.test(message))return 'contract';
+  if(error?.name==='ZodError'||Array.isArray(error?.issues)||/^TOOL_ARGUMENT_INVALID:|Invalid arguments|Invalid input|expected (?:string|number|boolean|one of)|unrecognized key/i.test(message))return 'contract';
   if(/(?:DENIED|REQUIRED|BLOCKED|STALE|MISMATCH|PLAN_|WORK_|AUTHORIZATION_|route_|evidence .* recommends)/i.test(message))return 'policy';
   return 'infrastructure';
 }
@@ -946,7 +948,14 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
   register('work_plan',{description:'Dedicated application planning, separate from the internal Planner. Requires appMode=plan. import snapshots user-named text/Markdown/images without truncation; read paginates text or returns an image; save persists a structured sourced plan without authorizing implementation.',inputSchema:z.object({...work,action:z.enum(['import','read','save']),sources:z.array(appPlanSourceSchema).optional(),artifactId:z.string().optional(),offset:z.number().int().min(0).default(0),limit:z.number().int().min(1).max(12000).default(6000),plan:appPlanSchema.optional()})},async(input)=>{
     await facadeAuthority(input);
     if(input.action==='import'&&input.sources)return text(await importAppPlanSources(input.workspace,input.taskId,input.sources));
-    if(input.action==='read'&&input.artifactId)return readAppPlanSource(input.workspace,input.taskId,input.artifactId,input.offset,input.limit);
+    if(input.action==='read'&&input.artifactId){
+      try{return await readAppPlanSource(input.workspace,input.taskId,input.artifactId,input.offset,input.limit);}
+      catch(error:any){
+        if(error.code!=='TOOL_ARGUMENT_INVALID'&&error.code!=='ENOENT')throw error;
+        const sources=(await listArtifacts(input.workspace,'APP_PLAN_SOURCE',input.taskId)).slice(-24).map(a=>({artifactId:a.artifactId,name:a.payload.name}));
+        return text({blocked:true,reason:'work_artifact_invalid',tool:'work_plan',action:'read',message:'Use an exact APP_PLAN_SOURCE artifactId returned by import.',availableSources:sources,next:{tool:'work_plan',action:'read',required:['artifactId']},guidance:'Select the intended source from availableSources. Do not use an artifact kind or fabricate a handle. This is an argument repair, not an infrastructure failure.'});
+      }
+    }
     if(input.action==='save'&&input.plan){
       try{return text(await saveAppPlan(input.workspace,input.taskId,input.plan));}
       catch(error:any){if(!error.message?.startsWith('APP_PLAN_SOURCES_UNREAD'))throw error;const first=error.missingSources[0];return text({blocked:true,reason:'app_plan_sources_unread',missingSources:error.missingSources.slice(0,8),next:{tool:'work_plan',action:'read',artifactId:first.artifactId,offset:first.offset,limit:6000},guidance:'Read the missing source ranges contiguously using nextOffset, then save the same plan. Import is not reading; reaching the last page after skipping ranges is not full delivery. This attests tool delivery, not semantic understanding.'});}

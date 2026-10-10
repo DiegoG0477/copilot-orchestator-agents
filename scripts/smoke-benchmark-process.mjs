@@ -93,6 +93,12 @@ test('browser viewport checks isolate persisted search preferences without chang
   const {stdout}=await run(process.execPath,['scripts/audit-benchmark-ui.mjs','--assert','--assert-reference','--read-only',dir],{timeout:30000});
   const rows=JSON.parse(stdout)[0].viewports;assert.equal(rows.length,2);assert(rows.every(r=>r.initialDemoRecordsPresent&&r.filterConnected));assert(rows.every(r=>r.rows===2));
   assert.equal(await readFile(path.join(dir,'bench/dashboard.html'),'utf8'),html);
+  // A row of filter buttons must not stand in for a broken statistics row.
+  const falseCards=html.replace('<div class="cards">','<nav style="display:flex;gap:100px"><button>Pendientes</button><button>En proceso</button><button>Completados</button></nav><div class="cards" style="display:block">');
+  await writeFile(path.join(dir,'bench/dashboard.html'),falseCards);
+  let falseCardError;try{await run(process.execPath,['scripts/audit-benchmark-ui.mjs','--assert-reference','--read-only',dir],{timeout:30000});}catch(e){falseCardError=e;}
+  assert(falseCardError,'filter row must not conceal stacked statistics cards');
+  assert.equal(JSON.parse(falseCardError.stdout)[0].viewports.find(r=>r.width===720).referenceComposition.cardsInReferenceRow,false);
   // Hiding overflow must not make offscreen cards/controls count as responsive.
   const clipped=html.replace('</style>','body{overflow-x:hidden}.cards{grid-template-columns:repeat(3,200px)}input{position:relative;left:650px}</style>');
   await writeFile(path.join(dir,'bench/dashboard.html'),clipped);

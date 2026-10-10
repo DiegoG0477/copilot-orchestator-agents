@@ -952,7 +952,7 @@ Do not restart broad discovery. Run Validator/read-only diff inspection on the c
       if(worker?.taskId){const shadow=await loadShadow(options.workspace,sessionId);
         if(shadow?.role==='validator'&&shadow.candidateId){
           const evidence=(await listArtifacts(options.workspace,'PROCESS_RESULT',worker.taskId)).filter(a=>a.metadata.sessionId===sessionId&&a.payload.result?.exitCode===0&&!a.payload.result?.timedOut).map(a=>a.artifactId);
-          try{await certifyShadow(options.workspace,shadow,shadow.candidateId,parseValidationDecision(content)==='stop',evidence);}catch(error){const blocker=await validationInfrastructureBlocker(options.workspace,worker.taskId,sessionId,shadow.candidateId);await saveArtifact(options.workspace,'SHADOW_VALIDATION_REJECTED',{candidateId:shadow.candidateId,error:String(error),blocker},{taskId:worker.taskId,sessionId,requirementVersion:shadow.requirementVersion});}
+          try{await certifyShadow(options.workspace,shadow,shadow.candidateId,parseValidationDecision(content)==='stop',evidence);}catch(error:any){const blocker=await validationInfrastructureBlocker(options.workspace,worker.taskId,sessionId,shadow.candidateId);await saveArtifact(options.workspace,'SHADOW_VALIDATION_REJECTED',{candidateId:shadow.candidateId,error:String(error),blocker,...(Array.isArray(error.failedCommands)?{failedCommands:error.failedCommands,failedCommandCount:error.failedCommandCount}:{})},{taskId:worker.taskId,sessionId,requirementVersion:shadow.requirementVersion});}
         }
       }
       await saveRun(options.workspace, { runId: `result-${randomUUID()}`, kind: "artifact.worker_result", taskId: worker?.taskId ?? null, sessionId, artifactId: artifact.artifactId, createdAt: new Date().toISOString() });

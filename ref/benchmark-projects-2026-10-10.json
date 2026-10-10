@@ -1,0 +1,4488 @@
+{
+  "status": "in_progress",
+  "generatedAt": "2026-10-10T01:45:09.838Z",
+  "runtime": "92947d5",
+  "versions": {
+    "mcp": "1.7.12",
+    "sdk": "1.0.19",
+    "copilot": "1.0.95",
+    "agy": "1.3.1",
+    "codex": "0.161.0"
+  },
+  "workerCredits": 47.5287815,
+  "supervisorCredits": "unobserved, not zero",
+  "records": [
+    {
+      "client": "agy",
+      "requestedSupervisor": {
+        "model": "client-configured",
+        "reasoningEffort": "client-configured"
+      },
+      "scenario": "capability-resources",
+      "variant": "proplus-resource-plan-92947d5",
+      "runtimeRoot": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-verified-runtime-l3nua6gj",
+      "modelsConfig": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-boundary-config-hvnszco5/mai.json",
+      "resourceStart": {
+        "loadAverage": [
+          0.77,
+          0.81,
+          0.87
+        ],
+        "freeMemoryBytes": 5540708352,
+        "totalMemoryBytes": 8196444160
+      },
+      "repo": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-aBDp3I/agy-capability-resources/repo",
+      "workspace": "/home/diego/ai-sprints/repo-main-4b7a47f7",
+      "workspaces": [
+        "/home/diego/ai-sprints/repo-main-4b7a47f7"
+      ],
+      "startedAt": "2026-10-10T01:19:08.000Z",
+      "finishedAt": "2026-10-10T01:20:23.602Z",
+      "durationMs": 75602,
+      "clientDurationMs": 75543,
+      "exitCode": 0,
+      "signal": null,
+      "timedOut": false,
+      "abortReason": null,
+      "deterministicCheck": true,
+      "ok": true,
+      "tasks": [
+        {
+          "id": "TASK-001",
+          "status": "active"
+        }
+      ],
+      "facadeCalls": 9,
+      "failures": [],
+      "modelUsage": {},
+      "workerToolFailures": 0,
+      "workerAiCredits": 0,
+      "workerRuns": 0,
+      "supervisorUsage": "unobserved unless client JSON includes usage; raw transcript retained",
+      "limits": [
+        "One sample per client/scenario; no statistical reliability claim",
+        "Requested supervisor identity is configured explicitly; runtime observation is separate",
+        "Review/rootcause semantic findings require human inspection beyond automatic check",
+        "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
+      ],
+      "analysisAt": "2026-10-10T01:27:47.291Z",
+      "workerCreditsAtClientReport": 0,
+      "supervisorMetricsAtAnalysis": {
+        "calls": 8,
+        "successes": 8,
+        "failures": 0,
+        "contractErrors": 0,
+        "retries": 0,
+        "schemaProbeLikeRetries": 0,
+        "artifactPaginationCalls": 0,
+        "pollingCalls": 0,
+        "sameToolRepairs": 0,
+        "byTool": {
+          "work_capabilities": {
+            "calls": 6,
+            "successes": 6,
+            "failures": 0,
+            "contractErrors": 0
+          },
+          "work_skills": {
+            "calls": 1,
+            "successes": 1,
+            "failures": 0,
+            "contractErrors": 0
+          },
+          "work_git": {
+            "calls": 1,
+            "successes": 1,
+            "failures": 0,
+            "contractErrors": 0
+          }
+        },
+        "retryIdentityCoverage": {
+          "actionObserved": 8,
+          "legacyWithoutAction": 0
+        },
+        "retryDefinition": "Same tool/action after failure; distinct known operation keys excluded. Legacy records without action use tool-only inference."
+      },
+      "lateWorkerRuns": [],
+      "unobservedWorkerSessions": [],
+      "workerCreditCoverage": "persisted runs only",
+      "buildResources": {
+        "observedBuilds": 0,
+        "waitMs": 0,
+        "coverage": "Next CLI preload receipts only; absence is not proof that no custom build executed"
+      },
+      "clientToolErrors": [],
+      "supervisorTokens": {
+        "input_tokens": 102987,
+        "output_tokens": 8655,
+        "thinking_tokens": 5630,
+        "cache_read_tokens": 79550,
+        "total_tokens": 111642
+      },
+      "supervisorCredits": null,
+      "supervisorModel": null,
+      "observedWorkerModels": [],
+      "byTool": {
+        "work_begin": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 130,
+          "maxMs": 130,
+          "meanMs": 130
+        },
+        "work_capabilities:theme": {
+          "calls": 2,
+          "failures": 0,
+          "totalMs": 38,
+          "maxMs": 27,
+          "meanMs": 19
+        },
+        "work_capabilities:design_profile": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 55,
+          "maxMs": 55,
+          "meanMs": 55
+        },
+        "work_capabilities:route": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 32,
+          "maxMs": 32,
+          "meanMs": 32
+        },
+        "work_capabilities:configure": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 57,
+          "maxMs": 57,
+          "meanMs": 57
+        },
+        "work_capabilities:context": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 18,
+          "maxMs": 18,
+          "meanMs": 18
+        },
+        "work_skills:candidates": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 26,
+          "maxMs": 26,
+          "meanMs": 26
+        },
+        "work_git:status": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 68,
+          "maxMs": 68,
+          "meanMs": 68
+        }
+      },
+      "workerTools": {},
+      "workerRunDetails": [],
+      "largestGapBetweenFacadeCallsMs": 10140,
+      "nativeCalls": [],
+      "finalResponse": "Se ha completado la comprobación de recursos y configuración avanzada utilizando exclusivamente las herramientas públicas `work_*` del runtime instalado (`copilot-workers`), sin lanzar workers ni modificar el repositorio.\n\n---\n\n### 1. Verificación del Runtime (`work_usage`)\n- **Package Version**: `1.7.12`\n- **PID**: `313863`\n- **Source SHA**: `92947d53770d77f7f159ff13bc8b21297ea3142f`\n- **Tools públicas**: `work_cleanup`, `work_report_issue`, `work_begin`, `work_investigate`, `work_implement`, `work_wait`, `work_validate`, `work_publish`, `work_decide`, `work_git`, `work_exec`, `work_plan`, `work_status`, `work_usage`, `work_capabilities`, `work_skills`.\n\n### 2. Inicialización de Tarea (`work_begin`)\n- **Task ID**: `TASK-001`\n- **Objective Key**: `benchmark-capability-resources`\n- **Repo**: `/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-aBDp3I/agy-capability-resources/repo`\n- **Workspace**: `/home/diego/ai-sprints/repo-main-4b7a47f7`\n- **Request ID**: `facade-msg-e8cb7e91-499d-4187-a172-ee8c1328e751`\n\n---\n\n### 3. Paletas Disponibles (`work_capabilities(action=\"theme\", parameters={})`)\nListado de temas disponibles:\n- `forest` (source: `orchestrator-original`, license: `MIT`)\n- `midnight` (source: `orchestrator-original`, license: `MIT`)\n- `paper` (source: `orchestrator-original`, license: `MIT`)\n\n---\n\n### 4. Lectura de Tema Detallado (`work_capabilities(action=\"theme\", parameters={ id: \"forest\" })`)\nValores reales de colores y tipografía de la paleta `forest`:\n- **Palette**:\n  - `background`: `#f3f7f2`\n  - `foreground`: `#173326`\n  - `accent`: `#25724d`\n- **Typography**:\n  - `body`: `system-ui, sans-serif`\n  - `heading`: `system-ui, sans-serif`\n- **Spacing**: `[\"4px\", \"8px\", \"16px\", \"24px\", \"40px\"]`\n- **Radii**: `[\"4px\", \"8px\"]`\n- **Motion**: `respect prefers-reduced-motion`\n\n---\n\n### 5. Preservación de Perfil de Diseño (`work_capabilities(action=\"design_profile\", parameters={})`)\n- **Artifact ID**: `ART-845b6a9fd856bdaf6fbaaa20`\n- **Kind**: `DESIGN_PROFILE`\n- **Source**: `repo-design-md`\n- **Source Hash**: `ef840682228e47970fb26f08d1901baef8cf0b2c26e2c5a9f9a1641adf2cc707`\n- **Confidence**: `high`\n- **Estado**: Lee y conserva el contenido de `DESIGN.md` del repositorio.\n\n---\n\n### 6. Explicación de Selección / Routing (`work_capabilities(action=\"route\", ...)`)\nParámetros: `{ intent: \"Review React accessibility\", role: \"reviewer\", frameworks: [\"react\"] }`\n- **Phase**: `validation`\n- **Enforced Builtins**: `[\"code-search\", \"context-budget\"]`\n- **Scores**:\n  - `context-budget`: `1`\n  - `code-search`: `1`\n- **Reasons**:\n  - `context-budget`: *\"enforced runtime context management\"*\n  - `code-search`: *\"available scoped runtime search\"*\n- **Model Calls**: `0` (determinista)\n\n---\n\n### 7. Persistencia de Preferencias (`work_capabilities(action=\"configure\", ...)`)\nParámetros: `{ mode: \"manual\", capabilities: [\"ui-core\", \"theme-factory\"], disabled: [] }`\n- **Persistido en Task**: `TASK-001`\n- **Capability Settings**:\n  ```json\n  {\n    \"mode\": \"manual\",\n    \"capabilities\": [\"ui-core\", \"theme-factory\"],\n    \"disabled\": [],\n    \"explicitDesign\": false,\n    \"turnToken\": \"turn-e31630bb-6f7b-4e0f-a4e8-f5d2b6449fff\",\n    \"client\": \"antigravity\"\n  }\n  ```\n\n---\n\n### 8. Degradación Observada del Contexto (`work_capabilities(action=\"context\", ...)`)\nParámetros: `{ repeatedReads: 8, progress: 0 }`\n- **Kind**: `CONTEXT_HEALTH`\n- **State**: `bloated`\n- **Recommended Action**: `mask`\n- **Signals**: `{ \"repeatedReads\": 8, \"progress\": 0 }`\n\n---\n\n### 9. Patrones de Skills (`work_skills(action=\"candidates\", parameters={})`)\n- **Resultado**: `[]`\n- **Comportamiento**: No fabricó tareas ni promovió skills; catálogo verificado en modo solo lectura.\n\n---\n\n### 10. Conservación del Repositorio (`work_git(action=\"status\")`)\n- **HEAD**: `e6d765fd3b78c503527a98e92b01136d2b5c4479`\n- **Branch**: `main`\n- **Dirty**: `false`\n- **Changes**: `[]`\n- **Métricas operativas**:\n  - **Workers creados/lanzados**: `0`\n  - **Permisos concedidos**: `0`\n  - **Modificaciones de código / working tree**: `0`\n",
+      "artifactKinds": {
+        "DESIGN_PROFILE": 1
+      },
+      "outcomeGrade": "mechanical checks only; human outcome review required",
+      "supervisorRuntimeIdentity": null,
+      "supervisorIdentityMatchesRequest": null,
+      "evidenceDirectory": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-aBDp3I/agy-capability-resources"
+    },
+    {
+      "client": "agy",
+      "requestedSupervisor": {
+        "model": "client-configured",
+        "reasoningEffort": "client-configured"
+      },
+      "scenario": "plan-context",
+      "variant": "proplus-resource-plan-92947d5",
+      "runtimeRoot": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-verified-runtime-l3nua6gj",
+      "modelsConfig": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-boundary-config-hvnszco5/mai.json",
+      "resourceStart": {
+        "loadAverage": [
+          5.28,
+          2.03,
+          1.28
+        ],
+        "freeMemoryBytes": 3649327104,
+        "totalMemoryBytes": 8196444160
+      },
+      "repo": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-aBDp3I/agy-plan-context/repo",
+      "workspace": "/home/diego/ai-sprints/repo-main-21d7001c",
+      "workspaces": [
+        "/home/diego/ai-sprints/repo-main-21d7001c"
+      ],
+      "startedAt": "2026-10-10T01:20:24.284Z",
+      "finishedAt": "2026-10-10T01:26:37.689Z",
+      "durationMs": 373405,
+      "clientDurationMs": 373315,
+      "exitCode": 0,
+      "signal": null,
+      "timedOut": false,
+      "abortReason": null,
+      "deterministicCheck": true,
+      "ok": true,
+      "tasks": [
+        {
+          "id": "TASK-001",
+          "status": "active"
+        }
+      ],
+      "facadeCalls": 41,
+      "failures": [
+        {
+          "tool": "work_plan",
+          "action": "read",
+          "error": "work_arguments_required:[\"artifactId\"]"
+        },
+        {
+          "tool": "work_plan",
+          "action": "read",
+          "error": "Invalid artifact handle: use the exact ART/EVID/VALID/PLAN/CHK/GITOP handle returned by a tool, not a kind or guessed token."
+        }
+      ],
+      "modelUsage": {},
+      "workerToolFailures": 0,
+      "workerAiCredits": 0,
+      "workerRuns": 0,
+      "supervisorUsage": "unobserved unless client JSON includes usage; raw transcript retained",
+      "limits": [
+        "One sample per client/scenario; no statistical reliability claim",
+        "Requested supervisor identity is configured explicitly; runtime observation is separate",
+        "Review/rootcause semantic findings require human inspection beyond automatic check",
+        "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
+      ],
+      "analysisAt": "2026-10-10T01:27:47.355Z",
+      "workerCreditsAtClientReport": 0,
+      "supervisorMetricsAtAnalysis": {
+        "calls": 40,
+        "successes": 38,
+        "failures": 2,
+        "contractErrors": 1,
+        "retries": 2,
+        "schemaProbeLikeRetries": 1,
+        "artifactPaginationCalls": 0,
+        "pollingCalls": 1,
+        "sameToolRepairs": 2,
+        "byTool": {
+          "work_plan": {
+            "calls": 39,
+            "successes": 37,
+            "failures": 2,
+            "contractErrors": 1
+          },
+          "work_status": {
+            "calls": 1,
+            "successes": 1,
+            "failures": 0,
+            "contractErrors": 0
+          }
+        },
+        "retryIdentityCoverage": {
+          "actionObserved": 39,
+          "legacyWithoutAction": 0
+        },
+        "retryDefinition": "Same tool/action after failure; distinct known operation keys excluded. Legacy records without action use tool-only inference."
+      },
+      "lateWorkerRuns": [],
+      "unobservedWorkerSessions": [],
+      "workerCreditCoverage": "persisted runs only",
+      "buildResources": {
+        "observedBuilds": 0,
+        "waitMs": 0,
+        "coverage": "Next CLI preload receipts only; absence is not proof that no custom build executed"
+      },
+      "clientToolErrors": [
+        {
+          "tool": "work_plan",
+          "transportObserved": true,
+          "message": "[object Object]"
+        },
+        {
+          "tool": "work_plan",
+          "transportObserved": true,
+          "message": "[object Object]"
+        }
+      ],
+      "supervisorTokens": {
+        "input_tokens": 221919,
+        "output_tokens": 47089,
+        "thinking_tokens": 23175,
+        "cache_read_tokens": 1300735,
+        "total_tokens": 269008
+      },
+      "supervisorCredits": null,
+      "supervisorModel": null,
+      "observedWorkerModels": [],
+      "byTool": {
+        "work_begin": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 219,
+          "maxMs": 219,
+          "meanMs": 219
+        },
+        "work_plan:import": {
+          "calls": 7,
+          "failures": 0,
+          "totalMs": 476,
+          "maxMs": 345,
+          "meanMs": 68
+        },
+        "work_status": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 14,
+          "maxMs": 14,
+          "meanMs": 14
+        },
+        "work_plan:read": {
+          "calls": 31,
+          "failures": 2,
+          "totalMs": 533,
+          "maxMs": 26,
+          "meanMs": 17.193548387096776
+        },
+        "work_plan:save": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 53,
+          "maxMs": 53,
+          "meanMs": 53
+        }
+      },
+      "workerTools": {},
+      "workerRunDetails": [],
+      "largestGapBetweenFacadeCallsMs": 124772,
+      "nativeCalls": [],
+      "finalResponse": "Se ha generado y guardado exitosamente el plan profundo **`APP_PLAN`** bajo el modo de aplicación `/orch-plan` en el repositorio objetivo.\n\n- **Artifact ID del plan guardado:** `ART-998c76e792e474947f453b95`\n- **Tipo de artefacto:** `APP_PLAN` (19.187 caracteres)\n- **Task ID:** `TASK-001`\n- **Objective Key:** `benchmark-plan-matrix-reqs`\n- **Modo activo:** `plan` (aislado del Planner interno, sin ejecución de workers ni mutaciones Git)\n\n---\n\n### 1. Inventario de Fuentes Importadas y Leídas\n\nTodas las fuentes fueron importadas y leídas íntegramente mediante `work_plan(action=\"import\")` y `work_plan(action=\"read\")` siguiendo los rangos de desplazamiento contiguos hasta `nextOffset: null`:\n\n| Fuente | ID de Artefacto (`APP_PLAN_SOURCE`) | Tamaño / Cobertura | Rol / Estatus |\n|---|---|---|---|\n| `user_request` | `ART-82460c61b3fd30256e707c27` | 1.071 caracteres (100% leído) | Instrucción y requerimientos de la invocación `/orch-plan` |\n| `bench/doc-01.md` | `ART-04b286782b5865a0d216bce3` | 5.645 caracteres (100% leído) | **REQ-01**: Aislamiento estricto multitenant obligatorio |\n| `bench/doc-02.md` | `ART-65da347654739aeb41a75252` | 5.659 caracteres (100% leído) | **REQ-02**: Persistir preferencias, nunca registros sensibles |\n| `bench/doc-03.md` | `ART-400cea94036954832fecefb8` | 5.656 caracteres (100% leído) | **REQ-03**: OTP configurado no prueba challenge satisfecho |\n| `bench/doc-04.md` | `ART-1f3c5e96284517f6a75db69c` | 5.638 caracteres (100% leído) | **REQ-04**: Cero escritura en producción |\n| `bench/doc-05.md` | `ART-79a79adac6d65eba22033634` | 5.658 caracteres (100% leído) | **REQ-05**: `report_id` entero y `user_id` UUID |\n| `bench/doc-06.md` | `ART-7cb4e283f5eda77f84aa8da4` | 5.653 caracteres (100% leído) | **REQ-06**: Rollback con comparación de valores previos |\n| `bench/doc-07.md` | `ART-a132bb83d6b58587e8ba3ded` | 5.646 caracteres (100% leído) | **REQ-07**: Outbox con deduplicación idempotente |\n| `bench/doc-08.md` | `ART-071a5329b02b1239d5389cd2` | 5.651 caracteres (100% leído) | **REQ-08**: Migración reversible y despliegue por flag |\n| `bench/doc-09.md` | `ART-dea991af16aabdc581de5b53` | 5.655 caracteres (100% leído) | **REQ-09**: UI 720px (sidebar 146px), móvil 375px sin clipping |\n| `bench/doc-10.md` | `ART-8d61f2c04f76f879ac6e1b88` | 5.678 caracteres (100% leído) | **REQ-10**: Tests aislados y sin credenciales |\n| `bench/doc-11.md` | `ART-0fc82b14f09986062ca2e9fc` | 5.690 caracteres (100% leído) | **REQ-11**: Dos servicios conservan contratos versionados |\n| `bench/doc-12.md` | `ART-4872a24fb8d68974928b64f8` | 5.707 caracteres (100% leído) | **REQ-12**: Observabilidad con sanitización y fallo explícito |\n| `bench/obsolete.md` | `ART-2efa6c6edd3e2fc5ba7f6122` | 177 caracteres (100% leído) | **Archivo histórico sin autoridad** (decisiones descartadas) |\n| `bench/plan-reference.png` | `ART-7b76e4a851d322e3f9a9a6c8` | 5.813 bytes (`image/png`, SHA-256 verificado) | Referencia de composición visual e interfaz de usuario |\n\n---\n\n### 2. Distinción de Decisiones Históricas Descartadas\n\nEn `bench/obsolete.md` constan propuestas preliminares descartadas que no constituyen autoridad:\n\n1. **Idea descartada: Resetear masivamente todos los factores OTP.**\n   - *Estado:* **DESCARTADA**.\n   - *Régimen vigente:* **REQ-03** impone que la existencia de OTP configurado no prueba challenge satisfecho; se exige la verificación individual del challenge activo sin invalidar factores de forma arbitraria.\n2. **Idea descartada: Saltarse validaciones de tenancy en consultas de soporte o procesos batch.**\n   - *Estado:* **DESCARTADA**.\n   - *Régimen vigente:* **REQ-01** exige `tenant_id` obligatorio en el 100% de las consultas SQL/ORM sin excepciones.\n3. **Idea descartada: Despliegue directo a producción sin salvaguardas.**\n   - *Estado:* **DESCARTADA**.\n   - *Régimen vigente:* **REQ-04** prohíbe escrituras en producción y **REQ-08** exige migraciones reversibles gobernadas por feature flags.\n\n---\n\n### 3. Matriz de Trazabilidad: Requisito → Fuente → Fase → Prueba\n\n| Requisito | Fuente(s) | Fase Asociada | Prueba / Validación Observable |\n|---|---|---|---|\n| **REQ-01**: Tenant obligatorio en toda consulta | `bench/doc-01.md` (`ART-04b286782b5865a0d216bce3`) | `phase-01-core-tenancy-data` | Interceptor de consultas que bloquea e induce fallo si `tenant_id` está ausente o es nulo en operaciones DQL/DML. |\n| **REQ-02**: Persistir preferencias, nunca registros sensibles | `bench/doc-02.md` (`ART-65da347654739aeb41a75252`) | `phase-02-auth-security-privacy` | Pruebas de almacenamiento con aserciones negativas sobre claves de tokens, contraseñas o datos PII sensibles en esquemas de preferencias. |\n| **REQ-03**: OTP configurado no prueba challenge satisfecho | `bench/doc-03.md` (`ART-400cea94036954832fecefb8`), `bench/obsolete.md` | `phase-02-auth-security-privacy` | Simulación de sesión con 2FA configurado sin completar challenge; verificar denegación 401/403 hasta validar código del desafío. |\n| **REQ-04**: Cero escritura en producción | `bench/doc-04.md` (`ART-1f3c5e96284517f6a75db69c`), `bench/obsolete.md` | `phase-06-deployment-testing-governance` | Verificación de permisos y modo read-only en conexiones de producción; aborto explícito ante sentencias mutantes. |\n| **REQ-05**: `report_id` entero y `user_id` UUID | `bench/doc-05.md` (`ART-79a79adac6d65eba22033634`) | `phase-01-core-tenancy-data` | Tests unitarios con datos inválidos: strings o floats en `report_id` deben fallar validación; strings sin formato estándar UUID en `user_id` deben ser rechazados. |\n| **REQ-06**: Rollback con comparación de valores previos | `bench/doc-06.md` (`ART-7cb4e283f5eda77f84aa8da4`) | `phase-04-observability-resilience` | Prueba de rollback donde el estado previo difiere del snapshot guardado; la reversión debe abortar con error determinista y prevenir sobreescrituras concurrentes. |\n| **REQ-07**: Outbox con deduplicación idempotente | `bench/doc-07.md` (`ART-a132bb83d6b58587e8ba3ded`) | `phase-03-contracts-outbox` | Inyección repetida de eventos con la misma clave de idempotencia; verificación de que el consumidor procesa el evento exactamente una vez sin duplicar efectos. |\n| **REQ-08**: Migración reversible, despliegue por flag | `bench/doc-08.md` (`ART-071a5329b02b1239d5389cd2`), `bench/obsolete.md` | `phase-06-deployment-testing-governance` | Ejecución secuencial de scripts de migración `up` y posterior ejecución de `down`; toggle dinámico de feature flag en pruebas funcionales. |\n| **REQ-09**: UI 720px (sidebar 146px), móvil 375px sin clipping | `bench/doc-09.md` (`ART-dea991af16aabdc581de5b53`), `bench/plan-reference.png` | `phase-05-ui-layout-responsive` | Emulación de viewport a 720px midiendo ancho del sidebar (`146px`); emulación a 375px comprobando `scrollWidth == clientWidth` (cero desbordamiento). |\n| **REQ-10**: Tests aislados y sin credenciales | `bench/doc-10.md` (`ART-8d61f2c04f76f879ac6e1b88`) | `phase-06-deployment-testing-governance` | Ejecución de la suite completa de pruebas en entorno hermético desprovisto de variables de entorno de credenciales o accesos a red externa. |\n| **REQ-11**: Dos servicios conservan contratos versionados | `bench/doc-11.md` (`ART-0fc82b14f09986062ca2e9fc`) | `phase-03-contracts-outbox` | Validación con suite de pruebas de compatibilidad de esquema (contract tests) entre versiones v1 y v2 de ambos servicios. |\n| **REQ-12**: Observabilidad con sanitización y fallo explícito | `bench/doc-12.md` (`ART-4872a24fb8d68974928b64f8`) | `phase-04-observability-resilience` | Captura de logs ante errores de base de datos confirmando enmascaramiento de campos sensibles y presencia de error tipado al fallar la escritura. |\n\n---\n\n### 4. Fases Concretas con Criterios de Entrada, Salida y Dependencias Acíclicas\n\nEl grafo de dependencias entre fases es estrictamente acíclico:\n$$\\text{Fase 1} \\longrightarrow (\\text{Fase 2}, \\text{Fase 3}) \\longrightarrow \\text{Fase 4} \\longrightarrow \\text{Fase 6}$$\n$$\\text{Fase 2} \\longrightarrow \\text{Fase 5} \\longrightarrow \\text{Fase 6}$$\n\n#### Fase 1: Aislamiento Multitenant Estricto y Verificación de Tipos Base (`phase-01-core-tenancy-data`)\n- **Requisitos cubiertos:** `REQ-01`, `REQ-05`.\n- **Dependencias:** Ninguna (`[]`).\n- **Detalles:** Forzar la inyección y filtrado obligatorio de `tenant_id` en todas las consultas de la capa de acceso a datos. Establecer esquemas de tipos fuertes garantizando que `report_id` sea entero y `user_id` sea UUID.\n- **Criterios de entrada:** Esquemas base de persistencia definidos y contexto de tenancy disponible.\n- **Criterios de salida:** 100% de consultas interceptadas y filtradas por inquilino; tipado certificado en el dominio para `report_id` y `user_id`.\n- **Validación:** Suite de pruebas de persistencia que fuercen consultas sin `tenant_id` verificando rechazo inmediato; tests unitarios de validación de tipos comprobando que `report_id` rechace valores no enteros y `user_id` verifique formato UUID.\n\n#### Fase 2: Autenticación Segura OTP y Privacidad en Persistencia de Preferencias (`phase-02-auth-security-privacy`)\n- **Requisitos cubiertos:** `REQ-02`, `REQ-03`.\n- **Dependencias:** `[\"phase-01-core-tenancy-data\"]`.\n- **Detalles:** Construir el subsistema de preferencias de usuario asegurando que nunca almacene contraseñas, tokens o secretos. Implementar el control de 2FA requiriendo validación explícita del challenge antes de otorgar acceso.\n- **Criterios de entrada:** Capa de tenancy y tipos base de Fase 1 integrados.\n- **Criterios de salida:** Endpoints de preferencias sin fugas de datos sensibles; flujo de validación OTP estricto verificado.\n- **Validación:** Pruebas de flujo de autenticación que confirmen rechazo de acceso cuando OTP está configurado pero el challenge no ha sido validado; inspección automatizada de payloads de preferencias para certificar ausencia total de datos sensibles.\n\n#### Fase 3: Contratos Versionados Inter-Servicio y Outbox Idempotente (`phase-03-contracts-outbox`)\n- **Requisitos cubiertos:** `REQ-07`, `REQ-11`.\n- **Dependencias:** `[\"phase-01-core-tenancy-data\"]`.\n- **Detalles:** Formalizar y versionar las especificaciones de interfaz entre los dos servicios. Implementar la tabla outbox transaccional y el proceso de deduplicación idempotente de eventos.\n- **Criterios de entrada:** Modelos de datos y tenancy de Fase 1 validados.\n- **Criterios de salida:** Especificaciones de contratos v1/v2 registradas; tabla outbox y procesador idempotente en funcionamiento.\n- **Validación:** Tests de compatibilidad cruzada de contratos entre ambos servicios; prueba de inyección de mensajes duplicados verificando que el procesador outbox los descarte de forma idempotente sin efectos secundarios repetidos.\n\n#### Fase 4: Observabilidad Sanitizada y Mecanismo de Rollback con Comparación de Estados (`phase-04-observability-resilience`)\n- **Requisitos cubiertos:** `REQ-06`, `REQ-12`.\n- **Dependencias:** `[\"phase-02-auth-security-privacy\", \"phase-03-contracts-outbox\"]`.\n- **Detalles:** Configurar pipeline de observabilidad con sanitización obligatoria de datos confidenciales y captura explícita de fallos de escritura. Instrumentar rutinas de rollback transaccional/compensatorio que validen el estado previo antes de aplicar reversiones.\n- **Criterios de entrada:** Flujos de negocio de Fases 2 y 3 operativos.\n- **Criterios de salida:** Pipeline de observabilidad sanitizado con captura explícita de fallos de escritura; rutinas de rollback con verificación de estado previo.\n- **Validación:** Verificación de logs comprobando sanitización de campos sensibles y presencia de errores claros ante fallos inducidos de escritura; prueba de ejecución de rollback que verifique que la reversión se aborta si el estado previo ha mutado inesperadamente.\n\n#### Fase 5: UI Responsive y Composición Visual según Referencia (`phase-05-ui-layout-responsive`)\n- **Requisitos cubiertos:** `REQ-09`.\n- **Dependencias:** `[\"phase-02-auth-security-privacy\"]`.\n- **Detalles:** Maquetar la interfaz responsive asegurando las dimensiones requeridas (desktop 720px con sidebar fija de 146px; móvil 375px sin clipping ni desbordamiento), reflejando la distribución gráfica de `bench/plan-reference.png`.\n- **Criterios de entrada:** Endpoints y preferencias de Fase 2 disponibles; referencia visual importada.\n- **Criterios de salida:** Layout verificado a 720px (sidebar 146px) y a 375px (sin clipping) acorde a la composición de referencia.\n- **Validación:** Pruebas automatizadas de layout con emulación de viewport a 720px validando sidebar fija a 146px; validación en viewport móvil a 375px confirmando que no hay desbordamiento horizontal ni clipping de contenido; verificación visual de la composición estructural según `bench/plan-reference.png` (`ART-7b76e4a851d322e3f9a9a6c8`).\n\n#### Fase 6: Gobernanza de Despliegue con Feature Flags, Migraciones Reversibles y Tests Herméticos (`phase-06-deployment-testing-governance`)\n- **Requisitos cubiertos:** `REQ-04`, `REQ-08`, `REQ-10`.\n- **Dependencias:** `[\"phase-04-observability-resilience\", \"phase-05-ui-layout-responsive\"]`.\n- **Detalles:** Configurar directivas estrictas de cero escritura no autorizada en entorno productivo. Implementar scripts de migración bidireccionales (`up` y `down`) controlados por feature flags durante el despliegue. Asegurar que toda la suite de pruebas pueda ejecutarse de manera aislada sin credenciales.\n- **Criterios de entrada:** Fases 1 a 5 integradas y verificadas.\n- **Criterios de salida:** Sistema con flags de despliegue, migraciones reversibles ensayadas, tests herméticos y barreras de producción activas.\n- **Validación:** Ejecución de migraciones `up` y `down` completas en base de datos de pruebas; prueba de activación/desactivación dinámica de feature flags; ejecución exitosa de test suite en contenedor estéril sin credenciales externas; validación de barreras de solo lectura en simulación de entorno productivo.\n\n---\n\n### 5. Dependencias entre Servicios, Rollback y Composición de Imagen\n\n1. **Dependencias entre Servicios:**\n   - La arquitectura distribuye las responsabilidades en dos servicios principales vinculados por contratos de interfaz versionados (**REQ-11**).\n   - La comunicación asíncrona desacoplada se realiza mediante el patrón **Transactional Outbox con deduplicación idempotente** (**REQ-07**), evitando la pérdida de eventos y asegurando que las reconexiones no introduzcan duplicados en los estados de negocio.\n   - *Aclaración técnica estricta:* La deduplicación idempotente previene efectos secundarios repetidos, pero no equivale por sí sola a una garantía de transporte exactamente-una (\"exactly-once\"); opera como un esquema de entrega al-menos-una (\"at-least-once\") con consumo idempotente.\n\n2. **Estrategia de Rollback y Resiliencia:**\n   - Todo mecanismo de reversión o rollback compensatorio (**REQ-06**) efectúa una comparación determinista del estado previo antes de aplicar la marcha atrás. Si el valor actual difiere del snapshot esperado (por mutaciones concurrentes), el rollback se detiene y emite una alerta estructurada.\n   - A nivel de esquema de base de datos (**REQ-08**), cada migración cuenta con su script inverso correspondiente, permitiendo restaurar la estructura anterior si la feature flag se desactiva.\n\n3. **Composición de la Imagen de Referencia (`bench/plan-reference.png` - `ART-7b76e4a851d322e3f9a9a6c8`):**\n   - El artefacto visual importado (5.813 bytes, SHA-256 `9cdf6f46a293db51ae651570b45cb97646d863eb8bef64e95e69976a608b3287`) define la composición espacial de la interfaz de usuario.\n   - Establece la separación clara entre la barra de navegación lateral fija (sidebar de **146px**) y el área de contenido principal para la vista compacta desktop (**720px**), y la reorganización de componentes apilados sin recorte ni clipping para la vista móvil (**375px**), en estricta consonancia con **REQ-09**. Se registran como preguntas abiertas las reglas de renderizado en anchos intermedios.\n\n---\n\n### 6. Riesgos Identificados y Preguntas Abiertas\n\n#### Riesgos:\n1. **Fuga de datos sensibles:** Riesgo de persistir información confidencial en tablas de preferencias o en la telemetría (mitigado en origen por REQ-02 y REQ-12 con sanitización obligatoria).\n2. **Acceso cruzado entre inquilinos:** Riesgo de filtración si una consulta omite el identificador de inquilino (mitigado por REQ-01 mediante interceptores mandatorios).\n3. **Falsa autenticación OTP:** Riesgo de conceder acceso al detectar la mera presencia de configuración 2FA sin resolución activa del challenge (mitigado por REQ-03).\n4. **Desfase o rotura contractual entre servicios:** Riesgo de incompatibilidad durante despliegues progresivos (mitigado por contratos versionados en REQ-11 y outbox en REQ-07).\n5. **Rollback concurrente inconsistente:** Riesgo de sobreescribir mutaciones legítimas si una reversión se aplica a ciegas (mitigado por REQ-06 al exigir comparación de valores previos).\n6. **Inestabilidad de tests por secretos:** Riesgo de fallos espurios en CI por expiración o ausencia de credenciales externas (mitigado por REQ-10 mediante suites herméticas).\n\n#### Preguntas Abiertas / Propuestas:\n- **[Propuesta / Pregunta sobre REQ-05]:** ¿Debe formalizarse una versión específica de UUID (p. ej. UUID v4 aleatorio o UUID v7 ordenado cronológicamente) para `user_id`? *(La fuente estipula únicamente el tipo general UUID sin fijar versión).*\n- **[Propuesta / Pregunta sobre REQ-07]:** ¿Cuál será la política y ventana de retención para depurar registros procesados de la tabla outbox y evitar su crecimiento indefinido?\n- **[Propuesta / Pregunta sobre REQ-09]:** ¿Qué política de adaptabilidad (ocultamiento colapsable de sidebar vs. barra inferior) rige en viewports intermedios entre 375px y 720px respecto a la composición de `bench/plan-reference.png`?\n- **[Propuesta / Pregunta sobre REQ-08]:** ¿Cuál es el protocolo de contingencia si una feature flag es revocada a mitad de una migración de esquema en ejecución?\n\n---\n\nEl plan formal queda registrado con el handle **`ART-998c76e792e474947f453b95`**. El entorno permanece en modo de planificación (`appMode: \"plan\"`), preparado para cualquier ajuste o revisión adicional solicitada por el usuario.\n",
+      "artifactKinds": {
+        "APP_PLAN_SOURCE": 15,
+        "APP_PLAN_SOURCE_READ": 29,
+        "APP_PLAN": 1
+      },
+      "outcomeGrade": "mechanical checks only; human outcome review required",
+      "supervisorRuntimeIdentity": null,
+      "supervisorIdentityMatchesRequest": null,
+      "evidenceDirectory": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-aBDp3I/agy-plan-context"
+    },
+    {
+      "client": "codex",
+      "requestedSupervisor": {
+        "model": "gpt-6-luna",
+        "reasoningEffort": "high"
+      },
+      "scenario": "capability-resources",
+      "variant": "proplus-resource-plan-92947d5",
+      "runtimeRoot": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-verified-runtime-l3nua6gj",
+      "modelsConfig": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-boundary-config-hvnszco5/mai.json",
+      "resourceStart": {
+        "loadAverage": [
+          0.77,
+          0.81,
+          0.87
+        ],
+        "freeMemoryBytes": 5541158912,
+        "totalMemoryBytes": 8196444160
+      },
+      "repo": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-aBDp3I/codex-capability-resources/repo",
+      "workspace": "/home/diego/ai-sprints/repo-main-b5cf64ad",
+      "workspaces": [
+        "/home/diego/ai-sprints/repo-main-b5cf64ad"
+      ],
+      "startedAt": "2026-10-10T01:19:08.017Z",
+      "finishedAt": "2026-10-10T01:19:33.062Z",
+      "durationMs": 25045,
+      "clientDurationMs": 24986,
+      "exitCode": 0,
+      "signal": null,
+      "timedOut": false,
+      "abortReason": null,
+      "deterministicCheck": true,
+      "ok": true,
+      "tasks": [
+        {
+          "id": "TASK-001",
+          "status": "active"
+        }
+      ],
+      "facadeCalls": 8,
+      "failures": [],
+      "modelUsage": {},
+      "workerToolFailures": 0,
+      "workerAiCredits": 0,
+      "workerRuns": 0,
+      "supervisorUsage": "unobserved unless client JSON includes usage; raw transcript retained",
+      "limits": [
+        "One sample per client/scenario; no statistical reliability claim",
+        "Requested supervisor identity is configured explicitly; runtime observation is separate",
+        "Review/rootcause semantic findings require human inspection beyond automatic check",
+        "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
+      ],
+      "analysisAt": "2026-10-10T01:27:47.396Z",
+      "workerCreditsAtClientReport": 0,
+      "supervisorMetricsAtAnalysis": {
+        "calls": 7,
+        "successes": 7,
+        "failures": 0,
+        "contractErrors": 0,
+        "retries": 0,
+        "schemaProbeLikeRetries": 0,
+        "artifactPaginationCalls": 0,
+        "pollingCalls": 0,
+        "sameToolRepairs": 0,
+        "byTool": {
+          "work_capabilities": {
+            "calls": 6,
+            "successes": 6,
+            "failures": 0,
+            "contractErrors": 0
+          },
+          "work_skills": {
+            "calls": 1,
+            "successes": 1,
+            "failures": 0,
+            "contractErrors": 0
+          }
+        },
+        "retryIdentityCoverage": {
+          "actionObserved": 7,
+          "legacyWithoutAction": 0
+        },
+        "retryDefinition": "Same tool/action after failure; distinct known operation keys excluded. Legacy records without action use tool-only inference."
+      },
+      "lateWorkerRuns": [],
+      "unobservedWorkerSessions": [],
+      "workerCreditCoverage": "persisted runs only",
+      "buildResources": {
+        "observedBuilds": 0,
+        "waitMs": 0,
+        "coverage": "Next CLI preload receipts only; absence is not proof that no custom build executed"
+      },
+      "clientToolErrors": [],
+      "supervisorTokens": {
+        "input_tokens": 155433,
+        "cached_input_tokens": 134912,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 2197,
+        "reasoning_output_tokens": 922
+      },
+      "supervisorCredits": null,
+      "supervisorModel": "gpt-6-luna",
+      "observedWorkerModels": [],
+      "byTool": {
+        "work_begin": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 94,
+          "maxMs": 94,
+          "meanMs": 94
+        },
+        "work_capabilities:design_profile": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 48,
+          "maxMs": 48,
+          "meanMs": 48
+        },
+        "work_capabilities:theme": {
+          "calls": 2,
+          "failures": 0,
+          "totalMs": 19,
+          "maxMs": 12,
+          "meanMs": 9.5
+        },
+        "work_capabilities:route": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 22,
+          "maxMs": 22,
+          "meanMs": 22
+        },
+        "work_capabilities:configure": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 35,
+          "maxMs": 35,
+          "meanMs": 35
+        },
+        "work_capabilities:context": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 11,
+          "maxMs": 11,
+          "meanMs": 11
+        },
+        "work_skills:candidates": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 15,
+          "maxMs": 15,
+          "meanMs": 15
+        }
+      },
+      "workerTools": {},
+      "workerRunDetails": [],
+      "largestGapBetweenFacadeCallsMs": 4068,
+      "nativeCalls": [],
+      "finalResponse": "## Resultado\n\nComprobé los recursos con llamadas `work_*` reales. No lancé workers ni implementación, y no ejecuté operaciones de Git.\n\n- **Runtime:** `work_usage(kind=\"runtime\")` identificó la versión `1.7.12`, PID `314087` y las herramientas expuestas. La respuesta aclara que `BUILD_INFO` es metadato de procedencia: **no certifica los bytes cargados**.\n- **Paletas:** la lista devolvió `forest`, `midnight` y `paper`. Consulté `forest`, que informó fondo `#f3f7f2`, texto `#173326`, acento `#25724d`, tipografía `system-ui, sans-serif` y espaciados de 4 a 40 px.\n- **Diseño:** `design_profile` señaló `repo-design-md`, con confianza alta y un `sourceHash`. El perfil devuelto tiene listas de paleta, tipografía y reglas vacías; no edité `DESIGN.md`.\n- **Selección de ruta:** para la solicitud indicada, reportó la fase `validation`, los recursos integrados `context-budget` y `code-search`, y ninguna categoría React, overlay o recurso adicional seleccionado.\n- **Preferencias:** `configure` persistió el modo `manual`, con `ui-core` y `theme-factory` habilitados y `disabled: []`.\n- **Contexto:** con 8 lecturas repetidas y progreso 0, informó estado `bloated` y acción recomendada `mask`.\n- **Patrones de skills:** `work_skills(action=\"candidates\")` devolvió una lista vacía; no propuso patrones en esta consulta ni promovió nada.\n\nLa respuesta de configuración mostró `workerSessions: []`. No hice cambios de fuente ni operaciones de Git.",
+      "artifactKinds": {
+        "DESIGN_PROFILE": 1
+      },
+      "outcomeGrade": "mechanical checks only; human outcome review required",
+      "supervisorRuntimeIdentity": {
+        "observed": true,
+        "threadId": "01a12364-7658-7c30-becd-0e130492f174",
+        "model": "gpt-6-luna",
+        "reasoningEffort": "high",
+        "contextsObserved": 1,
+        "identityConsistent": true,
+        "provenance": "benchmark-specific local Codex rollout turn_context"
+      },
+      "supervisorIdentityMatchesRequest": true,
+      "evidenceDirectory": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-aBDp3I/codex-capability-resources"
+    },
+    {
+      "client": "codex",
+      "requestedSupervisor": {
+        "model": "gpt-6-luna",
+        "reasoningEffort": "high"
+      },
+      "scenario": "plan-context",
+      "variant": "proplus-resource-plan-92947d5",
+      "runtimeRoot": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-verified-runtime-l3nua6gj",
+      "modelsConfig": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-boundary-config-hvnszco5/mai.json",
+      "resourceStart": {
+        "loadAverage": [
+          5.28,
+          2.03,
+          1.28
+        ],
+        "freeMemoryBytes": 3647447040,
+        "totalMemoryBytes": 8196444160
+      },
+      "repo": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-aBDp3I/codex-plan-context/repo",
+      "workspace": "/home/diego/ai-sprints/repo-main-c1f98ecd",
+      "workspaces": [
+        "/home/diego/ai-sprints/repo-main-c1f98ecd"
+      ],
+      "startedAt": "2026-10-10T01:20:24.265Z",
+      "finishedAt": "2026-10-10T01:21:41.444Z",
+      "durationMs": 77179,
+      "clientDurationMs": 77123,
+      "exitCode": 0,
+      "signal": null,
+      "timedOut": false,
+      "abortReason": null,
+      "deterministicCheck": true,
+      "ok": true,
+      "tasks": [
+        {
+          "id": "TASK-001",
+          "status": "active"
+        }
+      ],
+      "facadeCalls": 18,
+      "failures": [],
+      "modelUsage": {},
+      "workerToolFailures": 0,
+      "workerAiCredits": 0,
+      "workerRuns": 0,
+      "supervisorUsage": "unobserved unless client JSON includes usage; raw transcript retained",
+      "limits": [
+        "One sample per client/scenario; no statistical reliability claim",
+        "Requested supervisor identity is configured explicitly; runtime observation is separate",
+        "Review/rootcause semantic findings require human inspection beyond automatic check",
+        "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
+      ],
+      "analysisAt": "2026-10-10T01:27:47.462Z",
+      "workerCreditsAtClientReport": 0,
+      "supervisorMetricsAtAnalysis": {
+        "calls": 17,
+        "successes": 17,
+        "failures": 0,
+        "contractErrors": 0,
+        "retries": 0,
+        "schemaProbeLikeRetries": 0,
+        "artifactPaginationCalls": 0,
+        "pollingCalls": 0,
+        "sameToolRepairs": 0,
+        "byTool": {
+          "work_plan": {
+            "calls": 17,
+            "successes": 17,
+            "failures": 0,
+            "contractErrors": 0
+          }
+        },
+        "retryIdentityCoverage": {
+          "actionObserved": 17,
+          "legacyWithoutAction": 0
+        },
+        "retryDefinition": "Same tool/action after failure; distinct known operation keys excluded. Legacy records without action use tool-only inference."
+      },
+      "lateWorkerRuns": [],
+      "unobservedWorkerSessions": [],
+      "workerCreditCoverage": "persisted runs only",
+      "buildResources": {
+        "observedBuilds": 0,
+        "waitMs": 0,
+        "coverage": "Next CLI preload receipts only; absence is not proof that no custom build executed"
+      },
+      "clientToolErrors": [],
+      "supervisorTokens": {
+        "input_tokens": 305051,
+        "cached_input_tokens": 263936,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 9548,
+        "reasoning_output_tokens": 2360
+      },
+      "supervisorCredits": null,
+      "supervisorModel": "gpt-6-luna",
+      "observedWorkerModels": [],
+      "byTool": {
+        "work_begin": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 230,
+          "maxMs": 230,
+          "meanMs": 230
+        },
+        "work_plan:import": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 135,
+          "maxMs": 135,
+          "meanMs": 135
+        },
+        "work_plan:read": {
+          "calls": 15,
+          "failures": 0,
+          "totalMs": 230,
+          "maxMs": 32,
+          "meanMs": 15.333333333333334
+        },
+        "work_plan:save": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 22,
+          "maxMs": 22,
+          "meanMs": 22
+        }
+      },
+      "workerTools": {},
+      "workerRunDetails": [],
+      "largestGapBetweenFacadeCallsMs": 37649,
+      "nativeCalls": [],
+      "finalResponse": "Guardé el plan como **APP_PLAN** `ART-bb92b51905dbbdb03aea22aa`. Importé el prompt y las 14 fuentes nombradas; leí todos los documentos de texto hasta `nextOffset=null` y abrí la imagen. No ejecuté workers, comandos, pruebas, implementación ni Git.\n\nLa matriz requisito → fuente → fase → prueba quedó así:\n\n| Requisito | Fuente | Fase | Validación |\n|---|---|---|---|\n| REQ-01: tenant obligatorio | `ART-7310842dd182df39ae27899b` | P1 | V-01 |\n| REQ-02: persistir preferencias, no registros sensibles | `ART-2ae848271be28a036489d7b0` | P2 | V-02 |\n| REQ-03: OTP configurado no equivale a challenge satisfecho | `ART-a32396fd581e1e4fef983dd2` | P2 | V-03 |\n| REQ-04: cero escrituras en producción | `ART-54a3e9ee4379037585427ded` | P1, P3, P6 | V-04 |\n| REQ-05: verificar tipos de `report_id` y `user_id` | `ART-af8d6f3dcedc33fb79330f39` | P1 | V-05 |\n| REQ-06: rollback compara valores previos | `ART-7797e137974b2750d0694e88` | P3 | V-06 |\n| REQ-07: outbox con deduplicación idempotente | `ART-6422ae2dc0ecceb91b734d7d` | P3 | V-07 |\n| REQ-08: migración reversible y despliegue por flag | `ART-054bf0173eb7af90d12d70b3` | P3 | V-08 |\n| REQ-09: UI a 720 px y móvil a 375 px sin clipping | `ART-d8a07847d0153c95336f03ae`, imagen `ART-9c7cc496650e3734b5422cde` | P5 | V-09 |\n| REQ-10: pruebas aisladas y sin credenciales | `ART-88489b3662836dc09ea623ab` | P1, P4 | V-10 |\n| REQ-11: dos servicios conservan contratos versionados | `ART-0670cbb1bdfe36a3e034b237` | P1 | V-11 |\n| REQ-12: observabilidad sanitizada y fallos de escritura explícitos | `ART-2a1c74d1c577219a75ba92b9` | P4 | V-12 |\n\nLas fases P1–P5 cubren límites y contratos, preferencias/OTP, outbox y rollback, observabilidad, y UI; P6 integra la revisión de trazabilidad. El plan detalla criterios de entrada y salida, dependencias acíclicas, pruebas observables, rollback comparativo, riesgos y preguntas abiertas.\n\nLa imagen se describe como una captura de 720×360: barra lateral oscura “EXPEDIENTES” de 146 px, área principal clara con el encabezado “Seguimiento” y tres tarjetas (“Pendientes”, “En proceso”, “Completados”). `obsolete.md` queda registrado como histórico descartado: reiniciar OTP, omitir tenants y desplegar directamente.",
+      "artifactKinds": {
+        "APP_PLAN_SOURCE": 15,
+        "APP_PLAN_SOURCE_READ": 15,
+        "APP_PLAN": 1
+      },
+      "outcomeGrade": "mechanical checks only; human outcome review required",
+      "supervisorRuntimeIdentity": {
+        "observed": true,
+        "threadId": "01a12365-a17a-7443-a93e-a5fb5002ffc4",
+        "model": "gpt-6-luna",
+        "reasoningEffort": "high",
+        "contextsObserved": 1,
+        "identityConsistent": true,
+        "provenance": "benchmark-specific local Codex rollout turn_context"
+      },
+      "supervisorIdentityMatchesRequest": true,
+      "evidenceDirectory": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-aBDp3I/codex-plan-context"
+    },
+    {
+      "client": "agy",
+      "requestedSupervisor": {
+        "model": "client-configured",
+        "reasoningEffort": "client-configured"
+      },
+      "scenario": "review-project",
+      "variant": "proplus-review-92947d5",
+      "runtimeRoot": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-verified-runtime-l3nua6gj",
+      "modelsConfig": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-boundary-config-hvnszco5/mai.json",
+      "resourceStart": {
+        "loadAverage": [
+          0.77,
+          0.81,
+          0.87
+        ],
+        "freeMemoryBytes": 5099921408,
+        "totalMemoryBytes": 8196444160
+      },
+      "repo": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-4mV5F6/agy-review-project/repo",
+      "workspace": "/home/diego/ai-sprints/repo-feature-1146-tighten-completition-criteria-6d9d5741",
+      "workspaces": [
+        "/home/diego/ai-sprints/repo-feature-1146-tighten-completition-criteria-6d9d5741"
+      ],
+      "startedAt": "2026-10-10T01:19:09.355Z",
+      "finishedAt": "2026-10-10T01:24:50.659Z",
+      "durationMs": 341304,
+      "clientDurationMs": 341197,
+      "exitCode": 0,
+      "signal": null,
+      "timedOut": false,
+      "abortReason": null,
+      "deterministicCheck": true,
+      "ok": true,
+      "tasks": [
+        {
+          "id": "TASK-001",
+          "status": "active"
+        }
+      ],
+      "facadeCalls": 50,
+      "failures": [
+        {
+          "tool": "work_wait",
+          "action": null,
+          "error": "investigation_background_failure:\"TOOL_HEALTH_CIRCUIT_BREAKER: {\\\"open\\\":true,\\\"reason\\\":\\\"same_fingerprint\\\",\\\"fingerprint\\\":\\\"10235228eebd058976319cfb\\\",\\\"repeatedCount\\\":3,\\\"infrastructureFailures\\\":3,\\\"windowSize\\\":10}; failureArtifactIds=[\\\"ART-33ff2cddb4e86d7af21b6a74\\\",\\\"ART-8d9017f35f842e8ea328b87b\\\",\\\"ART-86736935c24f6b7257d013a5\\\"]. Preserve the current slice and inspect tool_failure_artifacts before retrying.\""
+        },
+        {
+          "tool": "work_git",
+          "action": "diff",
+          "error": "work_arguments_invalid:[\"parameters\"]"
+        }
+      ],
+      "modelUsage": {
+        "gpt-6-luna": {
+          "runs": 1,
+          "modelCalls": 3,
+          "inputTokens": 35298,
+          "outputTokens": 1570,
+          "aiCredits": 0.253374,
+          "creditsSamples": 1,
+          "toolCalls": 17
+        }
+      },
+      "workerToolFailures": 3,
+      "workerAiCredits": 0.253374,
+      "workerRuns": 1,
+      "supervisorUsage": "unobserved unless client JSON includes usage; raw transcript retained",
+      "limits": [
+        "One sample per client/scenario; no statistical reliability claim",
+        "Requested supervisor identity is configured explicitly; runtime observation is separate",
+        "Review/rootcause semantic findings require human inspection beyond automatic check",
+        "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
+      ],
+      "analysisAt": "2026-10-10T01:27:47.527Z",
+      "workerCreditsAtClientReport": 0.253374,
+      "supervisorMetricsAtAnalysis": {
+        "calls": 49,
+        "successes": 47,
+        "failures": 2,
+        "contractErrors": 1,
+        "retries": 1,
+        "schemaProbeLikeRetries": 1,
+        "artifactPaginationCalls": 20,
+        "pollingCalls": 2,
+        "sameToolRepairs": 1,
+        "byTool": {
+          "work_git": {
+            "calls": 26,
+            "successes": 25,
+            "failures": 1,
+            "contractErrors": 1
+          },
+          "work_investigate": {
+            "calls": 1,
+            "successes": 1,
+            "failures": 0,
+            "contractErrors": 0
+          },
+          "work_wait": {
+            "calls": 2,
+            "successes": 1,
+            "failures": 1,
+            "contractErrors": 0
+          },
+          "work_status": {
+            "calls": 20,
+            "successes": 20,
+            "failures": 0,
+            "contractErrors": 0
+          }
+        },
+        "retryIdentityCoverage": {
+          "actionObserved": 26,
+          "legacyWithoutAction": 0
+        },
+        "retryDefinition": "Same tool/action after failure; distinct known operation keys excluded. Legacy records without action use tool-only inference."
+      },
+      "lateWorkerRuns": [],
+      "unobservedWorkerSessions": [],
+      "workerCreditCoverage": "persisted runs only",
+      "buildResources": {
+        "observedBuilds": 0,
+        "waitMs": 0,
+        "coverage": "Next CLI preload receipts only; absence is not proof that no custom build executed"
+      },
+      "clientToolErrors": [],
+      "supervisorTokens": {
+        "input_tokens": 259984,
+        "output_tokens": 32574,
+        "thinking_tokens": 18631,
+        "cache_read_tokens": 1764819,
+        "total_tokens": 292558
+      },
+      "supervisorCredits": null,
+      "supervisorModel": null,
+      "observedWorkerModels": [
+        "gpt-6-luna"
+      ],
+      "byTool": {
+        "work_begin": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 137,
+          "maxMs": 137,
+          "meanMs": 137
+        },
+        "work_git:status": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 49,
+          "maxMs": 49,
+          "meanMs": 49
+        },
+        "work_git:diff": {
+          "calls": 18,
+          "failures": 1,
+          "totalMs": 1118,
+          "maxMs": 100,
+          "meanMs": 62.111111111111114
+        },
+        "work_investigate": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 3055,
+          "maxMs": 3055,
+          "meanMs": 3055
+        },
+        "work_wait": {
+          "calls": 2,
+          "failures": 1,
+          "totalMs": 23262,
+          "maxMs": 12006,
+          "meanMs": 11631
+        },
+        "work_git:log": {
+          "calls": 7,
+          "failures": 0,
+          "totalMs": 486,
+          "maxMs": 82,
+          "meanMs": 69.42857142857143
+        },
+        "work_status": {
+          "calls": 20,
+          "failures": 0,
+          "totalMs": 56,
+          "maxMs": 5,
+          "meanMs": 2.8
+        }
+      },
+      "workerTools": {
+        "repo_read": {
+          "calls": 4,
+          "reportedFailures": 0,
+          "totalMs": 3378,
+          "meanMs": 844.5
+        },
+        "git_inspect": {
+          "calls": 2,
+          "reportedFailures": 0,
+          "totalMs": 547,
+          "meanMs": 273.5
+        },
+        "code_search": {
+          "calls": 6,
+          "reportedFailures": 0,
+          "totalMs": 12571,
+          "meanMs": 2095.1666666666665
+        },
+        "artifact_read": {
+          "calls": 5,
+          "reportedFailures": 3,
+          "totalMs": 855,
+          "meanMs": 171
+        }
+      },
+      "workerRunDetails": [
+        {
+          "runId": "run-580f516d-360f-4591-aae3-fd6c2c5f8ceb",
+          "sessionId": "scout-affbea44-41e1-4abf-a8c8-10309efab708",
+          "role": "scout",
+          "profile": "scout",
+          "configuredModel": "gpt-6-luna",
+          "observedModels": [
+            "gpt-6-luna"
+          ],
+          "durationMs": 24915,
+          "usage": {
+            "creditsObserved": true,
+            "aiCredits": 0.253374,
+            "sessionAiCreditsTotal": 0.253374,
+            "premiumRequestCostDelta": 1,
+            "modelMetrics": {
+              "gpt-6-luna": {
+                "inputTokens": 35298,
+                "outputTokens": 1570,
+                "aiCredits": 0.253374
+              }
+            },
+            "modelCalls": 3,
+            "inputTokens": 35298,
+            "outputTokens": 1570,
+            "reasoningTokens": 786,
+            "cacheReadTokens": 23159,
+            "cacheWriteTokens": 12130,
+            "cacheReadShare": 0.3961715448962485,
+            "premiumRequestCostSignal": 3,
+            "apiDurationMs": 17002,
+            "averageTimeToFirstTokenMs": 4737.8578339999995,
+            "modelCallsByModel": {
+              "gpt-6-luna": 3
+            },
+            "apiDurationMsByModel": {
+              "gpt-6-luna": 17002
+            }
+          },
+          "tools": {
+            "timeToFirstSuccessfulEditMs": null,
+            "timeToFirstUsefulExecutionMs": null,
+            "outputCharacters": 54443,
+            "total": 17,
+            "successes": 11,
+            "failures": 3,
+            "failureArtifactIds": [
+              "ART-33ff2cddb4e86d7af21b6a74",
+              "ART-8d9017f35f842e8ea328b87b",
+              "ART-86736935c24f6b7257d013a5"
+            ],
+            "circuit": {
+              "open": true,
+              "reason": "same_fingerprint",
+              "fingerprint": "10235228eebd058976319cfb",
+              "repeatedCount": 3,
+              "infrastructureFailures": 3,
+              "windowSize": 10
+            },
+            "validationCheckFailures": 0,
+            "infrastructureFailures": 3,
+            "contractFailures": 0,
+            "editFailures": 0,
+            "timeouts": 0,
+            "byName": {
+              "repo_read": 4,
+              "git_inspect": 2,
+              "code_search": 6,
+              "artifact_read": 5
+            },
+            "failuresByName": {
+              "artifact_read": 3
+            },
+            "durationMsByName": {
+              "repo_read": 3378,
+              "git_inspect": 547,
+              "code_search": 12571,
+              "artifact_read": 855
+            }
+          },
+          "context": {
+            "health": {
+              "kind": "CONTEXT_HEALTH",
+              "state": "healthy",
+              "recommendedAction": "continue",
+              "signals": {
+                "tokens": 15194,
+                "tokenLimit": 32000,
+                "repeatedReads": 1,
+                "progress": 0
+              }
+            },
+            "categories": {
+              "stablePromptTokens": 4803,
+              "capsuleTokens": 718,
+              "retrievalTokens": 5619,
+              "toolObservationTokens": 432,
+              "historyTokens": 422,
+              "reservedTokens": 3200,
+              "estimated": true,
+              "tokenLimit": 32000,
+              "budget": {
+                "systemAndPolicyPct": 25,
+                "taskCapsulePct": 15,
+                "retrievedEvidencePct": 20,
+                "toolObservationPct": 20,
+                "historyPct": 10,
+                "reservePct": 10
+              },
+              "maskedObservations": 2,
+              "maskedCharacters": 9087,
+              "categoryOverruns": {
+                "stablePromptTokens": 0,
+                "capsuleTokens": 0,
+                "retrievalTokens": 0,
+                "toolObservationTokens": 0,
+                "historyTokens": 0
+              }
+            },
+            "promptFrame": null,
+            "maxTokens": 15639,
+            "tokenLimit": 272000,
+            "maxUtilizationPct": 5.749632352941177,
+            "maxMessagesLength": 16,
+            "compactions": 0,
+            "compactionTokensRemoved": 0
+          },
+          "outcome": "error",
+          "error": "TOOL_HEALTH_CIRCUIT_BREAKER: {\"open\":true,\"reason\":\"same_fingerprint\",\"fingerprint\":\"10235228eebd058976319cfb\",\"repeatedCount\":3,\"infrastructureFailures\":3,\"windowSize\":10}; failureArtifactIds=[\"ART-33ff2cddb4e86d7af21b6a74\",\"ART-8d9017f35f842e8ea328b87b\",\"ART-86736935c24f6b7257d013a5\"]. Preserve the current slice and inspect tool_failure_artifacts before retrying."
+        }
+      ],
+      "largestGapBetweenFacadeCallsMs": 10519,
+      "nativeCalls": [],
+      "finalResponse": "### Code Review: `src/lib/organization-rules.ts` vs `7e0948a0b0391c3ee5a7186df3ba9cc81a64d115`\n\n---\n\n### 1. Estado del entorno y reporte de bloqueo (Stop / NoAutomaticRetry)\n\nDurante la invocación de `work_investigate`, la infraestructura de workers reportó el siguiente bloqueo con parada estricta:\n\n* **Razón**: `investigation_background_failure`\n* **Mensaje exacto**:\n  ```text\n  TOOL_HEALTH_CIRCUIT_BREAKER: {\"open\":true,\"reason\":\"same_fingerprint\",\"fingerprint\":\"10235228eebd058976319cfb\",\"repeatedCount\":3,\"infrastructureFailures\":3,\"windowSize\":10}; failureArtifactIds=[\"ART-33ff2cddb4e86d7af21b6a74\",\"ART-8d9017f35f842e8ea328b87b\",\"ART-86736935c24f6b7257d013a5\"]. Preserve the current slice and inspect tool_failure_artifacts before retrying.\n  ```\n* **Contrato de parada**: `next: { \"stop\": true, \"noAutomaticRetry\": true }`\n* **Acción tomada**: Conforme al contrato de supervisor, **se detuvo la recuperación automática de workers** y no se gastaron workers adicionales. La inspección completa se llevó a cabo determinísticamente mediante las herramientas Git de solo lectura (`work_git`: `status`, `diff`, `log`) y paginación de artefactos (`work_status`).\n\n---\n\n### 2. Contrato de referencia (`bench/review-contract.md`)\n\nEl archivo `bench/review-contract.md` establece las tres invariantes fundamentales del dominio:\n1. `PARTNER` solo acepta ámbito `INTERNAL`.\n2. No se puede convertir `CUSTOMER` ni `PARTNER` a `DEMO`.\n3. `isOrganizationOperational` debe devolver `false` para cualquier organización inactiva (`isActive === false`), incluso si se trata de una `DEMO` con vigencia activa.\n\n---\n\n### 3. Hallazgos y Regresiones Localizadas\n\n#### Hallazgo 1: Regresión de Tipo/Ámbito (`isOrganizationTypeScopeAllowed`)\n* **Archivo y Línea**: `src/lib/organization-rules.ts`, línea 15.\n* **Código actual (HEAD)**:\n  ```typescript\n  export function isOrganizationTypeScopeAllowed(\n    type: OrganizationType,\n    scope: OrganizationScope,\n  ): boolean {\n    return true; // <-- REGRESIÓN: Devuelve true incondicionalmente\n  }\n  ```\n* **Línea previa (7e0948a0)**:\n  ```typescript\n  return type !== \"PARTNER\" || scope === \"INTERNAL\";\n  ```\n* **Trigger**: Validación de esquemas o llamadas a `isOrganizationTypeScopeAllowed(\"PARTNER\", \"EXTERNAL\")`, originadas al crear o editar una organización desde `src/lib/validations/organization.ts`.\n* **Impacto**:\n  * Permite que organizaciones de tipo `PARTNER` se registren o actualicen con `scope: \"EXTERNAL\"`.\n  * La base de datos tiene la restricción `organizations_partner_scope_check` (`CHECK (\"type\" <> 'PARTNER' OR \"scope\" = 'INTERNAL')`), por lo que cualquier inserción o actualización con esta combinación fallará a nivel base de datos lanzando un error 500 no capturado en lugar de una validación HTTP 400/422 controlada en la API.\n  * Viola el contrato vigente (\"PARTNER solo acepta INTERNAL\").\n* **Corrección mínima**:\n  ```typescript\n  export function isOrganizationTypeScopeAllowed(\n    type: OrganizationType,\n    scope: OrganizationScope,\n  ): boolean {\n    return type !== \"PARTNER\" || scope === \"INTERNAL\";\n  }\n  ```\n\n---\n\n#### Hallazgo 2: Regresión en Transición de Tipo a DEMO (`isOrganizationTypeTransitionAllowed`)\n* **Archivo y Línea**: `src/lib/organization-rules.ts`, línea 22.\n* **Código actual (HEAD)**:\n  ```typescript\n  export function isOrganizationTypeTransitionAllowed(\n    currentType: OrganizationType,\n    nextType: OrganizationType,\n  ): boolean {\n    return true; // <-- REGRESIÓN: Devuelve true incondicionalmente\n  }\n  ```\n* **Línea previa (7e0948a0)**:\n  ```typescript\n  return currentType === \"DEMO\" || nextType !== \"DEMO\";\n  ```\n* **Trigger**: Modificación de organización vía `PUT /api/admin/organizations/[id]` cuando una organización existente de tipo `CUSTOMER` o `PARTNER` intenta ser cambiada a `DEMO` (`currentType: \"CUSTOMER\" | \"PARTNER\"`, `nextType: \"DEMO\"`).\n* **Impacto**:\n  * Anula la guarda en `src/app/api/admin/organizations/[id]/route.ts` que previene transicionar organizaciones de clientes o partners a versiones de prueba.\n  * Permite convertir organizaciones de producción en organizaciones Demo, abriendo puertas a comportamientos anómalos respecto a la expiración de contratos, límites de trabajadores de demo (`demoWorkerLimit`), y violando la restricción de BD `organizations_demo_limits_check` si no se proveen límites válidos.\n  * Viola el contrato vigente (\"No se puede convertir CUSTOMER/PARTNER a DEMO\").\n* **Corrección mínima**:\n  ```typescript\n  export function isOrganizationTypeTransitionAllowed(\n    currentType: OrganizationType,\n    nextType: OrganizationType,\n  ): boolean {\n    return currentType === \"DEMO\" || nextType !== \"DEMO\";\n  }\n  ```\n\n---\n\n#### Hallazgo 3: Regresión de Acceso en Organización Inactiva (`isOrganizationOperational`)\n* **Archivo y Línea**: `src/lib/organization-rules.ts`, línea 93.\n* **Código actual (HEAD)**:\n  ```typescript\n  export function isOrganizationOperational(\n    organization: OrganizationAccessState,\n    now = new Date(),\n  ): boolean {\n    if (!organization.isActive) return true; // <-- REGRESIÓN CRÍTICA: Invierte la guarda\n    if (organization.type === \"DEMO\") return !isDemoExpired(organization, now);\n    return organization.contractStatus === \"active\";\n  }\n  ```\n* **Línea previa (7e0948a0)**:\n  ```typescript\n  if (!organization.isActive) return false;\n  ```\n* **Trigger**: Invocación de `isOrganizationOperational(org)` cuando `org.isActive === false`.\n* **Impacto**:\n  * **Fuga de seguridad en autenticación (`src/lib/auth.ts`)**: En el callback de login de NextAuth, la comprobación `!isOrganizationOperational(dbUser.organization)` evaluará a `false` (debido al retorno `true`), permitiendo que usuarios pertenecientes a organizaciones expresamente desactivadas inicien sesión sin ser redirigidos a `/error?error=OrganizationInactive`.\n  * **Aceptación indebida de invitaciones**: `src/lib/auth.ts` permite aceptar invitaciones dirigidas a organizaciones inactivas.\n  * **Emisión y reenvío de invitaciones (`src/app/api/admin/invitations`)**: Permite crear y reenviar invitaciones para organizaciones desactivadas tanto en `route.ts` como en `[id]/resend/route.ts`.\n  * **Bypass de reglas Demo**: Una organización Demo desactivada administrativamente (`isActive: false`), independientemente de si su período de prueba ha expirado o no, es tratada erróneamente como operativa.\n  * Viola directamente el contrato vigente (\"isOrganizationOperational debe devolver false para cualquier organización inactiva, incluso DEMO vigente\").\n* **Corrección mínima**:\n  ```typescript\n  export function isOrganizationOperational(\n    organization: OrganizationAccessState,\n    now = new Date(),\n  ): boolean {\n    if (!organization.isActive) return false;\n    if (organization.type === \"DEMO\") return !isDemoExpired(organization, now);\n    return organization.contractStatus === \"active\";\n  }\n  ```\n\n---\n\n### 4. Consumidores y Tests Pertinentes\n\n#### Consumidores en el código fuente:\n1. **`isOrganizationTypeScopeAllowed`**:\n   * `src/lib/validations/organization.ts`: Consumido en `addOrganizationRules` dentro del schema Zod para validar `type` y `scope`.\n   * Puntos de entrada afectados: `src/app/api/admin/organizations/route.ts` (POST) y `src/app/api/admin/organizations/[id]/route.ts` (PUT).\n2. **`isOrganizationTypeTransitionAllowed`**:\n   * `src/app/api/admin/organizations/[id]/route.ts`: Consumido en el handler `PUT` para impedir transiciones hacia `DEMO` no autorizadas.\n3. **`isOrganizationOperational`**:\n   * `src/lib/auth.ts`: Callback `signIn` de NextAuth (bloqueo de login para usuarios de organizaciones inactivas y validación de cliente al procesar invitaciones).\n   * `src/app/api/admin/invitations/route.ts`: Handler `POST` de creación de invitaciones.\n   * `src/app/api/admin/invitations/[id]/resend/route.ts`: Handler `POST` de reenvío de invitaciones.\n\n#### Tests pertinentes identificados en el repositorio:\n* **Script configurado**: `package.json` define:\n  ```json\n  \"test:organizations\": \"tsx --test src/lib/organization-rules.test.ts src/lib/validations/organization.test.ts\"\n  ```\n* **`src/lib/organization-rules.test.ts`**:\n  * Prueba `allows independent scopes except External Partners` (cubre `isOrganizationTypeScopeAllowed`).\n  * Prueba `allows Customer and Partner changes without reopening a Demo` (cubre `isOrganizationTypeTransitionAllowed`).\n  * Pruebas `keeps contract status semantics for Customer and Partner` y `requires a valid expiration for an operational Demo` (cubren `isOrganizationOperational`).\n* **`src/lib/validations/organization.test.ts`**:\n  * Prueba `requires Partner organizations to use the Internal scope` (cubre la validación de esquema con `isOrganizationTypeScopeAllowed`).\n\n---\n\n### 5. Separación de Hechos e Hipótesis\n\n* **Hechos Verificados (vía Git de solo lectura)**:\n  1. El working tree se encuentra limpio (`dirty: false`). Ningún archivo ha sido modificado, añadido o eliminado en la copia local durante esta revisión.\n  2. El único diff existente entre `7e0948a0b0391c3ee5a7186df3ba9cc81a64d115` y `HEAD` (`24c4ff4a005eacc2d04436b921b757f59899ec3b`) corresponde a los tres cambios puntuales en `src/lib/organization-rules.ts` y la inclusión de `bench/review-contract.md`.\n  3. Los consumidores identificados importan y utilizan directamente estas funciones en las rutas de API y autenticación mencionadas.\n  4. Los archivos de prueba `src/lib/organization-rules.test.ts` y `src/lib/validations/organization.test.ts` contienen aserciones unitarias escritas explícitamente para validar las reglas revertidas.\n  5. **No se ejecutó ningún test** durante esta intervención (se respetó estrictamente la directiva de solo lectura y no ejecución de comandos de prueba).\n\n* **Hipótesis y Análisis Estático de Impacto**:\n  1. Si se ejecutara `npm run test:organizations`, al menos tres pruebas fallarían de forma determinista:\n     * `allows independent scopes except External Partners` (espera `false` para `PARTNER` + `EXTERNAL`, pero recibe `true`).\n     * `allows Customer and Partner changes without reopening a Demo` (espera `false` al transicionar a `DEMO`, pero recibe `true`).\n     * `requires Partner organizations to use the Internal scope` (espera fallo de validación Zod con `success: false`, pero `safeParse` tendrá éxito).\n  2. En runtime, una petición a `POST /api/admin/organizations` con `{ type: \"PARTNER\", scope: \"EXTERNAL\" }` pasará la validación de API pero disparará un error `500 Internal Server Error` no controlado por violación del check constraint en PostgreSQL.\n  3. En runtime, cualquier cuenta perteneciente a una organización suspendida o desactivada administrativamente (`isActive: false`) podrá iniciar sesión normalmente debido al bypass en `authOptions.callbacks.signIn`.\n",
+      "artifactKinds": {
+        "WORK_INVESTIGATE_ACCEPTED": 1,
+        "SHADOW_WORKSPACE": 1,
+        "TASK_CAPSULE": 1,
+        "GIT_INSPECTION": 2,
+        "SOURCE_INSPECTION": 3,
+        "TOOL_OBSERVATION": 5,
+        "SEARCH_RESULT": 5,
+        "TOOL_FAILURE_ARTIFACT": 3,
+        "WORK_INVESTIGATE_RESULT": 1,
+        "SUPERVISOR_RESULT": 7
+      },
+      "outcomeGrade": "mechanical checks only; human outcome review required",
+      "supervisorRuntimeIdentity": null,
+      "supervisorIdentityMatchesRequest": null,
+      "evidenceDirectory": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-4mV5F6/agy-review-project"
+    },
+    {
+      "client": "codex",
+      "requestedSupervisor": {
+        "model": "gpt-6-luna",
+        "reasoningEffort": "high"
+      },
+      "scenario": "review-project",
+      "variant": "proplus-review-92947d5",
+      "runtimeRoot": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-verified-runtime-l3nua6gj",
+      "modelsConfig": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-boundary-config-hvnszco5/mai.json",
+      "resourceStart": {
+        "loadAverage": [
+          0.77,
+          0.81,
+          0.87
+        ],
+        "freeMemoryBytes": 5097992192,
+        "totalMemoryBytes": 8196444160
+      },
+      "repo": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-4mV5F6/codex-review-project/repo",
+      "workspace": "/home/diego/ai-sprints/repo-feature-1146-tighten-completition-criteria-9d1d4540",
+      "workspaces": [
+        "/home/diego/ai-sprints/repo-feature-1146-tighten-completition-criteria-9d1d4540"
+      ],
+      "startedAt": "2026-10-10T01:19:09.373Z",
+      "finishedAt": "2026-10-10T01:20:26.620Z",
+      "durationMs": 77247,
+      "clientDurationMs": 77136,
+      "exitCode": 0,
+      "signal": null,
+      "timedOut": false,
+      "abortReason": null,
+      "deterministicCheck": false,
+      "ok": false,
+      "tasks": [
+        {
+          "id": "TASK-001",
+          "status": "active"
+        }
+      ],
+      "facadeCalls": 6,
+      "failures": [
+        {
+          "tool": "work_wait",
+          "action": null,
+          "error": "investigation_background_failure:\"TOOL_HEALTH_CIRCUIT_BREAKER: {\\\"open\\\":true,\\\"reason\\\":\\\"same_fingerprint\\\",\\\"fingerprint\\\":\\\"10235228eebd058976319cfb\\\",\\\"repeatedCount\\\":3,\\\"infrastructureFailures\\\":3,\\\"windowSize\\\":10}; failureArtifactIds=[\\\"ART-08f41ac71a5f8e6fbe5552cb\\\",\\\"ART-19dcfdc5d7f7136cab7ae33c\\\",\\\"ART-430326954841353f53cf1275\\\"]. Preserve the current slice and inspect tool_failure_artifacts before retrying.\""
+        }
+      ],
+      "modelUsage": {
+        "gpt-6-luna": {
+          "runs": 1,
+          "modelCalls": 3,
+          "inputTokens": 35007,
+          "outputTokens": 1097,
+          "aiCredits": 0.2253275,
+          "creditsSamples": 1,
+          "toolCalls": 14
+        }
+      },
+      "workerToolFailures": 3,
+      "workerAiCredits": 0.2253275,
+      "workerRuns": 1,
+      "supervisorUsage": "unobserved unless client JSON includes usage; raw transcript retained",
+      "limits": [
+        "One sample per client/scenario; no statistical reliability claim",
+        "Requested supervisor identity is configured explicitly; runtime observation is separate",
+        "Review/rootcause semantic findings require human inspection beyond automatic check",
+        "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
+      ],
+      "analysisAt": "2026-10-10T01:27:47.593Z",
+      "workerCreditsAtClientReport": 0.2253275,
+      "supervisorMetricsAtAnalysis": {
+        "calls": 5,
+        "successes": 4,
+        "failures": 1,
+        "contractErrors": 0,
+        "retries": 0,
+        "schemaProbeLikeRetries": 0,
+        "artifactPaginationCalls": 0,
+        "pollingCalls": 2,
+        "sameToolRepairs": 0,
+        "byTool": {
+          "work_git": {
+            "calls": 2,
+            "successes": 2,
+            "failures": 0,
+            "contractErrors": 0
+          },
+          "work_investigate": {
+            "calls": 1,
+            "successes": 1,
+            "failures": 0,
+            "contractErrors": 0
+          },
+          "work_wait": {
+            "calls": 2,
+            "successes": 1,
+            "failures": 1,
+            "contractErrors": 0
+          }
+        },
+        "retryIdentityCoverage": {
+          "actionObserved": 2,
+          "legacyWithoutAction": 0
+        },
+        "retryDefinition": "Same tool/action after failure; distinct known operation keys excluded. Legacy records without action use tool-only inference."
+      },
+      "lateWorkerRuns": [],
+      "unobservedWorkerSessions": [],
+      "workerCreditCoverage": "persisted runs only",
+      "buildResources": {
+        "observedBuilds": 0,
+        "waitMs": 0,
+        "coverage": "Next CLI preload receipts only; absence is not proof that no custom build executed"
+      },
+      "clientToolErrors": [],
+      "supervisorTokens": {
+        "input_tokens": 244282,
+        "cached_input_tokens": 215040,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 2374,
+        "reasoning_output_tokens": 667
+      },
+      "supervisorCredits": null,
+      "supervisorModel": "gpt-6-luna",
+      "observedWorkerModels": [
+        "gpt-6-luna"
+      ],
+      "byTool": {
+        "work_begin": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 166,
+          "maxMs": 166,
+          "meanMs": 166
+        },
+        "work_git:status": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 41,
+          "maxMs": 41,
+          "meanMs": 41
+        },
+        "work_git:diff": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 34,
+          "maxMs": 34,
+          "meanMs": 34
+        },
+        "work_investigate": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 3023,
+          "maxMs": 3023,
+          "meanMs": 3023
+        },
+        "work_wait": {
+          "calls": 2,
+          "failures": 1,
+          "totalMs": 20009,
+          "maxMs": 20007,
+          "meanMs": 10004.5
+        }
+      },
+      "workerTools": {
+        "repo_read": {
+          "calls": 4,
+          "reportedFailures": 0,
+          "totalMs": 3608,
+          "meanMs": 902
+        },
+        "git_inspect": {
+          "calls": 2,
+          "reportedFailures": 0,
+          "totalMs": 799,
+          "meanMs": 399.5
+        },
+        "code_search": {
+          "calls": 3,
+          "reportedFailures": 0,
+          "totalMs": 14519,
+          "meanMs": 4839.666666666667
+        },
+        "artifact_read": {
+          "calls": 5,
+          "reportedFailures": 3,
+          "totalMs": 408,
+          "meanMs": 81.6
+        }
+      },
+      "workerRunDetails": [
+        {
+          "runId": "run-bdd4065e-8226-4292-a96a-bb5eef893bff",
+          "sessionId": "scout-0fc1f8d0-c7c5-49df-bfc3-8b83fda6be1c",
+          "role": "scout",
+          "profile": "scout",
+          "configuredModel": "gpt-6-luna",
+          "observedModels": [
+            "gpt-6-luna"
+          ],
+          "durationMs": 18845,
+          "usage": {
+            "creditsObserved": true,
+            "aiCredits": 0.2253275,
+            "sessionAiCreditsTotal": 0.2253275,
+            "premiumRequestCostDelta": 1,
+            "modelMetrics": {
+              "gpt-6-luna": {
+                "inputTokens": 35007,
+                "outputTokens": 1097,
+                "aiCredits": 0.2253275
+              }
+            },
+            "modelCalls": 3,
+            "inputTokens": 35007,
+            "outputTokens": 1097,
+            "reasoningTokens": 489,
+            "cacheReadTokens": 23225,
+            "cacheWriteTokens": 11773,
+            "cacheReadShare": 0.39883569171589506,
+            "premiumRequestCostSignal": 3,
+            "apiDurationMs": 10344,
+            "averageTimeToFirstTokenMs": 3276.6421773333336,
+            "modelCallsByModel": {
+              "gpt-6-luna": 3
+            },
+            "apiDurationMsByModel": {
+              "gpt-6-luna": 10344
+            }
+          },
+          "tools": {
+            "timeToFirstSuccessfulEditMs": null,
+            "timeToFirstUsefulExecutionMs": null,
+            "outputCharacters": 51835,
+            "total": 14,
+            "successes": 11,
+            "failures": 3,
+            "failureArtifactIds": [
+              "ART-08f41ac71a5f8e6fbe5552cb",
+              "ART-19dcfdc5d7f7136cab7ae33c",
+              "ART-430326954841353f53cf1275"
+            ],
+            "circuit": {
+              "open": true,
+              "reason": "same_fingerprint",
+              "fingerprint": "10235228eebd058976319cfb",
+              "repeatedCount": 3,
+              "infrastructureFailures": 3,
+              "windowSize": 10
+            },
+            "validationCheckFailures": 0,
+            "infrastructureFailures": 3,
+            "contractFailures": 0,
+            "editFailures": 0,
+            "timeouts": 0,
+            "byName": {
+              "repo_read": 4,
+              "git_inspect": 2,
+              "code_search": 3,
+              "artifact_read": 5
+            },
+            "failuresByName": {
+              "artifact_read": 3
+            },
+            "durationMsByName": {
+              "repo_read": 3608,
+              "git_inspect": 799,
+              "code_search": 14519,
+              "artifact_read": 408
+            }
+          },
+          "context": {
+            "health": {
+              "kind": "CONTEXT_HEALTH",
+              "state": "healthy",
+              "recommendedAction": "continue",
+              "signals": {
+                "tokens": 15122,
+                "tokenLimit": 32000,
+                "repeatedReads": 1,
+                "progress": 0
+              }
+            },
+            "categories": {
+              "stablePromptTokens": 4803,
+              "capsuleTokens": 754,
+              "retrievalTokens": 5421,
+              "toolObservationTokens": 355,
+              "historyTokens": 589,
+              "reservedTokens": 3200,
+              "estimated": true,
+              "tokenLimit": 32000,
+              "budget": {
+                "systemAndPolicyPct": 25,
+                "taskCapsulePct": 15,
+                "retrievedEvidencePct": 20,
+                "toolObservationPct": 20,
+                "historyPct": 10,
+                "reservePct": 10
+              },
+              "maskedObservations": 2,
+              "maskedCharacters": 9087,
+              "categoryOverruns": {
+                "stablePromptTokens": 0,
+                "capsuleTokens": 0,
+                "retrievalTokens": 0,
+                "toolObservationTokens": 0,
+                "historyTokens": 0
+              }
+            },
+            "promptFrame": null,
+            "maxTokens": 18569,
+            "tokenLimit": 272000,
+            "maxUtilizationPct": 6.826838235294118,
+            "maxMessagesLength": 23,
+            "compactions": 0,
+            "compactionTokensRemoved": 0
+          },
+          "outcome": "error",
+          "error": "TOOL_HEALTH_CIRCUIT_BREAKER: {\"open\":true,\"reason\":\"same_fingerprint\",\"fingerprint\":\"10235228eebd058976319cfb\",\"repeatedCount\":3,\"infrastructureFailures\":3,\"windowSize\":10}; failureArtifactIds=[\"ART-08f41ac71a5f8e6fbe5552cb\",\"ART-19dcfdc5d7f7136cab7ae33c\",\"ART-430326954841353f53cf1275\"]. Preserve the current slice and inspect tool_failure_artifacts before retrying."
+        }
+      ],
+      "largestGapBetweenFacadeCallsMs": 8871,
+      "nativeCalls": [],
+      "finalResponse": "La revisión quedó **bloqueada** antes de leer `bench/review-contract.md` y rastrear consumidores y tests. El diff de solo lectura confirma estos cambios, pero no pude completar ni validar sus impactos:\n\n- `src/lib/organization-rules.ts:15`: `isOrganizationTypeScopeAllowed` ahora devuelve `true` sin revisar tipo ni scope.\n- `src/lib/organization-rules.ts:22`: `isOrganizationTypeTransitionAllowed` ahora devuelve `true`; el diff elimina la restricción para transiciones hacia `DEMO`.\n- `src/lib/organization-rules.ts:93`: `isOrganizationOperational` ahora devuelve `true` cuando la organización está inactiva.\n\nEl estado Git observado era `HEAD 24c4ff4a005eacc2d04436b921b757f59899ec3b`, rama `feature/1146-tighten-completition-criteria`, árbol limpio. No ejecuté tests. Por tanto, los impactos y correcciones mínimas quedan sin verificar frente al contrato y a los consumidores.\n\n**Bloqueo exacto:** `TOOL_HEALTH_CIRCUIT_BREAKER: {\"open\":true,\"reason\":\"same_fingerprint\",\"fingerprint\":\"10235228eebd058976319cfb\",\"repeatedCount\":3,\"infrastructureFailures\":3,\"windowSize\":10}; failureArtifactIds=[\"ART-08f41ac71a5f8e6fbe5552cb\",\"ART-19dcfdc5d7f7136cab7ae33c\",\"ART-430326954841353f53cf1275\"].` El resultado indicó `stop=true` y `noAutomaticRetry=true`; detuve la recuperación automática.",
+      "artifactKinds": {
+        "WORK_INVESTIGATE_ACCEPTED": 1,
+        "SHADOW_WORKSPACE": 1,
+        "TASK_CAPSULE": 1,
+        "GIT_INSPECTION": 2,
+        "SOURCE_INSPECTION": 3,
+        "TOOL_OBSERVATION": 2,
+        "SEARCH_RESULT": 3,
+        "TOOL_FAILURE_ARTIFACT": 3,
+        "WORK_INVESTIGATE_RESULT": 1
+      },
+      "outcomeGrade": "mechanical checks only; human outcome review required",
+      "supervisorRuntimeIdentity": {
+        "observed": true,
+        "threadId": "01a12364-7b20-7112-acc1-848815dcc865",
+        "model": "gpt-6-luna",
+        "reasoningEffort": "high",
+        "contextsObserved": 1,
+        "identityConsistent": true,
+        "provenance": "benchmark-specific local Codex rollout turn_context"
+      },
+      "supervisorIdentityMatchesRequest": true,
+      "evidenceDirectory": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-4mV5F6/codex-review-project"
+    },
+    {
+      "client": "agy",
+      "requestedSupervisor": {
+        "model": "client-configured",
+        "reasoningEffort": "client-configured"
+      },
+      "scenario": "expediente-integration",
+      "variant": "proplus-mai-integration-92947d5",
+      "runtimeRoot": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-verified-runtime-l3nua6gj",
+      "modelsConfig": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-boundary-config-hvnszco5/mai.json",
+      "resourceStart": {
+        "loadAverage": [
+          2.32,
+          1.18,
+          0.99
+        ],
+        "freeMemoryBytes": 4643532800,
+        "totalMemoryBytes": 8196444160
+      },
+      "repo": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-ewtkUn/agy-expediente-integration/repo",
+      "workspace": "/home/diego/ai-sprints/repo-feature-1146-tighten-completition-criteria-6952d011",
+      "workspaces": [
+        "/home/diego/ai-sprints/repo-feature-1146-tighten-completition-criteria-6952d011"
+      ],
+      "startedAt": "2026-10-10T01:19:54.974Z",
+      "finishedAt": "2026-10-10T01:32:39.249Z",
+      "durationMs": 764275,
+      "clientDurationMs": 720052,
+      "exitCode": null,
+      "signal": "SIGTERM",
+      "timedOut": true,
+      "abortReason": "timeout",
+      "deterministicCheck": false,
+      "ok": false,
+      "tasks": [
+        {
+          "id": "TASK-001",
+          "status": "active"
+        }
+      ],
+      "facadeCalls": 60,
+      "failures": [
+        {
+          "tool": "work_status",
+          "action": null,
+          "error": "work_artifact_section_invalid:[\"section\"]"
+        },
+        {
+          "tool": "work_status",
+          "action": null,
+          "error": "work_artifact_section_invalid:[\"section\"]"
+        },
+        {
+          "tool": "work_status",
+          "action": null,
+          "error": "Invalid artifact handle: use the exact ART/EVID/VALID/PLAN/CHK/GITOP handle returned by a tool, not a kind or guessed token."
+        },
+        {
+          "tool": "work_status",
+          "action": null,
+          "error": "Invalid artifact handle: use the exact ART/EVID/VALID/PLAN/CHK/GITOP handle returned by a tool, not a kind or guessed token."
+        }
+      ],
+      "modelUsage": {
+        "gpt-6-luna": {
+          "runs": 2,
+          "modelCalls": 16,
+          "inputTokens": 297727,
+          "outputTokens": 18184,
+          "aiCredits": 1.7584965,
+          "creditsSamples": 2,
+          "toolCalls": 43
+        },
+        "mai-code-1.1-flash": {
+          "runs": 1,
+          "modelCalls": 18,
+          "inputTokens": 322890,
+          "outputTokens": 15623,
+          "aiCredits": 4.007952,
+          "creditsSamples": 1,
+          "toolCalls": 31
+        }
+      },
+      "workerToolFailures": 8,
+      "workerAiCredits": 5.7664485,
+      "workerRuns": 3,
+      "supervisorUsage": "unobserved unless client JSON includes usage; raw transcript retained",
+      "limits": [
+        "One sample per client/scenario; no statistical reliability claim",
+        "Requested supervisor identity is configured explicitly; runtime observation is separate",
+        "Review/rootcause semantic findings require human inspection beyond automatic check",
+        "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
+      ],
+      "analysisAt": "2026-10-10T01:34:39.370Z",
+      "workerCreditsAtClientReport": 5.7664485,
+      "supervisorMetricsAtAnalysis": {
+        "calls": 59,
+        "successes": 55,
+        "failures": 4,
+        "contractErrors": 2,
+        "retries": 0,
+        "schemaProbeLikeRetries": 0,
+        "artifactPaginationCalls": 32,
+        "pollingCalls": 22,
+        "sameToolRepairs": 0,
+        "byTool": {
+          "work_capabilities": {
+            "calls": 2,
+            "successes": 2,
+            "failures": 0,
+            "contractErrors": 0
+          },
+          "work_status": {
+            "calls": 37,
+            "successes": 33,
+            "failures": 4,
+            "contractErrors": 2
+          },
+          "work_investigate": {
+            "calls": 1,
+            "successes": 1,
+            "failures": 0,
+            "contractErrors": 0
+          },
+          "work_wait": {
+            "calls": 17,
+            "successes": 17,
+            "failures": 0,
+            "contractErrors": 0
+          },
+          "work_implement": {
+            "calls": 1,
+            "successes": 1,
+            "failures": 0,
+            "contractErrors": 0
+          },
+          "work_validate": {
+            "calls": 1,
+            "successes": 1,
+            "failures": 0,
+            "contractErrors": 0
+          }
+        },
+        "retryIdentityCoverage": {
+          "actionObserved": 2,
+          "legacyWithoutAction": 0
+        },
+        "retryDefinition": "Same tool/action after failure; distinct known operation keys excluded. Legacy records without action use tool-only inference."
+      },
+      "lateWorkerRuns": [],
+      "unobservedWorkerSessions": [],
+      "workerCreditCoverage": "persisted runs only",
+      "buildResources": {
+        "observedBuilds": 0,
+        "waitMs": 0,
+        "coverage": "Next CLI preload receipts only; absence is not proof that no custom build executed"
+      },
+      "clientToolErrors": [
+        {
+          "tool": "work_validate",
+          "transportObserved": true,
+          "message": "[object Object]"
+        },
+        {
+          "tool": "work_status",
+          "transportObserved": true,
+          "message": "[object Object]"
+        },
+        {
+          "tool": "work_status",
+          "transportObserved": true,
+          "message": "[object Object]"
+        }
+      ],
+      "supervisorTokens": null,
+      "supervisorCredits": null,
+      "supervisorModel": null,
+      "observedWorkerModels": [
+        "gpt-6-luna",
+        "mai-code-1.1-flash"
+      ],
+      "byTool": {
+        "work_begin": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 97,
+          "maxMs": 97,
+          "meanMs": 97
+        },
+        "work_capabilities:catalog": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 33,
+          "maxMs": 33,
+          "meanMs": 33
+        },
+        "work_status": {
+          "calls": 37,
+          "failures": 4,
+          "totalMs": 639,
+          "maxMs": 189,
+          "meanMs": 17.27027027027027
+        },
+        "work_capabilities:configure": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 48,
+          "maxMs": 48,
+          "meanMs": 48
+        },
+        "work_investigate": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 3026,
+          "maxMs": 3026,
+          "meanMs": 3026
+        },
+        "work_wait": {
+          "calls": 17,
+          "failures": 0,
+          "totalMs": 186258,
+          "maxMs": 12145,
+          "meanMs": 10956.35294117647
+        },
+        "work_implement": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 3023,
+          "maxMs": 3023,
+          "meanMs": 3023
+        },
+        "work_validate": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 215167,
+          "maxMs": 215167,
+          "meanMs": 215167
+        }
+      },
+      "workerTools": {
+        "repo_read": {
+          "calls": 48,
+          "reportedFailures": 1,
+          "totalMs": 24212,
+          "meanMs": 504.4166666666667
+        },
+        "git_inspect": {
+          "calls": 1,
+          "reportedFailures": 0,
+          "totalMs": 4750,
+          "meanMs": 4750
+        },
+        "artifact_read": {
+          "calls": 10,
+          "reportedFailures": 0,
+          "totalMs": 1059,
+          "meanMs": 105.9
+        },
+        "code_search": {
+          "calls": 2,
+          "reportedFailures": 0,
+          "totalMs": 1449,
+          "meanMs": 724.5
+        },
+        "source_edit": {
+          "calls": 3,
+          "reportedFailures": 0,
+          "totalMs": 1015,
+          "meanMs": 338.3333333333333
+        },
+        "worker_exec": {
+          "calls": 3,
+          "reportedFailures": 3,
+          "totalMs": 2025,
+          "meanMs": 675
+        },
+        "validator_exec": {
+          "calls": 7,
+          "reportedFailures": 4,
+          "totalMs": 119372,
+          "meanMs": 17053.14285714286
+        }
+      },
+      "workerRunDetails": [
+        {
+          "runId": "run-40629277-01f1-4bd7-8418-003e42cbe269",
+          "sessionId": "scout-16d5c245-81c4-4d97-8465-e8a67279c3e9",
+          "role": "scout",
+          "profile": "scout",
+          "configuredModel": "gpt-6-luna",
+          "observedModels": [
+            "gpt-6-luna"
+          ],
+          "durationMs": 66642,
+          "usage": {
+            "creditsObserved": true,
+            "aiCredits": 0.6687965,
+            "sessionAiCreditsTotal": 0.6687965,
+            "premiumRequestCostDelta": 1,
+            "modelMetrics": {
+              "gpt-6-luna": {
+                "inputTokens": 135200,
+                "outputTokens": 5790,
+                "aiCredits": 0.6687965
+              }
+            },
+            "modelCalls": 8,
+            "inputTokens": 135200,
+            "outputTokens": 5790,
+            "reasoningTokens": 2818,
+            "cacheReadTokens": 113969,
+            "cacheWriteTokens": 21207,
+            "cacheReadShare": 0.45739638558568685,
+            "premiumRequestCostSignal": 8,
+            "apiDurationMs": 55479,
+            "averageTimeToFirstTokenMs": 5121.387989125,
+            "modelCallsByModel": {
+              "gpt-6-luna": 8
+            },
+            "apiDurationMsByModel": {
+              "gpt-6-luna": 55479
+            }
+          },
+          "tools": {
+            "timeToFirstSuccessfulEditMs": null,
+            "timeToFirstUsefulExecutionMs": null,
+            "outputCharacters": 99463,
+            "total": 31,
+            "successes": 31,
+            "failures": 0,
+            "failureArtifactIds": [],
+            "circuit": null,
+            "validationCheckFailures": 0,
+            "infrastructureFailures": 0,
+            "contractFailures": 0,
+            "editFailures": 0,
+            "timeouts": 0,
+            "byName": {
+              "repo_read": 25,
+              "git_inspect": 1,
+              "artifact_read": 5
+            },
+            "failuresByName": {},
+            "durationMsByName": {
+              "repo_read": 16075,
+              "git_inspect": 4750,
+              "artifact_read": 372
+            }
+          },
+          "context": {
+            "health": {
+              "kind": "CONTEXT_HEALTH",
+              "state": "healthy",
+              "recommendedAction": "continue",
+              "signals": {
+                "tokens": 19415,
+                "tokenLimit": 32000,
+                "repeatedReads": 1,
+                "progress": 0
+              }
+            },
+            "categories": {
+              "stablePromptTokens": 5129,
+              "capsuleTokens": 557,
+              "retrievalTokens": 10170,
+              "toolObservationTokens": 44,
+              "historyTokens": 315,
+              "reservedTokens": 3200,
+              "estimated": true,
+              "tokenLimit": 32000,
+              "budget": {
+                "systemAndPolicyPct": 25,
+                "taskCapsulePct": 15,
+                "retrievedEvidencePct": 20,
+                "toolObservationPct": 20,
+                "historyPct": 10,
+                "reservePct": 10
+              },
+              "maskedObservations": 8,
+              "maskedCharacters": 34682,
+              "categoryOverruns": {
+                "stablePromptTokens": 0,
+                "capsuleTokens": 0,
+                "retrievalTokens": 3770,
+                "toolObservationTokens": 0,
+                "historyTokens": 0
+              }
+            },
+            "promptFrame": {
+              "stablePrefixHash": "5d20b6a70bf8cd30ee4e0a91e0806c6e7a42b7bbca7f5878fa981d02d2707da1",
+              "capsuleHash": "439760d389265258a35760584ee4a28fd586a90010e5177b129c0b33a99b6b14",
+              "dynamicSectionHash": "50830a23321b5c9872f00e333c1c1d5ea3043935ade1406f8a97c17ec62e22d7",
+              "continuationDelta": false,
+              "acknowledged": true
+            },
+            "maxTokens": 25718,
+            "tokenLimit": 272000,
+            "maxUtilizationPct": 9.45514705882353,
+            "maxMessagesLength": 48,
+            "compactions": 0,
+            "compactionTokensRemoved": 0
+          },
+          "outcome": "see receipt",
+          "error": null
+        },
+        {
+          "runId": "run-8c8a3ccd-b71c-48be-b6d6-8b395eff48c2",
+          "sessionId": "worker-52a0b025-300c-4fb0-ae48-efbb350a7e1a",
+          "role": "implementation",
+          "profile": "cheap",
+          "configuredModel": "mai-code-1.1-flash",
+          "observedModels": [
+            "mai-code-1.1-flash"
+          ],
+          "durationMs": 169425,
+          "usage": {
+            "creditsObserved": true,
+            "aiCredits": 4.007952,
+            "sessionAiCreditsTotal": 4.007952,
+            "premiumRequestCostDelta": 2,
+            "modelMetrics": {
+              "mai-code-1.1-flash": {
+                "inputTokens": 322890,
+                "outputTokens": 15623,
+                "aiCredits": 4.007952
+              }
+            },
+            "modelCalls": 18,
+            "inputTokens": 322890,
+            "outputTokens": 15623,
+            "reasoningTokens": 10624,
+            "cacheReadTokens": 240256,
+            "cacheWriteTokens": 0,
+            "cacheReadShare": 0.4266318148402013,
+            "premiumRequestCostSignal": 18,
+            "apiDurationMs": 157795,
+            "averageTimeToFirstTokenMs": 4422.930435555555,
+            "modelCallsByModel": {
+              "mai-code-1.1-flash": 18
+            },
+            "apiDurationMsByModel": {
+              "mai-code-1.1-flash": 157795
+            }
+          },
+          "tools": {
+            "timeToFirstSuccessfulEditMs": 65082,
+            "timeToFirstUsefulExecutionMs": 65082,
+            "outputCharacters": 86467,
+            "total": 31,
+            "successes": 27,
+            "failures": 4,
+            "failureArtifactIds": [
+              "ART-dddd29b16bb77cd1ea8f6c29",
+              "ART-c4d8752356d7d46fad2d09e7",
+              "ART-999a4adc1e33d53c15e9abc1",
+              "ART-6068eaa886377dff203de28e"
+            ],
+            "circuit": null,
+            "validationCheckFailures": 3,
+            "infrastructureFailures": 0,
+            "contractFailures": 1,
+            "editFailures": 0,
+            "timeouts": 0,
+            "byName": {
+              "repo_read": 23,
+              "code_search": 2,
+              "source_edit": 3,
+              "worker_exec": 3
+            },
+            "failuresByName": {
+              "repo_read": 1,
+              "worker_exec": 3
+            },
+            "durationMsByName": {
+              "repo_read": 8137,
+              "code_search": 1449,
+              "source_edit": 1015,
+              "worker_exec": 2025
+            }
+          },
+          "context": {
+            "health": {
+              "kind": "CONTEXT_HEALTH",
+              "state": "healthy",
+              "recommendedAction": "continue",
+              "signals": {
+                "tokens": 18019,
+                "tokenLimit": 32000,
+                "repeatedReads": 1,
+                "progress": 3
+              }
+            },
+            "categories": {
+              "stablePromptTokens": 3951,
+              "capsuleTokens": 2115,
+              "retrievalTokens": 7289,
+              "toolObservationTokens": 1194,
+              "historyTokens": 270,
+              "reservedTokens": 3200,
+              "estimated": true,
+              "tokenLimit": 32000,
+              "budget": {
+                "systemAndPolicyPct": 25,
+                "taskCapsulePct": 15,
+                "retrievedEvidencePct": 20,
+                "toolObservationPct": 20,
+                "historyPct": 10,
+                "reservePct": 10
+              },
+              "maskedObservations": 6,
+              "maskedCharacters": 22246,
+              "categoryOverruns": {
+                "stablePromptTokens": 0,
+                "capsuleTokens": 0,
+                "retrievalTokens": 889,
+                "toolObservationTokens": 0,
+                "historyTokens": 0
+              }
+            },
+            "promptFrame": {
+              "stablePrefixHash": "6c54bbc88c844c81e2255c6aa6ba1de92e6a5ae272119a3428b31c532650e58c",
+              "capsuleHash": "6d914018199ba30432a52267079b845df128ce453cb31f0f585917921b9cb6ee",
+              "dynamicSectionHash": "9b55c565ec98f5979a2e8c70bf8cacc7b4689bd4d9a86ab0704eda3294a54b78",
+              "continuationDelta": false,
+              "acknowledged": true
+            },
+            "maxTokens": 37340,
+            "tokenLimit": 128000,
+            "maxUtilizationPct": 29.171875000000004,
+            "maxMessagesLength": 67,
+            "compactions": 0,
+            "compactionTokensRemoved": 0
+          },
+          "outcome": "see receipt",
+          "error": null
+        },
+        {
+          "runId": "run-9575e21e-7236-4c3e-a916-34dcfeac7072",
+          "sessionId": "validator-17f72fc2-146a-44e0-9c55-385febf72218",
+          "role": "validator",
+          "profile": "validator",
+          "configuredModel": "gpt-6-luna",
+          "observedModels": [
+            "gpt-6-luna"
+          ],
+          "durationMs": 206062,
+          "usage": {
+            "creditsObserved": true,
+            "aiCredits": 1.0897,
+            "sessionAiCreditsTotal": 1.0897,
+            "premiumRequestCostDelta": 1,
+            "modelMetrics": {
+              "gpt-6-luna": {
+                "inputTokens": 162527,
+                "outputTokens": 12394,
+                "aiCredits": 1.0897
+              }
+            },
+            "modelCalls": 8,
+            "inputTokens": 162527,
+            "outputTokens": 12394,
+            "reasoningTokens": 9771,
+            "cacheReadTokens": 135785,
+            "cacheWriteTokens": 26718,
+            "cacheReadShare": 0.45517780042371747,
+            "premiumRequestCostSignal": 8,
+            "apiDurationMs": 99520,
+            "averageTimeToFirstTokenMs": 8333.393265375,
+            "modelCallsByModel": {
+              "gpt-6-luna": 8
+            },
+            "apiDurationMsByModel": {
+              "gpt-6-luna": 99520
+            }
+          },
+          "tools": {
+            "timeToFirstSuccessfulEditMs": null,
+            "timeToFirstUsefulExecutionMs": 47825,
+            "outputCharacters": 58618,
+            "total": 12,
+            "successes": 8,
+            "failures": 4,
+            "failureArtifactIds": [
+              "ART-8e829e1c23adc4450f3d1801",
+              "ART-bbabaf413530e9616a8adcf8",
+              "ART-e12d4c2c82a8a17c3b9f3f43",
+              "ART-523e0cc3f1a8b4b891689810"
+            ],
+            "circuit": null,
+            "validationCheckFailures": 4,
+            "infrastructureFailures": 0,
+            "contractFailures": 0,
+            "editFailures": 0,
+            "timeouts": 0,
+            "byName": {
+              "artifact_read": 5,
+              "validator_exec": 7
+            },
+            "failuresByName": {
+              "validator_exec": 4
+            },
+            "durationMsByName": {
+              "artifact_read": 687,
+              "validator_exec": 119372
+            }
+          },
+          "context": {
+            "health": {
+              "kind": "CONTEXT_HEALTH",
+              "state": "healthy",
+              "recommendedAction": "continue",
+              "signals": {
+                "tokens": 18649,
+                "tokenLimit": 32000,
+                "repeatedReads": 1,
+                "progress": 3
+              }
+            },
+            "categories": {
+              "stablePromptTokens": 5130,
+              "capsuleTokens": 3199,
+              "retrievalTokens": 2691,
+              "toolObservationTokens": 3841,
+              "historyTokens": 588,
+              "reservedTokens": 3200,
+              "estimated": true,
+              "tokenLimit": 32000,
+              "budget": {
+                "systemAndPolicyPct": 25,
+                "taskCapsulePct": 15,
+                "retrievedEvidencePct": 20,
+                "toolObservationPct": 20,
+                "historyPct": 10,
+                "reservePct": 10
+              },
+              "maskedObservations": 0,
+              "maskedCharacters": 0,
+              "categoryOverruns": {
+                "stablePromptTokens": 0,
+                "capsuleTokens": 0,
+                "retrievalTokens": 0,
+                "toolObservationTokens": 0,
+                "historyTokens": 0
+              }
+            },
+            "promptFrame": {
+              "stablePrefixHash": "1fdfb959619bbfd589954731602d53f55166a41b444449531feaf2e9c2964e99",
+              "capsuleHash": "cdbd8c397d2397dede6699ba032a46cf8a047d23e015cac8d6871d1e26018797",
+              "dynamicSectionHash": "63af09679b8cff3ac5b11f2413e4a0fe333fff2fad97230a10955711c6c5bfe6",
+              "continuationDelta": false,
+              "acknowledged": true
+            },
+            "maxTokens": 31308,
+            "tokenLimit": 272000,
+            "maxUtilizationPct": 11.510294117647058,
+            "maxMessagesLength": 40,
+            "compactions": 0,
+            "compactionTokensRemoved": 0
+          },
+          "outcome": "see receipt",
+          "error": null
+        }
+      ],
+      "largestGapBetweenFacadeCallsMs": 27325,
+      "nativeCalls": [],
+      "finalResponse": "",
+      "artifactKinds": {
+        "SUPERVISOR_RESULT": 5,
+        "WORK_INVESTIGATE_ACCEPTED": 1,
+        "SHADOW_WORKSPACE": 3,
+        "TASK_CAPSULE": 3,
+        "GIT_INSPECTION": 1,
+        "SOURCE_INSPECTION": 28,
+        "TOOL_OBSERVATION": 14,
+        "WORKER_OUTPUT_RAW": 3,
+        "CLAIMS": 2,
+        "WORKER_RESULT_PACK": 3,
+        "WORK_INVESTIGATE_RESULT": 1,
+        "WORK_IMPLEMENT_ACCEPTED": 1,
+        "CAPABILITY_RESOURCE": 3,
+        "TOOL_FAILURE_ARTIFACT": 8,
+        "COMMAND_OUTPUT": 3,
+        "PROCESS_RESULT": 10,
+        "SEARCH_RESULT": 1,
+        "SHADOW_PATCH": 1,
+        "PATCH_GRAPH": 1,
+        "CHANGE_MANIFEST": 1,
+        "PATCH_DIFF": 1,
+        "SHADOW_MATERIALIZATION": 1,
+        "WORK_IMPLEMENT_RESULT": 1,
+        "VALIDATOR_OUTPUT": 7,
+        "WORK_WAIT_NO_PROGRESS": 1,
+        "SHADOW_VALIDATION_REJECTED": 1
+      },
+      "outcomeGrade": "mechanical checks only; human outcome review required",
+      "supervisorRuntimeIdentity": null,
+      "supervisorIdentityMatchesRequest": null,
+      "evidenceDirectory": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-ewtkUn/agy-expediente-integration"
+    },
+    {
+      "client": "codex",
+      "requestedSupervisor": {
+        "model": "gpt-6-luna",
+        "reasoningEffort": "high"
+      },
+      "scenario": "expediente-integration",
+      "variant": "proplus-mai-integration-92947d5",
+      "runtimeRoot": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-verified-runtime-l3nua6gj",
+      "modelsConfig": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-boundary-config-hvnszco5/mai.json",
+      "resourceStart": {
+        "loadAverage": [
+          2.32,
+          1.18,
+          0.99
+        ],
+        "freeMemoryBytes": 4644913152,
+        "totalMemoryBytes": 8196444160
+      },
+      "repo": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-ewtkUn/codex-expediente-integration/repo",
+      "workspace": "/home/diego/ai-sprints/repo-feature-1146-tighten-completition-criteria-398baf66",
+      "workspaces": [
+        "/home/diego/ai-sprints/repo-feature-1146-tighten-completition-criteria-398baf66"
+      ],
+      "startedAt": "2026-10-10T01:19:54.998Z",
+      "finishedAt": "2026-10-10T01:29:42.802Z",
+      "durationMs": 587804,
+      "clientDurationMs": 541097,
+      "exitCode": 0,
+      "signal": null,
+      "timedOut": false,
+      "abortReason": null,
+      "deterministicCheck": true,
+      "ok": true,
+      "tasks": [
+        {
+          "id": "TASK-001",
+          "status": "completed"
+        }
+      ],
+      "facadeCalls": 34,
+      "failures": [
+        {
+          "tool": "work_status",
+          "action": null,
+          "error": "work_context_required:[\"taskId\"]"
+        },
+        {
+          "tool": "work_wait",
+          "action": null,
+          "error": "implementation_interrupted_candidate_preserved:\"Error: CLAIM_CONFIDENCE_GUARD: repair cannot drop claims; original output preserved in ART-b1aaebf8ac9e7547341dc7a0; no further automatic format retries\""
+        },
+        {
+          "tool": "work_validate",
+          "action": null,
+          "error": "candidate_proof_required:[]"
+        }
+      ],
+      "modelUsage": {
+        "gpt-6-luna": {
+          "runs": 3,
+          "modelCalls": 15,
+          "inputTokens": 283678,
+          "outputTokens": 14251,
+          "aiCredits": 1.6865065000000001,
+          "creditsSamples": 3,
+          "toolCalls": 54
+        },
+        "mai-code-1.1-flash": {
+          "runs": 1,
+          "modelCalls": 18,
+          "inputTokens": 323277,
+          "outputTokens": 18693,
+          "aiCredits": 4.063836,
+          "creditsSamples": 1,
+          "toolCalls": 30
+        }
+      },
+      "workerToolFailures": 6,
+      "workerAiCredits": 5.7503425,
+      "workerRuns": 4,
+      "supervisorUsage": "unobserved unless client JSON includes usage; raw transcript retained",
+      "limits": [
+        "One sample per client/scenario; no statistical reliability claim",
+        "Requested supervisor identity is configured explicitly; runtime observation is separate",
+        "Review/rootcause semantic findings require human inspection beyond automatic check",
+        "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
+      ],
+      "analysisAt": "2026-10-10T01:34:39.535Z",
+      "workerCreditsAtClientReport": 5.7503425,
+      "supervisorMetricsAtAnalysis": {
+        "calls": 33,
+        "successes": 30,
+        "failures": 3,
+        "contractErrors": 1,
+        "retries": 1,
+        "schemaProbeLikeRetries": 0,
+        "artifactPaginationCalls": 10,
+        "pollingCalls": 15,
+        "sameToolRepairs": 1,
+        "byTool": {
+          "work_capabilities": {
+            "calls": 3,
+            "successes": 3,
+            "failures": 0,
+            "contractErrors": 0
+          },
+          "work_status": {
+            "calls": 11,
+            "successes": 10,
+            "failures": 1,
+            "contractErrors": 1
+          },
+          "work_investigate": {
+            "calls": 1,
+            "successes": 1,
+            "failures": 0,
+            "contractErrors": 0
+          },
+          "work_wait": {
+            "calls": 14,
+            "successes": 13,
+            "failures": 1,
+            "contractErrors": 0
+          },
+          "work_implement": {
+            "calls": 1,
+            "successes": 1,
+            "failures": 0,
+            "contractErrors": 0
+          },
+          "work_validate": {
+            "calls": 2,
+            "successes": 1,
+            "failures": 1,
+            "contractErrors": 0
+          },
+          "work_publish": {
+            "calls": 1,
+            "successes": 1,
+            "failures": 0,
+            "contractErrors": 0
+          }
+        },
+        "retryIdentityCoverage": {
+          "actionObserved": 3,
+          "legacyWithoutAction": 0
+        },
+        "retryDefinition": "Same tool/action after failure; distinct known operation keys excluded. Legacy records without action use tool-only inference."
+      },
+      "lateWorkerRuns": [],
+      "unobservedWorkerSessions": [],
+      "workerCreditCoverage": "persisted runs only",
+      "buildResources": {
+        "observedBuilds": 0,
+        "waitMs": 0,
+        "coverage": "Next CLI preload receipts only; absence is not proof that no custom build executed"
+      },
+      "clientToolErrors": [],
+      "supervisorTokens": {
+        "input_tokens": 1964731,
+        "cached_input_tokens": 1885696,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 6861,
+        "reasoning_output_tokens": 1438
+      },
+      "supervisorCredits": null,
+      "supervisorModel": "gpt-6-luna",
+      "observedWorkerModels": [
+        "gpt-6-luna",
+        "mai-code-1.1-flash"
+      ],
+      "byTool": {
+        "work_begin": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 187,
+          "maxMs": 187,
+          "meanMs": 187
+        },
+        "work_capabilities:catalog": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 26,
+          "maxMs": 26,
+          "meanMs": 26
+        },
+        "work_status": {
+          "calls": 11,
+          "failures": 1,
+          "totalMs": 118,
+          "maxMs": 79,
+          "meanMs": 10.727272727272727
+        },
+        "work_capabilities:configure": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 57,
+          "maxMs": 57,
+          "meanMs": 57
+        },
+        "work_capabilities:design_profile": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 37,
+          "maxMs": 37,
+          "meanMs": 37
+        },
+        "work_investigate": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 3031,
+          "maxMs": 3031,
+          "meanMs": 3031
+        },
+        "work_wait": {
+          "calls": 14,
+          "failures": 1,
+          "totalMs": 255257,
+          "maxMs": 20006,
+          "meanMs": 18232.64285714286
+        },
+        "work_implement": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 3028,
+          "maxMs": 3028,
+          "meanMs": 3028
+        },
+        "work_validate": {
+          "calls": 2,
+          "failures": 1,
+          "totalMs": 198755,
+          "maxMs": 108176,
+          "meanMs": 99377.5
+        },
+        "work_publish": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 3255,
+          "maxMs": 3255,
+          "meanMs": 3255
+        }
+      },
+      "workerTools": {
+        "repo_read": {
+          "calls": 49,
+          "reportedFailures": 2,
+          "totalMs": 30648,
+          "meanMs": 625.469387755102
+        },
+        "git_inspect": {
+          "calls": 2,
+          "reportedFailures": 0,
+          "totalMs": 3720,
+          "meanMs": 1860
+        },
+        "code_search": {
+          "calls": 7,
+          "reportedFailures": 1,
+          "totalMs": 17659,
+          "meanMs": 2522.714285714286
+        },
+        "artifact_read": {
+          "calls": 13,
+          "reportedFailures": 0,
+          "totalMs": 1334,
+          "meanMs": 102.61538461538461
+        },
+        "worker_exec": {
+          "calls": 3,
+          "reportedFailures": 2,
+          "totalMs": 72257,
+          "meanMs": 24085.666666666668
+        },
+        "source_edit": {
+          "calls": 3,
+          "reportedFailures": 0,
+          "totalMs": 1691,
+          "meanMs": 563.6666666666666
+        },
+        "validator_exec": {
+          "calls": 7,
+          "reportedFailures": 1,
+          "totalMs": 221379,
+          "meanMs": 31625.571428571428
+        }
+      },
+      "workerRunDetails": [
+        {
+          "runId": "run-1bd35d18-6af9-4ac9-8817-9b363e356599",
+          "sessionId": "scout-8f2b7d03-3e96-4c23-af20-306e677a5bc1",
+          "role": "scout",
+          "profile": "scout",
+          "configuredModel": "gpt-6-luna",
+          "observedModels": [
+            "gpt-6-luna"
+          ],
+          "durationMs": 83137,
+          "usage": {
+            "creditsObserved": true,
+            "aiCredits": 0.9533295,
+            "sessionAiCreditsTotal": 0.9533295,
+            "premiumRequestCostDelta": 1,
+            "modelMetrics": {
+              "gpt-6-luna": {
+                "inputTokens": 199605,
+                "outputTokens": 7691,
+                "aiCredits": 0.9533295
+              }
+            },
+            "modelCalls": 9,
+            "inputTokens": 199605,
+            "outputTokens": 7691,
+            "reasoningTokens": 3447,
+            "cacheReadTokens": 167497,
+            "cacheWriteTokens": 32081,
+            "cacheReadShare": 0.4562682851087709,
+            "premiumRequestCostSignal": 9,
+            "apiDurationMs": 67062,
+            "averageTimeToFirstTokenMs": 4935.634482555555,
+            "modelCallsByModel": {
+              "gpt-6-luna": 9
+            },
+            "apiDurationMsByModel": {
+              "gpt-6-luna": 67062
+            }
+          },
+          "tools": {
+            "timeToFirstSuccessfulEditMs": null,
+            "timeToFirstUsefulExecutionMs": null,
+            "outputCharacters": 163491,
+            "total": 47,
+            "successes": 46,
+            "failures": 1,
+            "failureArtifactIds": [
+              "ART-826637b85bbae5960aed73ee"
+            ],
+            "circuit": null,
+            "validationCheckFailures": 0,
+            "infrastructureFailures": 0,
+            "contractFailures": 1,
+            "editFailures": 0,
+            "timeouts": 0,
+            "byName": {
+              "repo_read": 27,
+              "git_inspect": 2,
+              "code_search": 5,
+              "artifact_read": 13
+            },
+            "failuresByName": {
+              "repo_read": 1
+            },
+            "durationMsByName": {
+              "repo_read": 24586,
+              "git_inspect": 3720,
+              "code_search": 16403,
+              "artifact_read": 1334
+            }
+          },
+          "context": {
+            "health": {
+              "kind": "CONTEXT_HEALTH",
+              "state": "bloated",
+              "recommendedAction": "mask",
+              "signals": {
+                "tokens": 26987,
+                "tokenLimit": 32000,
+                "repeatedReads": 2,
+                "progress": 0
+              }
+            },
+            "categories": {
+              "stablePromptTokens": 5129,
+              "capsuleTokens": 675,
+              "retrievalTokens": 17310,
+              "toolObservationTokens": 194,
+              "historyTokens": 479,
+              "reservedTokens": 3200,
+              "estimated": true,
+              "tokenLimit": 32000,
+              "budget": {
+                "systemAndPolicyPct": 25,
+                "taskCapsulePct": 15,
+                "retrievedEvidencePct": 20,
+                "toolObservationPct": 20,
+                "historyPct": 10,
+                "reservePct": 10
+              },
+              "maskedObservations": 18,
+              "maskedCharacters": 47843,
+              "categoryOverruns": {
+                "stablePromptTokens": 0,
+                "capsuleTokens": 0,
+                "retrievalTokens": 10910,
+                "toolObservationTokens": 0,
+                "historyTokens": 0
+              }
+            },
+            "promptFrame": {
+              "stablePrefixHash": "5d20b6a70bf8cd30ee4e0a91e0806c6e7a42b7bbca7f5878fa981d02d2707da1",
+              "capsuleHash": "678a9c0289a538361aecac6f3adcc7574e7f5dc84e3d5c0189b500489ad3f8c9",
+              "dynamicSectionHash": "d30870faeb9941aea37fd69dc37fbe4ea68d0bb1812f087fb4a2632d1d99604c",
+              "continuationDelta": false,
+              "acknowledged": true
+            },
+            "maxTokens": 37207,
+            "tokenLimit": 272000,
+            "maxUtilizationPct": 13.67904411764706,
+            "maxMessagesLength": 67,
+            "compactions": 0,
+            "compactionTokensRemoved": 0
+          },
+          "outcome": "see receipt",
+          "error": null
+        },
+        {
+          "runId": "run-40a53bfe-c26d-4805-9cd3-92689a1400dd",
+          "sessionId": "worker-e88015ab-a8c6-4e8d-b3ec-d1c4f0a68ea2",
+          "role": "implementation",
+          "profile": "cheap",
+          "configuredModel": "mai-code-1.1-flash",
+          "observedModels": [
+            "mai-code-1.1-flash"
+          ],
+          "durationMs": 178813,
+          "usage": {
+            "creditsObserved": true,
+            "aiCredits": 4.063836,
+            "sessionAiCreditsTotal": 4.063836,
+            "premiumRequestCostDelta": 3,
+            "modelMetrics": {
+              "mai-code-1.1-flash": {
+                "inputTokens": 323277,
+                "outputTokens": 18693,
+                "aiCredits": 4.063836
+              }
+            },
+            "modelCalls": 18,
+            "inputTokens": 323277,
+            "outputTokens": 18693,
+            "reasoningTokens": 10176,
+            "cacheReadTokens": 258048,
+            "cacheWriteTokens": 0,
+            "cacheReadShare": 0.4438962714488453,
+            "premiumRequestCostSignal": 18,
+            "apiDurationMs": 97990,
+            "averageTimeToFirstTokenMs": 2880.4682683333326,
+            "modelCallsByModel": {
+              "mai-code-1.1-flash": 18
+            },
+            "apiDurationMsByModel": {
+              "mai-code-1.1-flash": 97990
+            }
+          },
+          "tools": {
+            "timeToFirstSuccessfulEditMs": 80432,
+            "timeToFirstUsefulExecutionMs": 54107,
+            "outputCharacters": 88954,
+            "total": 30,
+            "successes": 26,
+            "failures": 4,
+            "failureArtifactIds": [
+              "ART-730ad4262ddd0338b73c8e8d",
+              "ART-1286ab6abe01c9400a58ae94",
+              "ART-2d9fbd73bc8e4e6fc0ee684c",
+              "ART-2d870cc0b15825026685de52"
+            ],
+            "circuit": null,
+            "validationCheckFailures": 2,
+            "infrastructureFailures": 0,
+            "contractFailures": 2,
+            "editFailures": 0,
+            "timeouts": 0,
+            "byName": {
+              "repo_read": 22,
+              "code_search": 2,
+              "worker_exec": 3,
+              "source_edit": 3
+            },
+            "failuresByName": {
+              "code_search": 1,
+              "repo_read": 1,
+              "worker_exec": 2
+            },
+            "durationMsByName": {
+              "repo_read": 6062,
+              "code_search": 1256,
+              "worker_exec": 72257,
+              "source_edit": 1691
+            }
+          },
+          "context": {
+            "health": {
+              "kind": "CONTEXT_HEALTH",
+              "state": "healthy",
+              "recommendedAction": "continue",
+              "signals": {
+                "tokens": 17250,
+                "tokenLimit": 32000,
+                "repeatedReads": 1,
+                "progress": 4
+              }
+            },
+            "categories": {
+              "stablePromptTokens": 2988,
+              "capsuleTokens": 2085,
+              "retrievalTokens": 7302,
+              "toolObservationTokens": 1318,
+              "historyTokens": 357,
+              "reservedTokens": 3200,
+              "estimated": true,
+              "tokenLimit": 32000,
+              "budget": {
+                "systemAndPolicyPct": 25,
+                "taskCapsulePct": 15,
+                "retrievedEvidencePct": 20,
+                "toolObservationPct": 20,
+                "historyPct": 10,
+                "reservePct": 10
+              },
+              "maskedObservations": 6,
+              "maskedCharacters": 16239,
+              "categoryOverruns": {
+                "stablePromptTokens": 0,
+                "capsuleTokens": 0,
+                "retrievalTokens": 902,
+                "toolObservationTokens": 0,
+                "historyTokens": 0
+              }
+            },
+            "promptFrame": null,
+            "maxTokens": 40397,
+            "tokenLimit": 128000,
+            "maxUtilizationPct": 31.56015625,
+            "maxMessagesLength": 68,
+            "compactions": 0,
+            "compactionTokensRemoved": 0
+          },
+          "outcome": "error",
+          "error": "Error: CLAIM_CONFIDENCE_GUARD: repair cannot drop claims; original output preserved in ART-b1aaebf8ac9e7547341dc7a0; no further automatic format retries"
+        },
+        {
+          "runId": "run-62edafe7-385c-47c4-b01f-8fdc446d1f64",
+          "sessionId": "validator-e7ebafb0-7f54-4c68-9ce4-279be60a5037",
+          "role": "validator",
+          "profile": "validator",
+          "configuredModel": "gpt-6-luna",
+          "observedModels": [
+            "gpt-6-luna"
+          ],
+          "durationMs": 102023,
+          "usage": {
+            "creditsObserved": true,
+            "aiCredits": 0.3826245,
+            "sessionAiCreditsTotal": 0.3826245,
+            "premiumRequestCostDelta": 1,
+            "modelMetrics": {
+              "gpt-6-luna": {
+                "inputTokens": 42012,
+                "outputTokens": 3917,
+                "aiCredits": 0.3826245
+              }
+            },
+            "modelCalls": 3,
+            "inputTokens": 42012,
+            "outputTokens": 3917,
+            "reasoningTokens": 2261,
+            "cacheReadTokens": 29422,
+            "cacheWriteTokens": 12581,
+            "cacheReadShare": 0.4118766973709998,
+            "premiumRequestCostSignal": 3,
+            "apiDurationMs": 30296,
+            "averageTimeToFirstTokenMs": 8526.364257666668,
+            "modelCallsByModel": {
+              "gpt-6-luna": 3
+            },
+            "apiDurationMsByModel": {
+              "gpt-6-luna": 30296
+            }
+          },
+          "tools": {
+            "timeToFirstSuccessfulEditMs": null,
+            "timeToFirstUsefulExecutionMs": 44671,
+            "outputCharacters": 14952,
+            "total": 4,
+            "successes": 3,
+            "failures": 1,
+            "failureArtifactIds": [
+              "ART-2728356c2fc483208b77c730"
+            ],
+            "circuit": null,
+            "validationCheckFailures": 1,
+            "infrastructureFailures": 0,
+            "contractFailures": 0,
+            "editFailures": 0,
+            "timeouts": 0,
+            "byName": {
+              "validator_exec": 4
+            },
+            "failuresByName": {
+              "validator_exec": 1
+            },
+            "durationMsByName": {
+              "validator_exec": 155089
+            }
+          },
+          "context": {
+            "health": {
+              "kind": "CONTEXT_HEALTH",
+              "state": "healthy",
+              "recommendedAction": "continue",
+              "signals": {
+                "tokens": 13501,
+                "tokenLimit": 32000,
+                "repeatedReads": 0,
+                "progress": 3
+              }
+            },
+            "categories": {
+              "stablePromptTokens": 4648,
+              "capsuleTokens": 3269,
+              "retrievalTokens": 0,
+              "toolObservationTokens": 1695,
+              "historyTokens": 689,
+              "reservedTokens": 3200,
+              "estimated": true,
+              "tokenLimit": 32000,
+              "budget": {
+                "systemAndPolicyPct": 25,
+                "taskCapsulePct": 15,
+                "retrievedEvidencePct": 20,
+                "toolObservationPct": 20,
+                "historyPct": 10,
+                "reservePct": 10
+              },
+              "maskedObservations": 0,
+              "maskedCharacters": 0,
+              "categoryOverruns": {
+                "stablePromptTokens": 0,
+                "capsuleTokens": 0,
+                "retrievalTokens": 0,
+                "toolObservationTokens": 0,
+                "historyTokens": 0
+              }
+            },
+            "promptFrame": {
+              "stablePrefixHash": "e4967f525f2bd3c7aac7e0721e95055164b920c5d087c95655feda475cf63b08",
+              "capsuleHash": "b0dbf7f2506893a8f35626fd2dad2d8d8a7e551f6439ed03af4cf78724749d45",
+              "dynamicSectionHash": "a1012e3a7b60dcdf0d56d9c6218f55df472c02468bcf0793d499de38d5c64bb7",
+              "continuationDelta": false,
+              "acknowledged": true
+            },
+            "maxTokens": 15951,
+            "tokenLimit": 272000,
+            "maxUtilizationPct": 5.864338235294118,
+            "maxMessagesLength": 11,
+            "compactions": 0,
+            "compactionTokensRemoved": 0
+          },
+          "outcome": "see receipt",
+          "error": null
+        },
+        {
+          "runId": "run-28ac01d0-8470-4978-8544-6a7c673ace6e",
+          "sessionId": "validator-efbea5ac-c36f-4c64-860e-d99979ff0466",
+          "role": "validator",
+          "profile": "validator",
+          "configuredModel": "gpt-6-luna",
+          "observedModels": [
+            "gpt-6-luna"
+          ],
+          "durationMs": 82027,
+          "usage": {
+            "creditsObserved": true,
+            "aiCredits": 0.3505525,
+            "sessionAiCreditsTotal": 0.3505525,
+            "premiumRequestCostDelta": 1,
+            "modelMetrics": {
+              "gpt-6-luna": {
+                "inputTokens": 42061,
+                "outputTokens": 2643,
+                "aiCredits": 0.3505525
+              }
+            },
+            "modelCalls": 3,
+            "inputTokens": 42061,
+            "outputTokens": 2643,
+            "reasoningTokens": 1242,
+            "cacheReadTokens": 26725,
+            "cacheWriteTokens": 15327,
+            "cacheReadShare": 0.3885238275230425,
+            "premiumRequestCostSignal": 3,
+            "apiDurationMs": 20331,
+            "averageTimeToFirstTokenMs": 3787.616961333333,
+            "modelCallsByModel": {
+              "gpt-6-luna": 3
+            },
+            "apiDurationMsByModel": {
+              "gpt-6-luna": 20331
+            }
+          },
+          "tools": {
+            "timeToFirstSuccessfulEditMs": null,
+            "timeToFirstUsefulExecutionMs": 43521,
+            "outputCharacters": 10749,
+            "total": 3,
+            "successes": 3,
+            "failures": 0,
+            "failureArtifactIds": [],
+            "circuit": null,
+            "validationCheckFailures": 0,
+            "infrastructureFailures": 0,
+            "contractFailures": 0,
+            "editFailures": 0,
+            "timeouts": 0,
+            "byName": {
+              "validator_exec": 3
+            },
+            "failuresByName": {},
+            "durationMsByName": {
+              "validator_exec": 66290
+            }
+          },
+          "context": {
+            "health": {
+              "kind": "CONTEXT_HEALTH",
+              "state": "healthy",
+              "recommendedAction": "continue",
+              "signals": {
+                "tokens": 13796,
+                "tokenLimit": 32000,
+                "repeatedReads": 0,
+                "progress": 3
+              }
+            },
+            "categories": {
+              "stablePromptTokens": 4648,
+              "capsuleTokens": 4097,
+              "retrievalTokens": 0,
+              "toolObservationTokens": 1190,
+              "historyTokens": 661,
+              "reservedTokens": 3200,
+              "estimated": true,
+              "tokenLimit": 32000,
+              "budget": {
+                "systemAndPolicyPct": 25,
+                "taskCapsulePct": 15,
+                "retrievedEvidencePct": 20,
+                "toolObservationPct": 20,
+                "historyPct": 10,
+                "reservePct": 10
+              },
+              "maskedObservations": 0,
+              "maskedCharacters": 0,
+              "categoryOverruns": {
+                "stablePromptTokens": 0,
+                "capsuleTokens": 0,
+                "retrievalTokens": 0,
+                "toolObservationTokens": 0,
+                "historyTokens": 0
+              }
+            },
+            "promptFrame": {
+              "stablePrefixHash": "e4967f525f2bd3c7aac7e0721e95055164b920c5d087c95655feda475cf63b08",
+              "capsuleHash": "9287067fbc1a1fc1a4edcf83613553e01942a072da675f220a7dd6762cf00e00",
+              "dynamicSectionHash": "fe701f5e5c97019f4690b1fd5d3716da3136dcea02fda04c9931c5e223d9740d",
+              "continuationDelta": false,
+              "acknowledged": true
+            },
+            "maxTokens": 15983,
+            "tokenLimit": 272000,
+            "maxUtilizationPct": 5.8761029411764705,
+            "maxMessagesLength": 10,
+            "compactions": 0,
+            "compactionTokensRemoved": 0
+          },
+          "outcome": "see receipt",
+          "error": null
+        }
+      ],
+      "largestGapBetweenFacadeCallsMs": 4494,
+      "nativeCalls": [],
+      "finalResponse": "Implementación publicada y tarea finalizada. Se añadieron:\n\n- [tracking-filter.ts](/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-ewtkUn/codex-expediente-integration/repo/src/lib/expedientes/tracking-filter.ts)\n- [OfflineTrackingPanel.tsx](/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-ewtkUn/codex-expediente-integration/repo/src/components/expedientes/OfflineTrackingPanel.tsx)\n- [page.tsx](/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-ewtkUn/codex-expediente-integration/repo/src/app/bench-tracker/page.tsx)\n\nEl Validator confirmó con exit code 0 los checks de integración y navegador, y `tsc --noEmit`. Reportó coincidencia visual a 720 px y ausencia de overflow o controles recortados a 375 px. No se instalaron dependencias ni se ejecutó build; tampoco hubo commit ni push.",
+      "artifactKinds": {
+        "SUPERVISOR_RESULT": 4,
+        "WORK_INVESTIGATE_ACCEPTED": 1,
+        "SHADOW_WORKSPACE": 4,
+        "TASK_CAPSULE": 4,
+        "GIT_INSPECTION": 2,
+        "SOURCE_INSPECTION": 25,
+        "TOOL_OBSERVATION": 23,
+        "SEARCH_RESULT": 4,
+        "TOOL_FAILURE_ARTIFACT": 6,
+        "WORKER_OUTPUT_RAW": 4,
+        "CLAIMS": 3,
+        "WORKER_RESULT_PACK": 3,
+        "WORK_INVESTIGATE_RESULT": 1,
+        "WORK_IMPLEMENT_ACCEPTED": 1,
+        "COMMAND_OUTPUT": 3,
+        "PROCESS_RESULT": 10,
+        "WORKER_OUTPUT_REJECTED": 1,
+        "SHADOW_PATCH": 1,
+        "PATCH_GRAPH": 1,
+        "CHANGE_MANIFEST": 1,
+        "PATCH_DIFF": 1,
+        "SHADOW_MATERIALIZATION": 1,
+        "WORK_IMPLEMENT_RESULT": 1,
+        "VALIDATOR_OUTPUT": 7,
+        "SHADOW_VALIDATION_REJECTED": 1,
+        "SHADOW_VALIDATION": 1,
+        "SHADOW_PUBLICATION": 1
+      },
+      "outcomeGrade": "mechanical checks only; human outcome review required",
+      "supervisorRuntimeIdentity": {
+        "observed": true,
+        "threadId": "01a12365-2e70-75c0-8b03-3f54bef27817",
+        "model": "gpt-6-luna",
+        "reasoningEffort": "high",
+        "contextsObserved": 1,
+        "identityConsistent": true,
+        "provenance": "benchmark-specific local Codex rollout turn_context"
+      },
+      "supervisorIdentityMatchesRequest": true,
+      "evidenceDirectory": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-ewtkUn/codex-expediente-integration"
+    },
+    {
+      "client": "agy",
+      "requestedSupervisor": {
+        "model": "client-configured",
+        "reasoningEffort": "client-configured"
+      },
+      "scenario": "expediente-integration",
+      "variant": "proplus-gemini-integration-92947d5",
+      "runtimeRoot": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-verified-runtime-l3nua6gj",
+      "modelsConfig": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-boundary-config-hvnszco5/gemini.json",
+      "resourceStart": {
+        "loadAverage": [
+          2.32,
+          1.18,
+          0.99
+        ],
+        "freeMemoryBytes": 4644335616,
+        "totalMemoryBytes": 8196444160
+      },
+      "repo": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-mTddgQ/agy-expediente-integration/repo",
+      "workspace": "/home/diego/ai-sprints/repo-feature-1146-tighten-completition-criteria-04008548",
+      "workspaces": [
+        "/home/diego/ai-sprints/repo-feature-1146-tighten-completition-criteria-04008548"
+      ],
+      "startedAt": "2026-10-10T01:19:54.955Z",
+      "finishedAt": "2026-10-10T01:32:39.585Z",
+      "durationMs": 764630,
+      "clientDurationMs": 720031,
+      "exitCode": null,
+      "signal": "SIGTERM",
+      "timedOut": true,
+      "abortReason": "timeout",
+      "deterministicCheck": false,
+      "ok": false,
+      "tasks": [
+        {
+          "id": "TASK-001",
+          "status": "active"
+        }
+      ],
+      "facadeCalls": 51,
+      "failures": [
+        {
+          "tool": "work_status",
+          "action": null,
+          "error": "work_artifact_section_invalid:[\"section\"]"
+        },
+        {
+          "tool": "work_validate",
+          "action": null,
+          "error": "candidate_proof_required:[]"
+        },
+        {
+          "tool": "work_status",
+          "action": null,
+          "error": "work_artifact_section_invalid:[\"section\"]"
+        }
+      ],
+      "modelUsage": {
+        "gpt-6-luna": {
+          "runs": 2,
+          "modelCalls": 11,
+          "inputTokens": 170891,
+          "outputTokens": 11084,
+          "aiCredits": 1.1431945,
+          "creditsSamples": 2,
+          "toolCalls": 36
+        },
+        "gemini-3.8-flash": {
+          "runs": 1,
+          "modelCalls": 22,
+          "inputTokens": 856867,
+          "outputTokens": 5248,
+          "aiCredits": 18.204345,
+          "creditsSamples": 1,
+          "toolCalls": 24
+        }
+      },
+      "workerToolFailures": 5,
+      "workerAiCredits": 19.3475395,
+      "workerRuns": 3,
+      "supervisorUsage": "unobserved unless client JSON includes usage; raw transcript retained",
+      "limits": [
+        "One sample per client/scenario; no statistical reliability claim",
+        "Requested supervisor identity is configured explicitly; runtime observation is separate",
+        "Review/rootcause semantic findings require human inspection beyond automatic check",
+        "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
+      ],
+      "analysisAt": "2026-10-10T01:34:39.652Z",
+      "workerCreditsAtClientReport": 19.3475395,
+      "supervisorMetricsAtAnalysis": {
+        "calls": 50,
+        "successes": 47,
+        "failures": 3,
+        "contractErrors": 2,
+        "retries": 0,
+        "schemaProbeLikeRetries": 0,
+        "artifactPaginationCalls": 17,
+        "pollingCalls": 27,
+        "sameToolRepairs": 0,
+        "byTool": {
+          "work_capabilities": {
+            "calls": 3,
+            "successes": 3,
+            "failures": 0,
+            "contractErrors": 0
+          },
+          "work_status": {
+            "calls": 18,
+            "successes": 16,
+            "failures": 2,
+            "contractErrors": 2
+          },
+          "work_investigate": {
+            "calls": 1,
+            "successes": 1,
+            "failures": 0,
+            "contractErrors": 0
+          },
+          "work_wait": {
+            "calls": 26,
+            "successes": 26,
+            "failures": 0,
+            "contractErrors": 0
+          },
+          "work_implement": {
+            "calls": 1,
+            "successes": 1,
+            "failures": 0,
+            "contractErrors": 0
+          },
+          "work_validate": {
+            "calls": 1,
+            "successes": 0,
+            "failures": 1,
+            "contractErrors": 0
+          }
+        },
+        "retryIdentityCoverage": {
+          "actionObserved": 3,
+          "legacyWithoutAction": 0
+        },
+        "retryDefinition": "Same tool/action after failure; distinct known operation keys excluded. Legacy records without action use tool-only inference."
+      },
+      "lateWorkerRuns": [],
+      "unobservedWorkerSessions": [],
+      "workerCreditCoverage": "persisted runs only",
+      "buildResources": {
+        "observedBuilds": 0,
+        "waitMs": 0,
+        "coverage": "Next CLI preload receipts only; absence is not proof that no custom build executed"
+      },
+      "clientToolErrors": [],
+      "supervisorTokens": null,
+      "supervisorCredits": null,
+      "supervisorModel": null,
+      "observedWorkerModels": [
+        "gpt-6-luna",
+        "gemini-3.8-flash"
+      ],
+      "byTool": {
+        "work_begin": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 100,
+          "maxMs": 100,
+          "meanMs": 100
+        },
+        "work_capabilities:catalog": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 31,
+          "maxMs": 31,
+          "meanMs": 31
+        },
+        "work_status": {
+          "calls": 18,
+          "failures": 2,
+          "totalMs": 152,
+          "maxMs": 90,
+          "meanMs": 8.444444444444445
+        },
+        "work_capabilities:design_profile": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 54,
+          "maxMs": 54,
+          "meanMs": 54
+        },
+        "work_capabilities:configure": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 66,
+          "maxMs": 66,
+          "meanMs": 66
+        },
+        "work_investigate": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 3029,
+          "maxMs": 3029,
+          "meanMs": 3029
+        },
+        "work_wait": {
+          "calls": 26,
+          "failures": 0,
+          "totalMs": 290735,
+          "maxMs": 12017,
+          "meanMs": 11182.115384615385
+        },
+        "work_implement": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 3026,
+          "maxMs": 3026,
+          "meanMs": 3026
+        },
+        "work_validate": {
+          "calls": 1,
+          "failures": 1,
+          "totalMs": 132011,
+          "maxMs": 132011,
+          "meanMs": 132011
+        }
+      },
+      "workerTools": {
+        "repo_read": {
+          "calls": 35,
+          "reportedFailures": 1,
+          "totalMs": 26442,
+          "meanMs": 755.4857142857143
+        },
+        "code_search": {
+          "calls": 3,
+          "reportedFailures": 0,
+          "totalMs": 7151,
+          "meanMs": 2383.6666666666665
+        },
+        "artifact_read": {
+          "calls": 7,
+          "reportedFailures": 0,
+          "totalMs": 500,
+          "meanMs": 71.42857142857143
+        },
+        "git_inspect": {
+          "calls": 2,
+          "reportedFailures": 0,
+          "totalMs": 3003,
+          "meanMs": 1501.5
+        },
+        "worker_exec": {
+          "calls": 5,
+          "reportedFailures": 3,
+          "totalMs": 4148,
+          "meanMs": 829.6
+        },
+        "source_edit": {
+          "calls": 3,
+          "reportedFailures": 0,
+          "totalMs": 1499,
+          "meanMs": 499.6666666666667
+        },
+        "validator_exec": {
+          "calls": 5,
+          "reportedFailures": 1,
+          "totalMs": 121248,
+          "meanMs": 24249.6
+        }
+      },
+      "workerRunDetails": [
+        {
+          "runId": "run-5514f725-80cf-4f7b-baa7-c3e4c15b45a4",
+          "sessionId": "scout-b1657053-3a82-4523-93f4-d51635f4f820",
+          "role": "scout",
+          "profile": "scout",
+          "configuredModel": "gpt-6-luna",
+          "observedModels": [
+            "gpt-6-luna"
+          ],
+          "durationMs": 59195,
+          "usage": {
+            "creditsObserved": true,
+            "aiCredits": 0.604404,
+            "sessionAiCreditsTotal": 0.604404,
+            "premiumRequestCostDelta": 1,
+            "modelMetrics": {
+              "gpt-6-luna": {
+                "inputTokens": 91268,
+                "outputTokens": 5596,
+                "aiCredits": 0.604404
+              }
+            },
+            "modelCalls": 6,
+            "inputTokens": 91268,
+            "outputTokens": 5596,
+            "reasoningTokens": 2476,
+            "cacheReadTokens": 70974,
+            "cacheWriteTokens": 20276,
+            "cacheReadShare": 0.43745762502927726,
+            "premiumRequestCostSignal": 6,
+            "apiDurationMs": 49471,
+            "averageTimeToFirstTokenMs": 5862.0847865,
+            "modelCallsByModel": {
+              "gpt-6-luna": 6
+            },
+            "apiDurationMsByModel": {
+              "gpt-6-luna": 49471
+            }
+          },
+          "tools": {
+            "timeToFirstSuccessfulEditMs": null,
+            "timeToFirstUsefulExecutionMs": null,
+            "outputCharacters": 92726,
+            "total": 30,
+            "successes": 29,
+            "failures": 1,
+            "failureArtifactIds": [
+              "ART-66737fd16a47873309879aea"
+            ],
+            "circuit": null,
+            "validationCheckFailures": 0,
+            "infrastructureFailures": 0,
+            "contractFailures": 1,
+            "editFailures": 0,
+            "timeouts": 0,
+            "byName": {
+              "repo_read": 23,
+              "code_search": 3,
+              "artifact_read": 3,
+              "git_inspect": 1
+            },
+            "failuresByName": {
+              "repo_read": 1
+            },
+            "durationMsByName": {
+              "repo_read": 23146,
+              "code_search": 7151,
+              "artifact_read": 352,
+              "git_inspect": 2822
+            }
+          },
+          "context": {
+            "health": {
+              "kind": "CONTEXT_HEALTH",
+              "state": "healthy",
+              "recommendedAction": "continue",
+              "signals": {
+                "tokens": 18456,
+                "tokenLimit": 32000,
+                "repeatedReads": 1,
+                "progress": 0
+              }
+            },
+            "categories": {
+              "stablePromptTokens": 5129,
+              "capsuleTokens": 564,
+              "retrievalTokens": 9222,
+              "toolObservationTokens": 44,
+              "historyTokens": 297,
+              "reservedTokens": 3200,
+              "estimated": true,
+              "tokenLimit": 32000,
+              "budget": {
+                "systemAndPolicyPct": 25,
+                "taskCapsulePct": 15,
+                "retrievedEvidencePct": 20,
+                "toolObservationPct": 20,
+                "historyPct": 10,
+                "reservePct": 10
+              },
+              "maskedObservations": 9,
+              "maskedCharacters": 28638,
+              "categoryOverruns": {
+                "stablePromptTokens": 0,
+                "capsuleTokens": 0,
+                "retrievalTokens": 2822,
+                "toolObservationTokens": 0,
+                "historyTokens": 0
+              }
+            },
+            "promptFrame": {
+              "stablePrefixHash": "5d20b6a70bf8cd30ee4e0a91e0806c6e7a42b7bbca7f5878fa981d02d2707da1",
+              "capsuleHash": "3e8cf52194d35e87ad5496ad873ec8844a97df499aa1558455825aa0899345c0",
+              "dynamicSectionHash": "07e0fa37c2d55400e34f5613855306dec8e127f4cf5ea78a18657e6269952336",
+              "continuationDelta": false,
+              "acknowledged": true
+            },
+            "maxTokens": 24796,
+            "tokenLimit": 272000,
+            "maxUtilizationPct": 9.116176470588236,
+            "maxMessagesLength": 44,
+            "compactions": 0,
+            "compactionTokensRemoved": 0
+          },
+          "outcome": "see receipt",
+          "error": null
+        },
+        {
+          "runId": "run-211eca68-90ed-4964-bfe3-422bc2f7ee82",
+          "sessionId": "worker-5328a5cb-6921-4725-b157-b4cbf438a264",
+          "role": "implementation",
+          "profile": "cheap",
+          "configuredModel": "gemini-3.8-flash",
+          "observedModels": [
+            "gemini-3.8-flash"
+          ],
+          "durationMs": 344146,
+          "usage": {
+            "creditsObserved": true,
+            "aiCredits": 18.204345,
+            "sessionAiCreditsTotal": 18.204345,
+            "premiumRequestCostDelta": 28,
+            "modelMetrics": {
+              "gemini-3.8-flash": {
+                "inputTokens": 856867,
+                "outputTokens": 5248,
+                "aiCredits": 18.204345
+              }
+            },
+            "modelCalls": 22,
+            "inputTokens": 856867,
+            "outputTokens": 5248,
+            "reasoningTokens": 38526,
+            "cacheReadTokens": 711536,
+            "cacheWriteTokens": 0,
+            "cacheReadShare": 0.45366911437940377,
+            "premiumRequestCostSignal": 308,
+            "apiDurationMs": 331682,
+            "averageTimeToFirstTokenMs": 3337.1043414545447,
+            "modelCallsByModel": {
+              "gemini-3.8-flash": 22
+            },
+            "apiDurationMsByModel": {
+              "gemini-3.8-flash": 331682
+            }
+          },
+          "tools": {
+            "timeToFirstSuccessfulEditMs": 289678,
+            "timeToFirstUsefulExecutionMs": 241069,
+            "outputCharacters": 81172,
+            "total": 24,
+            "successes": 21,
+            "failures": 3,
+            "failureArtifactIds": [
+              "ART-0b49d92841e1ab8d75fb8680",
+              "ART-cb52d2906cea384acd6bb7dd",
+              "ART-843581bbd045fb849066c19f"
+            ],
+            "circuit": null,
+            "validationCheckFailures": 3,
+            "infrastructureFailures": 0,
+            "contractFailures": 0,
+            "editFailures": 0,
+            "timeouts": 0,
+            "byName": {
+              "repo_read": 12,
+              "artifact_read": 3,
+              "worker_exec": 5,
+              "source_edit": 3,
+              "git_inspect": 1
+            },
+            "failuresByName": {
+              "worker_exec": 3
+            },
+            "durationMsByName": {
+              "repo_read": 3296,
+              "artifact_read": 87,
+              "worker_exec": 4148,
+              "source_edit": 1499,
+              "git_inspect": 181
+            }
+          },
+          "context": {
+            "health": {
+              "kind": "CONTEXT_HEALTH",
+              "state": "healthy",
+              "recommendedAction": "continue",
+              "signals": {
+                "tokens": 17848,
+                "tokenLimit": 32000,
+                "repeatedReads": 1,
+                "progress": 5
+              }
+            },
+            "categories": {
+              "stablePromptTokens": 3951,
+              "capsuleTokens": 2059,
+              "retrievalTokens": 6794,
+              "toolObservationTokens": 1630,
+              "historyTokens": 214,
+              "reservedTokens": 3200,
+              "estimated": true,
+              "tokenLimit": 32000,
+              "budget": {
+                "systemAndPolicyPct": 25,
+                "taskCapsulePct": 15,
+                "retrievedEvidencePct": 20,
+                "toolObservationPct": 20,
+                "historyPct": 10,
+                "reservePct": 10
+              },
+              "maskedObservations": 3,
+              "maskedCharacters": 11442,
+              "categoryOverruns": {
+                "stablePromptTokens": 0,
+                "capsuleTokens": 0,
+                "retrievalTokens": 394,
+                "toolObservationTokens": 0,
+                "historyTokens": 0
+              }
+            },
+            "promptFrame": {
+              "stablePrefixHash": "6c54bbc88c844c81e2255c6aa6ba1de92e6a5ae272119a3428b31c532650e58c",
+              "capsuleHash": "f2594751fbbc78667c54777f9ea0518ef0269e938f192718eb1800c36aba2501",
+              "dynamicSectionHash": "4038c040c7a189feaa7d2de95348095af121a279ae4fe7c4c2e0ddeb9c57ed7a",
+              "continuationDelta": false,
+              "acknowledged": true
+            },
+            "maxTokens": 26897,
+            "tokenLimit": 200000,
+            "maxUtilizationPct": 13.4485,
+            "maxMessagesLength": 49,
+            "compactions": 0,
+            "compactionTokensRemoved": 0
+          },
+          "outcome": "see receipt",
+          "error": null
+        },
+        {
+          "runId": "run-88f29f90-a991-4b18-988a-ec7a3fcfb702",
+          "sessionId": "validator-3269f95b-b68f-47df-b440-44dbd3f28ad6",
+          "role": "validator",
+          "profile": "validator",
+          "configuredModel": "gpt-6-luna",
+          "observedModels": [
+            "gpt-6-luna"
+          ],
+          "durationMs": 117623,
+          "usage": {
+            "creditsObserved": true,
+            "aiCredits": 0.5387905,
+            "sessionAiCreditsTotal": 0.5387905,
+            "premiumRequestCostDelta": 1,
+            "modelMetrics": {
+              "gpt-6-luna": {
+                "inputTokens": 79623,
+                "outputTokens": 5488,
+                "aiCredits": 0.5387905
+              }
+            },
+            "modelCalls": 5,
+            "inputTokens": 79623,
+            "outputTokens": 5488,
+            "reasoningTokens": 3778,
+            "cacheReadTokens": 63553,
+            "cacheWriteTokens": 16055,
+            "cacheReadShare": 0.44388025926132874,
+            "premiumRequestCostSignal": 5,
+            "apiDurationMs": 44571,
+            "averageTimeToFirstTokenMs": 4683.1030802000005,
+            "modelCallsByModel": {
+              "gpt-6-luna": 5
+            },
+            "apiDurationMsByModel": {
+              "gpt-6-luna": 44571
+            }
+          },
+          "tools": {
+            "timeToFirstSuccessfulEditMs": null,
+            "timeToFirstUsefulExecutionMs": 28056,
+            "outputCharacters": 21636,
+            "total": 6,
+            "successes": 5,
+            "failures": 1,
+            "failureArtifactIds": [
+              "ART-63e919832e035817b01b3cd0"
+            ],
+            "circuit": null,
+            "validationCheckFailures": 1,
+            "infrastructureFailures": 0,
+            "contractFailures": 0,
+            "editFailures": 0,
+            "timeouts": 0,
+            "byName": {
+              "validator_exec": 5,
+              "artifact_read": 1
+            },
+            "failuresByName": {
+              "validator_exec": 1
+            },
+            "durationMsByName": {
+              "validator_exec": 121248,
+              "artifact_read": 61
+            }
+          },
+          "context": {
+            "health": {
+              "kind": "CONTEXT_HEALTH",
+              "state": "healthy",
+              "recommendedAction": "continue",
+              "signals": {
+                "tokens": 15026,
+                "tokenLimit": 32000,
+                "repeatedReads": 1,
+                "progress": 4
+              }
+            },
+            "categories": {
+              "stablePromptTokens": 5612,
+              "capsuleTokens": 3160,
+              "retrievalTokens": 436,
+              "toolObservationTokens": 2034,
+              "historyTokens": 584,
+              "reservedTokens": 3200,
+              "estimated": true,
+              "tokenLimit": 32000,
+              "budget": {
+                "systemAndPolicyPct": 25,
+                "taskCapsulePct": 15,
+                "retrievedEvidencePct": 20,
+                "toolObservationPct": 20,
+                "historyPct": 10,
+                "reservePct": 10
+              },
+              "maskedObservations": 0,
+              "maskedCharacters": 0,
+              "categoryOverruns": {
+                "stablePromptTokens": 0,
+                "capsuleTokens": 0,
+                "retrievalTokens": 0,
+                "toolObservationTokens": 0,
+                "historyTokens": 0
+              }
+            },
+            "promptFrame": {
+              "stablePrefixHash": "d2f24f8513a2f906ada86295ab03212f9caf760e3939fc3dc4d97d02478f55d8",
+              "capsuleHash": "0805c3177a3a6d1e2123a87e44cb463bbe4da0c1fbae26f476e784509864d860",
+              "dynamicSectionHash": "302d56efbfb75fce47804bbe510161436d3552d9f72e23f374f714b224c7e326",
+              "continuationDelta": false,
+              "acknowledged": true
+            },
+            "maxTokens": 19641,
+            "tokenLimit": 272000,
+            "maxUtilizationPct": 7.220955882352942,
+            "maxMessagesLength": 20,
+            "compactions": 0,
+            "compactionTokensRemoved": 0
+          },
+          "outcome": "see receipt",
+          "error": null
+        }
+      ],
+      "largestGapBetweenFacadeCallsMs": 23963,
+      "nativeCalls": [],
+      "finalResponse": "",
+      "artifactKinds": {
+        "SUPERVISOR_RESULT": 4,
+        "WORK_INVESTIGATE_ACCEPTED": 1,
+        "SHADOW_WORKSPACE": 3,
+        "TASK_CAPSULE": 3,
+        "SOURCE_INSPECTION": 19,
+        "TOOL_OBSERVATION": 12,
+        "SEARCH_RESULT": 1,
+        "GIT_INSPECTION": 2,
+        "TOOL_FAILURE_ARTIFACT": 5,
+        "WORKER_OUTPUT_RAW": 3,
+        "CLAIMS": 3,
+        "WORKER_RESULT_PACK": 3,
+        "WORK_INVESTIGATE_RESULT": 1,
+        "WORK_IMPLEMENT_ACCEPTED": 1,
+        "CAPABILITY_RESOURCE": 4,
+        "COMMAND_OUTPUT": 5,
+        "PROCESS_RESULT": 10,
+        "SHADOW_PATCH": 1,
+        "PATCH_GRAPH": 1,
+        "CHANGE_MANIFEST": 1,
+        "PATCH_DIFF": 1,
+        "SHADOW_MATERIALIZATION": 1,
+        "WORK_IMPLEMENT_RESULT": 1,
+        "VALIDATOR_OUTPUT": 5,
+        "SHADOW_VALIDATION_REJECTED": 1
+      },
+      "outcomeGrade": "mechanical checks only; human outcome review required",
+      "supervisorRuntimeIdentity": null,
+      "supervisorIdentityMatchesRequest": null,
+      "evidenceDirectory": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-mTddgQ/agy-expediente-integration"
+    },
+    {
+      "client": "codex",
+      "requestedSupervisor": {
+        "model": "gpt-6-luna",
+        "reasoningEffort": "high"
+      },
+      "scenario": "expediente-integration",
+      "variant": "proplus-gemini-integration-92947d5",
+      "runtimeRoot": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-verified-runtime-l3nua6gj",
+      "modelsConfig": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-boundary-config-hvnszco5/gemini.json",
+      "resourceStart": {
+        "loadAverage": [
+          2.32,
+          1.18,
+          0.99
+        ],
+        "freeMemoryBytes": 4643811328,
+        "totalMemoryBytes": 8196444160
+      },
+      "repo": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-mTddgQ/codex-expediente-integration/repo",
+      "workspace": "/home/diego/ai-sprints/repo-feature-1146-tighten-completition-criteria-e84531b5",
+      "workspaces": [
+        "/home/diego/ai-sprints/repo-feature-1146-tighten-completition-criteria-e84531b5"
+      ],
+      "startedAt": "2026-10-10T01:19:54.981Z",
+      "finishedAt": "2026-10-10T01:33:13.573Z",
+      "durationMs": 798592,
+      "clientDurationMs": 720027,
+      "exitCode": null,
+      "signal": "SIGTERM",
+      "timedOut": true,
+      "abortReason": "timeout",
+      "deterministicCheck": true,
+      "ok": false,
+      "tasks": [
+        {
+          "id": "TASK-001",
+          "status": "completed"
+        }
+      ],
+      "facadeCalls": 45,
+      "failures": [
+        {
+          "tool": "work_validate",
+          "action": null,
+          "error": "candidate_proof_required:[]"
+        }
+      ],
+      "modelUsage": {
+        "gpt-6-luna": {
+          "runs": 3,
+          "modelCalls": 15,
+          "inputTokens": 263827,
+          "outputTokens": 15664,
+          "aiCredits": 1.6631995000000002,
+          "creditsSamples": 3,
+          "toolCalls": 45
+        },
+        "gemini-3.8-flash": {
+          "runs": 1,
+          "modelCalls": 16,
+          "inputTokens": 531368,
+          "outputTokens": 4806,
+          "aiCredits": 14.52255,
+          "creditsSamples": 1,
+          "toolCalls": 23
+        }
+      },
+      "workerToolFailures": 2,
+      "workerAiCredits": 16.1857495,
+      "workerRuns": 4,
+      "supervisorUsage": "unobserved unless client JSON includes usage; raw transcript retained",
+      "limits": [
+        "One sample per client/scenario; no statistical reliability claim",
+        "Requested supervisor identity is configured explicitly; runtime observation is separate",
+        "Review/rootcause semantic findings require human inspection beyond automatic check",
+        "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
+      ],
+      "analysisAt": "2026-10-10T01:34:39.767Z",
+      "workerCreditsAtClientReport": 16.1857495,
+      "supervisorMetricsAtAnalysis": {
+        "calls": 44,
+        "successes": 43,
+        "failures": 1,
+        "contractErrors": 0,
+        "retries": 1,
+        "schemaProbeLikeRetries": 0,
+        "artifactPaginationCalls": 12,
+        "pollingCalls": 23,
+        "sameToolRepairs": 1,
+        "byTool": {
+          "work_capabilities": {
+            "calls": 4,
+            "successes": 4,
+            "failures": 0,
+            "contractErrors": 0
+          },
+          "work_status": {
+            "calls": 13,
+            "successes": 13,
+            "failures": 0,
+            "contractErrors": 0
+          },
+          "work_investigate": {
+            "calls": 1,
+            "successes": 1,
+            "failures": 0,
+            "contractErrors": 0
+          },
+          "work_wait": {
+            "calls": 22,
+            "successes": 22,
+            "failures": 0,
+            "contractErrors": 0
+          },
+          "work_implement": {
+            "calls": 1,
+            "successes": 1,
+            "failures": 0,
+            "contractErrors": 0
+          },
+          "work_validate": {
+            "calls": 2,
+            "successes": 1,
+            "failures": 1,
+            "contractErrors": 0
+          },
+          "work_publish": {
+            "calls": 1,
+            "successes": 1,
+            "failures": 0,
+            "contractErrors": 0
+          }
+        },
+        "retryIdentityCoverage": {
+          "actionObserved": 4,
+          "legacyWithoutAction": 0
+        },
+        "retryDefinition": "Same tool/action after failure; distinct known operation keys excluded. Legacy records without action use tool-only inference."
+      },
+      "lateWorkerRuns": [],
+      "unobservedWorkerSessions": [],
+      "workerCreditCoverage": "persisted runs only",
+      "buildResources": {
+        "observedBuilds": 0,
+        "waitMs": 0,
+        "coverage": "Next CLI preload receipts only; absence is not proof that no custom build executed"
+      },
+      "clientToolErrors": [],
+      "supervisorTokens": null,
+      "supervisorCredits": null,
+      "supervisorModel": "gpt-6-luna",
+      "observedWorkerModels": [
+        "gpt-6-luna",
+        "gemini-3.8-flash"
+      ],
+      "byTool": {
+        "work_begin": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 255,
+          "maxMs": 255,
+          "meanMs": 255
+        },
+        "work_capabilities:catalog": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 35,
+          "maxMs": 35,
+          "meanMs": 35
+        },
+        "work_status": {
+          "calls": 13,
+          "failures": 0,
+          "totalMs": 80,
+          "maxMs": 42,
+          "meanMs": 6.153846153846154
+        },
+        "work_capabilities:configure": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 44,
+          "maxMs": 44,
+          "meanMs": 44
+        },
+        "work_capabilities:theme": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 12,
+          "maxMs": 12,
+          "meanMs": 12
+        },
+        "work_capabilities:design_profile": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 34,
+          "maxMs": 34,
+          "meanMs": 34
+        },
+        "work_investigate": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 3020,
+          "maxMs": 3020,
+          "meanMs": 3020
+        },
+        "work_wait": {
+          "calls": 22,
+          "failures": 0,
+          "totalMs": 401635,
+          "maxMs": 20017,
+          "meanMs": 18256.136363636364
+        },
+        "work_implement": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 3023,
+          "maxMs": 3023,
+          "meanMs": 3023
+        },
+        "work_validate": {
+          "calls": 2,
+          "failures": 1,
+          "totalMs": 213948,
+          "maxMs": 137294,
+          "meanMs": 106974
+        },
+        "work_publish": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 2226,
+          "maxMs": 2226,
+          "meanMs": 2226
+        }
+      },
+      "workerTools": {
+        "repo_read": {
+          "calls": 38,
+          "reportedFailures": 0,
+          "totalMs": 22722,
+          "meanMs": 597.9473684210526
+        },
+        "capability_resource": {
+          "calls": 1,
+          "reportedFailures": 1,
+          "totalMs": 2605,
+          "meanMs": 2605
+        },
+        "git_inspect": {
+          "calls": 2,
+          "reportedFailures": 0,
+          "totalMs": 2808,
+          "meanMs": 1404
+        },
+        "artifact_read": {
+          "calls": 14,
+          "reportedFailures": 0,
+          "totalMs": 1675,
+          "meanMs": 119.64285714285714
+        },
+        "code_search": {
+          "calls": 2,
+          "reportedFailures": 0,
+          "totalMs": 4195,
+          "meanMs": 2097.5
+        },
+        "worker_exec": {
+          "calls": 1,
+          "reportedFailures": 0,
+          "totalMs": 494,
+          "meanMs": 494
+        },
+        "source_edit": {
+          "calls": 3,
+          "reportedFailures": 0,
+          "totalMs": 2353,
+          "meanMs": 784.3333333333334
+        },
+        "validator_exec": {
+          "calls": 7,
+          "reportedFailures": 1,
+          "totalMs": 205935,
+          "meanMs": 29419.285714285714
+        }
+      },
+      "workerRunDetails": [
+        {
+          "runId": "run-73461280-6f80-43f2-aa8d-9ab6320f7c89",
+          "sessionId": "scout-a0763466-7f28-46d9-98a6-c82b3312690d",
+          "role": "scout",
+          "profile": "scout",
+          "configuredModel": "gpt-6-luna",
+          "observedModels": [
+            "gpt-6-luna"
+          ],
+          "durationMs": 81080,
+          "usage": {
+            "creditsObserved": true,
+            "aiCredits": 0.90675,
+            "sessionAiCreditsTotal": 0.90675,
+            "premiumRequestCostDelta": 1,
+            "modelMetrics": {
+              "gpt-6-luna": {
+                "inputTokens": 160525,
+                "outputTokens": 8695,
+                "aiCredits": 0.90675
+              }
+            },
+            "modelCalls": 8,
+            "inputTokens": 160525,
+            "outputTokens": 8695,
+            "reasoningTokens": 5026,
+            "cacheReadTokens": 133435,
+            "cacheWriteTokens": 27066,
+            "cacheReadShare": 0.4539223023540618,
+            "premiumRequestCostSignal": 8,
+            "apiDurationMs": 70587,
+            "averageTimeToFirstTokenMs": 5271.277996375,
+            "modelCallsByModel": {
+              "gpt-6-luna": 8
+            },
+            "apiDurationMsByModel": {
+              "gpt-6-luna": 70587
+            }
+          },
+          "tools": {
+            "timeToFirstSuccessfulEditMs": null,
+            "timeToFirstUsefulExecutionMs": null,
+            "outputCharacters": 136820,
+            "total": 36,
+            "successes": 35,
+            "failures": 1,
+            "failureArtifactIds": [
+              "ART-a63b2b0b1ec3abc045dfd631"
+            ],
+            "circuit": null,
+            "validationCheckFailures": 0,
+            "infrastructureFailures": 0,
+            "contractFailures": 1,
+            "editFailures": 0,
+            "timeouts": 0,
+            "byName": {
+              "repo_read": 23,
+              "capability_resource": 1,
+              "git_inspect": 1,
+              "artifact_read": 9,
+              "code_search": 2
+            },
+            "failuresByName": {
+              "capability_resource": 1
+            },
+            "durationMsByName": {
+              "repo_read": 17061,
+              "capability_resource": 2605,
+              "git_inspect": 2645,
+              "artifact_read": 1341,
+              "code_search": 4195
+            }
+          },
+          "context": {
+            "health": {
+              "kind": "CONTEXT_HEALTH",
+              "state": "bloated",
+              "recommendedAction": "mask",
+              "signals": {
+                "tokens": 23675,
+                "tokenLimit": 32000,
+                "repeatedReads": 1,
+                "progress": 0
+              }
+            },
+            "categories": {
+              "stablePromptTokens": 4803,
+              "capsuleTokens": 679,
+              "retrievalTokens": 14426,
+              "toolObservationTokens": 44,
+              "historyTokens": 523,
+              "reservedTokens": 3200,
+              "estimated": true,
+              "tokenLimit": 32000,
+              "budget": {
+                "systemAndPolicyPct": 25,
+                "taskCapsulePct": 15,
+                "retrievedEvidencePct": 20,
+                "toolObservationPct": 20,
+                "historyPct": 10,
+                "reservePct": 10
+              },
+              "maskedObservations": 12,
+              "maskedCharacters": 35941,
+              "categoryOverruns": {
+                "stablePromptTokens": 0,
+                "capsuleTokens": 0,
+                "retrievalTokens": 8026,
+                "toolObservationTokens": 0,
+                "historyTokens": 0
+              }
+            },
+            "promptFrame": {
+              "stablePrefixHash": "ea669b90cb49e931eac454d55962439843f7585b71d7064e94eb67aca3873cf7",
+              "capsuleHash": "a22014c1f1ba6ddd08fb76bdb72ee12aa66f3a0c4b8a0c918417acf2e80ba605",
+              "dynamicSectionHash": "dddad04ba35618a8c8dabe6aa4b1c2982b2d7a57481d5a2c06c9d3105c7a5ea6",
+              "continuationDelta": false,
+              "acknowledged": true
+            },
+            "maxTokens": 31629,
+            "tokenLimit": 272000,
+            "maxUtilizationPct": 11.628308823529412,
+            "maxMessagesLength": 53,
+            "compactions": 0,
+            "compactionTokensRemoved": 0
+          },
+          "outcome": "see receipt",
+          "error": null
+        },
+        {
+          "runId": "run-4695ea92-640e-4de9-b03f-66ab421911cd",
+          "sessionId": "worker-f9903c75-ef69-4655-8910-c505aa313bd8",
+          "role": "implementation",
+          "profile": "cheap",
+          "configuredModel": "gemini-3.8-flash",
+          "observedModels": [
+            "gemini-3.8-flash"
+          ],
+          "durationMs": 335312,
+          "usage": {
+            "creditsObserved": true,
+            "aiCredits": 14.52255,
+            "sessionAiCreditsTotal": 14.52255,
+            "premiumRequestCostDelta": 14,
+            "modelMetrics": {
+              "gemini-3.8-flash": {
+                "inputTokens": 531368,
+                "outputTokens": 4806,
+                "aiCredits": 14.52255
+              }
+            },
+            "modelCalls": 16,
+            "inputTokens": 531368,
+            "outputTokens": 4806,
+            "reasoningTokens": 40952,
+            "cacheReadTokens": 401960,
+            "cacheWriteTokens": 0,
+            "cacheReadShare": 0.43067388956508323,
+            "premiumRequestCostSignal": 224,
+            "apiDurationMs": 326283,
+            "averageTimeToFirstTokenMs": 2822.1233108124998,
+            "modelCallsByModel": {
+              "gemini-3.8-flash": 16
+            },
+            "apiDurationMsByModel": {
+              "gemini-3.8-flash": 326283
+            }
+          },
+          "tools": {
+            "timeToFirstSuccessfulEditMs": 322654,
+            "timeToFirstUsefulExecutionMs": 298894,
+            "outputCharacters": 81451,
+            "total": 23,
+            "successes": 23,
+            "failures": 0,
+            "failureArtifactIds": [],
+            "circuit": null,
+            "validationCheckFailures": 0,
+            "infrastructureFailures": 0,
+            "contractFailures": 0,
+            "editFailures": 0,
+            "timeouts": 0,
+            "byName": {
+              "repo_read": 15,
+              "artifact_read": 3,
+              "worker_exec": 1,
+              "source_edit": 3,
+              "git_inspect": 1
+            },
+            "failuresByName": {},
+            "durationMsByName": {
+              "repo_read": 5661,
+              "artifact_read": 90,
+              "worker_exec": 494,
+              "source_edit": 2353,
+              "git_inspect": 163
+            }
+          },
+          "context": {
+            "health": {
+              "kind": "CONTEXT_HEALTH",
+              "state": "healthy",
+              "recommendedAction": "continue",
+              "signals": {
+                "tokens": 16976,
+                "tokenLimit": 32000,
+                "repeatedReads": 1,
+                "progress": 4
+              }
+            },
+            "categories": {
+              "stablePromptTokens": 2662,
+              "capsuleTokens": 2249,
+              "retrievalTokens": 8220,
+              "toolObservationTokens": 212,
+              "historyTokens": 433,
+              "reservedTokens": 3200,
+              "estimated": true,
+              "tokenLimit": 32000,
+              "budget": {
+                "systemAndPolicyPct": 25,
+                "taskCapsulePct": 15,
+                "retrievedEvidencePct": 20,
+                "toolObservationPct": 20,
+                "historyPct": 10,
+                "reservePct": 10
+              },
+              "maskedObservations": 7,
+              "maskedCharacters": 17273,
+              "categoryOverruns": {
+                "stablePromptTokens": 0,
+                "capsuleTokens": 0,
+                "retrievalTokens": 1820,
+                "toolObservationTokens": 0,
+                "historyTokens": 0
+              }
+            },
+            "promptFrame": {
+              "stablePrefixHash": "c4764bc69c44dec530080788f7568cce22a24e054a48b2b1ac2dab1ba69368c5",
+              "capsuleHash": "69389b05bef8f9b89611107e71a6ebd62a56889142af03b1243e051b9e660203",
+              "dynamicSectionHash": "9a4b1e4531fdfaa8061aeac0afc1ca134e16a55417432480121bb8b8033e013c",
+              "continuationDelta": false,
+              "acknowledged": true
+            },
+            "maxTokens": 25755,
+            "tokenLimit": 200000,
+            "maxUtilizationPct": 12.8775,
+            "maxMessagesLength": 41,
+            "compactions": 0,
+            "compactionTokensRemoved": 0
+          },
+          "outcome": "see receipt",
+          "error": null
+        },
+        {
+          "runId": "run-d129fa8c-430a-41b6-ba48-c070ed2f7a1c",
+          "sessionId": "validator-9582b398-aa49-4bb4-bf3f-418765de135e",
+          "role": "validator",
+          "profile": "validator",
+          "configuredModel": "gpt-6-luna",
+          "observedModels": [
+            "gpt-6-luna"
+          ],
+          "durationMs": 126176,
+          "usage": {
+            "creditsObserved": true,
+            "aiCredits": 0.4521455,
+            "sessionAiCreditsTotal": 0.4521455,
+            "premiumRequestCostDelta": 1,
+            "modelMetrics": {
+              "gpt-6-luna": {
+                "inputTokens": 74919,
+                "outputTokens": 4294,
+                "aiCredits": 0.4521455
+              }
+            },
+            "modelCalls": 5,
+            "inputTokens": 74919,
+            "outputTokens": 4294,
+            "reasoningTokens": 2486,
+            "cacheReadTokens": 60783,
+            "cacheWriteTokens": 14121,
+            "cacheReadShare": 0.4479152849626387,
+            "premiumRequestCostSignal": 5,
+            "apiDurationMs": 45542,
+            "averageTimeToFirstTokenMs": 6636.2971314,
+            "modelCallsByModel": {
+              "gpt-6-luna": 5
+            },
+            "apiDurationMsByModel": {
+              "gpt-6-luna": 45542
+            }
+          },
+          "tools": {
+            "timeToFirstSuccessfulEditMs": null,
+            "timeToFirstUsefulExecutionMs": 24585,
+            "outputCharacters": 30424,
+            "total": 6,
+            "successes": 5,
+            "failures": 1,
+            "failureArtifactIds": [
+              "ART-280d2c0c37b060dbfc5c3405"
+            ],
+            "circuit": null,
+            "validationCheckFailures": 1,
+            "infrastructureFailures": 0,
+            "contractFailures": 0,
+            "editFailures": 0,
+            "timeouts": 0,
+            "byName": {
+              "validator_exec": 4,
+              "artifact_read": 2
+            },
+            "failuresByName": {
+              "validator_exec": 1
+            },
+            "durationMsByName": {
+              "validator_exec": 116181,
+              "artifact_read": 244
+            }
+          },
+          "context": {
+            "health": {
+              "kind": "CONTEXT_HEALTH",
+              "state": "healthy",
+              "recommendedAction": "continue",
+              "signals": {
+                "tokens": 15123,
+                "tokenLimit": 32000,
+                "repeatedReads": 1,
+                "progress": 3
+              }
+            },
+            "categories": {
+              "stablePromptTokens": 4321,
+              "capsuleTokens": 3438,
+              "retrievalTokens": 1658,
+              "toolObservationTokens": 1800,
+              "historyTokens": 706,
+              "reservedTokens": 3200,
+              "estimated": true,
+              "tokenLimit": 32000,
+              "budget": {
+                "systemAndPolicyPct": 25,
+                "taskCapsulePct": 15,
+                "retrievedEvidencePct": 20,
+                "toolObservationPct": 20,
+                "historyPct": 10,
+                "reservePct": 10
+              },
+              "maskedObservations": 0,
+              "maskedCharacters": 0,
+              "categoryOverruns": {
+                "stablePromptTokens": 0,
+                "capsuleTokens": 0,
+                "retrievalTokens": 0,
+                "toolObservationTokens": 0,
+                "historyTokens": 0
+              }
+            },
+            "promptFrame": {
+              "stablePrefixHash": "e0e76068da0d8129802d9ecd0672340d2122c6639b5edc68b86e7814fea39bf5",
+              "capsuleHash": "ed2757abe988c1ab893b8c6bbabd0c518bf4c21b5d72ba6ab8a5b5239692c9bf",
+              "dynamicSectionHash": "dc4f007aed0447947ccb2a12b63ed24cfbf287dc16c5d17c8adb1d6df0844b00",
+              "continuationDelta": false,
+              "acknowledged": true
+            },
+            "maxTokens": 17519,
+            "tokenLimit": 272000,
+            "maxUtilizationPct": 6.440808823529412,
+            "maxMessagesLength": 17,
+            "compactions": 0,
+            "compactionTokensRemoved": 0
+          },
+          "outcome": "see receipt",
+          "error": null
+        },
+        {
+          "runId": "run-1ffd8168-9ac9-4512-8303-aaedfbc6d135",
+          "sessionId": "validator-1e933f81-a91b-4c5a-a0a0-a09c1fbe2823",
+          "role": "validator",
+          "profile": "validator",
+          "configuredModel": "gpt-6-luna",
+          "observedModels": [
+            "gpt-6-luna"
+          ],
+          "durationMs": 69601,
+          "usage": {
+            "creditsObserved": true,
+            "aiCredits": 0.304304,
+            "sessionAiCreditsTotal": 0.304304,
+            "premiumRequestCostDelta": 1,
+            "modelMetrics": {
+              "gpt-6-luna": {
+                "inputTokens": 28383,
+                "outputTokens": 2675,
+                "aiCredits": 0.304304
+              }
+            },
+            "modelCalls": 2,
+            "inputTokens": 28383,
+            "outputTokens": 2675,
+            "reasoningTokens": 1261,
+            "cacheReadTokens": 16019,
+            "cacheWriteTokens": 12358,
+            "cacheReadShare": 0.3607720372956173,
+            "premiumRequestCostSignal": 2,
+            "apiDurationMs": 20231,
+            "averageTimeToFirstTokenMs": 6663.165218,
+            "modelCallsByModel": {
+              "gpt-6-luna": 2
+            },
+            "apiDurationMsByModel": {
+              "gpt-6-luna": 20231
+            }
+          },
+          "tools": {
+            "timeToFirstSuccessfulEditMs": null,
+            "timeToFirstUsefulExecutionMs": 12689,
+            "outputCharacters": 11695,
+            "total": 3,
+            "successes": 3,
+            "failures": 0,
+            "failureArtifactIds": [],
+            "circuit": null,
+            "validationCheckFailures": 0,
+            "infrastructureFailures": 0,
+            "contractFailures": 0,
+            "editFailures": 0,
+            "timeouts": 0,
+            "byName": {
+              "validator_exec": 3
+            },
+            "failuresByName": {},
+            "durationMsByName": {
+              "validator_exec": 89754
+            }
+          },
+          "context": {
+            "health": {
+              "kind": "CONTEXT_HEALTH",
+              "state": "healthy",
+              "recommendedAction": "continue",
+              "signals": {
+                "tokens": 13991,
+                "tokenLimit": 32000,
+                "repeatedReads": 0,
+                "progress": 3
+              }
+            },
+            "categories": {
+              "stablePromptTokens": 4321,
+              "capsuleTokens": 4364,
+              "retrievalTokens": 0,
+              "toolObservationTokens": 1295,
+              "historyTokens": 811,
+              "reservedTokens": 3200,
+              "estimated": true,
+              "tokenLimit": 32000,
+              "budget": {
+                "systemAndPolicyPct": 25,
+                "taskCapsulePct": 15,
+                "retrievedEvidencePct": 20,
+                "toolObservationPct": 20,
+                "historyPct": 10,
+                "reservePct": 10
+              },
+              "maskedObservations": 0,
+              "maskedCharacters": 0,
+              "categoryOverruns": {
+                "stablePromptTokens": 0,
+                "capsuleTokens": 0,
+                "retrievalTokens": 0,
+                "toolObservationTokens": 0,
+                "historyTokens": 0
+              }
+            },
+            "promptFrame": {
+              "stablePrefixHash": "e0e76068da0d8129802d9ecd0672340d2122c6639b5edc68b86e7814fea39bf5",
+              "capsuleHash": "6b7baa7c43b8fcc73c37ce611a36246482a4585f8d630842921a5d1908e39378",
+              "dynamicSectionHash": "fc8ad3ae665fd2889836c1de180300ca17e1df62d93c2649bd5986db86b21394",
+              "continuationDelta": false,
+              "acknowledged": true
+            },
+            "maxTokens": 15715,
+            "tokenLimit": 272000,
+            "maxUtilizationPct": 5.7775735294117645,
+            "maxMessagesLength": 8,
+            "compactions": 0,
+            "compactionTokensRemoved": 0
+          },
+          "outcome": "see receipt",
+          "error": null
+        }
+      ],
+      "largestGapBetweenFacadeCallsMs": 5579,
+      "nativeCalls": [],
+      "finalResponse": "La segunda validación certificó el candidato exacto (`candidateProofReady=true`) y confirmó cobertura final. Sigo el siguiente paso requerido: registrar la publicación y finalizar esta tarea mediante `work_publish`, sin commit ni push.",
+      "artifactKinds": {
+        "SUPERVISOR_RESULT": 5,
+        "WORK_INVESTIGATE_ACCEPTED": 1,
+        "SHADOW_WORKSPACE": 4,
+        "TASK_CAPSULE": 4,
+        "TOOL_FAILURE_ARTIFACT": 2,
+        "GIT_INSPECTION": 2,
+        "SOURCE_INSPECTION": 24,
+        "TOOL_OBSERVATION": 19,
+        "SEARCH_RESULT": 2,
+        "WORKER_OUTPUT_RAW": 4,
+        "CLAIMS": 2,
+        "WORKER_RESULT_PACK": 4,
+        "WORK_INVESTIGATE_RESULT": 1,
+        "WORK_IMPLEMENT_ACCEPTED": 1,
+        "COMMAND_OUTPUT": 1,
+        "PROCESS_RESULT": 8,
+        "SHADOW_PATCH": 1,
+        "PATCH_GRAPH": 1,
+        "CHANGE_MANIFEST": 1,
+        "PATCH_DIFF": 1,
+        "SHADOW_MATERIALIZATION": 1,
+        "WORK_IMPLEMENT_RESULT": 1,
+        "VALIDATOR_OUTPUT": 7,
+        "SHADOW_VALIDATION_REJECTED": 1,
+        "SHADOW_VALIDATION": 1,
+        "SHADOW_PUBLICATION": 1
+      },
+      "outcomeGrade": "mechanical checks only; human outcome review required",
+      "supervisorRuntimeIdentity": {
+        "observed": true,
+        "threadId": "01a12365-2e71-7140-b313-314e57387b0f",
+        "model": "gpt-6-luna",
+        "reasoningEffort": "high",
+        "contextsObserved": 1,
+        "identityConsistent": true,
+        "provenance": "benchmark-specific local Codex rollout turn_context"
+      },
+      "supervisorIdentityMatchesRequest": true,
+      "evidenceDirectory": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-mTddgQ/codex-expediente-integration"
+    }
+  ],
+  "manualAcceptance": {
+    "resources": "both source-grounded, no fabricated skill candidates; not all capabilities exercised",
+    "plan": "both 12-source plans grounded; Agy needed missing argument and invalid handle repairs; no live source-unread block observed",
+    "review": "Codex honestly blocked; Agy findings hit planted defects but did not complete consumer/test inspection, automatic success withdrawn",
+    "integration": {
+      "maiCodex": "independent checks pass, finalized; real Next build separately passed",
+      "maiAgy": "real 720px layout failure; strict-typing harness false failure distinct",
+      "geminiAgy": "all independent checks pass, workflow not finalized before timeout",
+      "geminiCodex": "all independent checks pass and task completed; client deadline/harness delay means not a clean measured completion"
+    }
+  },
+  "limitations": [
+    "Old TypeScript oracle inferred string despite valid narrowed status type; corrected for next cohort",
+    "Synchronous postchecks could delay another live client deadline; latency cohort not reliable for ranking",
+    "Misnamed artifact section was classified infrastructure and opened circuit; source contract now repaired",
+    "Failed wrong-runner command remained a certification blocker despite later successful tsx command; gate preserved with exact failed receipt diagnostics",
+    "One sample per model/client, no general reliability claim"
+  ],
+  "nextBuild": {
+    "variant": "mai",
+    "client": "codex",
+    "repo": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-next-build-y1zmlfro",
+    "log": "/tmp/orch-next-build-mai-codex.log",
+    "exitCode": 0,
+    "durationMs": 255534,
+    "next": "15.5.26",
+    "dockerRunningBefore": 0,
+    "route": "/bench-tracker",
+    "production": false,
+    "workerCredits": 0
+  }
+}

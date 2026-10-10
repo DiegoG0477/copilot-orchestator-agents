@@ -245,3 +245,16 @@ test('Automatic toolchain caches: private writable caches plus narrowly scoped r
  process.env.GOMODCACHE=home;assert.throws(()=>validatorToolchainCaches(workspace,repo,'task-1',[],'nested'),/CACHE_SCOPE_DENIED/);
  }finally{if(oldHome===undefined)delete process.env.HOME;else process.env.HOME=oldHome;if(oldMod===undefined)delete process.env.GOMODCACHE;else process.env.GOMODCACHE=oldMod;}
 }));
+
+// Failed executions remain authoritative: a different passing command cannot erase one.
+test('failed certification exposes exact receipts without weakening the command gate',()=>fixture(async dir=>{
+ const repo=path.join(dir,'repo'),workspace=path.join(dir,'control');await init(repo);await mkdir(workspace);await put(repo,'main.js','const value = 1;\n');await commit(repo);
+ await ensureSprint({workspace,title:'receipt failure',projectKey:'FAIL'});const task=await createTask({workspace,title:'receipt failure',goal:'test evidence',repo,objectiveKey:'receipt-failure',acceptanceCriteria:['syntax']});
+ const s=await ensureShadow(workspace,repo,task.id,'impl','implementation',1);await writeFile(path.join(s.root,'main.js'),'const value = 2;\n');const candidate=await stageShadow(workspace,s);const v=await ensureShadow(workspace,repo,task.id,'vd','validator',1,{root:s.root,artifactId:candidate.artifactId});
+ const meta={taskId:task.id,sessionId:'vd',requirementVersion:1},common={sourceHash:candidate.fingerprint,candidateId:candidate.artifactId,sourceRoot:v.root,cwd:'.'};
+ const failure=await saveArtifact(workspace,'PROCESS_RESULT',{...common,program:'node',args:['bench/security.mjs'],result:{ok:false,exitCode:1}},meta);
+ const syntax=await saveArtifact(workspace,'PROCESS_RESULT',{...common,program:'node',args:['--check','main.js'],result:{ok:true,exitCode:0}},meta);
+ await assert.rejects(certifyShadow(workspace,v,candidate.artifactId,true,[syntax.artifactId]),e=>{assert.equal(e.failedCommandCount,1);assert.equal(e.failedCommands[0].artifactId,failure.artifactId);assert.deepEqual(e.failedCommands[0].args,['bench/security.mjs']);assert.equal(e.failedCommands[0].sourceHash,candidate.fingerprint);return /SHADOW_VALIDATION_FAILED/.test(e.message);});
+ const fixed=await saveArtifact(workspace,'PROCESS_RESULT',{...common,program:'node',args:['bench/security.mjs'],result:{ok:true,exitCode:0}},meta);
+ assert.equal((await certifyShadow(workspace,v,candidate.artifactId,true,[syntax.artifactId,fixed.artifactId])).kind,'SHADOW_VALIDATION');
+}));
