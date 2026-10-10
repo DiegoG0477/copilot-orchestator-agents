@@ -8,8 +8,17 @@ type AnyRecord = Record<string, any>;
 
 type TelemetryContext = { workspace?: string; taskId?: string; sessionId?: string; requirementVersion?: number };
 
+// Artifact pages contain historical evidence, not the outcome of this read.
+// Unwrap SDK transport envelopes, but never interpret retrieved bytes as a new
+// timeout, command exit, or tool error. Outer errors still take precedence.
+function artifactEvidencePage(value: any): boolean {
+  return typeof value?.artifactId === "string" && typeof value?.content === "string" &&
+    Number.isInteger(value?.offset) && value.offset >= 0 && Number.isInteger(value?.totalCharacters);
+}
+
 function resultExitCode(value: any): number | null {
   if (typeof value?.exitCode === "number" && Number.isFinite(value.exitCode)) return value.exitCode;
+  if (artifactEvidencePage(value)) return null;
   if (value?.structuredContent) return resultExitCode(value.structuredContent);
   if (typeof value?.content === "string") return resultExitCode(value.content);
   if (Array.isArray(value?.content)) {
@@ -26,6 +35,7 @@ function resultExitCode(value: any): number | null {
 
 function resultTimedOut(value:any): boolean {
   if(value?.timedOut===true)return true;
+  if(artifactEvidencePage(value))return false;
   if(value?.structuredContent)return resultTimedOut(value.structuredContent);
   if(typeof value?.content === "string")return resultTimedOut(value.content);
   if(Array.isArray(value?.content))return value.content.some((item:any)=>resultTimedOut(item?.text ?? item));
@@ -36,6 +46,7 @@ function recoveredToolError(value:any,depth=0):any {
   if(depth>8)return null;
   if(typeof value==='string'){try{return recoveredToolError(JSON.parse(value),depth+1);}catch{return null;}}
   if(value?.errorClass)return value;
+  if(artifactEvidencePage(value))return null;
   if(value?.structuredContent)return recoveredToolError(value.structuredContent,depth+1);
   if(typeof value?.content==='string')return recoveredToolError(value.content,depth+1);
   if(Array.isArray(value?.content))return value.content.map((v:any)=>recoveredToolError(v?.text??v,depth+1)).find(Boolean)??null;

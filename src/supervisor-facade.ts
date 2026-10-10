@@ -161,7 +161,9 @@ export async function facadeCandidateState(workspace:string|undefined,task:any){
   const conflictFixPack=(await listArtifacts(workspace,'SHADOW_REBASE_FIX_PACK',task.id)).filter(a=>a.payload.seedCandidateId===candidate.artifactId&&a.metadata.requirementVersion===version).at(-1)??null;
   const publication=(await listArtifacts(workspace,'SHADOW_PUBLICATION',task.id)).filter(a=>a.payload.candidateId===candidate.artifactId&&a.metadata.requirementVersion===version).at(-1)??null;
   const validation=await latestCurrentPackForTask(workspace,'VALID',task);
-  const validationShadow=validation?.sessionId?await loadShadow(workspace,validation.sessionId):null;
+  // Completed tasks consult durable proof/coverage, never reopen a retired tree
+  // merely to calculate an implementation repair transition.
+  const validationShadow=!['completed','completed_with_deferred_validation'].includes(task.status)&&validation?.sessionId?await loadShadow(workspace,validation.sessionId):null;
   const validationRepair=rejected?.payload?.blocker?.classification==='infrastructure'?null:facadeValidationRepairTransition(validation,validationShadow,candidate,version);
   const finalCoverageStatus=await facadeCoverageStatus(workspace,task,validation,candidate);
   const finalCoverageReady=finalCoverageStatus.ready;

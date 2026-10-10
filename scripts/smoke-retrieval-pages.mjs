@@ -12,6 +12,33 @@ import {attachTurnTelemetry} from '../dist/telemetry.js';
 
 async function fixture(fn){const root=await mkdtemp(path.join(os.tmpdir(),'orch-pages-'));try{await fn(root);}finally{await rm(root,{recursive:true,force:true});}}
 
+test('reading historical failures succeeds without recursive artifacts or a false circuit',()=>fixture(async workspace=>{
+ const listeners=new Map();let aborts=0;
+ const telemetry=attachTurnTelemetry({sessionId:'history-fixture',on:(name,handler)=>listeners.set(name,handler),abort:async()=>{aborts++;}},{workspace,taskId:'T'});
+ const complete=(id,toolName,result,success=true)=>{
+  listeners.get('tool.execution_start')({data:{toolCallId:id,toolName}});
+  listeners.get('tool.execution_complete')({data:{toolCallId:id,success,result}});
+ };
+ try{
+  complete('execution','worker_exec',{content:JSON.stringify({ok:false,errorClass:'PRODUCT_COMMAND_FAILURE',exitCode:2})});
+  await telemetry.flushFailures();
+  const [failure]=await listArtifacts(workspace,'TOOL_FAILURE_ARTIFACT','T');assert(failure);
+  const page=await artifactRead(workspace,failure.artifactId,{taskId:'T',limit:12000});
+  const timeout=await saveArtifact(workspace,'TOOL_FAILURE_ARTIFACT',{errorClass:'TOOL_INFRA_FAILURE',timedOut:true,exitCode:124},{taskId:'T'});
+  const timeoutPage=await artifactRead(workspace,timeout.artifactId,{taskId:'T',limit:12000});
+  // Cover direct results and both SDK transport envelopes, including full JSON
+  // pages whose historical payload would otherwise parse as a live error.
+  for(const [i,result] of [page,{content:JSON.stringify(page)},{structuredContent:timeoutPage},{content:[{type:'text',text:JSON.stringify(timeoutPage)}]}].entries())complete('read-'+i,'artifact_read',result);
+  await telemetry.flushFailures();
+  const stats=telemetry.liveSnapshot();assert.equal(stats.toolFailures,1);assert.equal(stats.toolCalls-stats.toolFailures,4);
+  assert.equal(stats.validationCheckFailures,1);assert.equal(stats.toolTimeouts,0);assert.equal(stats.toolInfrastructureFailures,0);
+  assert.equal(stats.circuitBreakerTriggered,false);assert.equal(aborts,0);assert.equal((await listArtifacts(workspace,'TOOL_FAILURE_ARTIFACT','T')).length,2);
+  // A failed retrieval remains a failure even when the transport also returns
+  // a page; successful retrieval must not override the SDK failure bit.
+  complete('failed-read','artifact_read',page,false);await telemetry.flushFailures();assert.equal(telemetry.liveSnapshot().toolFailures,2);
+ }finally{await telemetry.flushFailures();}
+}));
+
 test('invalid search artifact sections return precise repairs and never open the infrastructure circuit',()=>fixture(async workspace=>{
  const payload={engine:'text',matches:[{path:'file.ts',line:7}],query:'pattern',bounded:false};const a=await saveArtifact(workspace,'SEARCH_RESULT',payload,{taskId:'T'});
  const listeners=new Map();const telemetry=attachTurnTelemetry({sessionId:'section-fixture',on:(name,handler)=>listeners.set(name,handler),abort:async()=>{throw Error('MUST_NOT_ABORT')}},{workspace,taskId:'T'});

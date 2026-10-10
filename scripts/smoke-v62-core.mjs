@@ -258,3 +258,15 @@ test('failed certification exposes exact receipts without weakening the command 
  const fixed=await saveArtifact(workspace,'PROCESS_RESULT',{...common,program:'node',args:['bench/security.mjs'],result:{ok:true,exitCode:0}},meta);
  assert.equal((await certifyShadow(workspace,v,candidate.artifactId,true,[syntax.artifactId,fixed.artifactId])).kind,'SHADOW_VALIDATION');
 }));
+
+test('completed status keeps durable validation readable after tree retirement; active reuse stays denied',()=>fixture(async dir=>{
+ const {facadeCandidateState}=await import('../dist/supervisor-facade.js');const {updateTask,loadTask}=await import('../dist/state.js');
+ const repo=path.join(dir,'repo'),workspace=path.join(dir,'control');await init(repo);await mkdir(workspace);await put(repo,'main.js','const value = 1;\n');await commit(repo);await ensureSprint({workspace,title:'retired status',projectKey:'RET'});
+ const task=await createTask({workspace,title:'retired status',goal:'test completed status',repo,objectiveKey:'retired-status',acceptanceCriteria:['syntax']});const s=await ensureShadow(workspace,repo,task.id,'impl','implementation',1);await writeFile(path.join(s.root,'main.js'),'const value = 2;\n');const candidate=await stageShadow(workspace,s);const v=await ensureShadow(workspace,repo,task.id,'vd','validator',1,{root:s.root,artifactId:candidate.artifactId});
+ const proof=await saveArtifact(workspace,'SHADOW_VALIDATION',{candidateId:candidate.artifactId,fingerprint:candidate.fingerprint,status:'pass',validationRoot:v.root},{taskId:task.id,sessionId:'vd',requirementVersion:1});
+ const pack=await saveValidationPack(workspace,{taskId:task.id,sessionId:'vd',profile:'validator',model:'fixture',content:'synthetic syntax proof',recommendedAction:'stop',finalCoverage:{requirementVersion:1,criteria:[{index:1,criterion:'syntax',status:'pass',evidence:proof.artifactId}]}});
+ await writeFile(path.join(path.dirname(v.root),'lifecycle.json'),JSON.stringify({status:'quarantined'}));await rm(v.root,{recursive:true});
+ await assert.rejects(facadeCandidateState(workspace,await loadTask(workspace,task.id)),/SHADOW_RETIRED/);
+ await updateTask({workspace,id:task.id,status:'completed'});const status=await facadeCandidateState(workspace,await loadTask(workspace,task.id));assert.equal(status.finalized,true);assert.equal(status.shadowValidationId,proof.artifactId);assert.equal(status.finalValidationPackId,pack.id);assert.equal(status.validationRepair,null);assert.equal(status.candidateProofReady,true);
+ await assert.rejects(ensureShadow(workspace,repo,task.id,'vd','validator',1),/SHADOW_RETIRED/);
+}));
