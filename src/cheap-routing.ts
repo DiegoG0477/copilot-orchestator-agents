@@ -1,6 +1,7 @@
 import type { ModelProfilesFile } from './models.js';
+import { DIFFICULTY_DIMENSIONS } from './cheap-assessment.js';
 
-export const CHEAP_POLICY_VERSION = '2026-10-10.5';
+export const CHEAP_POLICY_VERSION = '2026-10-10.6';
 export type CheapVariant = 'configured' | 'bounded' | 'coupled';
 const variants = ['bounded', 'coupled'] as const;
 const validVariants: string[] = ['configured', ...variants];
@@ -25,6 +26,29 @@ function verified(config: ModelProfilesFile, model: string): boolean {
     Array.isArray(config.discovery?.catalog) && config.discovery.catalog.some(entry => entry?.id === model);
 }
 
+export function cheapFamilyRecommendations(config: ModelProfilesFile | null) {
+  const measuredModels = {bounded: 'mai-code-1.1-flash', coupled: 'gemini-3.8-flash'};
+  const identityMatches = Boolean(config && variants.every(k => variantModel(config, k) === measuredModels[k]));
+  const rows: Array<{family: string; preferred: CheapVariant; evidence: string; scope: string}> = [
+    {family:'small-verifiable-change',preferred:'bounded',evidence:'benchmark-boundaries: observed 2/2 quality in both variants; lower bounded worker cost.',scope:'Comparable scoped change and independent oracle; not proof of statistical equivalence.'},
+    {family:'exact-json-transformation',preferred:'bounded',evidence:'cheap-selection: observed 2/2 quality in both variants; lower bounded worker cost.',scope:'Same prescribed transformation and oracle. Consider mechanical when no autonomous design is needed.'},
+    {family:'shared-policy-evolution',preferred:'bounded',evidence:'0GHZYj: observed 2/2 code quality in both variants; lower bounded worker cost.',scope:'Shared validation and 10000-row invariant. Initial MCP closure failures and recoveries remain separate.'},
+    {family:'sqlite-state-original',preferred:'coupled',evidence:'CyTXhj: bounded 1/2 after independent binding-overflow audit; coupled 2/2.',scope:'Initial implementation of these rollback/transaction invariants, not all SQLite work.'},
+    {family:'uniform-reference-composition',preferred:'coupled',evidence:'benchmark-uniform: bounded 0/2 complete layouts within deadline; coupled 2/2 layouts.',scope:'Reference composition only: both initial coupled results later exposed SSR defects. Require independent hydration and persistence checks where applicable.'},
+    {family:'sqlite-driver-recovery',preferred:'configured',evidence:'CDhXT3: both variants repaired code; initial closure differences mix worker omissions and Validator/MCP friction.',scope:'No independently established general code-quality advantage; keep candidate and attribute the actual failure.'},
+    {family:'persisted-preference-hydration',preferred:'configured',evidence:'09Plik/EoEuOU: bounded preserved observed writes in 2/2; first coupled repairs did not. Guided coupled repairs later passed.',scope:'Counterexample to mutable-state implies coupled. Protocol revisions and guided repairs prevent a calibrated prospective rule.'},
+  ];
+  return rows.map(row => {
+    const preferredModel = row.preferred === 'configured' ? config?.profiles.cheap?.model : measuredModels[row.preferred];
+    const available = Boolean(config && preferredModel && verified(config, preferredModel) &&
+      (!config.profiles.cheap?.pinned || config.profiles.cheap.model === preferredModel));
+    return {family:row.family, measuredModels:{...measuredModels}, evidencePreference:row.preferred,
+      recommendation: identityMatches && available ? row.preferred : 'configured',
+      mappingMatchesEvidence:identityMatches, available, evidence:row.evidence, scope:row.scope,
+      confidence:'limited-retrospective-sample', automaticSelection:false};
+  });
+}
+
 export function cheapRoutingPolicy(config: ModelProfilesFile | null) {
   const configured = config?.profiles.cheap;
   return {
@@ -40,7 +64,18 @@ export function cheapRoutingPolicy(config: ModelProfilesFile | null) {
       mechanical: 'Use the existing mechanical role for exact transformations only; no extra savings over MAI cheap demonstrated.',
     },
     decisionDimensions: ['scope boundedness and independent acceptance oracle', 'ambiguity and conflicting authority', 'context dependencies', 'cross-component or cross-repository coordination', 'tool protocol and path precision', 'reference interpretation and coupled constraints', 'autonomy and recovery after a failed attempt'],
-    assessmentContract: 'Choose by task demands, never language/framework alone. In cheapVariantReason state the concrete demands, evidence case, and confidence: measured equivalence | limited observed advantage | analogy | unmeasured. Only the first two are measured routing rules for the actual measured models; rotating mappings does not transfer evidence. Analogy needs task-specific checks. When evidence does not distinguish the models, preserve configured. Tool/provider/harness failures are not model incapacity. A selected variant is a recorded supervisor choice, not server-attested classification.',
+    familyRecommendations: cheapFamilyRecommendations(config),
+    prospectiveAssessment: {
+      dimensions: [...DIFFICULTY_DIMENSIONS], values:'integer 0..3 or null for unknown; every dimension explicit',
+      weights:'Equal descriptive weights by default; alternatives must be frozen before execution, never presented as calibrated.',
+      interval:'Unknown contributes 0 to the lower bound and 3 to the upper bound; no point score when any dimension is unknown.',
+      use:'Difficulty informs inspection and verification. Relative model advantage comes from comparable paired evidence, not difficulty alone.',
+      thresholds:null, automaticSelection:false, automaticEscalation:false,
+      unmeasured:'Retain configured; difficulty is not a fallback model selector. Unknowns may justify bounded read-only exploration, not mandatory extra workers.',
+      protocol:'scripts/cheap-pair-protocol.mjs: freeze initial/revised assessments, actual input hashes, exact models/client and arm order before execution; compare both independently checked arms. Shadow logging alone cannot establish counterfactual outcomes.',
+      sampling:'Start with at least five distinct tasks per family as a sampling target, not a power or calibration guarantee. Keep guided recoveries separate; group by family, protocol and actual models.',
+    },
+    assessmentContract: 'Consult familyRecommendations first and check its exact measured-model mapping and scope. Choose by task demands, never language/framework alone. In cheapVariantReason state demands, evidence case, and confidence: observed equal checked outcomes | limited observed advantage | analogy | unmeasured. Equal outcomes in a small sample do not prove statistical equivalence. Rotating mappings does not transfer evidence. Analogy needs task-specific checks; unmeasured work retains configured. Difficulty/uncertainty scores are not probabilities or model selectors. Git authority and deterministic preservation are operational controls, not reasons to choose a model. Tool/provider/harness/oracle failures are not model incapacity. A selected variant is a supervisor choice, not server-attested classification.',
     examples: {
       prescribedTransformation: 'mechanical for an exact authorized edit with a clear oracle; no autonomous redesign.',
       boundedImplementation: 'bounded when a measured comparable family has equal checked quality at lower cost; test unfamiliar toolchains before promoting that analogy.',

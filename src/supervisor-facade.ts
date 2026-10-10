@@ -74,7 +74,7 @@ export function projectSupervisorControlReply(value:any,workspace:string,artifac
   };
   if(value.cheapRoutingPolicy)result.cheapRoutingPolicy={
     ...pick(value.cheapRoutingPolicy,['version','mode','defaultModel','pinned','variants','decisionDimensions']),
-    assessmentSummary:'Choose by concrete task demands and measured evidence, never framework alone. State demands, evidence and confidence in cheapVariantReason; retain configured when unmeasured. Read full policy before an unfamiliar model choice.',
+    assessmentSummary:'Read familyRecommendations in full policy before choosing: verify comparable scope and actual measured models. Difficulty score does not select models. State demands, evidence and confidence in cheapVariantReason; unmeasured retains configured.',
     summary:true,detailSection:'cheapRoutingPolicy',
   };
   if(value.candidate)result.candidate={

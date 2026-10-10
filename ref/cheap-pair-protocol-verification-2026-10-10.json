@@ -1,0 +1,89 @@
+{
+  "documentedAt": "2026-10-10T17:40:06.581Z",
+  "scope": "Family-first advisory policy and offline prospective paired registration; no new live paired benchmarks",
+  "policyVersion": "2026-10-10.6",
+  "tests": {
+    "full": {
+      "command": "npm test",
+      "exitCode": 0,
+      "log": "/tmp/orch-cheap-family-full-tests.log"
+    },
+    "targeted": {
+      "tests": 15,
+      "passed": 15,
+      "files": [
+        "scripts/smoke-cheap-pair-protocol.mjs",
+        "scripts/smoke-cheap-routing.mjs",
+        "scripts/smoke-control-replies.mjs"
+      ]
+    },
+    "initialFixtureFailure": {
+      "cause": "Omitted modelPreset triggered legitimate existing Legacy MAI guard; corrected fixture to standard_pro_plus",
+      "incidentTime": null
+    }
+  },
+  "newLivePairs": 0,
+  "rootWorkersCredits": 0,
+  "advisorCredits": null,
+  "advisor": {
+    "schema_version": 3,
+    "status": "completed",
+    "outcome": "accepted",
+    "consultation_id": "ef36015e-0476-40e4-aaa7-d8d7d77df897",
+    "selection": {
+      "tier": "standard",
+      "model": "gpt-6-sol",
+      "effort": "xhigh",
+      "source": "live-config",
+      "revision": "sha256:66ece2191085d6736ae05eb9912825885125e84c034c7db138f0b4918afca4c6",
+      "source_revision": "sha256:66ece2191085d6736ae05eb9912825885125e84c034c7db138f0b4918afca4c6",
+      "transport_contract_version": "1.4"
+    },
+    "attempts": [
+      {
+        "number": 1,
+        "outcome": "accepted",
+        "duration_ms": 17373,
+        "usage": {
+          "cached_input": 0,
+          "input": 19481,
+          "output": 492,
+          "reasoning": 114
+        },
+        "availability": {
+          "cached_input": "available",
+          "input": "available",
+          "output": "available",
+          "reasoning": "available"
+        }
+      }
+    ],
+    "usage": {
+      "total_duration_ms": 18098,
+      "totals": {
+        "input": 19481,
+        "cached_input": 0,
+        "output": 492,
+        "reasoning": 114
+      },
+      "availability": {
+        "input": "available",
+        "cached_input": "available",
+        "output": "available",
+        "reasoning": "available"
+      }
+    },
+    "runtime": {
+      "thread_id": "01a126e3-e40c-7753-90d9-9027009a41ee",
+      "parent_thread_id": "01a11913-fb4f-7822-84c1-02a33d1416b6",
+      "agent_role": "advisor-tier-standard",
+      "transport": "codex-exec",
+      "model": "gpt-6-sol",
+      "effort": "xhigh",
+      "sandbox_policy_type": "read-only",
+      "permission_profile_type": "managed"
+    },
+    "response": "ADVISOR RESPONSE\nRECOMMENDATION: Accept the scoped policy and offline prospective-registration module, conditional on root’s final verification. Describe it as preparation for future paired evaluation, not a calibrated policy or an integrated execution harness.\nWHY: The packet supports family-specific advisory choices, explicit uncertainty, preserved routing authority, and frozen registration inputs. It reports targeted checks passing and makes no claim of new paired runs or statistical validation.\nSTRONGEST OBJECTION: Registration metadata alone cannot prove that a future runner used the frozen prompt, fixtures, oracle, and runtime inputs. The existing launchers do not enforce those crosschecks, so the prospective protocol is not yet executed end to end.\nCHANGE MY MIND: A failing full test run, a source-fingerprint mismatch, changed lane or pin behavior, or evidence that registration can silently overwrite or accept drift would defeat acceptance. Runner-enforced input checks and completed paired runs would support a stronger claim later.\nACCEPTANCE CHECKS: Full npm test reaches a terminal pass; root resolves any failures before completion.; Root verifies the installed source fingerprint against the reviewed implementation before making an installed-state claim.; Final wording distinguishes offline registration from live paired execution and makes no calibration, significance, or preservation-proof claim.; A sample registration and comparison reject input drift, malformed dimensions, missing arm evidence, and attempts to infer total-cost dominance with unknown supervisor credits.; Final review confirms existing lane, budget, pin, and supervisor authority behavior remains intact.\nRISKS: Future users may mistake hashes and timestamps for trusted execution attestation. Five tasks per family is a collection target, not a power guarantee; historical reports cannot be counted as prospective pairs.\nFOLLOW-UP AREAS: Integrate frozen-input crosschecks into a runner, collect genuinely paired tasks by family and client, retain failures and the hydration counterexample, then assess quality and cost with appropriate clustering.\n"
+  },
+  "installation": null
+}
