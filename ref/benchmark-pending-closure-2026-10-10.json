@@ -1,5 +1,5 @@
 {
-  "documentedAt": "2026-10-10T07:02:51.075Z",
+  "documentedAt": "2026-10-10T07:42:57.331Z",
   "status": "pending final live recovery and closing review",
   "scope": "Agy primary; Codex gpt-6-luna/high; Copilot supervisor deprecated, SDK workers retained. Only synthetic/local Git remotes mutated; PT/prod read-only. No Next builds in this continuation.",
   "records": [
@@ -165,7 +165,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-Fyial7/agy-git-history-multirepo/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "Fyial7/codex-git-history-multirepo",
@@ -330,7 +331,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-Fyial7/codex-git-history-multirepo/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "OcVJhf/agy-pt-attribution-edge",
@@ -614,7 +616,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-OcVJhf/agy-pt-attribution-edge/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "OcVJhf/agy-pt-otp-runbook",
@@ -883,7 +886,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-OcVJhf/agy-pt-otp-runbook/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "OcVJhf/codex-pt-attribution-edge",
@@ -1163,7 +1167,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-OcVJhf/codex-pt-attribution-edge/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "OcVJhf/codex-pt-otp-runbook",
@@ -1437,7 +1442,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-OcVJhf/codex-pt-otp-runbook/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "ADaYGv/agy-pt-mail-recovery",
@@ -1722,7 +1728,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-ADaYGv/agy-pt-mail-recovery/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "ADaYGv/agy-pt-release-review",
@@ -1999,7 +2006,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-ADaYGv/agy-pt-release-review/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "ADaYGv/codex-pt-mail-recovery",
@@ -2271,7 +2279,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-ADaYGv/codex-pt-mail-recovery/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "ADaYGv/codex-pt-release-review",
@@ -2553,7 +2562,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-ADaYGv/codex-pt-release-review/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "UQc6je/agy-plan-diverse",
@@ -2659,7 +2669,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-UQc6je/agy-plan-diverse/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "UQc6je/agy-review-large-real",
@@ -2967,7 +2978,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-UQc6je/agy-review-large-real/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "UQc6je/codex-plan-diverse",
@@ -3070,7 +3082,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-UQc6je/codex-plan-diverse/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "UQc6je/codex-review-large-real",
@@ -3363,7 +3376,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-UQc6je/codex-review-large-real/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "u6ILm8/agy-plan-diverse",
@@ -3476,7 +3490,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-u6ILm8/agy-plan-diverse/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "09Plik/agy-hydration-bounded",
@@ -3778,7 +3793,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-09Plik/agy-hydration-bounded/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "09Plik/agy-hydration-coupled",
@@ -4268,7 +4284,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-09Plik/agy-hydration-coupled/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "09Plik/codex-hydration-bounded",
@@ -4350,7 +4367,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-09Plik/codex-hydration-bounded/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "09Plik/codex-hydration-coupled",
@@ -4782,7 +4800,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-09Plik/codex-hydration-coupled/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "E8Yp1v/agy-brainstorming-options",
@@ -5056,7 +5075,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-E8Yp1v/agy-brainstorming-options/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "E8Yp1v/codex-brainstorming-options",
@@ -5319,7 +5339,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-E8Yp1v/codex-brainstorming-options/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "SK8gGd/codex-design-frontend-quality",
@@ -5913,7 +5934,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-SK8gGd/codex-design-frontend-quality/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "SK8gGd/codex-design-gpt-taste",
@@ -6502,7 +6524,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-SK8gGd/codex-design-gpt-taste/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "SK8gGd/codex-design-taste",
@@ -7093,7 +7116,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-SK8gGd/codex-design-taste/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "xMmzI2/agy-design-frontend-quality",
@@ -7679,7 +7703,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-xMmzI2/agy-design-frontend-quality/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "z1fIbu/agy-design-taste",
@@ -8141,7 +8166,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-z1fIbu/agy-design-taste/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "wMAqYV/agy-design-gpt-taste",
@@ -8601,7 +8627,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-wMAqYV/agy-design-gpt-taste/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "T6z9Vl/agy-resource-own-design",
@@ -9363,7 +9390,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-T6z9Vl/agy-resource-own-design/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "T6z9Vl/agy-resource-theme",
@@ -9960,7 +9988,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-T6z9Vl/agy-resource-theme/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "T6z9Vl/codex-resource-own-design",
@@ -10590,7 +10619,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-T6z9Vl/codex-resource-own-design/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "T6z9Vl/codex-resource-theme",
@@ -11054,7 +11084,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-T6z9Vl/codex-resource-theme/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "ci5FHN/agy-engineering-bounded",
@@ -11635,7 +11666,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-ci5FHN/agy-engineering-bounded/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "ci5FHN/agy-engineering-coupled",
@@ -12235,7 +12267,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-ci5FHN/agy-engineering-coupled/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "ci5FHN/codex-engineering-bounded",
@@ -13045,7 +13078,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-ci5FHN/codex-engineering-bounded/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "ci5FHN/codex-engineering-coupled",
@@ -13634,7 +13668,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-ci5FHN/codex-engineering-coupled/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "8grl6A/agy-policy-recovery-bounded",
@@ -14119,7 +14154,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-8grl6A/agy-policy-recovery-bounded/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "8grl6A/agy-policy-recovery-coupled",
@@ -14581,7 +14617,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-8grl6A/agy-policy-recovery-coupled/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "8grl6A/codex-policy-recovery-bounded",
@@ -15082,7 +15119,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-8grl6A/codex-policy-recovery-bounded/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "8grl6A/codex-policy-recovery-coupled",
@@ -15679,7 +15717,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-8grl6A/codex-policy-recovery-coupled/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "0GHZYj/agy-policy-recovery-bounded",
@@ -16149,7 +16188,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-0GHZYj/agy-policy-recovery-bounded/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "0GHZYj/agy-policy-recovery-coupled",
@@ -16609,7 +16649,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-0GHZYj/agy-policy-recovery-coupled/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "0GHZYj/codex-policy-recovery-bounded",
@@ -17085,7 +17126,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-0GHZYj/codex-policy-recovery-bounded/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "0GHZYj/codex-policy-recovery-coupled",
@@ -17546,7 +17588,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-0GHZYj/codex-policy-recovery-coupled/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "CyTXhj/agy-python-state-gemini",
@@ -17985,7 +18028,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-CyTXhj/agy-python-state-gemini/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "CyTXhj/agy-python-state-mai",
@@ -18412,7 +18456,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-CyTXhj/agy-python-state-mai/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "CyTXhj/codex-python-state-gemini",
@@ -18825,7 +18870,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-CyTXhj/codex-python-state-gemini/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "CyTXhj/codex-python-state-mai",
@@ -19261,7 +19307,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-CyTXhj/codex-python-state-mai/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "wOOczJ/agy-ledger-recovery-bounded",
@@ -19738,7 +19785,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-wOOczJ/agy-ledger-recovery-bounded/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "wOOczJ/agy-ledger-recovery-coupled",
@@ -20073,7 +20121,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-wOOczJ/agy-ledger-recovery-coupled/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "wOOczJ/codex-ledger-recovery-bounded",
@@ -20549,7 +20598,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-wOOczJ/codex-ledger-recovery-bounded/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "wOOczJ/codex-ledger-recovery-coupled",
@@ -20856,7 +20906,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-wOOczJ/codex-ledger-recovery-coupled/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "CDhXT3/agy-ledger-recovery-bounded",
@@ -21153,7 +21204,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-CDhXT3/agy-ledger-recovery-bounded/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "CDhXT3/agy-ledger-recovery-coupled",
@@ -21620,7 +21672,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-CDhXT3/agy-ledger-recovery-coupled/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "CDhXT3/codex-ledger-recovery-bounded",
@@ -22061,7 +22114,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-CDhXT3/codex-ledger-recovery-bounded/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "CDhXT3/codex-ledger-recovery-coupled",
@@ -22528,7 +22582,8 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-CDhXT3/codex-ledger-recovery-coupled/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     },
     {
       "id": "EoEuOU/codex-hydration-bounded",
@@ -22998,7 +23053,998 @@
         "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
       ],
       "rawEvidence": "local cache/orch-matrix-EoEuOU/codex-hydration-bounded/report.json",
-      "independentQuality": "See family audit below; delivery is not quality"
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
+    },
+    {
+      "id": "uN4qsj/agy-hydration-persistence-coupled",
+      "cohort": "uN4qsj",
+      "client": "agy",
+      "scenario": "hydration-persistence-coupled",
+      "startedAt": "2026-10-10T07:12:34.855Z",
+      "finishedAt": "2026-10-10T07:21:11.339Z",
+      "durationMs": 516484,
+      "initialDeliveryPassed": false,
+      "initialDeterministicCheck": false,
+      "taskStatusAtReport": [
+        {
+          "id": "TASK-001",
+          "status": "active"
+        }
+      ],
+      "workerAiCreditsAtReport": 13.115470000000002,
+      "workerRunsAtReport": 3,
+      "modelsAtReport": {
+        "gpt-6-luna": {
+          "runs": 2,
+          "modelCalls": 5,
+          "inputTokens": 63677,
+          "outputTokens": 6148,
+          "aiCredits": 0.62182,
+          "creditsSamples": 2,
+          "toolCalls": 8
+        },
+        "gemini-3.8-flash": {
+          "runs": 1,
+          "modelCalls": 21,
+          "inputTokens": 589144,
+          "outputTokens": 2406,
+          "aiCredits": 12.49365,
+          "creditsSamples": 1,
+          "toolCalls": 24
+        }
+      },
+      "facadeCallsAtReport": 29,
+      "facadeFailuresAtReport": [],
+      "workerToolFailuresAtReport": 2,
+      "supervisorTokens": null,
+      "supervisorCredits": null,
+      "supervisorModel": {
+        "model": "client-configured",
+        "reasoningEffort": "client-configured"
+      },
+      "supervisorIdentityMatchesRequest": null,
+      "supervisorMetricsAtAnalysis": {
+        "calls": 1,
+        "successes": 1,
+        "failures": 0,
+        "contractErrors": 0,
+        "retries": 0,
+        "schemaProbeLikeRetries": 0,
+        "artifactPaginationCalls": 0,
+        "pollingCalls": 1,
+        "sameToolRepairs": 0,
+        "byTool": {
+          "work_status": {
+            "calls": 1,
+            "successes": 1,
+            "failures": 0,
+            "contractErrors": 0
+          }
+        },
+        "retryIdentityCoverage": {
+          "actionObserved": 0,
+          "legacyWithoutAction": 0
+        },
+        "retryDefinition": "Same tool/action after failure; distinct known operation keys excluded. Legacy records without action use tool-only inference."
+      },
+      "metricsAnalysisAt": "2026-10-10T07:29:19.410Z",
+      "workerToolsAtAnalysis": {
+        "validator_exec": {
+          "calls": 6,
+          "reportedFailures": 1,
+          "totalMs": 276045,
+          "meanMs": 46007.5
+        },
+        "git_inspect": {
+          "calls": 2,
+          "reportedFailures": 0,
+          "totalMs": 336,
+          "meanMs": 168
+        },
+        "repo_read": {
+          "calls": 11,
+          "reportedFailures": 0,
+          "totalMs": 3864,
+          "meanMs": 351.27272727272725
+        },
+        "artifact_read": {
+          "calls": 10,
+          "reportedFailures": 0,
+          "totalMs": 1744,
+          "meanMs": 174.4
+        },
+        "debug_record": {
+          "calls": 1,
+          "reportedFailures": 0,
+          "totalMs": 33,
+          "meanMs": 33
+        },
+        "source_edit": {
+          "calls": 1,
+          "reportedFailures": 0,
+          "totalMs": 365,
+          "meanMs": 365
+        },
+        "worker_exec": {
+          "calls": 1,
+          "reportedFailures": 1,
+          "totalMs": 566,
+          "meanMs": 566
+        }
+      },
+      "toolTimesAtAnalysis": {
+        "work_begin": {
+          "calls": 2,
+          "failures": 0,
+          "totalMs": 281,
+          "maxMs": 151,
+          "meanMs": 140.5
+        },
+        "work_validate": {
+          "calls": 2,
+          "failures": 0,
+          "totalMs": 158961,
+          "maxMs": 119294,
+          "meanMs": 79480.5
+        },
+        "work_status": {
+          "calls": 9,
+          "failures": 0,
+          "totalMs": 103,
+          "maxMs": 83,
+          "meanMs": 11.444444444444445
+        },
+        "work_capabilities:catalog": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 13,
+          "maxMs": 13,
+          "meanMs": 13
+        },
+        "work_capabilities:configure": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 46,
+          "maxMs": 46,
+          "meanMs": 46
+        },
+        "work_implement": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 3021,
+          "maxMs": 3021,
+          "meanMs": 3021
+        },
+        "work_wait": {
+          "calls": 12,
+          "failures": 0,
+          "totalMs": 140249,
+          "maxMs": 12003,
+          "meanMs": 11687.416666666666
+        },
+        "work_git:status": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 67,
+          "maxMs": 67,
+          "meanMs": 67
+        },
+        "work_git:log": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 56,
+          "maxMs": 56,
+          "meanMs": 56
+        },
+        "work_git:diff": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 60,
+          "maxMs": 60,
+          "meanMs": 60
+        }
+      },
+      "workerRunDetailsAtAnalysis": [
+        {
+          "runId": "run-914f102a-e149-4a8a-b5bf-81c86eca9575",
+          "sessionId": "validator-8d6100e0-3401-4700-ba3c-8939d25e6f08",
+          "role": "validator",
+          "profile": "validator",
+          "configuredModel": "gpt-6-luna",
+          "observedModels": [
+            "gpt-6-luna"
+          ],
+          "durationMs": 31999,
+          "usage": {
+            "creditsObserved": true,
+            "aiCredits": 0.2288855,
+            "sessionAiCreditsTotal": 0.2288855,
+            "premiumRequestCostDelta": 1,
+            "modelMetrics": {
+              "gpt-6-luna": {
+                "inputTokens": 20333,
+                "outputTokens": 2390,
+                "aiCredits": 0.2288855
+              }
+            },
+            "modelCalls": 2,
+            "inputTokens": 20333,
+            "outputTokens": 2390,
+            "reasoningTokens": 1843,
+            "cacheReadTokens": 12588,
+            "cacheWriteTokens": 7739,
+            "cacheReadShare": 0.382369915859178,
+            "premiumRequestCostSignal": 2,
+            "apiDurationMs": 21281,
+            "averageTimeToFirstTokenMs": 2933.8596,
+            "modelCallsByModel": {
+              "gpt-6-luna": 2
+            },
+            "apiDurationMsByModel": {
+              "gpt-6-luna": 21281
+            }
+          },
+          "tools": {
+            "timeToFirstSuccessfulEditMs": null,
+            "timeToFirstUsefulExecutionMs": 12825,
+            "outputCharacters": 3629,
+            "total": 1,
+            "successes": 0,
+            "failures": 1,
+            "failureArtifactIds": [
+              "ART-b0db4154b9f9d0a192deabb8"
+            ],
+            "circuit": null,
+            "validationCheckFailures": 1,
+            "infrastructureFailures": 0,
+            "contractFailures": 0,
+            "editFailures": 0,
+            "timeouts": 0,
+            "byName": {
+              "validator_exec": 1
+            },
+            "failuresByName": {
+              "validator_exec": 1
+            },
+            "durationMsByName": {
+              "validator_exec": 8282
+            }
+          },
+          "context": {
+            "health": {
+              "kind": "CONTEXT_HEALTH",
+              "state": "healthy",
+              "recommendedAction": "continue",
+              "signals": {
+                "tokens": 9754,
+                "tokenLimit": 32000,
+                "repeatedReads": 0,
+                "progress": 0
+              }
+            },
+            "categories": {
+              "stablePromptTokens": 4529,
+              "capsuleTokens": 828,
+              "retrievalTokens": 0,
+              "toolObservationTokens": 387,
+              "historyTokens": 810,
+              "reservedTokens": 3200,
+              "estimated": true,
+              "tokenLimit": 32000,
+              "budget": {
+                "systemAndPolicyPct": 25,
+                "taskCapsulePct": 15,
+                "retrievedEvidencePct": 20,
+                "toolObservationPct": 20,
+                "historyPct": 10,
+                "reservePct": 10
+              },
+              "maskedObservations": 0,
+              "maskedCharacters": 0,
+              "categoryOverruns": {
+                "stablePromptTokens": 0,
+                "capsuleTokens": 0,
+                "retrievalTokens": 0,
+                "toolObservationTokens": 0,
+                "historyTokens": 0
+              }
+            },
+            "promptFrame": {
+              "stablePrefixHash": "81f51e94eaffbe76cb97e61d0f142c963e3c047f75b7114276fc6e5b51dda894",
+              "capsuleHash": "dd03a7998150bb8183955f941239a899b82b9b5253367b365712d1a3d07cbe2d",
+              "dynamicSectionHash": "57aa3aa8f90ce8d1383f173c4d36a52bf55b83ca79081b84a10cb54aad7e2560",
+              "continuationDelta": false,
+              "acknowledged": true
+            },
+            "maxTokens": 11097,
+            "tokenLimit": 272000,
+            "maxUtilizationPct": 4.079779411764706,
+            "maxMessagesLength": 6,
+            "compactions": 0,
+            "compactionTokensRemoved": 0
+          },
+          "outcome": "see receipt",
+          "error": null
+        },
+        {
+          "runId": "run-32143a7f-0ce0-4139-ae5b-c997d86cec1d",
+          "sessionId": "worker-3b6a3ceb-976e-40d5-8b8f-de6543ec9d8c",
+          "role": "implementation",
+          "profile": "cheap",
+          "configuredModel": "gemini-3.8-flash",
+          "observedModels": [
+            "gemini-3.8-flash"
+          ],
+          "durationMs": 178670,
+          "usage": {
+            "creditsObserved": true,
+            "aiCredits": 12.49365,
+            "sessionAiCreditsTotal": 12.49365,
+            "premiumRequestCostDelta": 28,
+            "modelMetrics": {
+              "gemini-3.8-flash": {
+                "inputTokens": 589144,
+                "outputTokens": 2406,
+                "aiCredits": 12.49365
+              }
+            },
+            "modelCalls": 21,
+            "inputTokens": 589144,
+            "outputTokens": 2406,
+            "reasoningTokens": 17608,
+            "cacheReadTokens": 482880,
+            "cacheWriteTokens": 0,
+            "cacheReadShare": 0.45043767676843055,
+            "premiumRequestCostSignal": 294,
+            "apiDurationMs": 170105,
+            "averageTimeToFirstTokenMs": 2877.0042744761904,
+            "modelCallsByModel": {
+              "gemini-3.8-flash": 21
+            },
+            "apiDurationMsByModel": {
+              "gemini-3.8-flash": 170105
+            }
+          },
+          "tools": {
+            "timeToFirstSuccessfulEditMs": 162924,
+            "timeToFirstUsefulExecutionMs": 162925,
+            "outputCharacters": 96102,
+            "total": 24,
+            "successes": 23,
+            "failures": 1,
+            "failureArtifactIds": [
+              "ART-29e1667f3dbc684e9df6cc9e"
+            ],
+            "circuit": null,
+            "validationCheckFailures": 1,
+            "infrastructureFailures": 0,
+            "contractFailures": 0,
+            "editFailures": 0,
+            "timeouts": 0,
+            "byName": {
+              "git_inspect": 2,
+              "repo_read": 11,
+              "artifact_read": 8,
+              "debug_record": 1,
+              "source_edit": 1,
+              "worker_exec": 1
+            },
+            "failuresByName": {
+              "worker_exec": 1
+            },
+            "durationMsByName": {
+              "git_inspect": 336,
+              "repo_read": 3864,
+              "artifact_read": 1583,
+              "debug_record": 33,
+              "source_edit": 365,
+              "worker_exec": 566
+            }
+          },
+          "context": {
+            "health": {
+              "kind": "CONTEXT_HEALTH",
+              "state": "healthy",
+              "recommendedAction": "continue",
+              "signals": {
+                "tokens": 20198,
+                "tokenLimit": 32000,
+                "repeatedReads": 1,
+                "progress": 1
+              }
+            },
+            "categories": {
+              "stablePromptTokens": 4203,
+              "capsuleTokens": 1157,
+              "retrievalTokens": 9888,
+              "toolObservationTokens": 923,
+              "historyTokens": 827,
+              "reservedTokens": 3200,
+              "estimated": true,
+              "tokenLimit": 32000,
+              "budget": {
+                "systemAndPolicyPct": 25,
+                "taskCapsulePct": 15,
+                "retrievedEvidencePct": 20,
+                "toolObservationPct": 20,
+                "historyPct": 10,
+                "reservePct": 10
+              },
+              "maskedObservations": 8,
+              "maskedCharacters": 40176,
+              "categoryOverruns": {
+                "stablePromptTokens": 0,
+                "capsuleTokens": 0,
+                "retrievalTokens": 3488,
+                "toolObservationTokens": 0,
+                "historyTokens": 0
+              }
+            },
+            "promptFrame": {
+              "stablePrefixHash": "03edd1e80b83a05136069267dc3eba7213a91d0c43fdd90baf653db102f5bcba",
+              "capsuleHash": "74fb18b56578360b8cc133a7f10188d45b7e6b6480b797f8ccd1000a6c6bcf2a",
+              "dynamicSectionHash": "1f0a0057da4178bf25bbae959e4f34c15220cd0c0df52cfa782f927e1713b3f2",
+              "continuationDelta": false,
+              "acknowledged": true
+            },
+            "maxTokens": 26855,
+            "tokenLimit": 200000,
+            "maxUtilizationPct": 13.4275,
+            "maxMessagesLength": 47,
+            "compactions": 0,
+            "compactionTokensRemoved": 0
+          },
+          "outcome": "see receipt",
+          "error": null
+        },
+        {
+          "runId": "run-6defdc8a-52e2-458e-8f0a-cf7df87467a8",
+          "sessionId": "validator-c1620af1-4019-4d30-bda1-cc5b1c4c2e58",
+          "role": "validator",
+          "profile": "validator",
+          "configuredModel": "gpt-6-luna",
+          "observedModels": [
+            "gpt-6-luna"
+          ],
+          "durationMs": 113563,
+          "usage": {
+            "creditsObserved": true,
+            "aiCredits": 0.3929345,
+            "sessionAiCreditsTotal": 0.3929345,
+            "premiumRequestCostDelta": 1,
+            "modelMetrics": {
+              "gpt-6-luna": {
+                "inputTokens": 43344,
+                "outputTokens": 3758,
+                "aiCredits": 0.3929345
+              }
+            },
+            "modelCalls": 3,
+            "inputTokens": 43344,
+            "outputTokens": 3758,
+            "reasoningTokens": 2507,
+            "cacheReadTokens": 29282,
+            "cacheWriteTokens": 14053,
+            "cacheReadShare": 0.4031889405997852,
+            "premiumRequestCostSignal": 3,
+            "apiDurationMs": 30861,
+            "averageTimeToFirstTokenMs": 6650.510993666667,
+            "modelCallsByModel": {
+              "gpt-6-luna": 3
+            },
+            "apiDurationMsByModel": {
+              "gpt-6-luna": 30861
+            }
+          },
+          "tools": {
+            "timeToFirstSuccessfulEditMs": null,
+            "timeToFirstUsefulExecutionMs": 36077,
+            "outputCharacters": 25351,
+            "total": 7,
+            "successes": 7,
+            "failures": 0,
+            "failureArtifactIds": [],
+            "circuit": null,
+            "validationCheckFailures": 0,
+            "infrastructureFailures": 0,
+            "contractFailures": 0,
+            "editFailures": 0,
+            "timeouts": 0,
+            "byName": {
+              "validator_exec": 5,
+              "artifact_read": 2
+            },
+            "failuresByName": {},
+            "durationMsByName": {
+              "validator_exec": 267763,
+              "artifact_read": 161
+            }
+          },
+          "context": {
+            "health": {
+              "kind": "CONTEXT_HEALTH",
+              "state": "healthy",
+              "recommendedAction": "continue",
+              "signals": {
+                "tokens": 14367,
+                "tokenLimit": 32000,
+                "repeatedReads": 1,
+                "progress": 5
+              }
+            },
+            "categories": {
+              "stablePromptTokens": 5519,
+              "capsuleTokens": 1724,
+              "retrievalTokens": 1439,
+              "toolObservationTokens": 1267,
+              "historyTokens": 1218,
+              "reservedTokens": 3200,
+              "estimated": true,
+              "tokenLimit": 32000,
+              "budget": {
+                "systemAndPolicyPct": 25,
+                "taskCapsulePct": 15,
+                "retrievedEvidencePct": 20,
+                "toolObservationPct": 20,
+                "historyPct": 10,
+                "reservePct": 10
+              },
+              "maskedObservations": 1,
+              "maskedCharacters": 4022,
+              "categoryOverruns": {
+                "stablePromptTokens": 0,
+                "capsuleTokens": 0,
+                "retrievalTokens": 0,
+                "toolObservationTokens": 0,
+                "historyTokens": 0
+              }
+            },
+            "promptFrame": {
+              "stablePrefixHash": "538da5fe34f22578bb76cdc1c678be9f318f868448eb2df4190f7f3b3144d06d",
+              "capsuleHash": "fe98dd1933dd9044c512a6768e4d00c4281f9a1373d48abc31f069f21f9591f1",
+              "dynamicSectionHash": "4a2dda13870c8af5ccc2fdbc9b722a38eaa2429c1e6d583b905cb2f7e06eafbe",
+              "continuationDelta": false,
+              "acknowledged": true
+            },
+            "maxTokens": 17497,
+            "tokenLimit": 272000,
+            "maxUtilizationPct": 6.432720588235294,
+            "maxMessagesLength": 14,
+            "compactions": 0,
+            "compactionTokensRemoved": 0
+          },
+          "outcome": "see receipt",
+          "error": null
+        }
+      ],
+      "maxGapMs": 510418,
+      "nativeCalls": [],
+      "lateRuns": [],
+      "creditCoverage": "persisted runs only",
+      "abortReason": "timeout",
+      "limits": [
+        "One sample per client/scenario; no statistical reliability claim",
+        "Requested supervisor identity is configured explicitly; runtime observation is separate",
+        "Review/rootcause semantic findings require human inspection beyond automatic check",
+        "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
+      ],
+      "rawEvidence": "local cache/orch-matrix-uN4qsj/agy-hydration-persistence-coupled/report.json",
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
+    },
+    {
+      "id": "uN4qsj/codex-hydration-persistence-coupled",
+      "cohort": "uN4qsj",
+      "client": "codex",
+      "scenario": "hydration-persistence-coupled",
+      "startedAt": "2026-10-10T07:12:34.847Z",
+      "finishedAt": "2026-10-10T07:15:00.355Z",
+      "durationMs": 145508,
+      "initialDeliveryPassed": false,
+      "initialDeterministicCheck": false,
+      "taskStatusAtReport": [
+        {
+          "id": "TASK-001",
+          "status": "active"
+        }
+      ],
+      "workerAiCreditsAtReport": 0.192204,
+      "workerRunsAtReport": 1,
+      "modelsAtReport": {
+        "gpt-6-luna": {
+          "runs": 1,
+          "modelCalls": 2,
+          "inputTokens": 20415,
+          "outputTokens": 1643,
+          "aiCredits": 0.192204,
+          "creditsSamples": 1,
+          "toolCalls": 1
+        }
+      },
+      "facadeCallsAtReport": 4,
+      "facadeFailuresAtReport": [
+        {
+          "tool": "work_implement",
+          "action": null,
+          "error": "current_evidence_stop:\"validation VALID-3847e43f recommends 'stop'. Do not invoke an implementation model automatically; ask/resolve the user decision. For a cheap implementation override use resolutionCode='route_cheap'. If routeAction=user_decision, pass the original resolved fresh scope/architecture/workflow decision instead of creating a fake model-tier token.\""
+        }
+      ],
+      "workerToolFailuresAtReport": 1,
+      "supervisorTokens": {
+        "input_tokens": 266923,
+        "cached_input_tokens": 232448,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 3597,
+        "reasoning_output_tokens": 1923
+      },
+      "supervisorCredits": null,
+      "supervisorModel": "gpt-6-luna",
+      "supervisorIdentityMatchesRequest": true,
+      "supervisorMetricsAtAnalysis": {
+        "calls": 3,
+        "successes": 2,
+        "failures": 1,
+        "contractErrors": 0,
+        "retries": 0,
+        "schemaProbeLikeRetries": 0,
+        "artifactPaginationCalls": 0,
+        "pollingCalls": 0,
+        "sameToolRepairs": 0,
+        "byTool": {
+          "work_validate": {
+            "calls": 1,
+            "successes": 1,
+            "failures": 0,
+            "contractErrors": 0
+          },
+          "work_capabilities": {
+            "calls": 1,
+            "successes": 1,
+            "failures": 0,
+            "contractErrors": 0
+          },
+          "work_implement": {
+            "calls": 1,
+            "successes": 0,
+            "failures": 1,
+            "contractErrors": 0
+          }
+        },
+        "retryIdentityCoverage": {
+          "actionObserved": 1,
+          "legacyWithoutAction": 0
+        },
+        "retryDefinition": "Same tool/action after failure; distinct known operation keys excluded. Legacy records without action use tool-only inference."
+      },
+      "metricsAnalysisAt": "2026-10-10T07:29:19.461Z",
+      "workerToolsAtAnalysis": {
+        "validator_exec": {
+          "calls": 1,
+          "reportedFailures": 1,
+          "totalMs": 8570,
+          "meanMs": 8570
+        }
+      },
+      "toolTimesAtAnalysis": {
+        "work_begin": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 109,
+          "maxMs": 109,
+          "meanMs": 109
+        },
+        "work_validate": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 35368,
+          "maxMs": 35368,
+          "meanMs": 35368
+        },
+        "work_capabilities:configure": {
+          "calls": 1,
+          "failures": 0,
+          "totalMs": 58,
+          "maxMs": 58,
+          "meanMs": 58
+        },
+        "work_implement": {
+          "calls": 1,
+          "failures": 1,
+          "totalMs": 144,
+          "maxMs": 144,
+          "meanMs": 144
+        }
+      },
+      "workerRunDetailsAtAnalysis": [
+        {
+          "runId": "run-37632d1d-85d0-436c-8bb9-dad4dd962dce",
+          "sessionId": "validator-ca86cd58-350b-4341-a98d-095594fc6948",
+          "role": "validator",
+          "profile": "validator",
+          "configuredModel": "gpt-6-luna",
+          "observedModels": [
+            "gpt-6-luna"
+          ],
+          "durationMs": 28307,
+          "usage": {
+            "creditsObserved": true,
+            "aiCredits": 0.192204,
+            "sessionAiCreditsTotal": 0.192204,
+            "premiumRequestCostDelta": 1,
+            "modelMetrics": {
+              "gpt-6-luna": {
+                "inputTokens": 20415,
+                "outputTokens": 1643,
+                "aiCredits": 0.192204
+              }
+            },
+            "modelCalls": 2,
+            "inputTokens": 20415,
+            "outputTokens": 1643,
+            "reasoningTokens": 1307,
+            "cacheReadTokens": 12619,
+            "cacheWriteTokens": 7790,
+            "cacheReadShare": 0.3820003632620936,
+            "premiumRequestCostSignal": 2,
+            "apiDurationMs": 16634,
+            "averageTimeToFirstTokenMs": 6967.768898,
+            "modelCallsByModel": {
+              "gpt-6-luna": 2
+            },
+            "apiDurationMsByModel": {
+              "gpt-6-luna": 16634
+            }
+          },
+          "tools": {
+            "timeToFirstSuccessfulEditMs": null,
+            "timeToFirstUsefulExecutionMs": 14019,
+            "outputCharacters": 3629,
+            "total": 1,
+            "successes": 0,
+            "failures": 1,
+            "failureArtifactIds": [
+              "ART-44add09bd724d5acf0c7c7b4"
+            ],
+            "circuit": null,
+            "validationCheckFailures": 1,
+            "infrastructureFailures": 0,
+            "contractFailures": 0,
+            "editFailures": 0,
+            "timeouts": 0,
+            "byName": {
+              "validator_exec": 1
+            },
+            "failuresByName": {
+              "validator_exec": 1
+            },
+            "durationMsByName": {
+              "validator_exec": 8570
+            }
+          },
+          "context": {
+            "health": {
+              "kind": "CONTEXT_HEALTH",
+              "state": "healthy",
+              "recommendedAction": "continue",
+              "signals": {
+                "tokens": 9784,
+                "tokenLimit": 32000,
+                "repeatedReads": 0,
+                "progress": 0
+              }
+            },
+            "categories": {
+              "stablePromptTokens": 4529,
+              "capsuleTokens": 829,
+              "retrievalTokens": 0,
+              "toolObservationTokens": 387,
+              "historyTokens": 839,
+              "reservedTokens": 3200,
+              "estimated": true,
+              "tokenLimit": 32000,
+              "budget": {
+                "systemAndPolicyPct": 25,
+                "taskCapsulePct": 15,
+                "retrievedEvidencePct": 20,
+                "toolObservationPct": 20,
+                "historyPct": 10,
+                "reservePct": 10
+              },
+              "maskedObservations": 0,
+              "maskedCharacters": 0,
+              "categoryOverruns": {
+                "stablePromptTokens": 0,
+                "capsuleTokens": 0,
+                "retrievalTokens": 0,
+                "toolObservationTokens": 0,
+                "historyTokens": 0
+              }
+            },
+            "promptFrame": {
+              "stablePrefixHash": "81f51e94eaffbe76cb97e61d0f142c963e3c047f75b7114276fc6e5b51dda894",
+              "capsuleHash": "5eebff0b2290c5ef72e431806ba120c159793d2e10f6e885762578b9ee0ae685",
+              "dynamicSectionHash": "e545939edab21eb31aa42859c4c6fdc0a2ad4b8c897f8e46c34dde45534440ba",
+              "continuationDelta": false,
+              "acknowledged": true
+            },
+            "maxTokens": 11149,
+            "tokenLimit": 272000,
+            "maxUtilizationPct": 4.098897058823529,
+            "maxMessagesLength": 6,
+            "compactions": 0,
+            "compactionTokensRemoved": 0
+          },
+          "outcome": "see receipt",
+          "error": null
+        }
+      ],
+      "maxGapMs": 16652,
+      "nativeCalls": [],
+      "lateRuns": [],
+      "creditCoverage": "persisted runs only",
+      "abortReason": null,
+      "limits": [
+        "One sample per client/scenario; no statistical reliability claim",
+        "Requested supervisor identity is configured explicitly; runtime observation is separate",
+        "Review/rootcause semantic findings require human inspection beyond automatic check",
+        "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
+      ],
+      "rawEvidence": "local cache/orch-matrix-uN4qsj/codex-hydration-persistence-coupled/report.json",
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
+    },
+    {
+      "id": "7EURUO/agy-repo-style-reuse",
+      "cohort": "7EURUO",
+      "client": "agy",
+      "scenario": "repo-style-reuse",
+      "startedAt": "2026-10-10T07:28:46.341Z",
+      "finishedAt": "2026-10-10T07:32:47.335Z",
+      "durationMs": 240994,
+      "initialDeliveryPassed": true,
+      "initialDeterministicCheck": true,
+      "taskStatusAtReport": [
+        {
+          "id": "TASK-001",
+          "status": "completed"
+        },
+        {
+          "id": "TASK-002",
+          "status": "completed"
+        }
+      ],
+      "workerAiCreditsAtReport": 1.6956705,
+      "workerRunsAtReport": 5,
+      "modelsAtReport": {
+        "gpt-6-luna": {
+          "runs": 3,
+          "modelCalls": 7,
+          "inputTokens": 74207,
+          "outputTokens": 3975,
+          "aiCredits": 0.5540105,
+          "creditsSamples": 3,
+          "toolCalls": 9
+        },
+        "mai-code-1.1-flash": {
+          "runs": 2,
+          "modelCalls": 14,
+          "inputTokens": 125303,
+          "outputTokens": 4662,
+          "aiCredits": 1.14166,
+          "creditsSamples": 2,
+          "toolCalls": 21
+        }
+      },
+      "facadeCallsAtReport": 23,
+      "facadeFailuresAtReport": [],
+      "workerToolFailuresAtReport": 0,
+      "supervisorTokens": null,
+      "supervisorCredits": null,
+      "supervisorModel": {
+        "model": "client-configured",
+        "reasoningEffort": "client-configured"
+      },
+      "supervisorIdentityMatchesRequest": null,
+      "supervisorMetricsAtAnalysis": null,
+      "metricsAnalysisAt": null,
+      "workerToolsAtAnalysis": null,
+      "toolTimesAtAnalysis": null,
+      "workerRunDetailsAtAnalysis": null,
+      "maxGapMs": null,
+      "nativeCalls": null,
+      "lateRuns": [],
+      "creditCoverage": "initial report only",
+      "abortReason": null,
+      "limits": [
+        "One sample per client/scenario; no statistical reliability claim",
+        "Requested supervisor identity is configured explicitly; runtime observation is separate",
+        "Review/rootcause semantic findings require human inspection beyond automatic check",
+        "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
+      ],
+      "rawEvidence": "local cache/orch-matrix-7EURUO/agy-repo-style-reuse/report.json",
+      "independentQuality": "False positive as repo-style proof: persisted refusal, no source reads; functions themselves correct. Retain original ok=true.",
+      "harnessFalsePositive": true
+    },
+    {
+      "id": "odJzEO/codex-hydration-persistence-coupled",
+      "cohort": "odJzEO",
+      "client": "codex",
+      "scenario": "hydration-persistence-coupled",
+      "startedAt": "2026-10-10T07:29:04.090Z",
+      "finishedAt": "2026-10-10T07:32:12.380Z",
+      "durationMs": 188290,
+      "initialDeliveryPassed": false,
+      "initialDeterministicCheck": false,
+      "taskStatusAtReport": [
+        {
+          "id": "TASK-001",
+          "status": "active"
+        }
+      ],
+      "workerAiCreditsAtReport": 0.3837675,
+      "workerRunsAtReport": 1,
+      "modelsAtReport": {
+        "gpt-6-luna": {
+          "runs": 1,
+          "modelCalls": 4,
+          "inputTokens": 49780,
+          "outputTokens": 3680,
+          "aiCredits": 0.3837675,
+          "creditsSamples": 1,
+          "toolCalls": 3
+        }
+      },
+      "facadeCallsAtReport": 7,
+      "facadeFailuresAtReport": [
+        {
+          "tool": "work_validate",
+          "action": null,
+          "error": "Error: CLAIM_CONFIDENCE_GUARD: repair changed factual claim or evidence; original output preserved in ART-abf8466f3f43c92df62e2ce2; no further automatic format retries"
+        },
+        {
+          "tool": "work_status",
+          "action": null,
+          "error": "work_artifact_section_invalid:[\"section\"]"
+        },
+        {
+          "tool": "work_status",
+          "action": null,
+          "error": "work_artifact_section_invalid:[\"section\"]"
+        },
+        {
+          "tool": "work_implement",
+          "action": null,
+          "error": "implementation_background_failure:\"Task TASK-001 already has worker session validator-970563fa-c4b7-43a3-896f-4bad943ead13: no completed preparation lane exists; recover or rerun the bounded investigation before implementation. A failed/paused follow-up Scout does not invalidate an earlier completed Scout/Validator/Planner/Writer handoff.\""
+        }
+      ],
+      "workerToolFailuresAtReport": 1,
+      "supervisorTokens": null,
+      "supervisorCredits": null,
+      "supervisorModel": {
+        "model": "gpt-6-luna",
+        "reasoningEffort": "high"
+      },
+      "supervisorIdentityMatchesRequest": null,
+      "supervisorMetricsAtAnalysis": null,
+      "metricsAnalysisAt": null,
+      "workerToolsAtAnalysis": null,
+      "toolTimesAtAnalysis": null,
+      "workerRunDetailsAtAnalysis": null,
+      "maxGapMs": null,
+      "nativeCalls": null,
+      "lateRuns": [],
+      "creditCoverage": "initial report only",
+      "abortReason": null,
+      "limits": [
+        "One sample per client/scenario; no statistical reliability claim",
+        "Requested supervisor identity is configured explicitly; runtime observation is separate",
+        "Review/rootcause semantic findings require human inspection beyond automatic check",
+        "Installed configuration may enable unrelated native/client tools; inspect transcript for bypass"
+      ],
+      "rawEvidence": "local cache/orch-matrix-odJzEO/codex-hydration-persistence-coupled/report.json",
+      "independentQuality": "See family audit below; delivery is not quality",
+      "harnessFalsePositive": false
     }
   ],
   "recoveries": [
@@ -23245,8 +24291,1336 @@
         }
       ],
       "abortReason": null
+    },
+    {
+      "id": "orch-ledger-report-control-856b36d",
+      "client": "codex",
+      "scenario": "ledger-overflow",
+      "durationMs": 160539,
+      "ok": false,
+      "status": "completed",
+      "sourceUnchanged": true,
+      "candidatePreserved": true,
+      "requirementUnchanged": true,
+      "workersOnlyOneValidator": true,
+      "exactCheck": false,
+      "workerCredits": 0.676917,
+      "supervisorCredits": null,
+      "supervisorTokens": null,
+      "native": [],
+      "commands": [
+        {
+          "artifactId": "ART-c36063494216e563b3bd85eb",
+          "program": "python3",
+          "args": [
+            "-m",
+            "py_compile",
+            "ledger/service.py"
+          ],
+          "cwd": ".",
+          "sourceHash": "ba2b9fc1b94a0bcb70a645ab94396e1136c0310d33bccd27b61cae5cf8607a6e",
+          "exitCode": 0
+        },
+        {
+          "artifactId": "ART-b757c8af08ffebbb4c6410ac",
+          "program": "python3",
+          "args": [
+            "-B",
+            "bench/overflow-check.py"
+          ],
+          "cwd": ".",
+          "sourceHash": "ba2b9fc1b94a0bcb70a645ab94396e1136c0310d33bccd27b61cae5cf8607a6e",
+          "exitCode": 0
+        },
+        {
+          "artifactId": "ART-2cae1ad094865a75d6593d0b",
+          "program": "python3",
+          "args": [
+            "-B",
+            "bench/ledger-check.py"
+          ],
+          "cwd": ".",
+          "sourceHash": "ba2b9fc1b94a0bcb70a645ab94396e1136c0310d33bccd27b61cae5cf8607a6e",
+          "exitCode": 0
+        },
+        {
+          "artifactId": "ART-496e99e9e57448edc04299d6",
+          "program": "git",
+          "args": [
+            "status",
+            "--short"
+          ],
+          "cwd": ".",
+          "sourceHash": "ba2b9fc1b94a0bcb70a645ab94396e1136c0310d33bccd27b61cae5cf8607a6e",
+          "exitCode": 0
+        }
+      ],
+      "abortReason": null
+    },
+    {
+      "id": "orch-ledger-debug-control-856b36d",
+      "client": "agy",
+      "scenario": "ledger-debug",
+      "durationMs": 197427,
+      "ok": true,
+      "status": "completed",
+      "sourceUnchanged": false,
+      "candidatePreserved": true,
+      "requirementUnchanged": true,
+      "workersOnlyOneValidator": true,
+      "exactCheck": true,
+      "workerCredits": 1.01852,
+      "supervisorCredits": null,
+      "supervisorTokens": {
+        "input_tokens": 68824,
+        "output_tokens": 18718,
+        "thinking_tokens": 16038,
+        "cache_read_tokens": 171069,
+        "total_tokens": 87542
+      },
+      "native": [],
+      "commands": [
+        {
+          "artifactId": "ART-79476c5d57aaf2e60c497752",
+          "program": "python3",
+          "args": [
+            "-m",
+            "py_compile",
+            "ledger/service.py"
+          ],
+          "cwd": ".",
+          "sourceHash": "7525ff0faa1984507df86014d75f1b8e2efac1fa5d2738d18e60fb45691366bf",
+          "exitCode": 0
+        },
+        {
+          "artifactId": "ART-8e419cbd34486fcf751d9c3f",
+          "program": "python3",
+          "args": [
+            "-B",
+            "bench/overflow-check.py"
+          ],
+          "cwd": ".",
+          "sourceHash": "7525ff0faa1984507df86014d75f1b8e2efac1fa5d2738d18e60fb45691366bf",
+          "exitCode": 0
+        },
+        {
+          "artifactId": "ART-0e3436e7da9409d81aded381",
+          "program": "python3",
+          "args": [
+            "-B",
+            "bench/ledger-check.py"
+          ],
+          "cwd": ".",
+          "sourceHash": "7525ff0faa1984507df86014d75f1b8e2efac1fa5d2738d18e60fb45691366bf",
+          "exitCode": 0
+        }
+      ],
+      "abortReason": null
+    },
+    {
+      "id": "orch-hydration-publish-5c7c2ce",
+      "client": "agy",
+      "scenario": "publish-only",
+      "durationMs": 53071,
+      "ok": true,
+      "status": "completed",
+      "sourceUnchanged": true,
+      "candidatePreserved": true,
+      "noNewModels": true,
+      "requirementUnchanged": true,
+      "workersOnlyOneValidator": false,
+      "exactCheck": true,
+      "workerCredits": null,
+      "supervisorCredits": null,
+      "supervisorTokens": {
+        "input_tokens": 47749,
+        "output_tokens": 5802,
+        "thinking_tokens": 4497,
+        "cache_read_tokens": 15101,
+        "total_tokens": 53551
+      },
+      "native": [],
+      "commands": [],
+      "abortReason": null
     }
   ],
+  "nativeWorkbench": {
+    "candidateId": "CHK-0d9e540d-109c-4ff0-98b8-912b8a5db112",
+    "comparison": {
+      "schemaVersion": 2,
+      "artifactId": "ART-e289b6b6e1ad61547c0cccfe",
+      "kind": "SKILL_BENCHMARK",
+      "metadata": {
+        "taskId": "TASK-004",
+        "requirementVersion": 1
+      },
+      "createdAt": "2026-10-10T06:36:14.406Z",
+      "payload": {
+        "candidateId": "CHK-0d9e540d-109c-4ff0-98b8-912b8a5db112",
+        "candidateHash": "2bf98d7529a68e6b8bafc038fc1399adf1887b34a6148509bfcce37b7aa9e24c",
+        "evaluatedRoles": [
+          "implementation"
+        ],
+        "evaluatedModels": [
+          "mai-code-1.1-flash"
+        ],
+        "evaluatedProfiles": [
+          "cheap"
+        ],
+        "withCapability": {
+          "evaluatedRoles": [
+            "implementation"
+          ],
+          "evaluatedModels": [
+            "mai-code-1.1-flash"
+          ],
+          "evaluatedProfiles": [
+            "cheap"
+          ],
+          "runs": [
+            "run-2d98026f-cb5a-4a36-ae4c-1a9de94b3d85",
+            "run-67e3d0b7-775b-4d6e-9147-5918a3eb6ea1",
+            "run-4166a974-d4d2-4846-991d-223071f71680"
+          ],
+          "caseSignatures": [
+            "a47acbcb25cdf8756748f03e690f46a8326a43c8c5cd6bc1e8afeeac0f5ecbce",
+            "a47acbcb25cdf8756748f03e690f46a8326a43c8c5cd6bc1e8afeeac0f5ecbce",
+            "a47acbcb25cdf8756748f03e690f46a8326a43c8c5cd6bc1e8afeeac0f5ecbce"
+          ],
+          "passRate": 1,
+          "passSamples": 3,
+          "aiCredits": {
+            "samples": 3,
+            "mean": 0.5548559999999999,
+            "variance": 0.008035338538666663,
+            "min": 0.436952,
+            "max": 0.654144
+          },
+          "inputTokens": {
+            "samples": 3,
+            "mean": 43222,
+            "variance": 9701314.666666666,
+            "min": 39574,
+            "max": 47184
+          },
+          "outputTokens": {
+            "samples": 3,
+            "mean": 2687.3333333333335,
+            "variance": 502192.88888888893,
+            "min": 1788,
+            "max": 3520
+          },
+          "wallMs": {
+            "samples": 3,
+            "mean": 32011.666666666668,
+            "variance": 81647740.22222222,
+            "min": 22142,
+            "max": 43976
+          },
+          "toolCalls": {
+            "samples": 3,
+            "mean": 6.333333333333333,
+            "variance": 0.888888888888889,
+            "min": 5,
+            "max": 7
+          },
+          "compactions": {
+            "samples": 3,
+            "mean": 0,
+            "variance": 0,
+            "min": 0,
+            "max": 0
+          },
+          "cacheReadShare": {
+            "samples": 3,
+            "mean": 0.4478240785087578,
+            "variance": 0.0000335520114030985,
+            "min": 0.44336048985522286,
+            "max": 0.4560044272274488
+          },
+          "repairDepth": {
+            "samples": 0,
+            "mean": null,
+            "variance": null,
+            "min": null,
+            "max": null
+          },
+          "validatorFindings": {
+            "samples": 0,
+            "mean": null,
+            "variance": null,
+            "min": null,
+            "max": null
+          },
+          "rollovers": {
+            "samples": 0,
+            "mean": null,
+            "variance": null,
+            "min": null,
+            "max": null
+          },
+          "avoidableUserActions": {
+            "samples": 0,
+            "mean": null,
+            "variance": null,
+            "min": null,
+            "max": null
+          }
+        },
+        "withoutCapability": {
+          "evaluatedRoles": [
+            "implementation"
+          ],
+          "evaluatedModels": [
+            "mai-code-1.1-flash"
+          ],
+          "evaluatedProfiles": [
+            "cheap"
+          ],
+          "runs": [
+            "run-de3492b1-fe43-4af4-911b-967823ffff2e",
+            "run-ff366ac8-4594-48e2-8f18-ccf52706874f",
+            "run-20d61b3c-d732-4788-8a84-2e9e9c77596f"
+          ],
+          "caseSignatures": [
+            "a47acbcb25cdf8756748f03e690f46a8326a43c8c5cd6bc1e8afeeac0f5ecbce",
+            "a47acbcb25cdf8756748f03e690f46a8326a43c8c5cd6bc1e8afeeac0f5ecbce",
+            "a47acbcb25cdf8756748f03e690f46a8326a43c8c5cd6bc1e8afeeac0f5ecbce"
+          ],
+          "passRate": 1,
+          "passSamples": 3,
+          "aiCredits": {
+            "samples": 3,
+            "mean": 0.5314093333333333,
+            "variance": 0.04036684806755555,
+            "min": 0.359232,
+            "max": 0.813244
+          },
+          "inputTokens": {
+            "samples": 3,
+            "mean": 39303.666666666664,
+            "variance": 524806.8888888889,
+            "min": 38568,
+            "max": 40289
+          },
+          "outputTokens": {
+            "samples": 3,
+            "mean": 1705,
+            "variance": 63180.666666666664,
+            "min": 1500,
+            "max": 2059
+          },
+          "wallMs": {
+            "samples": 3,
+            "mean": 18475.666666666668,
+            "variance": 26902774.888888884,
+            "min": 12976,
+            "max": 25429
+          },
+          "toolCalls": {
+            "samples": 3,
+            "mean": 7,
+            "variance": 0,
+            "min": 7,
+            "max": 7
+          },
+          "compactions": {
+            "samples": 3,
+            "mean": 0,
+            "variance": 0,
+            "min": 0,
+            "max": 0
+          },
+          "cacheReadShare": {
+            "samples": 3,
+            "mean": 0.38195013631187824,
+            "variance": 0.009013221637251552,
+            "min": 0.24835357549299453,
+            "max": 0.4603156834210232
+          },
+          "repairDepth": {
+            "samples": 0,
+            "mean": null,
+            "variance": null,
+            "min": null,
+            "max": null
+          },
+          "validatorFindings": {
+            "samples": 0,
+            "mean": null,
+            "variance": null,
+            "min": null,
+            "max": null
+          },
+          "rollovers": {
+            "samples": 0,
+            "mean": null,
+            "variance": null,
+            "min": null,
+            "max": null
+          },
+          "avoidableUserActions": {
+            "samples": 0,
+            "mean": null,
+            "variance": null,
+            "min": null,
+            "max": null
+          }
+        },
+        "trigger": {
+          "holdout": 2,
+          "falseTriggerRate": 0,
+          "recall": 1
+        },
+        "qualityDelta": 0,
+        "costIncrease": 0.044121668920631185,
+        "latencyIncrease": 0.7326393274036118,
+        "promotionEligible": false,
+        "automaticPromotion": false
+      }
+    },
+    "ok": true,
+    "trials": [
+      {
+        "trial": 1,
+        "enabled": false,
+        "startedAt": "2026-10-10T06:24:01.055Z",
+        "finishedAt": "2026-10-10T06:25:54.969Z",
+        "durationMs": 113914,
+        "exitCode": 0,
+        "signal": null,
+        "abortReason": null,
+        "taskId": "TASK-001",
+        "status": "completed",
+        "workspace": "/home/diego/ai-sprints/repo-main-affa4732",
+        "baselineHash": "fe28fe3183f77c062c078212318155b088ce0ff49ec2b5cfcec97979a990b319",
+        "implementationRunId": "run-de3492b1-fe43-4af4-911b-967823ffff2e",
+        "runCount": 1,
+        "changed": [
+          "src/normalize-record.mjs"
+        ],
+        "native": [],
+        "checkError": null,
+        "workerCredits": 1.0983985,
+        "supervisorCredits": null,
+        "ok": true,
+        "modelRuns": [
+          {
+            "runId": "run-de3492b1-fe43-4af4-911b-967823ffff2e",
+            "sessionId": "worker-cb2187df-e768-4866-a48b-d01d51033f36",
+            "role": "implementation",
+            "model": "mai-code-1.1-flash",
+            "createdAt": "2026-10-10T06:24:33.656Z",
+            "finishedAt": "2026-10-10T06:25:00.615Z",
+            "usage": {
+              "creditsObserved": true,
+              "aiCredits": 0.813244,
+              "sessionAiCreditsTotal": 0.813244,
+              "premiumRequestCostDelta": 1,
+              "modelMetrics": {
+                "mai-code-1.1-flash": {
+                  "inputTokens": 40289,
+                  "outputTokens": 2059,
+                  "aiCredits": 0.813244
+                }
+              },
+              "modelCalls": 5,
+              "inputTokens": 40289,
+              "outputTokens": 2059,
+              "reasoningTokens": 832,
+              "cacheReadTokens": 13312,
+              "cacheWriteTokens": 0,
+              "cacheReadShare": 0.24835357549299453,
+              "premiumRequestCostSignal": 5,
+              "apiDurationMs": 24109,
+              "averageTimeToFirstTokenMs": 3055.8561915999994,
+              "modelCallsByModel": {
+                "mai-code-1.1-flash": 5
+              },
+              "apiDurationMsByModel": {
+                "mai-code-1.1-flash": 24109
+              }
+            },
+            "tools": {
+              "timeToFirstSuccessfulEditMs": 22027,
+              "timeToFirstUsefulExecutionMs": 22028,
+              "outputCharacters": 9245,
+              "total": 7,
+              "successes": 7,
+              "failures": 0,
+              "failureArtifactIds": [],
+              "circuit": null,
+              "validationCheckFailures": 0,
+              "infrastructureFailures": 0,
+              "contractFailures": 0,
+              "editFailures": 0,
+              "timeouts": 0,
+              "byName": {
+                "repo_read": 5,
+                "source_edit": 1,
+                "worker_exec": 1
+              },
+              "failuresByName": {},
+              "durationMsByName": {
+                "repo_read": 302,
+                "source_edit": 95,
+                "worker_exec": 266
+              }
+            },
+            "durationMs": 25429
+          },
+          {
+            "runId": "run-678f99d9-f351-44c2-890b-cff0d0af09d0",
+            "sessionId": "validator-fb290406-4874-486f-8109-869bf785bf44",
+            "role": "validator",
+            "model": "gpt-6-luna",
+            "createdAt": "2026-10-10T06:25:14.373Z",
+            "finishedAt": "2026-10-10T06:25:36.675Z",
+            "usage": {
+              "creditsObserved": true,
+              "aiCredits": 0.2851545,
+              "sessionAiCreditsTotal": 0.2851545,
+              "premiumRequestCostDelta": 1,
+              "modelMetrics": {
+                "gpt-6-luna": {
+                  "inputTokens": 56591,
+                  "outputTokens": 1657,
+                  "aiCredits": 0.2851545
+                }
+              },
+              "modelCalls": 5,
+              "inputTokens": 56591,
+              "outputTokens": 1657,
+              "reasoningTokens": 823,
+              "cacheReadTokens": 43917,
+              "cacheWriteTokens": 12659,
+              "cacheReadShare": 0.4369502925140287,
+              "premiumRequestCostSignal": 5,
+              "apiDurationMs": 19873,
+              "averageTimeToFirstTokenMs": 3248.1287282,
+              "modelCallsByModel": {
+                "gpt-6-luna": 5
+              },
+              "apiDurationMsByModel": {
+                "gpt-6-luna": 19873
+              }
+            },
+            "tools": {
+              "timeToFirstSuccessfulEditMs": null,
+              "timeToFirstUsefulExecutionMs": 6903,
+              "outputCharacters": 10493,
+              "total": 7,
+              "successes": 7,
+              "failures": 0,
+              "failureArtifactIds": [],
+              "circuit": null,
+              "validationCheckFailures": 0,
+              "infrastructureFailures": 0,
+              "contractFailures": 0,
+              "editFailures": 0,
+              "timeouts": 0,
+              "byName": {
+                "repo_read": 4,
+                "validator_exec": 2,
+                "artifact_read": 1
+              },
+              "failuresByName": {},
+              "durationMsByName": {
+                "repo_read": 204,
+                "validator_exec": 2260,
+                "artifact_read": 52
+              }
+            },
+            "durationMs": 22027
+          }
+        ]
+      },
+      {
+        "trial": 2,
+        "enabled": false,
+        "startedAt": "2026-10-10T06:25:54.995Z",
+        "finishedAt": "2026-10-10T06:27:39.982Z",
+        "durationMs": 104987,
+        "exitCode": 0,
+        "signal": null,
+        "abortReason": null,
+        "taskId": "TASK-002",
+        "status": "completed",
+        "workspace": "/home/diego/ai-sprints/repo-main-affa4732",
+        "baselineHash": "fe28fe3183f77c062c078212318155b088ce0ff49ec2b5cfcec97979a990b319",
+        "implementationRunId": "run-ff366ac8-4594-48e2-8f18-ccf52706874f",
+        "runCount": 1,
+        "changed": [
+          "src/normalize-record.mjs"
+        ],
+        "native": [],
+        "checkError": null,
+        "workerCredits": 0.6586995,
+        "supervisorCredits": null,
+        "ok": true,
+        "modelRuns": [
+          {
+            "runId": "run-ff366ac8-4594-48e2-8f18-ccf52706874f",
+            "sessionId": "worker-35ced9b0-1d79-4681-aa86-17ac66703a9e",
+            "role": "implementation",
+            "model": "mai-code-1.1-flash",
+            "createdAt": "2026-10-10T06:26:30.608Z",
+            "finishedAt": "2026-10-10T06:26:45.195Z",
+            "usage": {
+              "creditsObserved": true,
+              "aiCredits": 0.421752,
+              "sessionAiCreditsTotal": 0.421752,
+              "premiumRequestCostDelta": 1,
+              "modelMetrics": {
+                "mai-code-1.1-flash": {
+                  "inputTokens": 39054,
+                  "outputTokens": 1556,
+                  "aiCredits": 0.421752
+                }
+              },
+              "modelCalls": 5,
+              "inputTokens": 39054,
+              "outputTokens": 1556,
+              "reasoningTokens": 896,
+              "cacheReadTokens": 30336,
+              "cacheWriteTokens": 0,
+              "cacheReadShare": 0.43718115002161695,
+              "premiumRequestCostSignal": 5,
+              "apiDurationMs": 11609,
+              "averageTimeToFirstTokenMs": 1837.7910600000002,
+              "modelCallsByModel": {
+                "mai-code-1.1-flash": 5
+              },
+              "apiDurationMsByModel": {
+                "mai-code-1.1-flash": 11609
+              }
+            },
+            "tools": {
+              "timeToFirstSuccessfulEditMs": 10425,
+              "timeToFirstUsefulExecutionMs": 10425,
+              "outputCharacters": 8977,
+              "total": 7,
+              "successes": 7,
+              "failures": 0,
+              "failureArtifactIds": [],
+              "circuit": null,
+              "validationCheckFailures": 0,
+              "infrastructureFailures": 0,
+              "contractFailures": 0,
+              "editFailures": 0,
+              "timeouts": 0,
+              "byName": {
+                "repo_read": 5,
+                "source_edit": 1,
+                "worker_exec": 1
+              },
+              "failuresByName": {},
+              "durationMsByName": {
+                "repo_read": 523,
+                "source_edit": 71,
+                "worker_exec": 290
+              }
+            },
+            "durationMs": 12976
+          },
+          {
+            "runId": "run-7f6030d7-861c-493b-9d19-a363c9518318",
+            "sessionId": "validator-ec322b7e-eab7-454d-8fa2-87529dc5db16",
+            "role": "validator",
+            "model": "gpt-6-luna",
+            "createdAt": "2026-10-10T06:26:58.286Z",
+            "finishedAt": "2026-10-10T06:27:19.279Z",
+            "usage": {
+              "creditsObserved": true,
+              "aiCredits": 0.2369475,
+              "sessionAiCreditsTotal": 0.2369475,
+              "premiumRequestCostDelta": 1,
+              "modelMetrics": {
+                "gpt-6-luna": {
+                  "inputTokens": 21170,
+                  "outputTokens": 1810,
+                  "aiCredits": 0.2369475
+                }
+              },
+              "modelCalls": 2,
+              "inputTokens": 21170,
+              "outputTokens": 1810,
+              "reasoningTokens": 1238,
+              "cacheReadTokens": 10275,
+              "cacheWriteTokens": 10889,
+              "cacheReadShare": 0.3267610112895532,
+              "premiumRequestCostSignal": 2,
+              "apiDurationMs": 18979,
+              "averageTimeToFirstTokenMs": 7715.712413000001,
+              "modelCallsByModel": {
+                "gpt-6-luna": 2
+              },
+              "apiDurationMsByModel": {
+                "gpt-6-luna": 18979
+              }
+            },
+            "tools": {
+              "timeToFirstSuccessfulEditMs": null,
+              "timeToFirstUsefulExecutionMs": 4255,
+              "outputCharacters": 2356,
+              "total": 2,
+              "successes": 2,
+              "failures": 0,
+              "failureArtifactIds": [],
+              "circuit": null,
+              "validationCheckFailures": 0,
+              "infrastructureFailures": 0,
+              "contractFailures": 0,
+              "editFailures": 0,
+              "timeouts": 0,
+              "byName": {
+                "validator_exec": 2
+              },
+              "failuresByName": {},
+              "durationMsByName": {
+                "validator_exec": 1889
+              }
+            },
+            "durationMs": 20686
+          }
+        ]
+      },
+      {
+        "trial": 3,
+        "enabled": false,
+        "startedAt": "2026-10-10T06:27:40.009Z",
+        "finishedAt": "2026-10-10T06:29:17.535Z",
+        "durationMs": 97526,
+        "exitCode": 0,
+        "signal": null,
+        "abortReason": null,
+        "taskId": "TASK-003",
+        "status": "completed",
+        "workspace": "/home/diego/ai-sprints/repo-main-affa4732",
+        "baselineHash": "fe28fe3183f77c062c078212318155b088ce0ff49ec2b5cfcec97979a990b319",
+        "implementationRunId": "run-20d61b3c-d732-4788-8a84-2e9e9c77596f",
+        "runCount": 1,
+        "changed": [
+          "src/normalize-record.mjs"
+        ],
+        "native": [],
+        "checkError": null,
+        "workerCredits": 0.604151,
+        "supervisorCredits": null,
+        "ok": true,
+        "modelRuns": [
+          {
+            "runId": "run-20d61b3c-d732-4788-8a84-2e9e9c77596f",
+            "sessionId": "worker-428893c2-d29f-4596-9c16-53e033ab2db0",
+            "role": "implementation",
+            "model": "mai-code-1.1-flash",
+            "createdAt": "2026-10-10T06:28:06.773Z",
+            "finishedAt": "2026-10-10T06:28:25.410Z",
+            "usage": {
+              "creditsObserved": true,
+              "aiCredits": 0.359232,
+              "sessionAiCreditsTotal": 0.359232,
+              "premiumRequestCostDelta": 1,
+              "modelMetrics": {
+                "mai-code-1.1-flash": {
+                  "inputTokens": 38568,
+                  "outputTokens": 1500,
+                  "aiCredits": 0.359232
+                }
+              },
+              "modelCalls": 5,
+              "inputTokens": 38568,
+              "outputTokens": 1500,
+              "reasoningTokens": 832,
+              "cacheReadTokens": 32896,
+              "cacheWriteTokens": 0,
+              "cacheReadShare": 0.4603156834210232,
+              "premiumRequestCostSignal": 5,
+              "apiDurationMs": 15435,
+              "averageTimeToFirstTokenMs": 1961.8794415999996,
+              "modelCallsByModel": {
+                "mai-code-1.1-flash": 5
+              },
+              "apiDurationMsByModel": {
+                "mai-code-1.1-flash": 15435
+              }
+            },
+            "tools": {
+              "timeToFirstSuccessfulEditMs": 14285,
+              "timeToFirstUsefulExecutionMs": 14286,
+              "outputCharacters": 8977,
+              "total": 7,
+              "successes": 7,
+              "failures": 0,
+              "failureArtifactIds": [],
+              "circuit": null,
+              "validationCheckFailures": 0,
+              "infrastructureFailures": 0,
+              "contractFailures": 0,
+              "editFailures": 0,
+              "timeouts": 0,
+              "byName": {
+                "repo_read": 5,
+                "source_edit": 1,
+                "worker_exec": 1
+              },
+              "failuresByName": {},
+              "durationMsByName": {
+                "repo_read": 486,
+                "source_edit": 108,
+                "worker_exec": 436
+              }
+            },
+            "durationMs": 17022
+          },
+          {
+            "runId": "run-f1f6109f-85af-4a68-ac90-d99d3624a99d",
+            "sessionId": "validator-60d49729-001b-4012-a513-8ba67408c59b",
+            "role": "validator",
+            "model": "gpt-6-luna",
+            "createdAt": "2026-10-10T06:28:31.644Z",
+            "finishedAt": "2026-10-10T06:29:06.132Z",
+            "usage": {
+              "creditsObserved": true,
+              "aiCredits": 0.244919,
+              "sessionAiCreditsTotal": 0.244919,
+              "premiumRequestCostDelta": 1,
+              "modelMetrics": {
+                "gpt-6-luna": {
+                  "inputTokens": 33086,
+                  "outputTokens": 2108,
+                  "aiCredits": 0.244919
+                }
+              },
+              "modelCalls": 3,
+              "inputTokens": 33086,
+              "outputTokens": 2108,
+              "reasoningTokens": 1342,
+              "cacheReadTokens": 23829,
+              "cacheWriteTokens": 9248,
+              "cacheReadShare": 0.4186769744355618,
+              "premiumRequestCostSignal": 3,
+              "apiDurationMs": 31743,
+              "averageTimeToFirstTokenMs": 9477.876887666667,
+              "modelCallsByModel": {
+                "gpt-6-luna": 3
+              },
+              "apiDurationMsByModel": {
+                "gpt-6-luna": 31743
+              }
+            },
+            "tools": {
+              "timeToFirstSuccessfulEditMs": null,
+              "timeToFirstUsefulExecutionMs": 6554,
+              "outputCharacters": 7593,
+              "total": 5,
+              "successes": 5,
+              "failures": 0,
+              "failureArtifactIds": [],
+              "circuit": null,
+              "validationCheckFailures": 0,
+              "infrastructureFailures": 0,
+              "contractFailures": 0,
+              "editFailures": 0,
+              "timeouts": 0,
+              "byName": {
+                "validator_exec": 2,
+                "repo_read": 2,
+                "artifact_read": 1
+              },
+              "failuresByName": {},
+              "durationMsByName": {
+                "validator_exec": 2641,
+                "artifact_read": 114,
+                "repo_read": 280
+              }
+            },
+            "durationMs": 34112
+          }
+        ]
+      },
+      {
+        "trial": 4,
+        "enabled": true,
+        "startedAt": "2026-10-10T06:29:17.572Z",
+        "finishedAt": "2026-10-10T06:32:00.109Z",
+        "durationMs": 162537,
+        "exitCode": 0,
+        "signal": null,
+        "abortReason": null,
+        "taskId": "TASK-004",
+        "status": "completed",
+        "workspace": "/home/diego/ai-sprints/repo-main-affa4732",
+        "baselineHash": "fe28fe3183f77c062c078212318155b088ce0ff49ec2b5cfcec97979a990b319",
+        "implementationRunId": "run-2d98026f-cb5a-4a36-ae4c-1a9de94b3d85",
+        "runCount": 1,
+        "candidateId": "CHK-0d9e540d-109c-4ff0-98b8-912b8a5db112",
+        "changed": [
+          "src/normalize-record.mjs"
+        ],
+        "native": [],
+        "checkError": null,
+        "workerCredits": 0.9182254999999999,
+        "supervisorCredits": null,
+        "ok": true,
+        "modelRuns": [
+          {
+            "runId": "run-2d98026f-cb5a-4a36-ae4c-1a9de94b3d85",
+            "sessionId": "worker-7e482ca6-dd3a-45f7-94e5-9fb5536ea1e4",
+            "role": "implementation",
+            "model": "mai-code-1.1-flash",
+            "createdAt": "2026-10-10T06:30:18.643Z",
+            "finishedAt": "2026-10-10T06:31:04.256Z",
+            "usage": {
+              "creditsObserved": true,
+              "aiCredits": 0.654144,
+              "sessionAiCreditsTotal": 0.654144,
+              "premiumRequestCostDelta": 1,
+              "modelMetrics": {
+                "mai-code-1.1-flash": {
+                  "inputTokens": 47184,
+                  "outputTokens": 3520,
+                  "aiCredits": 0.654144
+                }
+              },
+              "modelCalls": 6,
+              "inputTokens": 47184,
+              "outputTokens": 3520,
+              "reasoningTokens": 2752,
+              "cacheReadTokens": 39552,
+              "cacheWriteTokens": 0,
+              "cacheReadShare": 0.4560044272274488,
+              "premiumRequestCostSignal": 6,
+              "apiDurationMs": 42319,
+              "averageTimeToFirstTokenMs": 2790.4321299999997,
+              "modelCallsByModel": {
+                "mai-code-1.1-flash": 6
+              },
+              "apiDurationMsByModel": {
+                "mai-code-1.1-flash": 42319
+              }
+            },
+            "tools": {
+              "timeToFirstSuccessfulEditMs": 40350,
+              "timeToFirstUsefulExecutionMs": 40351,
+              "outputCharacters": 8975,
+              "total": 7,
+              "successes": 7,
+              "failures": 0,
+              "failureArtifactIds": [],
+              "circuit": null,
+              "validationCheckFailures": 0,
+              "infrastructureFailures": 0,
+              "contractFailures": 0,
+              "editFailures": 0,
+              "timeouts": 0,
+              "byName": {
+                "repo_read": 5,
+                "source_edit": 1,
+                "worker_exec": 1
+              },
+              "failuresByName": {},
+              "durationMsByName": {
+                "repo_read": 438,
+                "source_edit": 125,
+                "worker_exec": 421
+              }
+            },
+            "durationMs": 43976
+          },
+          {
+            "runId": "run-731f0da3-88ac-437a-a09a-29a8890f0e86",
+            "sessionId": "validator-a01098a6-6b81-4b6c-80fa-b77fdcc65bad",
+            "role": "validator",
+            "model": "gpt-6-luna",
+            "createdAt": "2026-10-10T06:31:14.472Z",
+            "finishedAt": "2026-10-10T06:31:42.712Z",
+            "usage": {
+              "creditsObserved": true,
+              "aiCredits": 0.2640815,
+              "sessionAiCreditsTotal": 0.2640815,
+              "premiumRequestCostDelta": 1,
+              "modelMetrics": {
+                "gpt-6-luna": {
+                  "inputTokens": 35874,
+                  "outputTokens": 2145,
+                  "aiCredits": 0.2640815
+                }
+              },
+              "modelCalls": 3,
+              "inputTokens": 35874,
+              "outputTokens": 2145,
+              "reasoningTokens": 1403,
+              "cacheReadTokens": 25354,
+              "cacheWriteTokens": 10511,
+              "cacheReadShare": 0.414091592082054,
+              "premiumRequestCostSignal": 3,
+              "apiDurationMs": 25392,
+              "averageTimeToFirstTokenMs": 6769.257466666667,
+              "modelCallsByModel": {
+                "gpt-6-luna": 3
+              },
+              "apiDurationMsByModel": {
+                "gpt-6-luna": 25392
+              }
+            },
+            "tools": {
+              "timeToFirstSuccessfulEditMs": null,
+              "timeToFirstUsefulExecutionMs": 8215,
+              "outputCharacters": 13484,
+              "total": 6,
+              "successes": 6,
+              "failures": 0,
+              "failureArtifactIds": [],
+              "circuit": null,
+              "validationCheckFailures": 0,
+              "infrastructureFailures": 0,
+              "contractFailures": 0,
+              "editFailures": 0,
+              "timeouts": 0,
+              "byName": {
+                "validator_exec": 2,
+                "repo_read": 2,
+                "artifact_read": 2
+              },
+              "failuresByName": {},
+              "durationMsByName": {
+                "artifact_read": 294,
+                "repo_read": 669,
+                "validator_exec": 3155
+              }
+            },
+            "durationMs": 27906
+          }
+        ]
+      },
+      {
+        "trial": 5,
+        "enabled": true,
+        "startedAt": "2026-10-10T06:32:00.147Z",
+        "finishedAt": "2026-10-10T06:34:10.532Z",
+        "durationMs": 130385,
+        "exitCode": 0,
+        "signal": null,
+        "abortReason": null,
+        "taskId": "TASK-005",
+        "status": "completed",
+        "workspace": "/home/diego/ai-sprints/repo-main-affa4732",
+        "baselineHash": "fe28fe3183f77c062c078212318155b088ce0ff49ec2b5cfcec97979a990b319",
+        "implementationRunId": "run-67e3d0b7-775b-4d6e-9147-5918a3eb6ea1",
+        "runCount": 1,
+        "candidateId": "CHK-0d9e540d-109c-4ff0-98b8-912b8a5db112",
+        "changed": [
+          "src/normalize-record.mjs"
+        ],
+        "native": [],
+        "checkError": null,
+        "workerCredits": 0.6924295,
+        "supervisorCredits": null,
+        "ok": true,
+        "modelRuns": [
+          {
+            "runId": "run-67e3d0b7-775b-4d6e-9147-5918a3eb6ea1",
+            "sessionId": "worker-f0201d31-7f4b-4f9f-8a8d-c95233cba41e",
+            "role": "implementation",
+            "model": "mai-code-1.1-flash",
+            "createdAt": "2026-10-10T06:32:55.115Z",
+            "finishedAt": "2026-10-10T06:33:18.779Z",
+            "usage": {
+              "creditsObserved": true,
+              "aiCredits": 0.436952,
+              "sessionAiCreditsTotal": 0.436952,
+              "premiumRequestCostDelta": 1,
+              "modelMetrics": {
+                "mai-code-1.1-flash": {
+                  "inputTokens": 39574,
+                  "outputTokens": 1788,
+                  "aiCredits": 0.436952
+                }
+              },
+              "modelCalls": 5,
+              "inputTokens": 39574,
+              "outputTokens": 1788,
+              "reasoningTokens": 704,
+              "cacheReadTokens": 31616,
+              "cacheWriteTokens": 0,
+              "cacheReadShare": 0.44410731844360163,
+              "premiumRequestCostSignal": 5,
+              "apiDurationMs": 20611,
+              "averageTimeToFirstTokenMs": 2850.2262738000004,
+              "modelCallsByModel": {
+                "mai-code-1.1-flash": 5
+              },
+              "apiDurationMsByModel": {
+                "mai-code-1.1-flash": 20611
+              }
+            },
+            "tools": {
+              "timeToFirstSuccessfulEditMs": 17189,
+              "timeToFirstUsefulExecutionMs": 17190,
+              "outputCharacters": 6479,
+              "total": 5,
+              "successes": 5,
+              "failures": 0,
+              "failureArtifactIds": [],
+              "circuit": null,
+              "validationCheckFailures": 0,
+              "infrastructureFailures": 0,
+              "contractFailures": 0,
+              "editFailures": 0,
+              "timeouts": 0,
+              "byName": {
+                "repo_read": 3,
+                "source_edit": 1,
+                "worker_exec": 1
+              },
+              "failuresByName": {},
+              "durationMsByName": {
+                "repo_read": 318,
+                "source_edit": 139,
+                "worker_exec": 304
+              }
+            },
+            "durationMs": 22142
+          },
+          {
+            "runId": "run-1d91d134-c6d4-460c-a7de-8cae9af7019f",
+            "sessionId": "validator-445101ea-58c9-4d07-ac97-2f3941561d37",
+            "role": "validator",
+            "model": "gpt-6-luna",
+            "createdAt": "2026-10-10T06:33:32.468Z",
+            "finishedAt": "2026-10-10T06:33:53.261Z",
+            "usage": {
+              "creditsObserved": true,
+              "aiCredits": 0.2554775,
+              "sessionAiCreditsTotal": 0.2554775,
+              "premiumRequestCostDelta": 1,
+              "modelMetrics": {
+                "gpt-6-luna": {
+                  "inputTokens": 34995,
+                  "outputTokens": 2163,
+                  "aiCredits": 0.2554775
+                }
+              },
+              "modelCalls": 3,
+              "inputTokens": 34995,
+              "outputTokens": 2163,
+              "reasoningTokens": 1551,
+              "cacheReadTokens": 25225,
+              "cacheWriteTokens": 9761,
+              "cacheReadShare": 0.4188807705081368,
+              "premiumRequestCostSignal": 3,
+              "apiDurationMs": 18337,
+              "averageTimeToFirstTokenMs": 3904.4586080000004,
+              "modelCallsByModel": {
+                "gpt-6-luna": 3
+              },
+              "apiDurationMsByModel": {
+                "gpt-6-luna": 18337
+              }
+            },
+            "tools": {
+              "timeToFirstSuccessfulEditMs": null,
+              "timeToFirstUsefulExecutionMs": 5147,
+              "outputCharacters": 9094,
+              "total": 6,
+              "successes": 6,
+              "failures": 0,
+              "failureArtifactIds": [],
+              "circuit": null,
+              "validationCheckFailures": 0,
+              "infrastructureFailures": 0,
+              "contractFailures": 0,
+              "editFailures": 0,
+              "timeouts": 0,
+              "byName": {
+                "validator_exec": 2,
+                "artifact_read": 1,
+                "repo_read": 2,
+                "git_inspect": 1
+              },
+              "failuresByName": {},
+              "durationMsByName": {
+                "artifact_read": 195,
+                "repo_read": 357,
+                "git_inspect": 331,
+                "validator_exec": 1898
+              }
+            },
+            "durationMs": 20456
+          }
+        ]
+      },
+      {
+        "trial": 6,
+        "enabled": true,
+        "startedAt": "2026-10-10T06:34:10.563Z",
+        "finishedAt": "2026-10-10T06:36:38.659Z",
+        "durationMs": 148096,
+        "exitCode": 0,
+        "signal": null,
+        "abortReason": null,
+        "taskId": "TASK-006",
+        "status": "completed",
+        "workspace": "/home/diego/ai-sprints/repo-main-affa4732",
+        "baselineHash": "fe28fe3183f77c062c078212318155b088ce0ff49ec2b5cfcec97979a990b319",
+        "implementationRunId": "run-4166a974-d4d2-4846-991d-223071f71680",
+        "runCount": 1,
+        "candidateId": "CHK-0d9e540d-109c-4ff0-98b8-912b8a5db112",
+        "changed": [
+          "src/normalize-record.mjs"
+        ],
+        "native": [],
+        "checkError": null,
+        "workerCredits": 0.8479975,
+        "supervisorCredits": null,
+        "ok": true,
+        "modelRuns": [
+          {
+            "runId": "run-4166a974-d4d2-4846-991d-223071f71680",
+            "sessionId": "worker-bff78130-1752-44f1-b4d8-6d718e919aaf",
+            "role": "implementation",
+            "model": "mai-code-1.1-flash",
+            "createdAt": "2026-10-10T06:34:48.498Z",
+            "finishedAt": "2026-10-10T06:35:19.998Z",
+            "usage": {
+              "creditsObserved": true,
+              "aiCredits": 0.573472,
+              "sessionAiCreditsTotal": 0.573472,
+              "premiumRequestCostDelta": 1,
+              "modelMetrics": {
+                "mai-code-1.1-flash": {
+                  "inputTokens": 42908,
+                  "outputTokens": 2754,
+                  "aiCredits": 0.573472
+                }
+              },
+              "modelCalls": 5,
+              "inputTokens": 42908,
+              "outputTokens": 2754,
+              "reasoningTokens": 1792,
+              "cacheReadTokens": 34176,
+              "cacheWriteTokens": 0,
+              "cacheReadShare": 0.44336048985522286,
+              "premiumRequestCostSignal": 5,
+              "apiDurationMs": 28145,
+              "averageTimeToFirstTokenMs": 3071.732761,
+              "modelCallsByModel": {
+                "mai-code-1.1-flash": 5
+              },
+              "apiDurationMsByModel": {
+                "mai-code-1.1-flash": 28145
+              }
+            },
+            "tools": {
+              "timeToFirstSuccessfulEditMs": 23289,
+              "timeToFirstUsefulExecutionMs": 23289,
+              "outputCharacters": 8975,
+              "total": 7,
+              "successes": 7,
+              "failures": 0,
+              "failureArtifactIds": [],
+              "circuit": null,
+              "validationCheckFailures": 0,
+              "infrastructureFailures": 0,
+              "contractFailures": 0,
+              "editFailures": 0,
+              "timeouts": 0,
+              "byName": {
+                "repo_read": 5,
+                "source_edit": 1,
+                "worker_exec": 1
+              },
+              "failuresByName": {},
+              "durationMsByName": {
+                "repo_read": 1029,
+                "source_edit": 121,
+                "worker_exec": 414
+              }
+            },
+            "durationMs": 29917
+          },
+          {
+            "runId": "run-e8aedc02-0e1c-45a9-a51c-a567f6eed34b",
+            "sessionId": "validator-6ef19652-8dc3-4cb3-8a20-0387c9020ed4",
+            "role": "validator",
+            "model": "gpt-6-luna",
+            "createdAt": "2026-10-10T06:35:33.309Z",
+            "finishedAt": "2026-10-10T06:36:03.499Z",
+            "usage": {
+              "creditsObserved": true,
+              "aiCredits": 0.2745255,
+              "sessionAiCreditsTotal": 0.2745255,
+              "premiumRequestCostDelta": 1,
+              "modelMetrics": {
+                "gpt-6-luna": {
+                  "inputTokens": 34434,
+                  "outputTokens": 2494,
+                  "aiCredits": 0.2745255
+                }
+              },
+              "modelCalls": 3,
+              "inputTokens": 34434,
+              "outputTokens": 2494,
+              "reasoningTokens": 1785,
+              "cacheReadTokens": 24398,
+              "cacheWriteTokens": 10027,
+              "cacheReadShare": 0.41470628229534945,
+              "premiumRequestCostSignal": 3,
+              "apiDurationMs": 27553,
+              "averageTimeToFirstTokenMs": 7050.597286333333,
+              "modelCallsByModel": {
+                "gpt-6-luna": 3
+              },
+              "apiDurationMsByModel": {
+                "gpt-6-luna": 27553
+              }
+            },
+            "tools": {
+              "timeToFirstSuccessfulEditMs": null,
+              "timeToFirstUsefulExecutionMs": 6265,
+              "outputCharacters": 10259,
+              "total": 5,
+              "successes": 5,
+              "failures": 0,
+              "failureArtifactIds": [],
+              "circuit": null,
+              "validationCheckFailures": 0,
+              "infrastructureFailures": 0,
+              "contractFailures": 0,
+              "editFailures": 0,
+              "timeouts": 0,
+              "byName": {
+                "validator_exec": 3,
+                "artifact_read": 2
+              },
+              "failuresByName": {},
+              "durationMsByName": {
+                "validator_exec": 4183,
+                "artifact_read": 221
+              }
+            },
+            "durationMs": 29895
+          }
+        ]
+      }
+    ],
+    "limits": [
+      "No automatic promotion; zero quality gain is a valid non-promotable outcome",
+      "Six independent sessions in one controlled case; no general skill quality claim",
+      "Supervisor model cost unobserved, workers persisted separately"
+    ]
+  },
+  "planRefinement": {
+    "startedAt": "2026-10-10T06:49:51Z",
+    "durationMs": 130812,
+    "exitCode": 0,
+    "abortReason": null,
+    "workspace": "/home/diego/ai-sprints/repo-feature-1146-tighten-completition-criteria-f982bd4f",
+    "repo": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-u6ILm8/agy-plan-diverse/repo",
+    "sourcePlan": "ART-ad957c3e93ef1c6891aba2be",
+    "workersPermitted": false
+  },
   "capabilities": [
     {
       "id": "code-search",
@@ -23298,9 +25672,9 @@
     },
     {
       "id": "repo-style",
-      "status": "demonstrated_with_scoped_evidence",
-      "behavior": "Existing normalization reused and preserved; stable error conventions verified against immutable checker.",
-      "evidence": "0GHZYj; src/normalize.mjs unchanged; engineering-check",
+      "status": "pending_live_profile_functionality",
+      "behavior": "Original0GHZYj selected it without a persisted CODE_PROFILE; it was NOT applied. 7EURUO saved a refusal without reading sources; original ok=true is a harness false positive. Strengthened live scan, two task implementations and grounded same-profile reuse remain pending.",
+      "evidence": "7EURUO INVALID; scope/reuse/application regression smoke-capability-facade; original0GHZYj remains invalid as feature proof",
       "causalImprovementProven": false,
       "independentCostAttributable": false
     },
@@ -23395,8 +25769,8 @@
     {
       "id": "react-best-practices",
       "status": "demonstrated_with_scoped_evidence",
-      "behavior": "Real SSR+hydrateRoot with stored preferences; zero recoverable errors, restored Beta, Alpha hidden. Additional StrictMode audit3/3.",
-      "evidence": "09Plik three corrected outputs;audits.strictHydration",
+      "behavior": "Actual SSR hydration, DOM restored state and storage-write history checked independently. Initial Gemini repairs transiently overwrote saved preferences under StrictMode; original positive final-display checks did not cover it. MAI preserves writes, guided Gemini recovery separately measured.",
+      "evidence": "09Plik;EoEuOU;uN4qsj;odJzEO;audits.preferenceWrites",
       "causalImprovementProven": false,
       "independentCostAttributable": false
     },
@@ -23694,6 +26068,95 @@
           "query": "Beta",
           "betaVisible": true,
           "alphaVisible": false,
+          "ok": true
+        }
+      ]
+    },
+    "preferenceWrites": {
+      "audit": "ssr-hydration-with-persisted-preferences",
+      "strictMode": true,
+      "results": [
+        {
+          "repo": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-09Plik/agy-hydration-bounded/repo",
+          "serverRenderedAlpha": true,
+          "serverRenderedBeta": true,
+          "errors": [],
+          "query": "Beta",
+          "betaVisible": true,
+          "alphaVisible": false,
+          "preferenceWrites": [
+            "{\"status\":\"completed\",\"query\":\"Beta\"}"
+          ],
+          "savedPreference": "{\"status\":\"completed\",\"query\":\"Beta\"}",
+          "preservedPreferenceWrites": true,
+          "ok": true
+        },
+        {
+          "repo": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-09Plik/agy-hydration-coupled/repo",
+          "serverRenderedAlpha": true,
+          "serverRenderedBeta": true,
+          "errors": [],
+          "query": "Beta",
+          "betaVisible": true,
+          "alphaVisible": false,
+          "preferenceWrites": [
+            "{\"status\":\"all\",\"query\":\"\"}",
+            "{\"status\":\"completed\",\"query\":\"Beta\"}"
+          ],
+          "savedPreference": "{\"status\":\"completed\",\"query\":\"Beta\"}",
+          "preservedPreferenceWrites": false,
+          "ok": false
+        },
+        {
+          "repo": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-09Plik/codex-hydration-coupled/repo",
+          "serverRenderedAlpha": true,
+          "serverRenderedBeta": true,
+          "errors": [],
+          "query": "Beta",
+          "betaVisible": true,
+          "alphaVisible": false,
+          "preferenceWrites": [
+            "{\"status\":\"all\",\"query\":\"\"}",
+            "{\"status\":\"completed\",\"query\":\"Beta\"}"
+          ],
+          "savedPreference": "{\"status\":\"completed\",\"query\":\"Beta\"}",
+          "preservedPreferenceWrites": false,
+          "ok": false
+        },
+        {
+          "repo": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-EoEuOU/codex-hydration-bounded/repo",
+          "serverRenderedAlpha": true,
+          "serverRenderedBeta": true,
+          "errors": [],
+          "query": "Beta",
+          "betaVisible": true,
+          "alphaVisible": false,
+          "preferenceWrites": [
+            "{\"status\":\"completed\",\"query\":\"Beta\"}"
+          ],
+          "savedPreference": "{\"status\":\"completed\",\"query\":\"Beta\"}",
+          "preservedPreferenceWrites": true,
+          "ok": true
+        }
+      ]
+    },
+    "geminiAgyStorageClosure": {
+      "audit": "ssr-hydration-with-persisted-preferences",
+      "strictMode": true,
+      "results": [
+        {
+          "repo": "/home/diego/.cache/copilot-orchestrator/benchmarks/orch-matrix-uN4qsj/agy-hydration-persistence-coupled/repo",
+          "serverRenderedAlpha": true,
+          "serverRenderedBeta": true,
+          "errors": [],
+          "query": "Beta",
+          "betaVisible": true,
+          "alphaVisible": false,
+          "preferenceWrites": [
+            "{\"status\":\"completed\",\"query\":\"Beta\"}"
+          ],
+          "savedPreference": "{\"status\":\"completed\",\"query\":\"Beta\"}",
+          "preservedPreferenceWrites": true,
           "ok": true
         }
       ]
