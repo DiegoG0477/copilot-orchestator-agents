@@ -1,0 +1,93 @@
+{
+  "documentedAt": "2026-10-10T00:01:16.602550+00:00",
+  "sourceGitSha": "ba2166de3d5e5020116073490f274a8bf490f3d9",
+  "sourceDirtyEntries": 0,
+  "installedInputsSha256": "006dae786b9838086d1e84c655aafa83467a251464b3a09e84745c3274585ed8",
+  "versions": {
+    "mcp": "1.7.12",
+    "sdk": "1.0.19",
+    "copilotCli": "1.0.95"
+  },
+  "tests": {
+    "explicitProPlusSelection": true,
+    "reinstallWithoutPresetPreservesSelection": true,
+    "reinstallPreservesAllProfilesCapsAndSoftTargets": true,
+    "deepModels": {
+      "deep": "claude-opus-5.5",
+      "deep_coding": "claude-opus-5.5",
+      "deep_architecture": "claude-opus-5.5"
+    },
+    "cheapModel": "gemini-3.8-flash",
+    "mechanicalModel": "mai-code-1.1-flash",
+    "excludedStandardAutomaticModels": [
+      "gpt-6.1-sol",
+      "claude-haiku-4.5"
+    ],
+    "paidCopilotSupervisorBenchmarks": 0
+  },
+  "probes": [
+    {
+      "phase": "orch-install-transport-reviewed",
+      "probe": {
+        "id": "gemini-3.8-flash",
+        "status": "verified",
+        "capturedAt": "2026-10-09T23:55:42.239Z",
+        "toolCalls": 1,
+        "nonceMatched": true,
+        "observedModels": [
+          "gemini-3.8-flash",
+          "gemini-3.8-flash"
+        ],
+        "durationMs": 11043,
+        "aiCredits": 0.066225
+      }
+    },
+    {
+      "phase": "orch-proplus-install-first",
+      "probe": {
+        "id": "gemini-3.8-flash",
+        "status": "verified",
+        "capturedAt": "2026-10-09T23:58:52.228Z",
+        "toolCalls": 1,
+        "nonceMatched": true,
+        "observedModels": [
+          "gemini-3.8-flash",
+          "gemini-3.8-flash"
+        ],
+        "durationMs": 9579,
+        "aiCredits": 0.066675
+      }
+    },
+    {
+      "phase": "orch-proplus-install-preserved",
+      "probe": {
+        "id": "gemini-3.8-flash",
+        "status": "verified",
+        "capturedAt": "2026-10-09T23:59:42.695Z",
+        "toolCalls": 1,
+        "nonceMatched": true,
+        "observedModels": [
+          "gemini-3.8-flash",
+          "gemini-3.8-flash"
+        ],
+        "durationMs": 5426,
+        "aiCredits": 0.066075
+      }
+    }
+  ],
+  "opusDeepToolCanary": {
+    "id": "claude-opus-5.5",
+    "status": "verified",
+    "capturedAt": "2026-10-10T00:00:21.033Z",
+    "toolCalls": 1,
+    "nonceMatched": true,
+    "observedModels": [
+      "claude-opus-5.5",
+      "claude-opus-5.5"
+    ],
+    "durationMs": 3698,
+    "aiCredits": 0.57312
+  },
+  "observedProbeCredits": 0.772095,
+  "costCoverage": "Opt-in model canary credits only, separate from MCP client benchmark workers. Root/Advisor and external Codex/Agy supervision costs are not included. No full deep coding benchmark or inferred account subscription attestation."
+}

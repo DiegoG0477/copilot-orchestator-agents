@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-09T23:52:24.422854+00:00",
+  "generatedAt": "2026-10-10T00:00:04.048045+00:00",
   "status": "in_progress",
   "records": [
     {
@@ -13855,16 +13855,116 @@
         }
       },
       "workerRoles": []
+    },
+    {
+      "client": "codex",
+      "scenario": "multirepo",
+      "startedAt": "2026-10-09T23:56:11.821Z",
+      "finishedAt": "2026-10-09T23:57:39.469Z",
+      "durationMs": 87648,
+      "ok": true,
+      "timedOut": false,
+      "workerAiCredits": 0,
+      "supervisorCredits": null,
+      "workerRuns": 0,
+      "facadeCalls": 26,
+      "workerToolFailures": 0,
+      "observedWorkerModels": [],
+      "nativeCalls": [],
+      "workerCreditCoverage": "persisted runs only",
+      "workerTools": {},
+      "supervisorTokens": {
+        "input_tokens": 878517,
+        "cached_input_tokens": 830208,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 8457,
+        "reasoning_output_tokens": 2662
+      },
+      "clientToolErrors": [],
+      "largestGapBetweenFacadeCallsMs": 11599,
+      "requestedSupervisor": {
+        "model": "gpt-6-luna",
+        "reasoningEffort": "high"
+      },
+      "supervisorRuntimeIdentity": {
+        "observed": true,
+        "threadId": "01a12318-88ee-7202-88b4-56bc9e1bdfaf",
+        "model": "gpt-6-luna",
+        "reasoningEffort": "high",
+        "contextsObserved": 1,
+        "identityConsistent": true,
+        "provenance": "benchmark-specific local Codex rollout turn_context"
+      },
+      "supervisorIdentityMatchesRequest": true,
+      "byTool": {
+        "work_begin": {
+          "calls": 2,
+          "failures": 0,
+          "totalMs": 257,
+          "maxMs": 153,
+          "meanMs": 128.5
+        },
+        "work_git:status": {
+          "calls": 6,
+          "failures": 0,
+          "totalMs": 130,
+          "maxMs": 27,
+          "meanMs": 21.666666666666668
+        },
+        "work_exec:run": {
+          "calls": 6,
+          "failures": 0,
+          "totalMs": 2229,
+          "maxMs": 386,
+          "meanMs": 371.5
+        },
+        "work_git:bundle": {
+          "calls": 2,
+          "failures": 0,
+          "totalMs": 84,
+          "maxMs": 53,
+          "meanMs": 42
+        },
+        "work_git:commit_changes": {
+          "calls": 6,
+          "failures": 2,
+          "totalMs": 638,
+          "maxMs": 244,
+          "meanMs": 106.33333333333333
+        },
+        "work_git:bundle_read": {
+          "calls": 2,
+          "failures": 0,
+          "totalMs": 30,
+          "maxMs": 15,
+          "meanMs": 15
+        },
+        "work_git:push": {
+          "calls": 2,
+          "failures": 0,
+          "totalMs": 282,
+          "maxMs": 152,
+          "meanMs": 141
+        }
+      },
+      "variant": "mai-luna-high-transport",
+      "matrix": "orch-matrix-a64kWC",
+      "sourceGitSha": "ba2166d",
+      "qualityGrade": "Both local remotes received one feature-only commit; upstream retained, HEAD=origin/main and clean trees; Luna/high attested and no native bypass. Two missing expectedHead failures and two corrected bounds mismatches retained.",
+      "facadeFailures": 2,
+      "additionalBlockedReasons": {
+        "bundle_bounds_mismatch": 2
+      }
     }
   ],
   "costCoverage": "Worker persisted telemetry plus observed Copilot supervisor cumulative checkpoints. External Codex/Agy supervisor credits and missing Copilot checkpoints remain unknown; no conversion to USD inferred from a screenshot without column headers.",
   "observedWorkerCredits": 214.7163225,
   "observedCopilotSupervisorCredits": 132.1312,
-  "samples": 58,
+  "samples": 59,
   "observedTotals": {
     "workerCredits": 214.7163225,
     "copilotSupervisorCredits": 132.1312,
-    "records": 58
+    "records": 59
   },
   "activeSupervisors": {
     "agy": "preferred",

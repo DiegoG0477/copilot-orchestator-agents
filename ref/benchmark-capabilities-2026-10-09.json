@@ -1,5 +1,5 @@
 {
-  "capturedAt": "2026-10-09T23:45:10.326Z",
+  "capturedAt": "2026-10-10T00:00:41.400Z",
   "records": [
     {
       "id": "code-search",
@@ -7,7 +7,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 0,
       "routeAndIntegrity": "passed",
-      "durationMs": 3.5007280000000094,
+      "durationMs": 3.226236,
       "attempts": [
         {
           "role": "implementation",
@@ -42,7 +42,7 @@
       ],
       "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
       "liveUse": "Selected in actual worker context; behavior and result quality require separate evidence",
-      "liveRoutingSamples": 145,
+      "liveRoutingSamples": 152,
       "liveRoutingEvidence": [
         {
           "runId": "run-6186dbb3-9610-438d-9ecd-32a68b32e6d0",
@@ -70,7 +70,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 0,
       "routeAndIntegrity": "passed",
-      "durationMs": 1.4693589999999972,
+      "durationMs": 1.3179590000000019,
       "attempts": [
         {
           "role": "implementation",
@@ -115,7 +115,7 @@
       ],
       "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
       "liveUse": "Selected in actual worker context; behavior and result quality require separate evidence",
-      "liveRoutingSamples": 145,
+      "liveRoutingSamples": 152,
       "liveRoutingEvidence": [
         {
           "runId": "run-6186dbb3-9610-438d-9ecd-32a68b32e6d0",
@@ -143,7 +143,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 0,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.4977969999999914,
+      "durationMs": 0.42875100000000543,
       "attempts": [
         {
           "role": "implementation",
@@ -182,7 +182,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 0,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.2533480000000168,
+      "durationMs": 0.21986799999999107,
       "attempts": [
         {
           "role": "implementation",
@@ -221,7 +221,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 0,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.251529000000005,
+      "durationMs": 0.1760979999999961,
       "attempts": [
         {
           "role": "implementation",
@@ -260,7 +260,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 0,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.14464800000001787,
+      "durationMs": 0.14693100000002346,
       "attempts": [
         {
           "role": "implementation",
@@ -299,7 +299,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 561,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.5022020000000111,
+      "durationMs": 0.5532499999999914,
       "attempts": [
         {
           "role": "implementation",
@@ -353,7 +353,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 714,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.501560999999981,
+      "durationMs": 0.418676999999974,
       "attempts": [
         {
           "role": "implementation",
@@ -373,7 +373,7 @@
       ],
       "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
       "liveUse": "Selected in actual worker context; behavior and result quality require separate evidence",
-      "liveRoutingSamples": 50,
+      "liveRoutingSamples": 54,
       "liveRoutingEvidence": [
         {
           "runId": "run-a0c0556a-b4c6-482c-84b1-cd5e4d70f1c6",
@@ -401,7 +401,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 445,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.2777320000000145,
+      "durationMs": 0.3095470000000091,
       "attempts": [
         {
           "role": "implementation",
@@ -455,7 +455,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 504,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.26217200000002094,
+      "durationMs": 0.2507280000000094,
       "attempts": [
         {
           "role": "implementation",
@@ -509,7 +509,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 594,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.28295600000001286,
+      "durationMs": 0.20585600000001136,
       "attempts": [
         {
           "role": "implementation",
@@ -563,7 +563,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 1286,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.28812799999997196,
+      "durationMs": 0.20430399999997917,
       "attempts": [
         {
           "role": "implementation",
@@ -617,7 +617,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 558,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.2271949999999947,
+      "durationMs": 0.20045200000001273,
       "attempts": [
         {
           "role": "implementation",
@@ -671,7 +671,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 246,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.16566999999997734,
+      "durationMs": 0.23594900000000507,
       "attempts": [
         {
           "role": "implementation",
@@ -690,7 +690,7 @@
       "pinnedExternal": false,
       "bodyCharacters": 963,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.36603500000001077,
+      "durationMs": 0.2746759999999995,
       "attempts": [
         {
           "role": "implementation",
@@ -719,7 +719,7 @@
       "pinnedExternal": true,
       "bodyCharacters": 31802,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.6598240000000146,
+      "durationMs": 0.767610999999988,
       "attempts": [
         {
           "role": "implementation",
@@ -738,7 +738,7 @@
       "pinnedExternal": true,
       "bodyCharacters": 7857,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.5717620000000352,
+      "durationMs": 0.47114799999999946,
       "attempts": [
         {
           "role": "implementation",
@@ -757,7 +757,7 @@
       "pinnedExternal": true,
       "bodyCharacters": 36361,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.39165300000001935,
+      "durationMs": 0.5329619999999977,
       "attempts": [
         {
           "role": "implementation",
@@ -776,7 +776,7 @@
       "pinnedExternal": true,
       "bodyCharacters": 7251,
       "routeAndIntegrity": "passed",
-      "durationMs": 1.0271420000000262,
+      "durationMs": 0.9432020000000136,
       "attempts": [
         {
           "role": "implementation",
@@ -800,7 +800,7 @@
       "pinnedExternal": true,
       "bodyCharacters": 21190,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.358558999999957,
+      "durationMs": 0.27642000000000166,
       "attempts": [
         {
           "role": "implementation",
@@ -819,7 +819,7 @@
       "pinnedExternal": true,
       "bodyCharacters": 7637,
       "routeAndIntegrity": "passed",
-      "durationMs": 0.21051299999999173,
+      "durationMs": 0.21037599999999657,
       "attempts": [
         {
           "role": "validator",
@@ -834,7 +834,7 @@
       ],
       "behavioralCoverage": "See smoke-v6-adaptive/smoke-v601/smoke-v602; route integrity does not prove live worker use or product quality",
       "liveUse": "Selected in actual worker context; behavior and result quality require separate evidence",
-      "liveRoutingSamples": 28,
+      "liveRoutingSamples": 30,
       "liveRoutingEvidence": [
         {
           "runId": "run-a0c0556a-b4c6-482c-84b1-cd5e4d70f1c6",
