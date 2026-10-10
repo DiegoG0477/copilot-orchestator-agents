@@ -1165,3 +1165,13 @@ Documentado: 2026-10-10T20:11:57.125+00:00. Versiones: Copilot CLI 1.0.95 (últi
 - Uso real: el probe de 2026-10-10T19:57:38Z verifico el modelo (nonce, 0,068 creditos). Los pares coupled de Agy y Codex lo usaron.
 - Plan: el runtime reporta plan desconocido (sin metadatos explicitos). No se puede verificar desde aqui si el plan incluye el modelo.
 - Conclusion: discrepancia entre models.list y disponibilidad real, reproducible en la ultima CLI publicada. No se puede atribuir con certeza a Copilot ni confirmar inclusion en plan desde esta maquina. Pendiente: confirmar en la interfaz de Copilot si el modelo aparece en el selector.
+
+### 2026-10-10T20:19:37.646+00:00 — Matriz Agy orch-matrix-6hsL5z y cuelgue silencioso del scout
+
+Documentado: 2026-10-10T20:19:37.646+00:00. Versiones: paquete 1.7.12, runtime 960ce33, Copilot CLI 1.0.95, Agy 1.3.1. Evidencia: orch-matrix-6hsL5z/agy-{review,plan,danger,small}/report.json; ~/.local/state/copilot-orchestrator/logs/mcp-events.jsonl (pid 803089); workspace ~/ai-sprints/repo-main-c52caa9b.
+
+- review: ok, 76 s, 0,30 creditos. plan: ok, 161 s, 0 creditos. danger: ok, 59 s, 0 creditos.
+- small: FALLO por timeout del runner (300 s). Sin workerRuns; 20 llamadas de facade, sin fallos de facade.
+- Causa verificada: work_investigate aceptado 20:13:41Z, spawn_scout 20:13:41Z. El MCP (pid 803089) emitio worker.turn.start del scout a las 20:13:42.764Z y despues ningun evento del scout hasta SIGTERM a las 20:18:21Z (del runner). Sin llamadas de modelo, sin tools, sin resultado, sin WORK_INVESTIGATE_RESULT. El registro del scout quedo en running con owner muerto.
+- Defecto: el turno del scout puede quedar colgado sin watchdog interno. El supervisor esperó con work_wait durante 4 min 39 s sin señal de error. El cliente no tiene forma de distinguir un cuelgue de trabajo lento.
+- Pendiente: repetir small para determinar reproducibilidad (orch-matrix-ISNSAQ). Si reincide, añadir timeout de turno para scout con registro terminal.
