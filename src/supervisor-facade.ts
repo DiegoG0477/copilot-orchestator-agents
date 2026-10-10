@@ -1125,7 +1125,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     if(input.action==='read'&&input.artifactId){
       try{
         const kind=(await loadArtifact(input.workspace,input.artifactId).catch(()=>null))?.kind;
-        if(kind==='WORK_PLAN_DRAFT')return await readPlanDraft(input.workspace,input.taskId,input.artifactId,input.offset,input.limit);
+        if(kind==='WORK_PLAN_DRAFT'||kind==='APP_PLAN')return await readPlanDraft(input.workspace,input.taskId,input.artifactId,input.offset,input.limit);
         return await readAppPlanSource(input.workspace,input.taskId,input.artifactId,input.offset,input.limit);
       }
       catch(error:any){

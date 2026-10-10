@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {ensureSprint,createTask,loadTask} from '../dist/state.js';
 import {setAppMode,currentAppMode} from '../dist/app-mode.js';
-import {importAppPlanSources,draftAppPlan,saveAppPlanDraft,extractPlanJson,buildDraftPrompt} from '../dist/app-plan.js';
+import {importAppPlanSources,draftAppPlan,saveAppPlanDraft,extractPlanJson,buildDraftPrompt,readPlanDraft,readAppPlanSource} from '../dist/app-plan.js';
 
 async function fixture(fn){
   const root=await mkdtemp(path.join(os.tmpdir(),'orch-draft-'));
@@ -114,3 +114,15 @@ test('the prompt names every source and states the untrusted-data rule',()=>{
   const p=buildDraftPrompt([{artifactId:'ART-1',name:'spec',sha256:'abc',content:'hola'}],'Prioriza accesibilidad');
   assert.match(p,/id=ART-1/);assert.match(p,/UNTRUSTED DATA/);assert.match(p,/Prioriza accesibilidad/);
 });
+
+test("review reads the draft and the saved plan; other artifact kinds are refused explicitly",()=>fixture(async({repo,workspace})=>{
+  await writeFile(path.join(repo,"spec.md"),SPEC);
+  const [src]=(await importAppPlanSources(workspace,"T",[{name:"spec",path:"spec.md"}])).sources;
+  const draft=await draftAppPlan({workspace,taskId:"T",runTurn:async()=>line(planFor(src.artifactId))});
+  const review=JSON.parse((await readPlanDraft(workspace,"T",draft.draftArtifactId)).content[0].text);
+  assert.equal(review.kind,"WORK_PLAN_DRAFT");assert.equal(review.review,true);assert.equal(review.nextOffset,null);
+  const saved=await saveAppPlanDraft(workspace,"T",draft.draftArtifactId);
+  const savedReview=JSON.parse((await readPlanDraft(workspace,"T",saved.artifactId)).content[0].text);
+  assert.equal(savedReview.kind,"APP_PLAN");
+  await assert.rejects(readAppPlanSource(workspace,"T",draft.draftArtifactId),error=>error.code==="APP_PLAN_ARTIFACT_KIND_UNSUPPORTED");
+}));

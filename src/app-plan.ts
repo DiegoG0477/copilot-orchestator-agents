@@ -48,7 +48,8 @@ export async function importAppPlanSources(workspace:string,taskId:string,source
 }
 export async function readAppPlanSource(workspace:string,taskId:string,artifactId:string,offset=0,limit=6000){
   await planningTask(workspace,taskId);const a=await loadArtifact(workspace,artifactId);
-  if(a.kind!=='APP_PLAN_SOURCE'||a.metadata.taskId!==taskId)throw Error('APP_PLAN_SOURCE_WRONG_TASK');
+  if(a.kind!=='APP_PLAN_SOURCE')throw draftError('APP_PLAN_ARTIFACT_KIND_UNSUPPORTED','work_plan read accepts APP_PLAN_SOURCE ids for delivery, and WORK_PLAN_DRAFT or APP_PLAN ids for review',{artifactId,kind:a.kind});
+  if(a.metadata.taskId!==taskId)throw Error('APP_PLAN_SOURCE_WRONG_TASK');
   const p=a.payload;
   if(p.mimeType.startsWith('image/')){
     await saveArtifact(workspace,'APP_PLAN_SOURCE_READ',{sourceId:artifactId,sha256:p.sha256,imageDelivered:true},{taskId,requirementVersion:a.metadata.requirementVersion});
@@ -177,10 +178,11 @@ export async function draftAppPlan({workspace,taskId,sourceIds,instructions='',r
 export async function readPlanDraft(workspace:string,taskId:string,artifactId:string,offset=0,limit=6000){
   await planningTask(workspace,taskId);
   const a=await loadArtifact(workspace,artifactId);
-  if(a.kind!=='WORK_PLAN_DRAFT'||a.metadata.taskId!==taskId)throw draftError('DRAFT_NOT_FOUND','no WORK_PLAN_DRAFT for this task',{artifactId});
+  if(!['WORK_PLAN_DRAFT','APP_PLAN'].includes(a.kind)||a.metadata.taskId!==taskId)throw draftError('DRAFT_NOT_FOUND','read accepts WORK_PLAN_DRAFT or APP_PLAN ids of this task',{artifactId});
+  const plan=a.kind==='APP_PLAN'?a.payload:a.payload.plan;
   if(!Number.isInteger(offset)||offset<0||!Number.isInteger(limit)||limit<1||limit>12000)throw Error('APP_PLAN_PAGE_INVALID');
-  const text=JSON.stringify(a.payload.plan,null,2),end=Math.min(text.length,offset+limit);
-  return {content:[{type:'text' as const,text:JSON.stringify({artifactId,draft:true,implementationAuthorized:false,offset,content:text.slice(offset,end),totalCharacters:text.length,nextOffset:end<text.length?end:null})}]};
+  const text=JSON.stringify(plan,null,2),end=Math.min(text.length,offset+limit);
+  return {content:[{type:'text' as const,text:JSON.stringify({artifactId,kind:a.kind,review:true,implementationAuthorized:false,offset,content:text.slice(offset,end),totalCharacters:text.length,nextOffset:end<text.length?end:null})}]};
 }
 // Saves a reviewed draft as APP_PLAN through the same checks as a supervisor-authored plan.
 export async function saveAppPlanDraft(workspace:string,taskId:string,draftArtifactId:string){

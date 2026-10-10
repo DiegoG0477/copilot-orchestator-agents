@@ -105,7 +105,7 @@ test('a completed draft can be reviewed through work_plan read without becoming 
     await importSource(f);
     const started=decode(await f.handlers.get('work_plan')({...f.ctx,action:'draft'},{}));
     const review=decode(await f.handlers.get('work_plan')({...f.ctx,action:'read',artifactId:started.draftArtifactId,offset:0,limit:12000},{}));
-    assert.equal(review.draft,true);assert.equal(review.implementationAuthorized,false);
+    assert.equal(review.review,true);assert.equal(review.kind,"WORK_PLAN_DRAFT");assert.equal(review.implementationAuthorized,false);
     const plan=JSON.parse(review.content);
     assert.equal(plan.requirements.length,1);assert.equal(plan.nextOffset??null,null);
   }finally{await f.cleanup();}
