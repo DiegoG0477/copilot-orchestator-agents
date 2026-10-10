@@ -97,7 +97,9 @@ export function compareCheapPair(record, outcomes) {
   for (const arm of outcomes.arms) {
     if (!variants.includes(arm.variant) || seen.has(arm.variant)) fail('each canonical arm must occur once');
     seen.add(arm.variant);
-    if (arm.registrationSha256 !== record.sha256 || arm.observedModel !== record.models[arm.variant]) fail('wrong registration or actual model identity');
+    if (arm.registrationSha256 !== record.sha256) fail('wrong registration');
+    if (arm.observedModel !== record.models[arm.variant] && arm.observedModel !== null) fail('wrong actual model identity');
+    if (arm.observedModel === null && arm.oraclePassed !== null) fail('unobserved model cannot provide model-quality evidence');
     if (arm.client !== record.client || !equal(arm.inputHashes, Object.fromEntries(inputKeys.map(k => [k, record.inputs[k].sha256])))) fail('client or controlled inputs differ');
     if (date(arm.startedAt,'startedAt') < date(record.createdAt,'createdAt') || date(arm.finishedAt,'finishedAt') < Date.parse(arm.startedAt)) fail('arm predates registration or has invalid end');
     if (![true,false,null].includes(arm.oraclePassed) || typeof arm.durableClosed !== 'boolean') fail('explicit oracle and closure outcomes required');

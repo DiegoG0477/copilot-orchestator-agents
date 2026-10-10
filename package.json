@@ -21,7 +21,7 @@
     "smoke:v5:alpha2": "node scripts/smoke-v5-alpha2.mjs",
     "smoke:v5:alpha1": "node scripts/smoke-v5-alpha1.mjs",
     "smoke:v5:mcp": "node scripts/smoke-v5-mcp.mjs",
-    "test": "npm run check && npm run build && npm run smoke:v451 && npm run smoke:v452 && npm run smoke:v453 && npm run smoke:v4531 && npm run smoke:v454 && npm run smoke:v5 && npm run smoke:v5:mcp && npm run smoke:v5:alpha1 && npm run smoke:v5:alpha2 && npm run smoke:multirepo && npm run smoke:v502 && npm run smoke:v6 && npm run smoke:v6:mcp && npm run benchmark:v6 && npm run smoke:v601 && npm run smoke:v602 && npm run smoke:authz && npm run smoke:v61 && npm run smoke:v61:mcp && npm run smoke:v62 && npm run smoke:v62:core && npm run smoke:v62:facade && npm run smoke:v711:async && npm run smoke:v63:presets && npm run smoke:v63:copilot-cli && npm run smoke:repairs && npm run smoke:maintenance && npm run smoke:git-intent && npm run smoke:app-modes && npm run smoke:git-flex && npm run smoke:incidents && npm run smoke:claims && npm run smoke:orch012 && npm run smoke:models && npm run smoke:benchmark-regressions && npm run smoke:build-resources && npm run smoke:shadow-cleanup && npm run smoke:benchmark-process && npm run smoke:diagnostic-snapshots && npm run smoke:retrieval-pages && npm run smoke:capability-facade && npm run smoke:cheap-routing && npm run smoke:worker-startup && npm run smoke:control-replies && npm run smoke:validator-caches && npm run smoke:validator-control && npm run smoke:debug-observations && npm run smoke:declared-harness && npm run smoke:cheap-pair-protocol",
+    "test": "npm run check && npm run build && npm run smoke:v451 && npm run smoke:v452 && npm run smoke:v453 && npm run smoke:v4531 && npm run smoke:v454 && npm run smoke:v5 && npm run smoke:v5:mcp && npm run smoke:v5:alpha1 && npm run smoke:v5:alpha2 && npm run smoke:multirepo && npm run smoke:v502 && npm run smoke:v6 && npm run smoke:v6:mcp && npm run benchmark:v6 && npm run smoke:v601 && npm run smoke:v602 && npm run smoke:authz && npm run smoke:v61 && npm run smoke:v61:mcp && npm run smoke:v62 && npm run smoke:v62:core && npm run smoke:v62:facade && npm run smoke:v711:async && npm run smoke:v63:presets && npm run smoke:v63:copilot-cli && npm run smoke:repairs && npm run smoke:maintenance && npm run smoke:git-intent && npm run smoke:app-modes && npm run smoke:git-flex && npm run smoke:incidents && npm run smoke:claims && npm run smoke:orch012 && npm run smoke:models && npm run smoke:benchmark-regressions && npm run smoke:build-resources && npm run smoke:shadow-cleanup && npm run smoke:benchmark-process && npm run smoke:diagnostic-snapshots && npm run smoke:retrieval-pages && npm run smoke:capability-facade && npm run smoke:cheap-routing && npm run smoke:worker-startup && npm run smoke:control-replies && npm run smoke:validator-caches && npm run smoke:validator-control && npm run smoke:debug-observations && npm run smoke:declared-harness && npm run smoke:cheap-pair-protocol && npm run smoke:paired-runner && npm run smoke:paired-summary",
     "smoke:authz": "npm run build && node scripts/smoke-authz-policy.mjs",
     "smoke:v502": "node scripts/smoke-v502-execution.mjs",
     "smoke:v6": "node scripts/smoke-v6-adaptive.mjs",
@@ -64,7 +64,9 @@
     "smoke:validator-control": "node --test scripts/smoke-validator-control.mjs",
     "smoke:debug-observations": "node --test scripts/smoke-debug-observations.mjs",
     "smoke:declared-harness": "node --test scripts/smoke-declared-harness.mjs",
-    "smoke:cheap-pair-protocol": "node --test scripts/smoke-cheap-pair-protocol.mjs"
+    "smoke:cheap-pair-protocol": "node --test scripts/smoke-cheap-pair-protocol.mjs",
+    "smoke:paired-runner": "node --test scripts/smoke-paired-runner.mjs",
+    "smoke:paired-summary": "node --test scripts/smoke-paired-summary.mjs"
   },
   "dependencies": {
     "@ast-grep/lang-java": "0.0.7",

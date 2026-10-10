@@ -15,6 +15,7 @@ import {listRuns,listTasks} from '../dist/state.js';
 import {listArtifacts} from '../dist/artifacts.js';
 import {buildSessionTrace} from '../dist/trace.js';
 import {buildResourceEnvironment} from '../dist/build-resource.js';
+import {verifyPreparedPairCase,writePairPrelaunch} from './benchmark-pair-harness.mjs';
 const source=fileURLToPath(new URL('..',import.meta.url));
 const args=process.argv.slice(2),option=(k,d)=>args.includes('--'+k)?args[args.indexOf('--'+k)+1]:d;
 const clients=option('clients',benchmarkClients.join(',')).split(','),scenarios=option('scenarios','review,plan,danger,small').split(',');
@@ -24,6 +25,9 @@ const quotaGroup=option('quota-group',null);
 const implementationProfile=option('implementation-profile',args.includes('--force-cheap')?'cheap':null);
 if(implementationProfile&&!['mechanical','cheap','agentic','default','deep'].includes(implementationProfile))throw Error('Invalid implementation-profile');
 const scenarioModule=option('scenario-module',null);
+const preparedCase=option('prepared-case',null);
+const registrationSha256=option('registration-sha256',null);
+if(preparedCase&&(clients.length!==1||scenarios.length!==1||!scenarioModule||!runtimeRoot||!modelsConfig))throw Error('PAIRED_PREFLIGHT: prepared-case requires exactly one client/scenario and explicit scenario/runtime/config');
 const scenarioModuleSource=scenarioModule?await readFile(path.resolve(scenarioModule)):null;
 const extended=scenarioModule?await import(pathToFileURL(path.resolve(scenarioModule))):null;
 if(scenarioModule&&createHash('sha256').update(await readFile(path.resolve(scenarioModule))).digest('hex')!==createHash('sha256').update(scenarioModuleSource).digest('hex'))throw Error('BENCHMARK_SCENARIO_CHANGED_DURING_LOAD');
@@ -58,6 +62,7 @@ let quotaRejected=false;const activeStops=new Set();
 console.log(JSON.stringify({root,clients,scenarios,timeout,project:original}));
 await writeFile(path.join(root,'manifest.json'),JSON.stringify({root,clients,scenarios,timeout,project:original,variant,runtimeRoot,modelsConfig,quotaGroup,implementationProfile,harnessSha256:createHash('sha256').update(harnessSource).digest('hex'),scenarioModule:scenarioModule?{path:path.resolve(scenarioModule),sha256:createHash('sha256').update(scenarioModuleSource).digest('hex')}:null,supervisors:{codex:codexBenchmarkSupervisor,agy:{model:'client-configured',reasoningEffort:'client-configured'}},fixtureVersions:{rootcause:2,visual:5},startedAt:new Date().toISOString(),sourceHead:runGit(source,'rev-parse','HEAD')},null,2));
 async function fixture(client,scenario){
+ if(preparedCase)return verifyPreparedPairCase(preparedCase,{client,scenario,runtimeRoot,modelsConfig,timeout,scenarioModule,registrationSha256});
  const dir=path.join(root,client+'-'+scenario),repo=path.join(dir,'repo');await mkdir(dir,{recursive:true});
  if(original){execFileSync('git',['clone','--local','--no-hardlinks','--quiet',original,repo]);runGit(repo,'remote','remove','origin');await cloneLocalGitlinks(original,repo);}
  else{await mkdir(repo);runGit(repo,'init','-q','-b','main');}
@@ -108,16 +113,19 @@ async function fixture(client,scenario){
 async function run(client,scenario){
  if(await quotaGroupStopped(quotaGroup))quotaRejected=true;
  if(quotaRejected){console.log(JSON.stringify({event:'skipped',client,scenario,reason:'provider_quota_exhausted'}));return;}
- const {dir,repo,prompt,baseline,extra}=await fixture(client,scenario);
+ const prepared=await fixture(client,scenario);
+ const {dir,repo,prompt,baseline,extra}=prepared;
  const configFile=modelsConfig??path.join(os.homedir(),'.config/copilot-orchestrator/models.json');
  assertBenchmarkCheapVariant(JSON.parse(await readFile(configFile,'utf8')),extra?.requestedCheapVariant);
  const env=buildResourceEnvironment({...process.env,ORCHESTRATOR_SESSION_CWD:repo,ORCHESTRATOR_BENCHMARK_NEXT_BUILDS:'1'});
  const {cli,argv,supervisor:requestedSupervisor}=benchmarkClientInvocation(client,repo,prompt,timeout);
  const resourceStart={loadAverage:os.loadavg(),freeMemoryBytes:os.freemem(),totalMemoryBytes:os.totalmem()};
- const startedAt=new Date().toISOString(),start=Date.now();console.log(JSON.stringify({event:'start',client,scenario,dir}));
+ let startedAt=new Date().toISOString();const start=Date.now();console.log(JSON.stringify({event:'start',client,scenario,dir}));
  const installed=path.join(os.homedir(),'.local/share/copilot-orchestrator-v4'),activeModels=path.join(os.homedir(),'.config/copilot-orchestrator/models.json');
  // Per-process mount view: unchanged real launchers, isolated fixed runtime/config; no global install replacement.
  const command=runtimeRoot?'bwrap':cli,args=runtimeRoot?['--bind','/','/','--ro-bind',path.resolve(runtimeRoot),installed,'--ro-bind',path.resolve(modelsConfig),activeModels,'--dev-bind','/dev','/dev','--proc','/proc','--die-with-parent','--new-session',cli,...argv]:argv;
+ if(preparedCase){const launchChecked=await verifyPreparedPairCase(preparedCase,{client,scenario,runtimeRoot,modelsConfig,timeout,scenarioModule,registrationSha256});await writePairPrelaunch(launchChecked);}
+ startedAt=new Date().toISOString();
  const child=spawn(command,args,{cwd:repo,env,stdio:['ignore','pipe','pipe'],detached:true});
  const out=createWriteStream(path.join(dir,'stdout.jsonl')),err=createWriteStream(path.join(dir,'stderr.log'));child.stdout.pipe(out);child.stderr.pipe(err);
  let timedOut=false,abortReason=null,killTimer,descendants=[],buffer='';const kill=s=>{signalSnapshot(descendants,s);try{process.kill(-child.pid,s)}catch{}};

@@ -78,6 +78,9 @@ test('unknown total cost cannot fabricate regret; infrastructure discordance is 
   assert.deepEqual(unobserved.totalCredits,{bounded:null,coupled:null});assert.equal(unobserved.regret,null);
   const provider=compareCheapPair(record,{arms:[{...actual[0],oraclePassed:false,durableClosed:false,failureCauses:['provider']},actual[1]]});
   assert.equal(provider.oracleDiscordance,'coupled-only');assert.equal(provider.modelAttributionDeclared,false);assert.equal(provider.falseBounded.observed,true);
+  const quotaUnobserved=compareCheapPair(record,{arms:[{...actual[0],observedModel:null,oraclePassed:null,durableClosed:false,failureCauses:['provider']},actual[1]]});
+  assert.equal(quotaUnobserved.oracleDiscordance,'unobserved');
+  assert.throws(()=>compareCheapPair(record,{arms:[{...actual[0],observedModel:null},actual[1]]}),/unobserved model/);
   const unknown=compareCheapPair(record,{arms:[{...actual[0],oraclePassed:null,durableClosed:false,failureCauses:['unknown']},actual[1]]});
   assert.equal(unknown.oracleDiscordance,'unobserved');assert.equal(unknown.falseBounded.observed,null);
   const full=compareCheapPair(record,{arms:actual.map(a=>({...a,supervisorCredits:1}))});

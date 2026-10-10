@@ -72,3 +72,61 @@ Solo calcula dominancia estricta coste/tiempo cuando ambos brazos resuelven corr
 La calibración posterior debe calcular coste por tarea resuelta incluyendo intentos fallidos, tasa de recuperación, falsos bounded con causas y regret bajo una función de coste predefinida. Para outcomes binarios, contrastar los pares discordantes y reportar incertidumbre/poca potencia; no sumar tareas correlacionadas como independientes. Validar por familias fuera de la muestra, además de comparar contra la política vigente. La evaluación sombra sola no proporciona el outcome de la otra variante.
 
 Los 62 informes históricos **no tienen estas valoraciones previas**. Cualquier puntuación retrospectiva debe etiquetarse como tal y no pasar por un experimento prospectivo. Este cambio prepara el protocolo y vuelve explícita la tabla; no añade pares reales ni calibra pesos/umbrales.
+
+## Runner prospectivo
+
+`scripts/benchmark-paired.mjs` prepara un cohort de diez tareas sintéticas distintas,
+cinco de transformación pura y cinco con estado/contratos compartidos. Cada tarea
+usa el mismo cliente para ambas variantes, orden aleatorio congelado y clones
+independientes del mismo commit. Agy/Codex alternan entre tareas; esto no constituye
+cinco réplicas por cliente ni evidencia general para todas las tareas de una familia.
+El score se registra antes de ejecutar y no selecciona modelos.
+
+```sh
+node scripts/benchmark-paired.mjs --prepare-only
+node scripts/benchmark-paired.mjs --live --cohort /ruta/al/cohort --run-tasks tags,shared-validation --concurrency 2
+node scripts/benchmark-paired.mjs --live --cohort /ruta/al/cohort --run-tasks money,intervals,settings,cursor,ledger,cache,optimistic-batch,lease-fencing --concurrency 2
+```
+
+El plan conserva el digest de cada registro. Antes del lanzamiento se comprueban
+el árbol real (incluidos extras y staging), commit, prompt con sustituciones
+controladas, configuración, fuentes y compilados del runtime, harness y launcher.
+Se escribe un recibo `prelaunch.json` antes de iniciar el cliente. El oráculo externo
+ejecuta contra el código publicado; cambiar tests o archivos fuera del alcance
+invalida calidad. La identidad solicitada no sustituye a la observada.
+
+Se mantienen el runner real, mounts de runtime/config, límite temporal, stop de cuota
+compartido y terminación de descendientes. No se sobrescriben reportes anteriores.
+Cambiar una entrada o el harness exige un nuevo cohort; no se corrigen registros
+retrospectivamente. Un intento sin ejecución observable del cheap tiene calidad
+`null`. El gasto desconocido del supervisor permanece `null`; los créditos del
+worker no son el coste total.
+
+Los recibos y el reloj son locales, sin atestación externa. Los hashes compilados
+no atestan todos los servicios o dependencias del proveedor. Los checks son
+oráculos finitos: pasar no demuestra ausencia universal de defectos. Se revisan
+por separado el código, las llamadas, las capacidades y las causas de fallo antes
+de derivar recomendaciones. Ninguna calibración o cascada se activa por ejecutar
+este runner.
+
+La ampliación exige además evidencia `adaptive.context` de las capacidades aplicadas
+`dry`/`functional` y del perfil/variante en los workers. Una identidad de supervisor
+Codex que no corresponda a Luna High o un bypass nativo invalida su evidencia de
+comparación. Se congelan también el analizador y su lector de identidad. El estado
+de ejecución distingue parejas completas de bloqueos de control/cuota; una salida
+incompleta ya no se presenta como ejecución completa. El número `recoveries` recoge
+rechazos corregidos dentro de una ejecución cerrada; las reparaciones de contrato
+no son, por sí mismas, una deficiencia del cheap.
+
+Para consolidar los resultados conservando registros originales:
+
+```sh
+node scripts/summarize-cheap-pairs.mjs /ruta/tarea1/comparison.json /ruta/tarea2/comparison.json --output /ruta/resumen-nuevo.json
+```
+
+El resumen diferencia tareas distintas de intentos repetidos, incluye gasto de
+intentos fallidos en créditos de workers por tarea resuelta, y conserva créditos
+no observados como `null`. No prueba independencia, equivalencia estadística o
+ventaja causal; tampoco calibra la selección del modelo. Con solo dos vectores de
+features en esta muestra inicial no se pueden identificar ocho pesos, aunque se
+completen las diez parejas.
