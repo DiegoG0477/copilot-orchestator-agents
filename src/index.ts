@@ -16,7 +16,7 @@ import {PACKAGE_VERSION} from './version.js';
 import {benchmarkCaseSignature,saveAdaptiveContext} from './capability-evals.js';
 import { adaptiveContext, registerAdaptiveTools, makeCapabilityResourceTool } from './adaptive.js';
 import { makeCodeSearchTool } from './code-search.js';
-import { makeDebugTool, assertCompletionClaimsPreservingOutput, sourceFingerprint, currentDebug, recordDebugPack, localizedCompilerFailure } from './debug.js';
+import { makeDebugTool, assertCompletionClaimsPreservingOutput, sourceFingerprint, currentDebug, observeDebugExecution, observeDebugSourceChange, observeDebugSourceUnknown } from './debug.js';
 import { assertVisualClaim } from './visual-spec.js';
 import { ContextBudgetManager, sessionContextBudgets, sessionPromptFrames, contextHealth } from './context-budget.js';
 import { promptFrame } from './prompt-frame.js';
@@ -450,17 +450,10 @@ async function workerSessionTools(
     if(beforeReadHash&&taskId){const afterReadHash=await observedFingerprint();const receipt=await saveArtifact(workspace,"SOURCE_INSPECTION",{path:args[0].path,result:result?.binaryResultsForLlm?{textResultForLlm:result.textResultForLlm,imageCount:result.binaryResultsForLlm.length}:result,sourceHash:beforeReadHash===afterReadHash?afterReadHash:null},{taskId,sessionId,requirementVersion});if(result&&typeof result==='object')result.evidenceArtifactId=receipt.artifactId;}
     if (taskId && ["worker_exec", "validator_exec"].includes(tool.name)) {
       const task = await loadTask(workspace, taskId);
-      const afterProcessHash=await observedFingerprint();
+      const afterProcessHash=await observedFingerprint().catch(async error=>{await observeDebugSourceUnknown(workspace,taskId);throw error;});
       if(beforeProcessHash!==afterProcessHash)manager.progress++;
       const process = await saveArtifact(workspace, "PROCESS_RESULT", {program:args[0].program,args:args[0].args??[],cwd:args[0].cwd??'.',sourceRoot:repo,candidateId:shadow?.candidateId??null,family:commandFamily(args[0].program,args[0].args??[]),result,sourceHash:beforeProcessHash===afterProcessHash?afterProcessHash:null,sourceChangedDuringExecution:beforeProcessHash!==afterProcessHash}, {taskId,sessionId,requirementVersion:invocationCaps.requirementVersion??requirementVersion??1});
-      const debug = task && await currentDebug(workspace, task);
-      if (debug && beforeProcessHash===afterProcessHash && Number.isFinite(result?.exitCode) && result.exitCode !== 0 && !result.timedOut) {
-        const pack = {...debug.payload, observations:[...debug.payload.observations,{artifactId:process.artifactId,boundary:"failure" as const}]};
-        if (["FIX","VERIFY"].includes(pack.phase)) {if(pack.fixSourceHash!==pack.lastFailedSourceHash){pack.fixAttempts++;pack.lastFailedSourceHash=pack.fixSourceHash;delete pack.architectureReviewEvidenceId;}pack.phase=pack.fixAttempts>=3?"ARCHITECTURE_REVIEW":"HYPOTHESIS";}
-        else {pack.reproduction={status:"reproduced",commandOrSteps:[args[0].program,...(args[0].args??[])],evidence:[process.artifactId]};pack.phase="ISOLATE";}
-        if (localizedCompilerFailure(result))pack.deterministicEvidenceId=process.artifactId;
-        await recordDebugPack(workspace, pack);
-      }
+      if(task)await observeDebugExecution(workspace,taskId,process.artifactId,beforeProcessHash!,afterProcessHash);
       if(result && typeof result === 'object'){
         result.evidenceArtifactId=process.artifactId;
         result.executionFamily=commandFamily(args[0].program,args[0].args??[]);
@@ -468,7 +461,7 @@ async function workerSessionTools(
       }
     }
     if(tool.name === "source_edit")manager.progress++;
-    if (taskId && tool.name === "source_edit" && beforeEditHash!==await observedFingerprint()) {const task=await loadTask(workspace,taskId);const debug=task&&await currentDebug(workspace,task);if(debug&&debug.payload.phase!=="ARCHITECTURE_REVIEW")await recordDebugPack(workspace,{...debug.payload,phase:"FIX",fixSourceHash:await observedFingerprint()});}
+    if (taskId && tool.name === "source_edit") {const afterHash=await observedFingerprint().catch(async error=>{await observeDebugSourceUnknown(workspace,taskId);throw error;});if(beforeEditHash!==afterHash)await observeDebugSourceChange(workspace,taskId,afterHash);}
     if(result?.binaryResultsForLlm){await manager.observation(workspace,{taskId,sessionId,requirementVersion},tool.name,{textResultForLlm:result.textResultForLlm,imageCount:result.binaryResultsForLlm.length});return result;}
     return ["debug_record","source_edit"].includes(tool.name) ? result : manager.observation(workspace,{taskId,sessionId,requirementVersion},tool.name,result);
   } }, {workspace, taskId, sessionId, requirementVersion,recoverable:true,repo,originalRepo:realRepo});

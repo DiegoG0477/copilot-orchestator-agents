@@ -9,9 +9,12 @@ import {loadTask} from './state.js';
 import {serialized} from './failures.js';
 import {bugIntent} from './capability-router.js';
 import {captureWorktree} from './progress.js';
-export const debugSchema=z.object({revision:z.number().int().min(0).optional(),taskId:z.string(),requirementVersion:z.number().int().min(1),symptom:z.string().min(1),phase:z.enum(['OBSERVE','REPRODUCE','ISOLATE','HYPOTHESIS','FIX','VERIFY','ARCHITECTURE_REVIEW']),observations:z.array(z.object({artifactId:z.string(),component:z.string().optional(),boundary:z.enum(['input','output','config','failure']).optional()})),reproduction:z.object({status:z.enum(['not-attempted','reproduced','not-reproducible','blocked']),commandOrSteps:z.array(z.string()).optional(),evidence:z.array(z.string()).default([])}),recentChangesChecked:z.boolean(),recentChangesEvidenceId:z.string().optional(),fixSourceHash:z.string().optional(),lastFailedSourceHash:z.string().optional(),componentBoundariesChecked:z.array(z.string()),hypotheses:z.array(z.object({id:z.string(),statement:z.string().min(1),status:z.enum(['active','rejected','confirmed']),evidence:z.array(z.string()),boundedTest:z.string().optional()})),fixAttempts:z.number().int().min(0),confirmedRootCause:z.string().optional(),deterministicEvidenceId:z.string().optional(),architectureReviewEvidenceId:z.string().optional()});
+export const debugSchema=z.object({revision:z.number().int().min(0).optional(),taskId:z.string(),requirementVersion:z.number().int().min(1),symptom:z.string().min(1),phase:z.enum(['OBSERVE','REPRODUCE','ISOLATE','HYPOTHESIS','FIX','VERIFY','ARCHITECTURE_REVIEW']),observations:z.array(z.object({artifactId:z.string(),component:z.string().optional(),boundary:z.enum(['input','output','config','failure']).optional()})),reproduction:z.object({status:z.enum(['not-attempted','reproduced','not-reproducible','blocked']),commandOrSteps:z.array(z.string()).optional(),evidence:z.array(z.string()).default([])}),recentChangesChecked:z.boolean(),recentChangesEvidenceId:z.string().optional(),sourceObservationFailed:z.boolean().optional(),fixSourceHash:z.string().optional(),lastFailedSourceHash:z.string().optional(),componentBoundariesChecked:z.array(z.string()),hypotheses:z.array(z.object({id:z.string(),statement:z.string().min(1),status:z.enum(['active','rejected','confirmed']),evidence:z.array(z.string()),boundedTest:z.string().optional()})),fixAttempts:z.number().int().min(0),confirmedRootCause:z.string().optional(),deterministicEvidenceId:z.string().optional(),architectureReviewEvidenceId:z.string().optional()});
 export function localizedCompilerFailure(result:any){const text=String(result?.stderr??'')+'\n'+String(result?.stdout??'');return /(?:[^\s]+\(\d+,\d+\):\s*error TS\d+|[^\s]+:\d+:\d+[^\n]*error|[^\s]+\.java:\[\d+,\d+\])/.test(text)||(/SyntaxError/.test(text)&&/[^\s]+\.(?:js|mjs|cjs|py):\d+/.test(text));}
 export type DebugPack=z.infer<typeof debugSchema>;
+// Worker assertions and runtime observations have separate authority. There is
+// no mapping from removed public fields to their private persisted equivalents.
+export const workerDebugSchema=debugSchema.omit({revision:true,fixAttempts:true,fixSourceHash:true,lastFailedSourceHash:true,deterministicEvidenceId:true,sourceObservationFailed:true}).strict();
 export async function currentDebug(workspace:string|undefined,task:any){const a=await latestArtifact(workspace,'DEBUG_PACK',task.id);return a?.metadata.requirementVersion===(task.requirementVersion||1)?a:null;}
 function executionForbidden(task:any){return (task.executionPolicy?.runTests===false||task.workflowConstraints?.testsRequired===false)&&(task.executionPolicy?.runBuild===false||task.workflowConstraints?.buildRequired===false);}
 export async function ensureDebugPack(workspace:string|undefined,task:any){if(!bugIntent(task.goal??'')||task.workKind==='documentation')return null;return serialized(`debug:${workspace}:${task.id}`,async()=>{
@@ -25,7 +28,7 @@ export async function ensureDebugPack(workspace:string|undefined,task:any){if(!b
   const created=await saveArtifact(workspace,'DEBUG_PACK',{taskId:task.id,requirementVersion:task.requirementVersion||1,symptom:task.goal,phase:'OBSERVE',observations:[],reproduction:{status:'not-attempted',evidence:[]},recentChangesChecked:false,componentBoundariesChecked:[],hypotheses:[],fixAttempts:0},{taskId:task.id,requirementVersion:task.requirementVersion||1});return loadArtifact(workspace,created.artifactId);
 });}
 async function currentEvidence(workspace:string|undefined,task:any,id:string){const a=await loadArtifact(workspace,id);if(a.metadata.taskId!==task.id||a.metadata.requirementVersion!==(task.requirementVersion||1))throw new Error('DEBUG_EVIDENCE_STALE');return a;}
-export async function recordDebugPack(workspace:string|undefined,input:DebugPack){return serialized(`debug:${workspace}:${input.taskId}`,async()=>{
+async function saveDebugPack(workspace:string|undefined,input:DebugPack){
   const pack=debugSchema.parse(input),task=await loadTask(workspace,pack.taskId);if(!task||pack.requirementVersion!==(task.requirementVersion||1))throw new Error('DEBUG_EVIDENCE_STALE');
   const prior=await currentDebug(workspace,task);if(pack.fixAttempts<(prior?.payload.fixAttempts??0))throw new Error('DEBUG_ATTEMPTS_CANNOT_RESET');
   if(pack.hypotheses.filter(h=>h.status==='active').length>1)throw new Error('DEBUG_SINGLE_HYPOTHESIS_REQUIRED');
@@ -47,9 +50,72 @@ export async function recordDebugPack(workspace:string|undefined,input:DebugPack
   if(pack.fixAttempts>=3 && !pack.architectureReviewEvidenceId)pack.phase='ARCHITECTURE_REVIEW';
   pack.revision=(prior?.payload.revision??0)+1;
   return saveArtifact(workspace,'DEBUG_PACK',pack,{taskId:task.id,requirementVersion:pack.requirementVersion});
-});}
+}
+export async function recordDebugPack(workspace:string|undefined,input:DebugPack){return serialized(`debug:${workspace}:${input.taskId}`,()=>saveDebugPack(workspace,input));}
+export async function recordWorkerDebug(workspace:string|undefined,input:z.infer<typeof workerDebugSchema>){
+  const claims=workerDebugSchema.parse(input);
+  return serialized(`debug:${workspace}:${claims.taskId}`,async()=>{
+    const task=await loadTask(workspace,claims.taskId);if(!task)throw new Error('Unknown task');
+    const prior=await currentDebug(workspace,task);
+    const pack={...prior?.payload,...claims,fixAttempts:prior?.payload.fixAttempts??0} as DebugPack;
+    for(const key of ['fixSourceHash','lastFailedSourceHash','deterministicEvidenceId','sourceObservationFailed'] as const){
+      if(prior?.payload[key]!==undefined)(pack as any)[key]=prior.payload[key];else delete pack[key];
+    }
+    const observations=new Map((prior?.payload.observations??[]).map((o:any)=>[o.artifactId,o]));
+    for(const o of claims.observations)observations.set(o.artifactId,o);
+    pack.observations=[...observations.values()] as DebugPack['observations'];
+    // A prose phase cannot erase an observed fix or an architecture gate.
+    if(['FIX','VERIFY'].includes(prior?.payload.phase)||prior?.payload.phase==='ARCHITECTURE_REVIEW'&&!claims.architectureReviewEvidenceId&&!prior.payload.architectureReviewEvidenceId)pack.phase=prior!.payload.phase;
+    if(prior?.payload.reproduction.status==='reproduced')pack.reproduction=prior.payload.reproduction;
+    return saveDebugPack(workspace,pack);
+  });
+}
+/** Account for invocation boundaries, including failed commands that edit files.
+ * This is not a claim of mediation before arbitrary shell edits. */
+export async function observeDebugExecution(workspace:string|undefined,taskId:string,processId:string,beforeHash:string,afterHash:string){
+  return serialized(`debug:${workspace}:${taskId}`,async()=>{
+    const task=await loadTask(workspace,taskId);if(!task)return;
+    const debug=await currentDebug(workspace,task);if(!debug)return;
+    const process=await currentEvidence(workspace,task,processId);
+    if(process.kind!=='PROCESS_RESULT')throw new Error('DEBUG_PROCESS_RESULT_REQUIRED');
+    const pack={...debug.payload} as DebugPack,result=process.payload.result;
+    delete pack.sourceObservationFailed;
+    if(beforeHash!==afterHash){
+      pack.fixSourceHash=afterHash;delete pack.deterministicEvidenceId;
+      if(pack.phase!=='ARCHITECTURE_REVIEW')pack.phase='FIX';
+      return saveDebugPack(workspace,pack);
+    }
+    if(!Number.isFinite(result?.exitCode)||result.exitCode===0||result.timedOut||result.outputIncomplete){if(debug.payload.sourceObservationFailed)return saveDebugPack(workspace,pack);return;}
+    if(pack.observations.some(o=>o.artifactId===processId))return;
+    pack.observations=[...pack.observations,{artifactId:processId,boundary:'failure'}];
+    if(pack.fixSourceHash){
+      if(pack.fixSourceHash!==pack.lastFailedSourceHash){pack.fixAttempts++;pack.lastFailedSourceHash=pack.fixSourceHash;delete pack.architectureReviewEvidenceId;}
+      pack.phase=pack.fixAttempts>=3?'ARCHITECTURE_REVIEW':'HYPOTHESIS';
+    }else{
+      pack.reproduction={status:'reproduced',commandOrSteps:[process.payload.program,...(process.payload.args??[])],evidence:[processId]};pack.phase='ISOLATE';
+    }
+    if(localizedCompilerFailure(result))pack.deterministicEvidenceId=processId;
+    return saveDebugPack(workspace,pack);
+  });
+}
+export async function observeDebugSourceChange(workspace:string|undefined,taskId:string,afterHash:string){
+  return serialized(`debug:${workspace}:${taskId}`,async()=>{
+    const task=await loadTask(workspace,taskId);if(!task)return;
+    const debug=await currentDebug(workspace,task);if(!debug)return;
+    const pack={...debug.payload,fixSourceHash:afterHash} as DebugPack;delete pack.deterministicEvidenceId;delete pack.sourceObservationFailed;
+    if(pack.phase!=='ARCHITECTURE_REVIEW')pack.phase='FIX';
+    return saveDebugPack(workspace,pack);
+  });
+}
+export async function observeDebugSourceUnknown(workspace:string|undefined,taskId:string){
+  return serialized(`debug:${workspace}:${taskId}`,async()=>{
+    const task=await loadTask(workspace,taskId);if(!task)return;
+    const debug=await currentDebug(workspace,task);if(debug)return saveDebugPack(workspace,{...debug.payload,sourceObservationFailed:true});
+  });
+}
 export async function assertDebugEdit(workspace:string|undefined,task:any){if(!bugIntent(task.goal??'')||task.workKind==='documentation')return;
   const a=await ensureDebugPack(workspace,task),p=a!.payload as DebugPack;
+  if(p.sourceObservationFailed)throw new Error('DEBUG_SOURCE_OBSERVATION_REQUIRED: source provenance was unavailable after execution');
   if(p.fixAttempts>=3&&!p.architectureReviewEvidenceId)throw new Error('DEBUG_ARCHITECTURE_REVIEW_REQUIRED: three unsuccessful fixes; no fourth blind patch');
   if(p.deterministicEvidenceId)return;
   if(p.reproduction.status==='blocked'){
@@ -134,7 +200,7 @@ export async function assertCompletionClaims(workspace:string|undefined,task:any
   for(const claim of needs)if(!results.some(a=>a.payload.family===claim.kind))throw new Error('COMPLETION_CLAIM_GUARD: '+claim.kind+' success requires a fresh matching process result');
   if(fixed){const debug=await currentDebug(workspace,task);if(!debug||debug.payload.reproduction.status!=='reproduced'||!results.some(a=>JSON.stringify([a.payload.program,...(a.payload.args??[])])===JSON.stringify(debug.payload.reproduction.commandOrSteps)))throw new Error('COMPLETION_CLAIM_GUARD: reproduced failure and fresh post-fix verification required; otherwise qualify static-only');}
 }
-export function makeDebugTool(workspace:string|undefined,taskId:string){return defineTool('debug_record',{description:'Persist current reproduction, recent-change inspection and one bounded hypothesis. Use exact returned artifact handles, never truncated IDs. Required: symptom, phase, observations, reproduction, recentChangesChecked, componentBoundariesChecked, hypotheses, fixAttempts. OMIT unknown optional fields; do not send null or empty strings for hashes, recentChangesEvidenceId, deterministicEvidenceId, architectureReviewEvidenceId, confirmedRootCause. Reproduction evidence needs an actual failed PROCESS_RESULT; recentChangesChecked=true needs actual GIT_INSPECTION. Reproduce before edits; three failed fixes require architecture review.',parameters:debugSchema.omit({taskId:true,requirementVersion:true}),handler:async input=>{const task=await loadTask(workspace,taskId);if(!task)throw new Error('Unknown task');return recordDebugPack(workspace,{...input,taskId,requirementVersion:task.requirementVersion||1});}});}
+export function makeDebugTool(workspace:string|undefined,taskId:string){return defineTool('debug_record',{description:'Record evidence-backed symptom, reproduction, recent Git inspection and one bounded hypothesis. Required: symptom, phase, observations, reproduction, recentChangesChecked, componentBoundariesChecked, hypotheses. Use exact returned artifact handles. Runtime owns revision, fixAttempts and hashes: never supply them. OMIT unknown optional fields; no null or empty handles. recentChangesChecked=true requires actual GIT_INSPECTION in recentChangesEvidenceId; reproduction needs an actual failed PROCESS_RESULT. Three observed unsuccessful fixes require architecture review. Shell changes are accounted after execution; separate verification is required.',parameters:workerDebugSchema.omit({taskId:true,requirementVersion:true}),handler:async input=>{const task=await loadTask(workspace,taskId);if(!task)throw new Error('Unknown task');return recordWorkerDebug(workspace,{...input,taskId,requirementVersion:task.requirementVersion||1});}});}
 
 /** Rejected prose remains inspectable but never becomes a valid result pack. */
 export async function assertCompletionClaimsPreservingOutput(workspace:string|undefined,task:any,content:string,sessionId:string) {
