@@ -9,6 +9,7 @@ export const PROFILE_CANDIDATES = Object.freeze({
   scout: ['gpt-6-luna', 'gpt-5.6-luna', 'claude-haiku-4.5'],
   cheap: ['gemini-3.8-flash', 'claude-haiku-4.5', 'gpt-6-luna', 'gpt-5.6-luna'],
   premium_probe: ['claude-sonnet-5.5', 'claude-sonnet-5', 'gpt-5.6-terra', 'gpt-5.4'],
+  app_planner: ['claude-opus-5.5', 'claude-sonnet-5.5', 'gpt-6-sol', 'gpt-5.6-terra'],
   advisor: ['claude-sonnet-5.5', 'claude-sonnet-5', 'gpt-5.6-terra', 'gpt-5.4'],
   default: ['claude-sonnet-5.5', 'claude-sonnet-5', 'gpt-5.6-terra', 'gpt-5.4'],
   deep: ['claude-opus-5.5', 'claude-sonnet-5.5', 'claude-sonnet-5', 'gpt-5.6-terra', 'gpt-5.4'],
@@ -95,7 +96,7 @@ export function buildModelConfiguration({ models, probes = [], previous = {}, en
     selections[name] = { model, selectedBy };
     if (model !== candidates[0]) warnings.push(`${name}: preferred ${candidates[0]} not selected (${candidateReason(candidates[0],name)}); selected ${model}`);
   }
-  const managedProfiles=new Set(['auto_reviewer','critic','advisor','validator','writer','scout','mechanical','cheap','cheap_recovery','structured_cheap','agentic','coding_strong','planner_small','premium_probe','default','deep','deep_coding','deep_architecture','fallback']);
+  const managedProfiles=new Set(['auto_reviewer','app_planner','critic','advisor','validator','writer','scout','mechanical','cheap','cheap_recovery','structured_cheap','agentic','coding_strong','planner_small','premium_probe','default','deep','deep_coding','deep_architecture','fallback']);
   for (const [name, old] of Object.entries(oldProfiles)) if (!(name in profiles)) {
     if(old?.pinned!==true && managedProfiles.has(name))continue;
     if (!old || !allowed(old.model, name)) throw new Error(`Custom profile ${name} is unavailable or excluded; configuration unchanged`);

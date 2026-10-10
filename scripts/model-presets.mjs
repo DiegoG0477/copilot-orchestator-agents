@@ -9,6 +9,8 @@ const cheapVariants = {bounded:['mai-code-1.1-flash'],coupled:['gemini-3.8-flash
 const standardCheap = ['gemini-3.8-flash', 'gemini-3.7-flash', 'mai-code-1.1-flash'];
 const agentic = ['grok-4.7', 'claude-sonnet-5.5', 'gpt-5.3-codex'];
 const codingStrong = ['gpt-5.3-codex'];
+// Plan drafting is a Copilot-quota worker task: strongest reasoning first, then the Sonnet fallback.
+const appPlanner = ['claude-opus-5.5', ...sonnet];
 const legacyControl = Object.fromEntries(['scout','validator','writer','critic','auto_reviewer'].map(role=>[role,legacyLuna]));
 const standardControl = Object.fromEntries(['scout','validator','writer','critic','auto_reviewer'].map(role=>[role,standardLuna]));
 
@@ -18,6 +20,7 @@ const standardBase = {
   agentic,
   coding_strong: codingStrong,
   planner_small: standardLuna,
+  app_planner: appPlanner,
   premium_probe: sonnet,
   advisor: sonnet,
   default: sonnet,
@@ -28,6 +31,7 @@ const cheapBase = {
   cheap: ['mai-code-1.1-flash', ...legacyFlash],
   cheap_recovery: legacyFlash,
   planner_small: legacyLuna,
+  app_planner: appPlanner,
   premium_probe: sonnet,
   advisor: sonnet,
   default: sonnet,
@@ -37,7 +41,7 @@ export const MODEL_PRESETS = Object.freeze({
   legacy: {
     label:'Legacy',
     description:'Baraja histórica: Gemini Flash en cheap, Luna para control, Sonnet 5.5 en planner/default/deep y Terra como fallback.',
-    candidates:{...legacyControl,cheap:legacyFlash,premium_probe:sonnet,advisor:sonnet,default:sonnet,deep:sonnet,fallback:['gpt-5.6-terra','gpt-5.4']}
+    candidates:{...legacyControl,cheap:legacyFlash,app_planner:appPlanner,premium_probe:sonnet,advisor:sonnet,default:sonnet,deep:sonnet,fallback:['gpt-5.6-terra','gpt-5.4']}
   },
 
   standard_pro: {

@@ -10,7 +10,7 @@ import { runtimeIdentity } from './runtime-identity.js';
 import { recordDiagnosticIncident, writeDiagnosticIncident } from './diagnostics.js';
 import { gitContractRepair } from './git-contract.js';
 import { currentAppMode, setAppMode, assertAppModeAllows } from './app-mode.js';
-import { importAppPlanSources, readAppPlanSource, saveAppPlan, appPlanSourceSchema, appPlanSchema } from './app-plan.js';
+import { importAppPlanSources, readAppPlanSource, saveAppPlan, saveAppPlanDraft, appPlanSourceSchema, appPlanSchema } from './app-plan.js';
 import { executeDangerousHostPlan, cancelDangerousHostPlan } from './danger-exec.js';
 import { gitIntentSchema, recordGitIntent } from './git-intent.js';
 import { BundleAuthorizationError } from './authorization.js';
@@ -337,7 +337,8 @@ function facadeFailureClass(error:any){
   if(/(?:DENIED|REQUIRED|BLOCKED|STALE|MISMATCH|PLAN_|WORK_|AUTHORIZATION_|route_|evidence .* recommends)/i.test(message))return 'policy';
   return 'infrastructure';
 }
-export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch,controlSchema?:(name:string)=>any) {
+export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch,controlSchema?:(name:string)=>any,planDrafter?:(input:{workspace:string;taskId:string;sourceIds?:string[];instructions?:string})=>Promise<any>) {
+  const planDraftInFlight=new Map<string,{operationId:string;workContext:Record<string,any>;promise:Promise<any>}>();
   const missingContextPrefix='__WORK_CONTEXT_MISSING_';
   const repairReasons=new Set(['publication_acceptance_scope_required','work_context_required','work_context_invalid','work_arguments_required','work_arguments_invalid','work_begin_arguments_required','work_artifact_invalid','work_artifact_section_invalid','work_resume_task_invalid','work_resume_task_repo_mismatch','work_resume_task_mismatch']);
   const facadeOperationClass=(name:string,input:any)=>name==='work_status'&&input?.artifactId?'artifact_pagination':name==='work_status'||name==='work_wait'?'polling':'operation';
@@ -393,7 +394,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
           result=text(parsed);
         }
       }
-      if(parsed?.appMode?.mode==='plan'){parsed.next={tool:"work_plan",actions:["import","read","save"]};parsed.guidance="Dedicated app planning is active. Import/read all user sources and save a detailed APP_PLAN; no internal Planner or implementation. Exit only on an explicit user request.";result=text(parsed);}
+      if(parsed?.appMode?.mode==='plan'){parsed.next={tool:"work_plan",actions:["import","draft","read","save"],preferred:"import then draft; save reviewed draftArtifactId"};parsed.guidance="Dedicated app planning is active. Import sources, prefer work_plan draft (a Copilot-quota drafter writes the plan) and review it before save; read all sources yourself only when you need to edit or verify. No internal Planner or implementation. Exit only on an explicit user request.";result=text(parsed);}
       if(!workspace&&name==='work_begin')workspace=parsed?.workspace??null;
       // Bound only after acceptanceAssurance and all other wrapper metadata.
       // A client may externalize a large reply into a file it cannot expose as
@@ -828,6 +829,21 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
   });
   register('work_wait',{description:'Bounded wait for an exact sessionId or the first running task worker (otherwise the latest worker). No model, new lane or boundary. Never poll orphaned running records; one bounded no-progress wait is persisted and identical future waits return immediately.',inputSchema:z.object({...read,operationId:z.string().min(1).optional(),sessionId:z.string().min(1).optional(),timeoutSeconds:z.number().int().min(1).max(300).default(12).catch('__WORK_ARGUMENT_INVALID_timeoutSeconds__' as any)})},async(input,extra)=>{
     const task=await loadTask(input.workspace,input.taskId);if(!task)return text({blocked:true,reason:'work_context_invalid',tool:'work_wait',invalid:['workspace','taskId'],next:input.operationId?{tool:'work_wait',operationId:input.operationId,required:['workspace','client','requestId','taskId']}:{tool:'work_begin'},guidance:input.operationId?'No wait was executed. Copy all four workContext fields EXACTLY from the accepted operation reply, including the entire workspace spelling. Do not reconstruct paths or open a new work_begin boundary to repair a copying error. If that exact reply is unavailable, report the blocker.':'Task not found in this workspace. Reacquire the current workContext with work_begin; do not guess another taskId.'});
+    if(input.operationId?.startsWith('DRAFT-')){
+      const requiredWait=['workspace','client','requestId','taskId'];
+      const running=planDraftInFlight.get(implementationKey(input.workspace,task.id));
+      if(running&&running.operationId===input.operationId){
+        let timer:ReturnType<typeof setTimeout>|undefined;
+        try{
+          const raced=await Promise.race([running.promise.then(value=>({done:true as const,value})),new Promise<{done:false}>(resolve=>{timer=setTimeout(()=>resolve({done:false}),Math.min(input.timeoutSeconds??12,20)*1000);})]);
+          if(raced.done)return text({...raced.value,completedWait:true,next:{tool:'work_plan',action:'save',draftArtifactId:(raced.value as any).draftArtifactId??null}});
+          return text({operationId:input.operationId,workContext:running.workContext,completedWait:false,state:'running',next:{tool:'work_wait',operationId:input.operationId,required:requiredWait},guidance:'The exact draft operation is still active. Continue bounded waits; do not start another draft.'});
+        }finally{clearTimeout(timer);}
+      }
+      const finished=(await listArtifacts(input.workspace,'WORK_PLAN_DRAFT_OPERATION',task.id)).find(a=>a.payload.operationId===input.operationId);
+      if(finished)return text({...finished.payload,completedWait:true,next:{tool:'work_plan',action:'save',draftArtifactId:finished.payload.draftArtifactId??null}});
+      return text({blocked:true,reason:'work_operation_unavailable',operationId:input.operationId,next:{tool:'work_status'},guidance:'This draft operation is unknown or interrupted after restart; inspect durable status rather than waiting on another drafter.'});
+    }
     if(input.operationId){
       const investigation=input.operationId.startsWith('INVESTIGATE-');
       const operation=(investigation?investigationInFlight:implementationInFlight).get(implementationKey(input.workspace,task.id));
@@ -1103,7 +1119,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     try{return bounded(await executeApprovedHostPlan(input.workspace,input.taskId,input.decisionId,plan),input);}
     catch(error){return bounded({blocked:true,reason:'host_execution_denied',message:String(error).slice(0,1600),next:{tool:'work_status'},guidance:'Host command execution was not authorized or failed. No further host access was granted; do not retry with altered commands or fabricate the authorization.'},input);}
   });
-  register('work_plan',{description:'Dedicated application planning, separate from the internal Planner. Requires appMode=plan. import snapshots user-named text/Markdown/images without truncation; read paginates text or returns an image; save persists a structured sourced plan without authorizing implementation.',inputSchema:z.object({...work,action:z.enum(['import','read','save']),sources:z.array(appPlanSourceSchema).optional(),artifactId:z.string().optional(),offset:z.number().int().min(0).default(0),limit:z.number().int().min(1).max(12000).default(6000),plan:appPlanSchema.optional()})},async(input)=>{
+  register('work_plan',{description:'Dedicated application planning, separate from the internal Planner. Requires appMode=plan. import snapshots user-named text/Markdown/images without truncation; read paginates text or returns an image; save persists a structured sourced plan without authorizing implementation.',inputSchema:z.object({...work,action:z.enum(['import','read','save','draft']),sources:z.array(appPlanSourceSchema).optional(),artifactId:z.string().optional(),offset:z.number().int().min(0).default(0),limit:z.number().int().min(1).max(12000).default(6000),plan:appPlanSchema.optional(),sourceIds:z.array(z.string().min(1)).max(50).optional(),instructions:z.string().max(2000).optional(),draftArtifactId:z.string().min(1).optional()})},async(input)=>{
     await facadeAuthority(input);
     if(input.action==='import'&&input.sources)return text(await importAppPlanSources(input.workspace,input.taskId,input.sources));
     if(input.action==='read'&&input.artifactId){
@@ -1113,6 +1129,38 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
         const sources=(await listArtifacts(input.workspace,'APP_PLAN_SOURCE',input.taskId)).slice(-24).map(a=>({artifactId:a.artifactId,name:a.payload.name}));
         return text({blocked:true,reason:'work_artifact_invalid',tool:'work_plan',action:'read',message:'Use an exact APP_PLAN_SOURCE artifactId returned by import.',availableSources:sources,next:{tool:'work_plan',action:'read',required:['artifactId']},guidance:'Select the intended source from availableSources. Do not use an artifact kind or fabricate a handle. This is an argument repair, not an infrastructure failure.'});
       }
+    }
+    if(input.action==='draft'){
+      if(!planDrafter)return text({blocked:true,reason:'plan_draft_unavailable',next:{tool:'work_plan',action:'save'},guidance:'Drafting is unavailable in this runtime. Write the plan yourself and save it with work_plan save.'});
+      const key=implementationKey(input.workspace,input.taskId),running=planDraftInFlight.get(key);
+      const requiredWait=['workspace','client','requestId','taskId'];
+      if(running)return text({accepted:true,alreadyRunning:true,operationId:running.operationId,workContext:contextForCaller(running.workContext,input),state:'running',next:{tool:'work_wait',operationId:running.operationId,required:requiredWait}});
+      const operationId='DRAFT-'+randomUUID(),workContext=suppliedWorkContext(input);
+      const job=(async()=>{
+        try{
+          const result=await planDrafter({workspace:input.workspace,taskId:input.taskId,sourceIds:input.sourceIds,instructions:input.instructions});
+          const payload={operationId,workContext,outcome:'completed',draftArtifactId:result.draftArtifactId,summary:result.summary,attempts:result.attempts,finishedAt:new Date().toISOString()};
+          await saveArtifact(input.workspace,'WORK_PLAN_DRAFT_OPERATION',payload,{taskId:input.taskId});
+          return payload;
+        }catch(error:any){
+          const payload={operationId,workContext,outcome:'blocked',reason:error?.code??'DRAFT_FAILED',message:String(error?.message??error).slice(0,1000),sourceIds:error?.sourceIds,rejectedArtifactId:error?.rejectedArtifactId,finishedAt:new Date().toISOString()};
+          await saveArtifact(input.workspace,'WORK_PLAN_DRAFT_OPERATION',payload,{taskId:input.taskId}).catch(()=>{});
+          return payload;
+        }finally{planDraftInFlight.delete(key);}
+      })();
+      planDraftInFlight.set(key,{operationId,workContext,promise:job});
+      let timer:ReturnType<typeof setTimeout>|undefined;
+      try{
+        const raced=await Promise.race([job.then(value=>({done:true as const,value})),new Promise<{done:false}>(resolve=>{timer=setTimeout(()=>resolve({done:false}),3000);})]);
+        if(!raced.done)return text({accepted:true,operationId,workContext,state:'running',next:{tool:'work_wait',operationId,required:requiredWait},guidance:'The drafter is running server-side. Wait on this exact operation; do not start another draft or write the plan yourself meanwhile.'});
+        const v:any=raced.value;
+        if(v.outcome==='completed')return text({operationId,workContext,state:'completed',draftArtifactId:v.draftArtifactId,summary:v.summary,attempts:v.attempts,next:{tool:'work_plan',action:'save',draftArtifactId:v.draftArtifactId},guidance:'Review the draft summary. Save it with work_plan save and draftArtifactId, or redraft with instructions. The draft is not an implementation authorization.'});
+        return text({blocked:true,operationId,workContext,reason:v.reason,message:v.message,sourceIds:v.sourceIds,rejectedArtifactId:v.rejectedArtifactId,next:{tool:'work_plan',action:'read'},guidance:'The drafter could not produce a valid plan. Fix the reported source or instruction problem, or write the plan yourself and save it with work_plan save.'});
+      }finally{clearTimeout(timer);}
+    }
+    if(input.action==='save'&&input.draftArtifactId){
+      try{return text(await saveAppPlanDraft(input.workspace,input.taskId,input.draftArtifactId));}
+      catch(error:any){if(!error.message?.startsWith('APP_PLAN_SOURCES_UNREAD'))throw error;const first=error.missingSources[0];return text({blocked:true,reason:'app_plan_sources_unread',missingSources:error.missingSources.slice(0,8),next:{tool:'work_plan',action:'read',artifactId:first.artifactId,offset:first.offset,limit:6000},guidance:'The draft references source ranges the drafter did not receive. Read the missing ranges contiguously, then save again.'});}
     }
     if(input.action==='save'&&input.plan){
       try{return text(await saveAppPlan(input.workspace,input.taskId,input.plan));}

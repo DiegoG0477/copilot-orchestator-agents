@@ -11,3 +11,6 @@ export function workerTurnTimeoutMs(profile?: string | null): number {
 // ceiling catches exploration loops that still emit events.
 export const SCOUT_STALL_MS = Math.max(60_000, Number(process.env.ORCHESTRATOR_SCOUT_STALL_MS || 6 * 60 * 1000));
 export const SCOUT_MAX_TOOL_CALLS = Math.max(20, Number(process.env.ORCHESTRATOR_SCOUT_MAX_TOOL_CALLS || 80));
+// Drafting a plan is one tool-less turn over imported sources. A hung drafter is abandoned
+// after this ceiling and its session is destroyed.
+export const DRAFTER_TURN_TIMEOUT_MS = Math.max(60_000, Number(process.env.ORCHESTRATOR_PLAN_DRAFTER_TIMEOUT_MS || 240_000));

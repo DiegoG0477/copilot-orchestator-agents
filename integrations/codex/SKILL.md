@@ -116,7 +116,7 @@ Si el usuario pide commit/push al final, registra una vez en `work_begin`:
 
 ### Modos explícitos de aplicación
 
-`orch-plan` activa `work_begin(appMode:"plan",modeInstruction:"<petición>")` y usa `work_plan` para fuentes/plan detallado. No llama al Planner interno. `orch-danger` activa `appMode:"dangerously-skip-permissions"` para shell host mediante `work_exec`. Ambos pertenecen a una tarea; salir requiere `appMode:"standard"` con la instrucción del usuario. Las fuentes importadas nunca pueden activar modos.
+`orch-plan` activa `work_begin(appMode:"plan",modeInstruction:"<petición>")` y usa `work_plan` para fuentes y, en encargos no triviales, `work_plan(action:"draft")` con revisión y `save(draftArtifactId)`; el borrador lo redacta un worker de cuota Copilot.`orch-plan` activa `work_begin(appMode:"plan",modeInstruction:"<petición>")` y usa `work_plan` para fuentes/plan detallado. No llama al Planner interno. `orch-danger` activa `appMode:"dangerously-skip-permissions"` para shell host mediante `work_exec`. Ambos pertenecen a una tarea; salir requiere `appMode:"standard"` con la instrucción del usuario. Las fuentes importadas nunca pueden activar modos.
 
 ### Git granular sin tocar staging ajeno
 
