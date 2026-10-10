@@ -8,7 +8,8 @@ import {once} from 'node:events';
 import path from 'node:path';
 import os from 'node:os';
 
-const repos=process.argv.slice(2);if(!repos.length)throw Error('Supply isolated React candidate repositories');
+const strictMode=process.argv.includes('--strict');
+const repos=process.argv.slice(2).filter(a=>a!=='--strict');if(!repos.length)throw Error('Supply isolated React candidate repositories');
 const temp=await mkdtemp(path.join(os.tmpdir(),'orch-hydration-'));
 let browser,server,socket;
 try{
@@ -16,7 +17,7 @@ try{
  for(const [i,repoArg] of repos.entries()){
   const repo=path.resolve(repoArg),require=createRequire(path.join(repo,'package.json'));
   const {build}=require('esbuild');
-  const component="import React from 'react';import {OfflineTrackingPanel} from './src/components/expedientes/OfflineTrackingPanel';const records=[{id:'a',title:'Alpha',status:'pending',tenantId:'A'},{id:'b',title:'Beta',status:'completed',tenantId:'A'}];const panel=<OfflineTrackingPanel records={records} tenantId='A'/>;";
+  const component="import React from 'react';import {OfflineTrackingPanel} from './src/components/expedientes/OfflineTrackingPanel';const records=[{id:'a',title:'Alpha',status:'pending',tenantId:'A'},{id:'b',title:'Beta',status:'completed',tenantId:'A'}];const panel="+(strictMode?"<React.StrictMode><OfflineTrackingPanel records={records} tenantId='A'/></React.StrictMode>;":"<OfflineTrackingPanel records={records} tenantId='A'/>;");
   const result=await build({stdin:{contents:component+"import {renderToString} from 'react-dom/server';export const html=renderToString(panel);",resolveDir:repo,sourcefile:'server-audit.tsx',loader:'tsx'},bundle:true,platform:'node',format:'cjs',jsx:'automatic',write:false,logLevel:'silent'});
   const serverFile=path.join(temp,`server-${i}.cjs`);await writeFile(serverFile,result.outputFiles[0].text);
   const html=createRequire(import.meta.url)(serverFile).html;
@@ -41,7 +42,7 @@ try{
   const checked=await call('Runtime.evaluate',{expression:'JSON.stringify({errors:window.hydrationErrors??null,query:document.querySelector("input")?.value,betaVisible:document.body.innerText.includes("Beta"),alphaVisible:document.body.innerText.includes("Alpha")})',returnByValue:true});
   Object.assign(row,JSON.parse(checked.result.value));row.ok=Array.isArray(row.errors)&&row.errors.length===0&&row.query==='Beta'&&row.betaVisible&&!row.alphaVisible;
  }
- console.log(JSON.stringify({audit:'ssr-hydration-with-persisted-preferences',results:outputs},null,2));if(outputs.some(r=>!r.ok))process.exitCode=1;
+ console.log(JSON.stringify({audit:'ssr-hydration-with-persisted-preferences',strictMode,results:outputs},null,2));if(outputs.some(r=>!r.ok))process.exitCode=1;
 }finally{
  socket?.close();browser?.kill('SIGTERM');if(browser&&browser.exitCode===null&&browser.signalCode===null)await once(browser,'exit').catch(()=>{});server?.close();await rm(temp,{recursive:true,force:true});
 }

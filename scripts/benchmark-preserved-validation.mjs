@@ -18,13 +18,14 @@ import {buildResourceEnvironment} from '../dist/build-resource.js';
 import {quotaGroupStopped,stopQuotaGroup} from './benchmark-quota-group.mjs';
 import {descendantSnapshot,signalSnapshot,providerQuotaFailure} from './benchmark-process.mjs';
 const [workspace,taskId,client,scenario,outputDir]=process.argv.slice(2);
-if(!['agy','codex'].includes(client)||!['hydration','engineering','resource','design','policy','ledger-overflow'].includes(scenario))throw Error('Explicit supported client/scenario required');
+if(!['agy','codex'].includes(client)||!['hydration','engineering','resource','design','policy','ledger-overflow','ledger-debug'].includes(scenario))throw Error('Explicit supported client/scenario required');
 if(!workspace||!taskId||!outputDir)throw Error('Usage: workspace taskId outputDir');
 const quotaGroup='/tmp/orch-pending-20261010-quota';
 if(await quotaGroupStopped(quotaGroup))throw Error('BENCHMARK_QUOTA_STOP');
 const task=await loadTask(workspace,taskId);assert(task?.repo&&task.status!=='completed');
 const beforeHash=await sourceFingerprint(task.repo),beforeRuns=await listRuns(workspace),beforeWorkers=await listWorkers(workspace);
 const candidate=(await listArtifacts(workspace,'SHADOW_PATCH',taskId)).filter(a=>a.metadata.requirementVersion===(task.requirementVersion||1)).at(-1);assert(candidate?.payload.root);
+const candidateHash=await sourceFingerprint(candidate.payload.root);
 const mandatoryChecks=requiredChecks(candidate.payload.root,candidate.payload.changedFiles??[],Object.keys(candidate.payload.current??{}));
 const build=await readFile(path.join(process.env.HOME,'.local/share/copilot-orchestrator-v4/BUILD_INFO'),'utf8');
 const expectedRevision=execFileSync('git',['-C',path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..'),'rev-parse','HEAD'],{encoding:'utf8'}).trim();
@@ -32,12 +33,17 @@ assert(build.split('\n').includes('source_git_sha='+expectedRevision),'Installed
 await mkdir(outputDir,{recursive:false}); // Never overwrite an earlier failed run.
 const extraChecks=scenario==='hydration'?[{program:'node',args:['./node_modules/tsx/dist/cli.mjs','bench/integration-check.ts'],cwd:'.'},{program:'node',args:['bench/react-browser-check.mjs'],cwd:'.'},{program:'node',args:['./node_modules/typescript/bin/tsc','--noEmit','--incremental','false'],cwd:'.'},{program:'node',args:['bench/hydration-check.mjs','.'],cwd:'.'}]:scenario==='engineering'?[{program:'node',args:['bench/engineering-check.mjs'],cwd:'.'}]:[{program:'node',args:['bench/browser-check.mjs','--assert','--read-only','.'],cwd:'.'}];
 if(scenario==='policy')extraChecks.splice(0,extraChecks.length,{program:'node',args:['bench/policy-evolution-check.mjs','.'],cwd:'.'},{program:'node',args:['bench/engineering-check.mjs'],cwd:'.'});
-if(scenario==='ledger-overflow')extraChecks.splice(0,extraChecks.length,{program:'python3',args:['-B','bench/overflow-check.py'],cwd:'.'},{program:'python3',args:['-B','bench/ledger-check.py'],cwd:'.'});
+if(['ledger-overflow','ledger-debug'].includes(scenario))extraChecks.splice(0,extraChecks.length,{program:'python3',args:['-B','bench/overflow-check.py'],cwd:'.'},{program:'python3',args:['-B','bench/ledger-check.py'],cwd:'.'});
 assert(!(await listWorkers(workspace)).some(w=>w.taskId===taskId&&w.status==='running'),'An active worker must not be replaced for recovery');
-const prompt=`${client==='agy'?'/':'$'}orchestrate
+let prompt=`${client==='agy'?'/':'$'}orchestrate
 Recuperación acotada del benchmark tras instalar ${expectedRevision}. Reanuda exclusivamente ${taskId} en repo ${task.repo}, workspace ${workspace}. Usa solo work_* del MCP, work_begin resumeTaskId, sin nuevas tareas, Scout, implementación, cambios de código/requisitos, installs, Next builds, Git mutante ni red. Copia EXACTO el workContext devuelto.
 El código preservado ya pasa todos los oráculos independientes. Falta FINAL/publicación: una única validación se justifica tras corregir el protocolo de control/reporte del runtime; no es repetir implementación. Ejecuta work_validate con parameters.finalValidation=true y parameters.allowWithoutEvidenceReason describiendo el candidato exacto ya auditado y el cierre pendiente. La instruction debe cubrir TODO el contrato actual, usar los mandatory checks exactos que entrega el servidor y estos checks contractuales adicionales, cada uno exactamente una vez: ${JSON.stringify(extraChecks)}. No afirmar tests/build passed o usar Declared check si el criterio durable no es elegible; cita comando exacto, exitCode y evidenceArtifactId actual. No modifiques criterios para habilitar esa prosa. Sigue next del servidor; si incluye parameters.controlRecheckValidationId, cópialo literalmente para la única revalidación permitida de evidencia antigua, sin inventar IDs ni repetir implementación. FINAL debe cubrir cada criterio y requisito vigente, distinguiendo evidencia de la certificación.
 Si publishReady=true, work_publish y termina. Máximo un Validator; ante stop/bloqueo informa y termina, sin tanteos ni reintento. Los resultados anteriores permanecen intactos y esta recuperación se mide por separado.`;
+if(scenario==='ledger-debug'){
+ const reproduction=(await listArtifacts(workspace,'PROCESS_RESULT',taskId)).find(a=>a.payload.result?.exitCode>0&&JSON.stringify(a.payload.args).includes('overflow-check.py'));
+ assert(reproduction,'A real retained red receipt is mandatory; never synthesize another failure');
+ prompt=`${client==='agy'?'/':'$'}orchestrate\nRecuperación nueva explícita, acotada, de ${taskId} en ${task.repo}, workspace ${workspace}. Solo copilot-workers work_*, copia workContext exacto, sin nueva tarea, Scout, cambios de fuente/requisitos/checks, instalación, build o Git mutante. El candidato ${candidate.artifactId} ya pasa los dos oráculos independientes. Su fuente preservada debe permanecer hash=${candidateHash}; NO repitas la reparación. El intento anterior omitió Git+hipótesis y la integración se negó correctamente. Esta nueva solicitud autoriza únicamente completar la evidencia pendiente en la MISMA lane/modelo, no un retry automático de aquel turno. Usa work_implement instruction que obliga al worker a: leer el red real ${reproduction.artifactId}, inspeccionar git_inspect(operation=log), leer ledger/service.py actual y registrar debug_record con reproducción conservada, recentChangesChecked=true y su GIT_INSPECTION exacto, componentBoundariesChecked=[ledger/service.py], y una hipótesis acotada sobre OverflowError no capturado por sqlite3.Error; describir el checker de overflow como boundedTest. Runtime conserva sus contadores/hashes. No edites código ni fuerces contadores; basta integrar el candidato existente después de satisfacer el gate. No parameters.model/cheapVariant: conserva la lane MAI existente. Después exactamente un FINAL Validator, parámetros finalValidation=true y allowWithoutEvidenceReason para candidato preservado auditado; ejecuta solo los mandatory checks y ${JSON.stringify(extraChecks)}, cada comando una vez. En TODOS los campos, incluido FINAL_COVERAGE_JSON, usa argv/exitCode=0/PROCESS_RESULT exacto, nunca tests pass/passed para checkers Python; no inventes evidencia. work_publish cuando publishReady. Ante bloqueo nuevo termina sin cambiar fuente ni tanteos. No commit/push/red/BD real. Resultados originales conservados.`;
+}
 await writeFile(path.join(outputDir,'prompt.txt'),prompt);
 const {cli,argv,supervisor}=benchmarkClientInvocation(client,task.repo,prompt,240);
 const startedAt=new Date().toISOString(),start=Date.now();
@@ -52,6 +58,7 @@ const [exitCode,signal]=await once(child,'exit');clearTimeout(timer);clearInterv
 if(killTimer){await new Promise(r=>setTimeout(r,3100));clearTimeout(killTimer)}
 await Promise.all([stdout,stderr].map(s=>s.writableFinished?Promise.resolve():once(s,'finish')));
 const after=await loadTask(workspace,taskId),afterHash=await sourceFingerprint(task.repo);
+const candidatePreserved=await sourceFingerprint(candidate.payload.root)===candidateHash&&afterHash===candidateHash;
 const newRuns=(await listRuns(workspace)).filter(r=>!beforeRuns.some(b=>b.runId===r.runId));
 const newWorkers=(await listWorkers(workspace)).filter(w=>!beforeWorkers.some(b=>b.sessionId===w.sessionId));
 const artifacts=await listArtifacts(workspace,undefined,taskId);
@@ -71,7 +78,8 @@ const expectedKeys=new Set(expectedCommands.map(key));
 const exactCheck=commands.length===expectedKeys.size&&commands.every(c=>expectedKeys.has(key(c))&&c.exitCode===0)&&new Set(commands.map(key)).size===expectedKeys.size;
 const modelRuns=newRuns.filter(r=>r.telemetry),observed=modelRuns.filter(r=>r.telemetry.usage?.creditsObserved!==false&&typeof r.telemetry.usage?.aiCredits==='number');
 const report={startedAt,finishedAt:new Date().toISOString(),durationMs:Date.now()-start,client,scenario,supervisor,workspace,taskId,build,expectedRevision,exitCode,signal,abortReason,beforeHash,afterHash,sourceUnchanged:beforeHash===afterHash,status:after?.status,requirementUnchanged:after?.requirementVersion===task.requirementVersion,workersOnlyOneValidator,exactCheck,mandatoryChecks,scopedProof,native,toolCalls,controlReplies,commands,newRuns,newWorkers,workerCredits:observed.length?observed.reduce((n,r)=>n+r.telemetry.usage.aiCredits,0):null,supervisorCredits:null,supervisorTokens:events.findLast(e=>e.event==='result')?.result?.usage??null};
-report.ok=exitCode===0&&!abortReason&&after?.status==='completed'&&report.sourceUnchanged&&report.requirementUnchanged&&workersOnlyOneValidator&&exactCheck&&scopedProof&&native.length===0;
+report.candidatePreserved=candidatePreserved;
+report.ok=exitCode===0&&!abortReason&&after?.status==='completed'&&(scenario==='ledger-debug'?candidatePreserved:report.sourceUnchanged)&&report.requirementUnchanged&&workersOnlyOneValidator&&exactCheck&&scopedProof&&native.length===0;
 await writeFile(path.join(outputDir,'report.json'),JSON.stringify(report,null,2));
 console.log(JSON.stringify({ok:report.ok,durationMs:report.durationMs,workerCredits:report.workerCredits,status:report.status,outputDir}));
 if(!report.ok)process.exitCode=1;

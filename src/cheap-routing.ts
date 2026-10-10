@@ -1,6 +1,6 @@
 import type { ModelProfilesFile } from './models.js';
 
-export const CHEAP_POLICY_VERSION = '2026-10-10.3';
+export const CHEAP_POLICY_VERSION = '2026-10-10.4';
 export type CheapVariant = 'configured' | 'bounded' | 'coupled';
 const variants = ['bounded', 'coupled'] as const;
 const validVariants: string[] = ['configured', ...variants];
@@ -44,12 +44,17 @@ export function cheapRoutingPolicy(config: ModelProfilesFile | null) {
     examples: {
       prescribedTransformation: 'mechanical for an exact authorized edit with a clear oracle; no autonomous redesign.',
       boundedImplementation: 'bounded when a measured comparable family has equal checked quality at lower cost; test unfamiliar toolchains before promoting that analogy.',
-      coupledConstraints: 'gemini has limited observed advantage for simultaneous reference/layout constraints and a two-module transactional-invariant sample; state the actual invariants and retain independent checks. One MAI transactional result missed nonblank identifiers; another passed quality but hit a Validator guard, which is not model incapacity.',
+      coupledConstraints: 'Select the variant with a measured advantage for the actual coupled invariants and protocol demands, not the framework. The current coupled mapping closed both uniform image cases and both SQLite driver-recovery cases; bounded had an independently exposed open-transaction defect and a missing Git/hypothesis record. Validator reporting failures remain MCP friction, not evidence of model incapacity. These small samples do not establish a universal boundary.',
       ambiguousOrMultirepo: 'unmeasured model boundary: retain configured, gather missing authority and divide verifiable units; language or repository count alone cannot establish a Gemini advantage.',
       recovery: 'repair an evidenced local defect on the existing lane; infrastructure errors do not justify automatic model migration or fresh tasks.',
     },
-    limitations: 'Provisional: one sample per family/client/model. Gemini also failed the additional persisted-preference SSR hydration audit. The first transactional oracle missed whitespace identifiers; an independent contract audit exposed this. Validate product behavior; exclude MCP/harness failures from model blame. Unclassified work retains configured cheap.',
-    evidence: ['ref/benchmark-boundaries-2026-10-10.json', 'ref/benchmark-uniform-2026-10-10.json', 'ref/benchmark-cheap-selection-2026-10-10.json', 'ref/benchmark-python-state-2026-10-10.json'],
+    limitations: 'Provisional, few samples per family/client/model; repeated recoveries are not independent whole-task repetitions. Both variants repaired shared-policy evolution with lower bounded cost. Four original SQLite results passed five checks, but an additional driver-binding audit exposed one bounded defect; the checker was incomplete. Initial coupled visual results also missed hydration until an independent audit. Scoped repaired hydration checks, including StrictMode, do not prove every browser edge. Exclude provider, protocol and harness failures from model quality attribution. Unclassified work retains configured cheap.',
+    measuredFamilies: [
+      {family:'shared-policy-evolution',sample:'0GHZYj',independentQuality:{bounded:'2/2',coupled:'2/2'},workerWorkflowMeanCredits:{bounded:1.8130975,coupled:7.26264775},closure:'Both bounded and coupled Codex reports initially hit the same MCP parser; three preserved closures recovered separately, without source changes. Recovery costs excluded from these original means.'},
+      {family:'sqlite-state-original',sample:'CyTXhj',independentQuality:{bounded:'1/2 after additional binding-failure audit',coupled:'2/2'},workerWorkflowMeanCredits:{bounded:2.21789775,coupled:5.487836}},
+      {family:'sqlite-driver-recovery',sample:'CDhXT3',independentQuality:'Both models repaired code in isolated candidates; integration/protocol separately assessed',durableClosure:{bounded:'0/2 initially: one missing Git/hypothesis and one Validator prose rejection',coupled:'2/2'},workerWorkflowMeanCredits:{bounded:1.327377,coupled:5.70678525}},
+    ],
+    evidence: ['ref/benchmark-boundaries-2026-10-10.json', 'ref/benchmark-uniform-2026-10-10.json', 'ref/benchmark-cheap-selection-2026-10-10.json', 'ref/benchmark-python-state-2026-10-10.json','ref/benchmark-pending-closure-2026-10-10.json'],
     usage: { profile: 'cheap', parameters: { cheapVariant: 'bounded|coupled|configured', cheapVariantReason: '<specific task facts supporting this choice>' } },
     continuity: 'Only selects the first lane. Existing lanes keep their model/candidate; no automatic replacement, budget increase or expensive-tier authorization.',
   };
