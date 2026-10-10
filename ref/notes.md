@@ -1147,3 +1147,21 @@ Documentado: 2026-10-10T20:05:15.581+00:00. Versiones: paquete 1.7.12, commit 96
 - Censo de shadows (preview read-only, olderThanDays=0): 1001 filas en 273 workspaces. Concentración: feat-6.2-planner-rollover (200), feat-v6.1-agent-native-sandbox (111), master (55). reclaimableBytes=0 según el preview. No se ejecutó quarantine ni purge.
 - Censo de workers: 33 registros en running. 22 con pid muerto (sin proceso vivo), 11 sin pid. Ninguno con proceso vivo. Ninguno tiene recibo terminal. No se marcó nada como terminal.
 - Catálogo: gemini-3.8-flash está en models.json (descubierto 2026-10-10T19:57:49Z por probe). El runtime valida disponibilidad contra ese catálogo guardado; el paso de descubrimiento del instalador no lo reescribe si la lista viva omite el modelo. Por eso el MCP podía usar Gemini y la instalación normal aborta.
+
+### 2026-10-10T20:08:48.879+00:00 — Limpieza de shadows y reconciliación de workers: resultado y bloqueos
+
+Documentado: 2026-10-10T20:08:48.879+00:00. Versiones: paquete 1.7.12, runtime instalado 960ce33. Matriz en vivo lanzada en Agy: orch-matrix-6hsL5z (review, plan, danger, small).
+
+- Cuarentena de shadows: NO ejecutada. El preview (olderThanDays=0, cutoff fijado) da 0 filas elegibles en feat-6.2-planner-rollover (200 filas), feat-v6.1-agent-native-sandbox (111) y master (55). Motivos de no elegibilidad: worker_not_terminal_or_unknown, owner_not_proven_exited, lifecycle_timestamp_unknown. Ademas quarantineShadows rechaza con SHADOW_CLEANUP_NOT_QUIESCENT.
+- Censo de orquestacion: 15 procesos bwrap. Verificados como sandboxes del escritorio (valent, chrome flatpak, xdg-dbus-proxy) lanzados por gnome-shell, no por workers. El censo los cuenta como procesos de orquestacion. Esto bloquea cuarentena y mantenimiento de workers. No se han cambiado criterios del censo: es una barrera de seguridad y cambiarla requiere decision explicita.
+- Reconciliacion de workers: ejecutada con state.reconcileTaskWorkers (equivalente a state_reconcile) sobre 32 tareas con 33 registros running sin pid vivo. Cada tarea escribio un artefacto STATE_RECONCILIATION. Los bloqueos persisten: la reconciliacion no atesta terminacion. El resumen completo no se capturo en pantalla (salida cortada): cuenta exacta de bloqueos por tarea pendiente de verificar leyendo los artefactos.
+- Probe de modelos: se mantiene el requisito de --probe-models para la instalacion mientras el catalogo en vivo omita gemini-3.8-flash. Coste aproximado por probe: 0,07 creditos.
+
+### 2026-10-10T20:11:57.125+00:00 — Investigación: gemini-3.8-flash ausente de models.list
+
+Documentado: 2026-10-10T20:11:57.125+00:00. Versiones: Copilot CLI 1.0.95 (última publicada en npm en esta fecha), SDK @github/copilot-sdk 1.0.19 (última publicada), runtime instalado 960ce33. Evidencia: consulta de solo lectura client.rpc.models.list({}) (28 modelos, sin entradas gemini); discovery.candidateDiagnostics.cheap en models.json (gemini-3.8-flash=verified_live_probe, gemini-3.7-flash=not_returned_by_sdk).
+
+- Causa inmediata: el catalogo del SDK no devuelve gemini-3.8-flash. El runtime solo lo acepta por probe canary verificado (scripts/model-policy.mjs). No hay filtro propio que lo elimine: la entrada no llega del SDK.
+- Uso real: el probe de 2026-10-10T19:57:38Z verifico el modelo (nonce, 0,068 creditos). Los pares coupled de Agy y Codex lo usaron.
+- Plan: el runtime reporta plan desconocido (sin metadatos explicitos). No se puede verificar desde aqui si el plan incluye el modelo.
+- Conclusion: discrepancia entre models.list y disponibilidad real, reproducible en la ultima CLI publicada. No se puede atribuir con certeza a Copilot ni confirmar inclusion en plan desde esta maquina. Pendiente: confirmar en la interfaz de Copilot si el modelo aparece en el selector.
