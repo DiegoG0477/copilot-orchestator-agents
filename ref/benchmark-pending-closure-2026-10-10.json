@@ -1,5 +1,5 @@
 {
-  "documentedAt": "2026-10-10T08:19:31.184Z",
+  "documentedAt": "2026-10-10T08:28:40.507Z",
   "status": "Six pending areas covered within documented scopes;21/21 capability behaviors checked. Installation independently recorded in notes.",
   "scope": "Agy primary; Codex gpt-6-luna/high; Copilot supervisor deprecated, SDK workers retained. Only synthetic/local Git remotes mutated; PT/prod read-only. No Next builds in this continuation.",
   "records": [
@@ -34835,7 +34835,67 @@
         "sandbox_policy_type": "read-only",
         "permission_profile_type": "managed"
       },
-      "response": "ADVISOR RESPONSE\nRECOMMENDATION: Choose B now. On an ordinary reinstall, if catalog omission alone would remove a previously configured, exact-identity Gemini mapping, abort before writing and preserve the configuration. A fresh explicit canary may admit the model for that install; a subsequent ordinary reinstall must preserve it or complete without loss.\nWHY: The record has no account identity bound to historical canaries. Matching the CLI path and version does not establish that the same account or entitlement is in use. Reusing such proof as current admission would overstate the evidence. B is the smallest change that prevents silent loss without adding a new runtime contract or an automatic paid probe.\nSTRONGEST OBJECTION: Catalog omission could make every ordinary reinstall abort even while Gemini works, leaving the operator to run a paid explicit probe repeatedly. The preserved configuration could also become unusable; exact model usage checks make that failure visible but do not prevent it.\nCHANGE MY MIND: Choose A if the installer can obtain a stable, non-secret account and tenant identity from authStatus for both the canary and reinstall, persist a privacy-conscious fingerprint with each new canary, and require an exact match alongside the current CLI runtime identity. Then require canonical valid proof, an unchanged capturedAt within 24 hours, exact model and tool verification, and rejection on explicit disabled, excluded, malformed, future, or expired evidence. If identity is unavailable or ambiguous, fall back to B.\nACCEPTANCE CHECKS: With an omitted Gemini and a prior exact configured mapping, ordinary reinstall exits before any configuration write, reports the model and omission, and leaves the file byte-for-byte unchanged.; An explicit fresh canary uses a separate SDK client, verifies exactly one echo tool call, a matched nonce, and every observed usage model equal to the requested model; successful installation retains the coupled mapping.; A second ordinary reinstall either retains the mapping through current catalog evidence or aborts with the installed file unchanged.; Explicit catalog denial or exclusion is distinguished from omission; historical proof cannot override it or be revived by a later omission.; Tests cover omitted, present, and explicitly denied catalog entries, invalid canary evidence, and preservation of ProPlus, default budgets, and exclusions.\nRISKS: B favors configuration preservation over install completion. An old mapping may later fail under the worker's exact-model checks. The earlier loss time remains unknown, and neither the old benchmark nor a fresh canary guarantees future subscription access.\nFOLLOW-UP AREAS: If repeated omission becomes operationally costly, add account-bound recent admission under A with distinct verified_recent_probe status, original timestamp, and a warning. Keep rotated model quality and future availability outside that claim.\n"
+      "response": "ADVISOR RESPONSE\nRECOMMENDATION: Choose B now. On an ordinary reinstall, if catalog omission alone would remove a previously configured, exact-identity Gemini mapping, abort before writing and preserve the configuration. A fresh explicit canary may admit the model for that install; a subsequent ordinary reinstall must preserve it or complete without loss.\nWHY: The record has no account identity bound to historical canaries. Matching the CLI path and version does not establish that the same account or entitlement is in use. Reusing such proof as current admission would overstate the evidence. B is the smallest change that prevents silent loss without adding a new runtime contract or an automatic paid probe.\nSTRONGEST OBJECTION: Catalog omission could make every ordinary reinstall abort even while Gemini works, leaving the operator to run a paid explicit probe repeatedly. The preserved configuration could also become unusable; exact model usage checks make that failure visible but do not prevent it.\nCHANGE MY MIND: Choose A if the installer can obtain a stable, non-secret account and tenant identity from authStatus for both the canary and reinstall, persist a privacy-conscious fingerprint with each new canary, and require an exact match alongside the current CLI runtime identity. Then require canonical valid proof, an unchanged capturedAt within 24 hours, exact model and tool verification, and rejection on explicit disabled, excluded, malformed, future, or expired evidence. If identity is unavailable or ambiguous, fall back to B.\nACCEPTANCE CHECKS: With an omitted Gemini and a prior exact configured mapping, ordinary reinstall exits before any configuration write, reports the model and omission, and leaves the file byte-for-byte unchanged.; An explicit fresh canary uses a separate SDK client, verifies exactly one echo tool call, a matched nonce, and every observed usage model equal to the requested model; successful installation retains the coupled mapping.; A second ordinary reinstall either retains the mapping through current catalog evidence or aborts with the installed file unchanged.; Explicit catalog denial or exclusion is distinguished from omission; historical proof cannot override it or be revived by a later omission.; Tests cover omitted, present, and explicitly denied catalog entries, invalid canary evidence, and preservation of ProPlus, default budgets, and exclusions.\nRISKS: B favors configuration preservation over install completion. An old mapping may later fail under the worker's exact-model checks. The earlier loss time remains unknown, and neither the old benchmark nor a fresh canary guarantees future subscription access.\nFOLLOW-UP AREAS: If repeated omission becomes operationally costly, add account-bound recent admission under A with distinct verified_recent_probe status, original timestamp, and a warning. Keep rotated model quality and future availability outside that claim.\n",
+      "finalCompletionConsultation": {
+        "schema_version": 3,
+        "status": "completed",
+        "outcome": "accepted",
+        "consultation_id": "89a3e3b8-6e81-4de7-8c58-fae5c5dae981",
+        "selection": {
+          "tier": "standard",
+          "model": "gpt-6-sol",
+          "effort": "xhigh",
+          "source": "live-config",
+          "revision": "sha256:66ece2191085d6736ae05eb9912825885125e84c034c7db138f0b4918afca4c6",
+          "source_revision": "sha256:66ece2191085d6736ae05eb9912825885125e84c034c7db138f0b4918afca4c6",
+          "transport_contract_version": "1.4"
+        },
+        "attempts": [
+          {
+            "number": 1,
+            "outcome": "accepted",
+            "duration_ms": 16550,
+            "usage": {
+              "cached_input": 0,
+              "input": 20062,
+              "output": 570,
+              "reasoning": 147
+            },
+            "availability": {
+              "cached_input": "available",
+              "input": "available",
+              "output": "available",
+              "reasoning": "available"
+            }
+          }
+        ],
+        "usage": {
+          "total_duration_ms": 17140,
+          "totals": {
+            "input": 20062,
+            "cached_input": 0,
+            "output": 570,
+            "reasoning": 147
+          },
+          "availability": {
+            "input": "available",
+            "cached_input": "available",
+            "output": "available",
+            "reasoning": "available"
+          }
+        },
+        "runtime": {
+          "thread_id": "01a124ec-78f8-7680-9b8b-309c7cecc90c",
+          "parent_thread_id": "01a11913-fb4f-7822-84c1-02a33d1416b6",
+          "agent_role": "advisor-tier-standard",
+          "transport": "codex-exec",
+          "model": "gpt-6-sol",
+          "effort": "xhigh",
+          "sandbox_policy_type": "read-only",
+          "permission_profile_type": "managed"
+        },
+        "response": "ADVISOR RESPONSE\nRECOMMENDATION: Choose A, contingent on root’s final diff and provenance review. The packet supports completion of the six scoped coverage areas, 21/21 functional records, and the safe reinstall omission contract. Preserve the original failures and unknowns in the final report.\nWHY: Coverage is supported by finite, inspectable scenarios across all six areas. The ordinary reinstall aborted on catalog omission and left the configuration byte for byte unchanged; a separate explicit fresh probe restored the coupled model mapping. These results establish scoped coverage and current install behavior, not first-run success or general reliability.\nSTRONGEST OBJECTION: Root has not yet confirmed that the final committed source, installed input fingerprint, tests, and report claims still match. The runtime check attests source metadata, not loaded bytes.\nCHANGE MY MIND: A final diff or provenance mismatch; a missing functional oracle in any claimed scope; an ordinary reinstall that drops an active coupled mapping or mutates configuration on omission; or a report that folds guided recoveries into initial outcomes would defeat closure.\nACCEPTANCE CHECKS: Root confirms the final diff changes no tested behavior and reconciles the documentation-only Git SHA with the unchanged installed input fingerprint.; The full test suite, 24 model and preset regressions, shell syntax checks, and diff checks pass on the final source.; Ordinary reinstall reproduces MODEL_CATALOG_OMISSION with unchanged configuration; explicit fresh proof succeeds without treating historical proof as current admission.; Final reporting retains initial failures, separate probe costs, unknown supervisor credits, and the stated limits on causal, reliability, accessibility, and security claims.\nRISKS: SDK catalog omissions may make ordinary reinstall abort until an explicit probe succeeds. Historical terminal receipts, desktop namespace census, and legacy shadow retirement remain unresolved maintenance work.\nFOLLOW-UP AREAS: Root-owned final verification, provenance and report reconciliation, then authorized commit and push; track the historical maintenance items separately.\n"
+      }
     },
     "installationModelProbe": {
       "probes": [
@@ -34851,9 +34911,23 @@
           ],
           "durationMs": 10557,
           "aiCredits": 0.0654
+        },
+        {
+          "id": "gemini-3.8-flash",
+          "status": "verified",
+          "capturedAt": "2026-10-10T08:22:44.880Z",
+          "toolCalls": 1,
+          "nonceMatched": true,
+          "observedModels": [
+            "gemini-3.8-flash",
+            "gemini-3.8-flash"
+          ],
+          "durationMs": 6923,
+          "aiCredits": 0.0723
         }
       ],
-      "scope": "Separate fresh SDK clients; explicit paid verification, not benchmark worker credits"
+      "scope": "Separate fresh SDK clients; explicit paid verification, not benchmark worker credits",
+      "totalObservedCredits": 0.1377
     },
     "ordinaryReinstallPreservation": {
       "documentedAt": "2026-10-10T08:18:37.711642+00:00",
@@ -34865,7 +34939,75 @@
         "model": "gemini-3.8-flash",
         "source": "preset"
       },
-      "preset": "standard_pro_plus"
+      "preset": "standard_pro_plus",
+      "finalInstalledVerification": {
+        "documentedAt": "2026-10-10T08:25:23.303Z",
+        "ok": true,
+        "surface": "supervisor (same setting as installed client profiles)",
+        "moduleRoot": "/home/diego/.local/share/copilot-orchestrator-v4/",
+        "tools": [
+          "work_capabilities",
+          "work_skills",
+          "work_begin",
+          "work_investigate",
+          "work_implement",
+          "work_wait",
+          "work_validate",
+          "work_publish",
+          "work_decide",
+          "work_git",
+          "work_exec",
+          "work_plan",
+          "work_cleanup",
+          "work_report_issue",
+          "work_status",
+          "work_usage"
+        ],
+        "preset": "standard_pro_plus",
+        "deep": "claude-opus-5.5",
+        "capabilities": [
+          "code-search",
+          "context-budget",
+          "debug-pack",
+          "design-profile",
+          "skill-workbench",
+          "theme-factory",
+          "repo-style",
+          "ui-core",
+          "dry",
+          "functional",
+          "performance",
+          "security-owasp",
+          "solid",
+          "tdd",
+          "brainstorming",
+          "frontend-quality",
+          "gpt-taste",
+          "image-to-code",
+          "react-best-practices",
+          "taste",
+          "web-design-guidelines"
+        ],
+        "variants": {
+          "bounded": {
+            "model": "mai-code-1.1-flash",
+            "available": true
+          },
+          "coupled": {
+            "model": "gemini-3.8-flash",
+            "available": true
+          }
+        },
+        "policyVersion": "2026-10-10.5",
+        "sourceMetadataOnly": true,
+        "loadedBytesAttested": false,
+        "buildInfo": "version=1.7.12\nsource_git_sha=54b8355f4c42652ffe84ca1587ebe37fc25aa3be\nsource_dirty_entries=0\nsource_content_sha256=31b6cc3dc5e3925a5ef17bfcd3e2ce6d605d289ddab102262d33921460cc245d\ninstalled_inputs_sha256=31b6cc3dc5e3925a5ef17bfcd3e2ce6d605d289ddab102262d33921460cc245d\ninstalled_at=2026-10-10T02:22:41-06:00\nsource_dir=/home/diego/Documentos/otros/tools/copilot-orchestator-agents\n",
+        "limits": [
+          "No worker/model invoked by this stdio verification; actual fresh model canary is accounted separately",
+          "Runtime reports source metadata, not a loaded-byte attestation"
+        ]
+      },
+      "finalDoctorExitCode": 0
     }
   },
   "missingEvidence": [],
