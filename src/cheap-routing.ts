@@ -67,16 +67,16 @@ export function cheapRoutingPolicy(config: ModelProfilesFile | null) {
     decisionRule: [
       {when:'Intent, scope or authority is ambiguous or unknown', choose:'configured', note:'Gather authority or divide verifiable units first; do not choose a tier to resolve ambiguity.'},
       {when:'Coupled invariants: shared state, transactions, persisted preferences or cross-component contracts that must be preserved', choose:'coupled'},
-      {when:'Expected to need several exploration or fix rounds, or the oracle is not yet fixed', choose:'coupled', note:'Never give multi-round work to bounded.'},
-      {when:'Single pass: fully specified, localized, independently checkable, no shared state', choose:'bounded', note:'At most one guided repair on the same lane.'},
+      {when:'Extra passes are expected from integration points or an unfixed oracle, or comparable evidence shows bounded needing more passes', choose:'coupled', note:'Both tiers may need several passes; prefer the one expected to reach the oracle in fewer passes, less time and with better result.'},
+      {when:'Well-specified, localized, independently checkable work with no shared state, expected to converge in few passes', choose:'bounded'},
       {when:'Anything else', choose:'configured'},
     ],
     // Capabilities belong to the tier, not to a model. Any model mapped to a tier
     // must be judged against these contracts; the mapping is configured elsewhere.
     tiers: {
       bounded: {
-        capabilities: 'Efficient single-pass execution of a fully specified change with an executable oracle.',
-        limits: 'Degrades with repeated iterations and ambiguity. Assign only single-pass work; one guided repair at most. A further model-attributable failure is reported to the supervisor, not looped.',
+        capabilities: 'Efficient execution of a well-specified, localized change against an executable oracle.',
+        limits: 'Quality and time degrade when many passes accumulate on work it does not fit (ambiguity, unfixed oracle, integration points). Judge by passes, time and result against coupled on comparable work, not by pass count alone.',
       },
       coupled: {
         capabilities: 'Keeps multi-component invariants and state-preservation constraints across iterations.',
@@ -99,9 +99,9 @@ export function cheapRoutingPolicy(config: ModelProfilesFile | null) {
     assessmentContract: 'Apply decisionRule in order and state the matched rule in cheapVariantReason with concrete task facts. Choose by task demands, never language or framework alone. Name the evidence case: observed equal checked outcomes | limited observed advantage | analogy | unmeasured. Equal outcomes in a small sample do not prove equivalence. Unmeasured work retains configured. Difficulty scores are not probabilities or tier selectors. Git authority and deterministic preservation are operational controls, not reasons to choose a tier. Provider, quota, MCP, harness and oracle failures are not tier incapacity. A selected tier is a supervisor choice, not server-attested classification. The server does not enforce iteration limits; the supervisor must respect them.',
     examples: {
       prescribedTransformation: 'mechanical role for an exact authorized edit with a clear oracle; no autonomous redesign.',
-      singlePassImplementation: 'bounded when the task is single-pass, localized and independently checkable.',
+      wellSpecifiedImplementation: 'bounded when the task is well-specified, localized and independently checkable, and expected to converge in few passes.',
       coupledInvariants: 'coupled when the task must preserve transactions, persisted state or cross-component contracts.',
-      multiRoundOrAmbiguous: 'coupled, or configured after gathering authority; never bounded for work expected to need several rounds.',
+      integrationOrAmbiguous: 'coupled when integration points or an unfixed oracle make extra passes likely; configured after gathering authority when intent is ambiguous.',
     },
     limitations: 'Provisional: few samples per family and client; repeated recoveries are not independent whole-task repetitions. The observedUnder models are provenance; a changed mapping does not change tier recommendations, but evidence should be re-measured after material mapping changes. Exclude provider, protocol and harness failures from tier attribution. Unclassified work retains configured.',
     measuredFamilies: [
