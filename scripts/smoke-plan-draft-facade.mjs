@@ -110,3 +110,16 @@ test('a completed draft can be reviewed through work_plan read without becoming 
     assert.equal(plan.requirements.length,1);assert.equal(plan.nextOffset??null,null);
   }finally{await f.cleanup();}
 });
+
+test('work_status reports the latest draft operation with its outcome and next step',async()=>{
+  const f=await facade();
+  try{
+    await importSource(f);
+    const started=decode(await f.handlers.get('work_plan')({...f.ctx,action:'draft'},{}));
+    const status=decode(await f.handlers.get('work_status')({...f.ctx},{}));
+    assert.equal(status.planDraftOperation.operationId,started.operationId);
+    assert.equal(status.planDraftOperation.state,'completed');
+    assert.equal(status.planDraftOperation.draftArtifactId,started.draftArtifactId);
+    assert.deepEqual(status.planDraftOperation.next,{tool:'work_plan',action:'save',draftArtifactId:started.draftArtifactId});
+  }finally{await f.cleanup();}
+});
