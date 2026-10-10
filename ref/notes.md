@@ -1219,3 +1219,13 @@ Tiempo y coste: review 95 s, 0,27 cr workers; plan 154 s sin workers; danger 62 
 Observaciones:
 - plan: hueco de 73 s sin llamadas a facade mientras el supervisor redactaba el plan (12,7k tokens de razonamiento). Trabajo en linea del supervisor sin coste de worker visible.
 - El watchdog del scout no se disparo en vivo; el camino de cuelgue real sigue sin provocarse.
+
+### 2026-10-10T20:43:36.037+00:00 — Correccion: modelo del supervisor Agy e implicaciones de cuota
+
+Documentado: 2026-10-10T20:43:36.037+00:00. Evidencia: ~/.gemini/antigravity-cli/log/cli-20261005_151132.log (model_config_manager: override "Gemini 3.8 Flash (High)"); agy models (lista: Gemini, Claude Sonnet/Opus 5.5, GPT-OSS; ninguno de cuota Copilot); scripts/benchmark-client-policy.mjs (benchmarkClients=['agy','codex']; Copilot CLI como supervisor retirado explicitamente).
+
+- El supervisor Agy en la matriz gg4mLB era Gemini 3.8 Flash (High), con cuota de Antigravity. La entrada anterior decia "no observado"; era incorrecto.
+- plan: el supervisor redacta el APP_PLAN (work_plan save con contenido propio), por diseño del modo orch-plan; sin workers.
+- danger: el supervisor ejecuta work_exec directamente, por diseño del modo orch-danger; sin workers.
+- Agy no ofrece modelos de cuota Copilot. Copilot CLI sí admite --agent copilot-orchestator --model <modelo> con cuota Copilot, pero el harness lo tiene retirado por decision explicita (BENCHMARK_CLIENT_DEPRECATED) y el instalador lo marca deprecado.
+- Sin cambios de codigo en esta entrada; pendiente decision sobre reactivar supervisor Copilot.
