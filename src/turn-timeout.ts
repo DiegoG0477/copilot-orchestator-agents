@@ -14,3 +14,14 @@ export const SCOUT_MAX_TOOL_CALLS = Math.max(20, Number(process.env.ORCHESTRATOR
 // Drafting a plan is one tool-less turn over imported sources. A hung drafter is abandoned
 // after this ceiling and its session is destroyed.
 export const DRAFTER_TURN_TIMEOUT_MS = Math.max(60_000, Number(process.env.ORCHESTRATOR_PLAN_DRAFTER_TIMEOUT_MS || 240_000));
+// Races one drafter turn against its deadline. On expiry the turn is abandoned through
+// onExpire (which aborts the session) and the failure carries the stable DRAFT_TIMEOUT code.
+export async function withTurnDeadline<T>(run:()=>Promise<T>,ms:number,onExpire:()=>void):Promise<T>{
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  try{
+    return await Promise.race([
+      run(),
+      new Promise<never>((_,reject)=>{timer=setTimeout(()=>{onExpire();reject(Object.assign(new Error(`DRAFT_TIMEOUT: drafter turn exceeded ${ms} ms and was aborted`),{code:"DRAFT_TIMEOUT"}));},ms);}),
+    ]);
+  }finally{if(timer)clearTimeout(timer);}
+}

@@ -14,3 +14,14 @@ test('scout ceiling is configurable and never below one minute',()=>{
   assert.equal(read({ORCHESTRATOR_SCOUT_TURN_TIMEOUT_MS:'5000'}).scout,60000);
   assert.equal(read({ORCHESTRATOR_SCOUT_TURN_TIMEOUT_MS:'90000'}).implementation,60*60*1000);
 });
+import {withTurnDeadline} from '../dist/turn-timeout.js';
+test('a drafter turn that never answers is aborted at its deadline with DRAFT_TIMEOUT',async()=>{
+  let expired=0;
+  await assert.rejects(withTurnDeadline(()=>new Promise(()=>{}),40,()=>{expired++;}),error=>error.code==='DRAFT_TIMEOUT'&&/40 ms/.test(error.message));
+  assert.equal(expired,1);
+});
+test('a drafter turn that answers in time returns its value and does not expire',async()=>{
+  let expired=0;
+  const value=await withTurnDeadline(async()=>{await new Promise(r=>setTimeout(r,5));return 'APP_PLAN_JSON: {}';},500,()=>{expired++;});
+  assert.equal(value,'APP_PLAN_JSON: {}');assert.equal(expired,0);
+});
