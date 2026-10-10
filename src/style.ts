@@ -41,3 +41,15 @@ CODE_PROFILE
 
 Keep it concise enough to inject into implementation prompts (target <= 1800 words).
 `.trim();
+import path from 'node:path';
+import {createHash} from 'node:crypto';
+import type {CodeProfileState} from './state.js';
+
+/** A workspace is storage, not proof that its cached profile belongs to this repo. */
+export function scopedCodeProfile(profile:CodeProfileState|null,repo:string){
+  const reason=!profile?'code_profile_missing':path.resolve(profile.repo)!==path.resolve(repo)?'code_profile_repository_mismatch':!profile.content?.trim()?'code_profile_empty':null;
+  if(reason)return {found:false as const,profile:null,profileId:null,reason,repo};
+  const identity={schemaVersion:profile!.schemaVersion,repo:path.resolve(profile!.repo),branch:profile!.branch??null,generatedAt:profile!.generatedAt,model:profile!.model,content:profile!.content};
+  return {found:true as const,profile:profile!,profileId:'sha256:'+createHash('sha256').update(JSON.stringify(identity)).digest('hex'),reason:null,repo};
+}
+

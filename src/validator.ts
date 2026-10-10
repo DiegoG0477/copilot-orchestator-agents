@@ -375,6 +375,7 @@ VALIDATION_DECISION: user_decision
 
 Use:
 - stop: no further action currently justified;
+- A fresh observed nonzero reproduction within the user's explicitly requested bounded repair is not stop_task merely because you have not yet established the source-level cause. If the affected component and read-only investigation boundary are localized, route cheap for that bounded investigation/repair, mark rootCauseKnown=false unless source evidence establishes it, and require DEBUG_PACK before edits. Do not simultaneously recommend inspecting/fixing that component and emit stop_task. A real unresolved scope, authority or architecture decision remains blocking; this rule never overrides one.
 - writer: validation is complete and only durable documentation remains;
 - cheap: a localized evidence-backed correction is justified and should go directly to cheap implementation without another Scout pass;
 - decompose: the cause is known and broad, but work should be split into bounded cheap slices before any premium implementation;

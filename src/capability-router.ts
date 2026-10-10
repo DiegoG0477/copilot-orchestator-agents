@@ -45,6 +45,7 @@ export function routeCapabilities(input:RouteInput,catalog:CapabilityManifest[]=
     else if(match.matched)skipped[c.id]=`confidence ${match.confidence} below ${threshold}`;
   }
   if(chosen.has('brainstorming')&&(bugIntent(input.intent)||!/greenfield|unspecified behavior|explore architecture|architecture design request|comportamiento no definido/i.test(input.intent)))chosen.delete('brainstorming');
+  if(chosen.has('repo-style')&&!input.hasCodeProfile){chosen.delete('repo-style');skipped['repo-style']='code_profile_missing: work_capabilities(action=style_scan) creates a persisted repository profile; selecting this overlay does not create or apply one';}
   const driverCapabilities=catalog.filter(c=>c.designDriver),requested=driverCapabilities.filter(c=>chosen.has(c.id)&&explicit.includes(c.id));
   let designDriver='none';
   if(repo&&ui&&input.role==='implementation'&&mode!=='off'){

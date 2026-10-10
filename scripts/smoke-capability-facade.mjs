@@ -41,6 +41,24 @@ test('real supervisor access to resources/configuration and disabled skills, wit
   let context;const ids=[];
   for(let i=0;i<3;i++){const begin=await client.call('work_begin',{client:'fixture',repo,objectiveKey:'source-'+i,title:'Source '+i,goal:'Inspect local conventions',acceptanceCriteria:['Describe existing conventions without edits']});context=begin.workContext;ids.push(begin.taskId);}
   const call=(name,action,parameters={})=>client.call(name,{...context,action,parameters});
+  const {saveCodeProfile}=await import('../dist/state.js');
+  const {adaptiveContext}=await import('../dist/adaptive.js');
+  const {loadTask}=await import('../dist/state.js');
+  assert.equal((await call('work_capabilities','code_profile')).reason,'code_profile_missing');
+  const styleTask=await loadTask(context.workspace,context.taskId);
+  const absent=await adaptiveContext(context.workspace,styleTask,'implementation',[],['repo-style']);
+  assert(!absent.route.overlays.includes('repo-style'));assert.match(absent.route.skipped['repo-style'],/code_profile_missing/);assert(!absent.sections.some(s=>s.id==='repo-style'));
+  const profile={schemaVersion:1,repo:repo+'-foreign',generatedAt:new Date().toISOString(),model:'fixture',profile:'scout',content:'CODE_PROFILE\nUse local snake_case conventions.'};
+  await saveCodeProfile(context.workspace,profile);
+  assert.equal((await call('work_capabilities','code_profile')).reason,'code_profile_repository_mismatch');
+  const foreign=await adaptiveContext(context.workspace,styleTask,'implementation',[],['repo-style']);
+  assert(!foreign.route.overlays.includes('repo-style'));assert.match(foreign.route.skipped['repo-style'],/repository_mismatch/);
+  await assert.rejects(call('work_capabilities','style_scan'),/NO_SDK_ALLOWED/,'a foreign profile must not be reused as authority');
+  await saveCodeProfile(context.workspace,{...profile,repo});
+  const ownStyle=await call('work_capabilities','code_profile');assert.equal(ownStyle.found,true);assert.match(ownStyle.profileId,/^sha256:[a-f0-9]{64}$/);
+  const reusedStyle=await call('work_capabilities','style_scan');assert.equal(reusedStyle.reused,true);assert.equal(reusedStyle.profileId,ownStyle.profileId);
+  const appliedStyle=await adaptiveContext(context.workspace,styleTask,'implementation',[],['repo-style']);
+  assert(appliedStyle.route.overlays.includes('repo-style'));assert(appliedStyle.sections.find(s=>s.id==='repo-style').text.includes('Use local snake_case conventions.'));
   const details=async result=>result.resultArtifactId?(await client.call('work_status',{...context,artifactId:result.resultArtifactId,limit:2500})):result;
   const catalog=await call('work_capabilities','catalog');assert(catalog.resultArtifactId||catalog.capabilities.length===21);await details(catalog);
   const route=await call('work_capabilities','route',{intent:'Review UI accessibility',role:'reviewer',frameworks:['react']});assert(route.overlays||route.resultArtifactId);
@@ -69,6 +87,8 @@ test('real supervisor access to resources/configuration and disabled skills, wit
   await assert.rejects(()=>call('work_skills','promote',{candidateId:created.artifactId,benchmarkId:created.artifactId,decisionId:'invented'}),/SKILL_PROMOTION_DENIED/);
   const planning=await client.call('work_begin',{client:'fixture',repo,resumeTaskId:context.taskId,appMode:'plan',modeInstruction:'explicit plan'});context=planning.workContext;
   await call('work_capabilities','theme');
+  assert.equal((await call('work_capabilities','code_profile')).profileId,ownStyle.profileId);
+  assert.equal((await call('work_capabilities','style_scan')).reason,'app_plan_read_only');
   assert.equal((await call('work_capabilities','configure',{mode:'off'})).reason,'app_plan_read_only');
   assert.equal((await call('work_skills','evaluate',{candidates:[]})).reason,'app_plan_read_only');
  }finally{await client.close();await rm(root,{recursive:true,force:true});}

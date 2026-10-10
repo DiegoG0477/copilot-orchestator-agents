@@ -6,6 +6,8 @@ import {capabilityRegistry} from './capability-registry.js';
 export const capabilityOperations = {
   route:{tool:'capability_route',example:{intent:'Review React accessibility',role:'reviewer',frameworks:['react'],files:['src/page.tsx']}},
   configure:{tool:'set_capabilities',example:{mode:'manual',capabilities:['ui-core'],disabled:[]}},
+  code_profile:{tool:'code_profile',example:{}},
+  style_scan:{tool:'scan_code_profile',example:{force:false}},
   design_profile:{tool:'design_profile',example:{}},
   design_catalog:{tool:'design_catalog',example:{query:''}},
   design_select:{tool:'design_select',example:{id:'<id returned by design_catalog>'}},

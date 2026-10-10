@@ -79,7 +79,7 @@ import { makeValidatorExecTool, parseFinalCoverage, parseValidationDecision, par
 import { declaredCheckReporting } from "./debug.js";
 import { authorizedHistoryOperation, commitScoped, prepareScopedCommit, pushScoped, releaseReceipt, tagAnnotated, createPullRequest } from "./gitops.js";
 import { loadPluginOverlay, normalizePluginIds, pluginCatalog } from "./plugins.js";
-import { CODE_PROFILE_POLICY } from "./style.js";
+import { CODE_PROFILE_POLICY, scopedCodeProfile } from "./style.js";
 import { describeReadRoots, makeContextReadTool, resolveReadRoots, validateSupportRoot, type ReadRootSpec } from "./readroots.js";
 import { buildSessionTrace, buildTaskTrace } from "./trace.js";
 import { buildGlobalUsageReport } from "./usage.js";
@@ -731,7 +731,7 @@ async function sendWorkerTurn(
     sessionPromptFrames.set(sessionId,{stablePrefixHash:frame.stablePrefixHash,capsuleHash:frame.capsuleHash,dynamicSectionHash:frame.dynamicSectionHash,continuationDelta:frame.continuationDelta,acknowledged:false});
     budget.progress=0; // A new turn starts a fresh progress window.
     budget.accountPrompt(frame);
-    await saveAdaptiveContext(options.workspace,{sessionId,taskId:activeTask.id,role,requirementVersion:activeTask.requirementVersion||1,caseSignature:benchmarkCaseSignature(activeTask),sourceBeforeHash:await sourceFingerprint(activeTask.repo),route:adaptive.route,promptFrame:sessionPromptFrames.get(sessionId),health:contextHealth({tokens:frame.stablePromptTokens+frame.capsuleTokens+frame.historyTokens,progress:1})});
+    await saveAdaptiveContext(options.workspace,{sessionId,taskId:activeTask.id,role,requirementVersion:activeTask.requirementVersion||1,caseSignature:benchmarkCaseSignature(activeTask),sourceBeforeHash:await sourceFingerprint(activeTask.repo),route:adaptive.route,appliedCapabilities:adaptive.appliedCapabilities,codeProfile:adaptive.codeProfile,promptFrame:sessionPromptFrames.get(sessionId),health:contextHealth({tokens:frame.stablePromptTokens+frame.capsuleTokens+frame.historyTokens,progress:1})});
   }
 
   if(!activeTask?.repo){const budget=sessionContextBudgets.get(sessionId);if(budget)budget.used.stablePromptTokens=Math.ceil(prompt.length/4);}
@@ -1373,12 +1373,12 @@ When the user changes to a materially different technical objective (for example
     "code_profile",
     {
       description: "Read the persisted repository CODE_PROFILE for the current repo/branch workspace. Local state only; no AI call.",
-      inputSchema: z.object({ workspace: workspaceField }),
+      inputSchema: z.object({ workspace: workspaceField, repo:z.string().optional() }),
     },
-    async ({ workspace }) => {
+    async ({ workspace,repo }) => {
       const effectiveWorkspace = workspace || currentProjectContext().workspace;
       const profile = await loadCodeProfile(effectiveWorkspace);
-      return textResult({ found: Boolean(profile), profile });
+      return textResult(scopedCodeProfile(profile,resolveRepoPath(repo)));
     },
   );
 
@@ -1389,17 +1389,19 @@ When the user changes to a materially different technical objective (for example
       inputSchema: z.object({
         workspace: workspaceField,
         repo: z.string().optional(),
+        taskId:z.string().optional(),
         force: z.boolean().default(false),
       }),
     },
-    async ({ workspace, repo, force }) => {
+    async ({ workspace, repo, taskId, force }) => {
       const resolvedRepo = resolveRepoPath(repo);
       const effectiveWorkspace = workspace || currentProjectContext().workspace;
       const existing = await loadCodeProfile(effectiveWorkspace);
-      if (existing && !force) {
+      const scoped=scopedCodeProfile(existing,resolvedRepo);
+      if (scoped.found && !force) {
         return textResult({
           reused: true,
-          profile: existing,
+          ...scoped,
           guidance: "Existing CODE_PROFILE reused. Pass force=true only when repository conventions materially changed.",
         });
       }
@@ -1408,6 +1410,7 @@ When the user changes to a materially different technical objective (for example
       const maxAiCredits = Math.max(30, styleProfile.maxAiCredits ?? 30);
       const sessionId = `style-${randomUUID()}`;
       const runId = `run-${randomUUID()}`;
+      const startedAt=new Date().toISOString();
       const capability = await workerSessionTools("scout", resolvedRepo, [], [], false, [], effectiveWorkspace, undefined, sessionId);
       const copilot = await getClient();
       const session = await copilot.createSession({
@@ -1429,6 +1432,7 @@ When the user changes to a materially different technical objective (for example
         const usageAfter = await safeUsageSnapshot(session);
         const telemetry = telemetryCollector.finish(usageBefore, usageAfter);
         const content = clip(response?.data?.content ?? null, 18000);
+        if(!content?.trim())throw Error('CODE_PROFILE_EMPTY: no persisted profile was created');
         const project = currentProjectContext(resolvedRepo);
         const saved = await saveCodeProfile(effectiveWorkspace, {
           schemaVersion: 1,
@@ -1443,6 +1447,7 @@ When the user changes to a materially different technical objective (for example
         await saveRun(effectiveWorkspace, {
           runId,
           kind: "worker.style-profile",
+          taskId,
           sessionId,
           repo: resolvedRepo,
           role: "scout",
@@ -1450,12 +1455,12 @@ When the user changes to a materially different technical objective (for example
           model: styleProfile.model,
           aiCredits: telemetry.usage.aiCredits,
           telemetry,
-          createdAt: new Date().toISOString(),
+          createdAt: startedAt,
           finishedAt: new Date().toISOString(),
         });
         return textResult({
           reused: false,
-          profile: saved,
+          ...scopedCodeProfile(saved,resolvedRepo),
           softTargetAiCredits: CODE_PROFILE_TARGET_AI_CREDITS,
           softTargetExceeded: telemetry.usage.aiCredits >= CODE_PROFILE_TARGET_AI_CREDITS,
           guidance: "Use plugin 'repo-style' on implementation/review workers so new code follows this durable profile.",
