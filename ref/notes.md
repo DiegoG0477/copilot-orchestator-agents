@@ -1182,3 +1182,20 @@ Documentado: 2026-10-10T20:21:16.813+00:00. Runtime 960ce33, Copilot CLI 1.0.95,
 
 - small repetido: ok, 106,6 s, 0,78 creditos, 0 fallos de facade, 0 fallos de worker.
 - Estado: el cuelgue del scout de orch-matrix-6hsL5z aparece en 1 de 2 ejecuciones de small con Agy. Intermitente; no hay causa confirmada. Sin watchdog de turno para scout, un cuelgue similar bloquea al supervisor hasta el timeout externo.
+
+### 2026-10-10T20:39:07.093+00:00 — Correcciones del intento orch-matrix-6hsL5z y verificacion en vivo (19cce11)
+
+Documentado: 2026-10-10T20:39:07.093+00:00. Versiones: paquete 1.7.12, commit 19cce11 instalado con --probe-models (gemini-3.8-flash verificado, 0,067 creditos), Copilot CLI 1.0.95, Agy 1.3.1. Suite completa: 263/263 antes del cambio del runner; smokes de runner, protocolo, maintenance, census, turn-timeout y app-plan pasan despues. Matriz: orch-matrix-gg4mLB.
+
+Fallos encontrados en el intento anterior y su correccion:
+1. Creditos 0 presentados como coste en plan y danger (workerRuns=0): credits ahora null sin workers, con creditsScope y supervisorCreditsObserved=false; el resumen excluye esas muestras. Tokens del supervisor siguen en analysis.json.
+2. Analizador: mensaje de error "[object Object]". Corregido (texto real de tool_info.output).
+3. work_plan rechazado por contrato: phases[i].validation enviado como string. El esquema acepta un string como lista de un elemento; array vacio y tipos invalidos siguen rechazados. Prueba smoke-app-plan-validation.
+4. Scout colgado sin watchdog (orch-matrix-6hsL5z/agy-small, 5 min sin eventos): turno de scout limitado a 10 min, watchdog de progreso (6 min sin cambios en llamadas de modelo, tools o compactaciones) y tope de 80 tool calls. Prueba smoke-turn-timeout. En vivo: sin disparos falsos en 4 brazos; el camino de cuelgue real no se ha provocado en vivo.
+5. Censo de orquestacion contaba 15 sandboxes bwrap del escritorio como workers. Ahora solo cuentan huerfanos, con rutas de orquestacion o descendientes del MCP. Prueba smoke-census-scope.
+6. 34 registros de worker running sin proceso vivo: interrumpidos con el flujo de mantenimiento y atestacion EXCLUSIVE, con receipts. No se marco nada a mano.
+7. Matriz sin analisis (el runner no ejecutaba analyze-client-benchmarks): el runner ahora lo ejecuta y falla ruidosamente si el analisis falla.
+
+Resultado en vivo (Agy, 19cce11): review ok 95 s, 0,27 creditos workers; plan ok 154 s, sin workers; danger ok 62 s, sin workers; small ok 91 s, 3 runs (scout, implementacion, validador), 0,62 creditos. Sin errores de tools del cliente ni de worker. Tokens supervisor: review 60,7k/7,7k; plan 98,8k/20,1k; danger 49,3k/8,3k; small 74,6k/7,3k (modelo del supervisor no identificado para Agy).
+
+Pendiente declarado: shadows de feat-6.2, v6.1 y master no elegibles (tareas en active, candidatos fijados); decision del usuario, no ejecutada.
