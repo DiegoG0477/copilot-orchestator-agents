@@ -1229,3 +1229,27 @@ Documentado: 2026-10-10T20:43:36.037+00:00. Evidencia: ~/.gemini/antigravity-cli
 - danger: el supervisor ejecuta work_exec directamente, por diseño del modo orch-danger; sin workers.
 - Agy no ofrece modelos de cuota Copilot. Copilot CLI sí admite --agent copilot-orchestator --model <modelo> con cuota Copilot, pero el harness lo tiene retirado por decision explicita (BENCHMARK_CLIENT_DEPRECATED) y el instalador lo marca deprecado.
 - Sin cambios de codigo en esta entrada; pendiente decision sobre reactivar supervisor Copilot.
+
+### 2026-10-10T21:39:29.175+00:00 — Borrador de plan con worker Copilot: verificacion en vivo (commit HEAD de esta entrada, runtime instalado tras 'fix: review drafts')
+
+Documentado: 2026-10-10T21:39:29.175+00:00. Versiones: paquete 1.7.12, Copilot CLI 1.0.95, Agy 1.3.1, drafter perfil app_planner -> claude-opus-5.5 (catalogo vivo). Suite completa 279/279 antes de la instalacion. Evidencia: orch-matrix-GmPB96/agy-plan-draft (escenario plan-draft); linea base orch-matrix-gg4mLB/agy-plan (escenario plan, supervisor redacta); corridas intermedias orch-matrix-EiAHLb, vcgC57, 1Q8p2a, ol0pIT.
+
+Resultado (escenario plan-draft, 1 corrida limpia):
+- tiempo 128 s (linea base 154 s); 0 fallos de facade; 0 fallos de tools.
+- creditos de worker: 4,64 (un borrador de app_planner). Linea base: 0.
+- supervisor: entrada 95k (linea base 99k), salida 10,7k (linea base 20,1k, -47 %), razonamiento 7,9k (linea base 12,7k, -38 %).
+- secuencia: import -> draft -> read (revision) -> save por draftArtifactId.
+- cobertura: 14 requisitos y 4 fases frente a 8 y 5 de la linea base; revisado a mano, cubre filtros, 375/720, preferencias no sensibles, estado vacio en espanol, tres tarjetas, sin servicios externos, pruebas, accesibilidad y referencia visual.
+
+Causas raiz corregidas durante las iteraciones:
+1. Un borrador con imagen fallaba entero (DRAFT_IMAGE_SOURCE_UNSUPPORTED). Ahora excluye las imagenes y las lista en imageSourcesNotVisible.
+2. El supervisor leia todas las fuentes antes del borrador: lo pedia el propio prompt del escenario plan (acceptance "Leer completamente"). Se anade el escenario plan-draft con el flujo nuevo; plan queda como linea base.
+3. work_plan read no podia revisar el borrador ni el APP_PLAN guardado; el error era APP_PLAN_SOURCE_WRONG_TASK (engañoso). Ahora read revisa WORK_PLAN_DRAFT y APP_PLAN, y otros tipos reciben APP_PLAN_ARTIFACT_KIND_UNSUPPORTED.
+
+Limites declarados:
+- El drafter cuesta 4,6 a 10,5 creditos por borrador (Opus); la cuota es de Copilot, pero no es gratis. Se reporta aparte del coste del supervisor.
+- Una sola corrida limpia de plan-draft; la muestra es 1 y no permite conclusiones estadisticas.
+- La referencia visual la aporta el supervisor (lee la imagen); el drafter no la ve.
+- Por diseno, el drafter no escribe el plan en el workspace sin revision del supervisor.
+- No verificado en vivo: el camino de timeout del drafter y el de rechazo DRAFT_INVALID.
+- El drafter no aparece en la tabla de workers de work_status; su coste queda en el registro plan.draft.
