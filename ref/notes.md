@@ -1131,3 +1131,19 @@ Documentado: 2026-10-10T19:58:03.132+00:00. Versiones: paquete 1.7.12, Node 22.2
 - Intento 2 (`--non-interactive --probe-models`): exit 0. Probe de gemini-3.8-flash verificado, 0,06825 créditos, 10,96 s, nonce comprobado. Advertencia: el plan de Copilot es desconocido; no se infiere.
 - Corrección de texto: "pasada única" no describe el trabajo real. Ambos tiers pueden requerir varias pasadas; se elige el que llegue al oráculo con menos pasadas, menos tiempo y mejor resultado. Commit 5c80e2c; skills de Codex y Agy actualizadas.
 - Pendiente de los clientes: reiniciar sesiones de cliente tras terminar su trabajo para cargar el build instalado (aviso del instalador).
+
+### 2026-10-10T20:05:15.581+00:00 — Auditoría de brazos prospectivos y censo de limpieza (solo lectura)
+
+Documentado: 2026-10-10T20:05:15.581+00:00. Versiones: paquete 1.7.12, commit 960ce33 instalado, Copilot CLI 1.0.95. Fuentes: analysis.json y report.json de orch-prospective-X5HbYB (16 brazos), Us62F8 (2) y FtN1Gh (4), 22 brazos en total. Script de auditoría de solo lectura en scratchpad de sesión.
+
+- Sin bucles de worker: todos los brazos tienen 1 work_implement y 2 workerRuns; lateWorkerRuns = 0 en todos.
+- Fallos estructurados del cliente: 4 brazos coupled con Codex tienen 1 fallo cada uno (work_wait / work_context_invalid). Ningún brazo bounded con Codex tiene fallos de cliente, y Agy no tiene ninguno en 10 brazos. Muestra pequeña: patrón a vigilar, no conclusión.
+- Fallos de herramientas del worker (workerToolFailures): 1–2 en 4 brazos coupled, 0 en bounded.
+- work_wait: coupled tiene más llamadas que bounded en 10 de 11 pares con dos brazos.
+- Tiempo y créditos: bounded es más barato y más rápido en todos los pares con oráculo concordante. Suma proxy de créditos de worker en estos 22 brazos: 58,56 (no es el total de la cuenta Copilot).
+- Tokens del supervisor no son comparables entre clientes (Codex 0,45–0,83 M de input; Agy 0,06–0,10 M). Modelos de supervisor distintos.
+- Limitación: la "primera matriz" (plan/danger/tarea pequeña en Agy, Copilot y Codex, con reviews) no está en estos directorios; no se audita aquí.
+
+- Censo de shadows (preview read-only, olderThanDays=0): 1001 filas en 273 workspaces. Concentración: feat-6.2-planner-rollover (200), feat-v6.1-agent-native-sandbox (111), master (55). reclaimableBytes=0 según el preview. No se ejecutó quarantine ni purge.
+- Censo de workers: 33 registros en running. 22 con pid muerto (sin proceso vivo), 11 sin pid. Ninguno con proceso vivo. Ninguno tiene recibo terminal. No se marcó nada como terminal.
+- Catálogo: gemini-3.8-flash está en models.json (descubierto 2026-10-10T19:57:49Z por probe). El runtime valida disponibilidad contra ese catálogo guardado; el paso de descubrimiento del instalador no lo reescribe si la lista viva omite el modelo. Por eso el MCP podía usar Gemini y la instalación normal aborta.
