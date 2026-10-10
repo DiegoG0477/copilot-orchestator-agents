@@ -223,7 +223,271 @@
     "cause": "Expanded policy exposed unbounded work_begin/runtime transport; client externalized authority into a file URI unavailable through MCP resources."
   },
   "evidenceDirectory": "~/.cache/copilot-orchestrator/benchmarks/orch-matrix-IteWfL/agy-python-state-mai/declared-check-recovery",
-  "correctedRecovery": null,
+  "correctedRecovery": {
+    "startedAt": "2026-10-10T03:43:15.130Z",
+    "finishedAt": "2026-10-10T03:44:29.919Z",
+    "durationMs": 74789,
+    "client": "agy",
+    "expectedRevision": "13245e5faee4b578dc73ea13aa190d91c9d1d8e6",
+    "exitCode": 0,
+    "abortReason": null,
+    "beforeHash": "8cf6163a3b15a3e69cbab36c84f3b4df86fdef21c0a0b5e7e2cf9667bd1e8837",
+    "afterHash": "8cf6163a3b15a3e69cbab36c84f3b4df86fdef21c0a0b5e7e2cf9667bd1e8837",
+    "sourceUnchanged": true,
+    "status": "completed",
+    "requirementUnchanged": true,
+    "workersOnlyOneValidator": true,
+    "exactCheck": true,
+    "mandatoryChecks": [
+      {
+        "id": "shadow:1:compile",
+        "kind": "compile",
+        "files": [
+          "ledger/db.py"
+        ],
+        "command": "python3",
+        "args": [
+          "-m",
+          "py_compile",
+          "ledger/db.py"
+        ],
+        "cwd": ".",
+        "reason": "Compile the changed standalone Python source."
+      },
+      {
+        "id": "shadow:2:compile",
+        "kind": "compile",
+        "files": [
+          "ledger/service.py"
+        ],
+        "command": "python3",
+        "args": [
+          "-m",
+          "py_compile",
+          "ledger/service.py"
+        ],
+        "cwd": ".",
+        "reason": "Compile the changed standalone Python source."
+      }
+    ],
+    "scopedProof": true,
+    "native": [],
+    "commands": [
+      {
+        "artifactId": "ART-afbbcd40b8f8cfc153641d7e",
+        "program": "python3",
+        "args": [
+          "-m",
+          "py_compile",
+          "ledger/db.py"
+        ],
+        "cwd": ".",
+        "sourceHash": "8cf6163a3b15a3e69cbab36c84f3b4df86fdef21c0a0b5e7e2cf9667bd1e8837",
+        "exitCode": 0
+      },
+      {
+        "artifactId": "ART-bd763aebb276b7d1b4c603f2",
+        "program": "python3",
+        "args": [
+          "-m",
+          "py_compile",
+          "ledger/service.py"
+        ],
+        "cwd": ".",
+        "sourceHash": "8cf6163a3b15a3e69cbab36c84f3b4df86fdef21c0a0b5e7e2cf9667bd1e8837",
+        "exitCode": 0
+      },
+      {
+        "artifactId": "ART-6eb181acb9cbd44479883fe9",
+        "program": "python3",
+        "args": [
+          "-B",
+          "bench/ledger-check.py"
+        ],
+        "cwd": ".",
+        "sourceHash": "8cf6163a3b15a3e69cbab36c84f3b4df86fdef21c0a0b5e7e2cf9667bd1e8837",
+        "exitCode": 0
+      }
+    ],
+    "workerCredits": 0.218861,
+    "supervisorCredits": null,
+    "supervisorTokens": {
+      "input_tokens": 62878,
+      "output_tokens": 6707,
+      "thinking_tokens": 4785,
+      "cache_read_tokens": 16291,
+      "total_tokens": 69585
+    },
+    "ok": true,
+    "toolTimeline": [
+      {
+        "step": 2,
+        "tool": "work_usage",
+        "state": "DONE",
+        "durationSeconds": 0.21730864
+      },
+      {
+        "step": 4,
+        "tool": "work_begin",
+        "state": "DONE",
+        "durationSeconds": 0.094558283
+      },
+      {
+        "step": 6,
+        "tool": "work_validate",
+        "state": "DONE",
+        "durationSeconds": 14.681718079
+      },
+      {
+        "step": 8,
+        "tool": "work_publish",
+        "state": "DONE",
+        "durationSeconds": 0.305649638
+      }
+    ],
+    "toolCountsIncludingErrors": {
+      "work_usage": 1,
+      "work_begin": 1,
+      "work_validate": 1,
+      "work_publish": 1
+    },
+    "workers": [
+      {
+        "sessionId": "validator-46b83cc9-5a89-4175-a141-321409c9b28d",
+        "role": "validator",
+        "model": "gpt-6-luna",
+        "status": "completed"
+      }
+    ],
+    "workerTelemetry": [
+      {
+        "runId": "run-4cf4955f-fc4e-4bad-bf05-77e68b70a62f",
+        "model": "gpt-6-luna",
+        "telemetry": {
+          "durationMs": 12792,
+          "usage": {
+            "creditsObserved": true,
+            "aiCredits": 0.218861,
+            "sessionAiCreditsTotal": 0.218861,
+            "premiumRequestCostDelta": 1,
+            "modelMetrics": {
+              "gpt-6-luna": {
+                "inputTokens": 22017,
+                "outputTokens": 1300,
+                "aiCredits": 0.218861
+              }
+            },
+            "modelCalls": 2,
+            "inputTokens": 22017,
+            "outputTokens": 1300,
+            "reasoningTokens": 618,
+            "cacheReadTokens": 10551,
+            "cacheWriteTokens": 11460,
+            "cacheReadShare": 0.32396831245394253,
+            "premiumRequestCostSignal": 2,
+            "apiDurationMs": 11062,
+            "averageTimeToFirstTokenMs": 4200.016946,
+            "modelCallsByModel": {
+              "gpt-6-luna": 2
+            },
+            "apiDurationMsByModel": {
+              "gpt-6-luna": 11062
+            }
+          },
+          "tools": {
+            "timeToFirstSuccessfulEditMs": null,
+            "timeToFirstUsefulExecutionMs": 4042,
+            "outputCharacters": 4277,
+            "total": 3,
+            "successes": 3,
+            "failures": 0,
+            "failureArtifactIds": [],
+            "circuit": null,
+            "validationCheckFailures": 0,
+            "infrastructureFailures": 0,
+            "contractFailures": 0,
+            "editFailures": 0,
+            "timeouts": 0,
+            "byName": {
+              "validator_exec": 3
+            },
+            "failuresByName": {},
+            "durationMsByName": {
+              "validator_exec": 2281
+            }
+          },
+          "context": {
+            "health": {
+              "kind": "CONTEXT_HEALTH",
+              "state": "healthy",
+              "recommendedAction": "continue",
+              "signals": {
+                "tokens": 10658,
+                "tokenLimit": 32000,
+                "repeatedReads": 0,
+                "progress": 3
+              }
+            },
+            "categories": {
+              "stablePromptTokens": 5026,
+              "capsuleTokens": 1156,
+              "retrievalTokens": 0,
+              "toolObservationTokens": 486,
+              "historyTokens": 790,
+              "reservedTokens": 3200,
+              "estimated": true,
+              "tokenLimit": 32000,
+              "budget": {
+                "systemAndPolicyPct": 25,
+                "taskCapsulePct": 15,
+                "retrievedEvidencePct": 20,
+                "toolObservationPct": 20,
+                "historyPct": 10,
+                "reservePct": 10
+              },
+              "maskedObservations": 0,
+              "maskedCharacters": 0,
+              "categoryOverruns": {
+                "stablePromptTokens": 0,
+                "capsuleTokens": 0,
+                "retrievalTokens": 0,
+                "toolObservationTokens": 0,
+                "historyTokens": 0
+              }
+            },
+            "promptFrame": {
+              "stablePrefixHash": "3c3f0617bc1fbf54566086db22dc91841c5810e3f207818de2db0c455ee767f7",
+              "capsuleHash": "0f2f417e0e35dc381958c400d6311537f908e97e47fe8a8950070c5a88d80f51",
+              "dynamicSectionHash": "ab4dc152fd3245fb5e17a215a4d6e6075cf057bd4720300a187efd93fcf79029",
+              "continuationDelta": false,
+              "acknowledged": true
+            },
+            "maxTokens": 12118,
+            "tokenLimit": 272000,
+            "maxUtilizationPct": 4.455147058823529,
+            "maxMessagesLength": 8,
+            "compactions": 0,
+            "compactionTokensRemoved": 0
+          },
+          "subagents": {
+            "started": 0,
+            "completed": 0,
+            "failed": 0
+          }
+        }
+      }
+    ],
+    "publication": {
+      "receipt": "ART-f77a86e610686bfad04cf82a",
+      "candidateId": "ART-91057cefec0bc20756dfb449",
+      "shadowValidationId": "ART-a81461a49d5c147cf67f238c",
+      "finalValidationPackId": "VALID-f799dcf0",
+      "finalized": true,
+      "localApplied": true
+    },
+    "evidenceDirectory": "~/.cache/copilot-orchestrator/benchmarks/orch-matrix-IteWfL/agy-python-state-mai/declared-check-recovery-cache-fixed",
+    "independentFullShadowSourceIdentityVerified": true
+  },
   "limits": [
     "No worker ran in the failed recovery; this is an MCP/client transport failure, not a MAI implementation failure.",
     "No fresh FINAL was generated in that run.",
@@ -239,7 +503,7 @@
     "fullImmutableDetailRetrievalVerified": true,
     "missingStaleCrossClientAuthorityDenied": true,
     "longGitInstructionPreservedSeparately": true,
-    "paidRecoveryPending": true
+    "paidRecoveryPending": false
   },
   "transportFixedRecovery": {
     "startedAt": "2026-10-10T03:29:38.047Z",
@@ -362,5 +626,29 @@
         "inlineOutputCharacters": 2521
       }
     ]
+  },
+  "validatorCacheFix": {
+    "runtimeRevision": "13245e5faee4b578dc73ea13aa190d91c9d1d8e6",
+    "environment": "PYTHONPYCACHEPREFIX=/tmp/orchestrator-python-cache",
+    "scope": "Validator only; per-command tmpfs",
+    "guardUnchanged": true,
+    "sourceFingerprintUnchanged": true,
+    "test": "scripts/smoke-validator-caches.mjs",
+    "fullSuiteExitCode": 0,
+    "newSourceFileAndModifiedSourceBothRejected": true,
+    "harnessCorrection": "Allow exactly the two server-mandated compile checks plus one declared check; retain DONE and ERROR tool attempts."
+  },
+  "completionConsultation": {
+    "consultationId": "2dfff0b9-d628-455b-ba4b-df02622c3228",
+    "model": "gpt-6-sol",
+    "effort": "xhigh",
+    "threadId": "01a123eb-850f-7833-b3cc-e09ed8d32085",
+    "readOnly": true,
+    "tools": 0,
+    "durationMs": 17081,
+    "inputTokens": 19669,
+    "outputTokens": 708,
+    "reasoningTokens": 274,
+    "rootDecision": "accept narrow recovery; preserve failed runs and provisional supervisor-selected routing"
   }
 }

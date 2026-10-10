@@ -21,6 +21,7 @@ test('mandatory Python compile leaves exact source identity intact; caches stay 
   const result=await protectedExec(repo,'python3',['-B','bench/check.py'],'.',20000,caps);assert.equal(result.exitCode,0,result.stderr);assert.equal(await sourceFingerprint(repo),before);
   const receipt=await saveArtifact(workspace,'PROCESS_RESULT',{program:'python3',args:['-B','bench/check.py'],cwd:'.',family:'host',sourceHash:before,sourceChangedDuringExecution:false,result:{...result,ok:true}},{taskId:task.id,requirementVersion:1});
   const claim='Declared check `python3 -B bench/check.py` passed ('+receipt.artifactId+').';await assertCompletionClaims(workspace,task,claim);
+  await writeFile(path.join(repo,'injected.py'),'value = 0\n');await assert.rejects(assertCompletionClaims(workspace,task,claim),/COMPLETION_CLAIM_GUARD/);await rm(path.join(repo,'injected.py'));await assertCompletionClaims(workspace,task,claim);
   await writeFile(path.join(repo,'ledger/db.py'),'value = 0\n');await assert.rejects(assertCompletionClaims(workspace,task,claim),/COMPLETION_CLAIM_GUARD/);
   assert.equal(sandboxEnvironment('implementation').PYTHONPYCACHEPREFIX,undefined);assert.equal(sandboxEnvironment('readonly').PYTHONPYCACHEPREFIX,undefined);
  }finally{await rm(root,{recursive:true,force:true});}
