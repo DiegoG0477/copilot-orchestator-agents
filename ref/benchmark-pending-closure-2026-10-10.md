@@ -114,6 +114,12 @@ Son variantes agnósticas del modelo, **sin aliases mai/gemini ni capa de compat
 
 Los 6 ensayos Skill Workbench (3 WITH/3 WITHOUT) usaron el mismo caso y todos pasaron. WITH aumentó los créditos de implementación 4,41% y la latencia 73,26%, sin mejorar calidad. El runtime denegó promoción automática por ausencia de beneficio. Es evidencia de que la comparación y su gate funcionan, no de que esa skill sea útil.
 
+## Instalación y catálogo SDK
+
+La verificación de instalación detectó otra regresión: una consulta SDK que omitía Gemini eliminaba `coupled` y su prueba anterior. Los backups sitúan la pérdida antes de esta última instalación; la hora exacta del incidente es desconocida. Se corrigió la política: **omisión no equivale a denegación**. Si una actualización perdería un modelo previamente configurado por esa omisión, aborta la escritura del archivo con `MODEL_CATALOG_OMISSION`; no agrega disponibilidad ficticia ni ejecuta pruebas pagadas automáticamente. Denegaciones explícitas y exclusiones siguen siendo autoritativas.
+
+Una comprobación breve y explícita en un SDK separado verificó Gemini 3.8: identidad exacta en ambas respuestas, un echo tool y nonce correcto, **10,6s/0,0654cr**. Pro+ y `bounded=MAI`/`coupled=Gemini` quedaron configurados. La reinstalación ordinaria posterior reprodujo la omisión y se detuvo preservando el archivo **byte por byte**. Para actualizar frente a un catálogo incompleto, se usa `./install.sh --non-interactive --probe-models`; la prueba es explícita y se factura por separado. No se convierte una prueba histórica en disponibilidad actual ni se introducen aliases. La instalación final usa esa ruta y su revisión/hash se verifican independientemente.
+
 ## Límites operativos
 
 Las comparaciones tienen pocas repeticiones y familias concretas. Las recuperaciones no cuentan como muestras independientes de desarrollo inicial. Un dato ausente permanece desconocido. Los créditos observados del MCP no representan el gasto total del supervisor externo.

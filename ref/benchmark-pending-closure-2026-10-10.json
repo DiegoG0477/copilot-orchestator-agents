@@ -1,5 +1,5 @@
 {
-  "documentedAt": "2026-10-10T08:10:30.505Z",
+  "documentedAt": "2026-10-10T08:19:31.184Z",
   "status": "Six pending areas covered within documented scopes;21/21 capability behaviors checked. Installation independently recorded in notes.",
   "scope": "Agy primary; Codex gpt-6-luna/high; Copilot supervisor deprecated, SDK workers retained. Only synthetic/local Git remotes mutated; PT/prod read-only. No Next builds in this continuation.",
   "records": [
@@ -34776,6 +34776,96 @@
         "permission_profile_type": "managed"
       },
       "response": "ADVISOR RESPONSE\nRECOMMENDATION: Choose A, contingent on root’s final verification and installation. Declare the six areas covered only under the stated fixture, source, and functional-evidence scope. Preserve original failures and the unresolved historical task as separate outcomes.\nWHY: The packet reports direct functional evidence for all six areas, including all 21 registered capabilities, corrected image candidates under a stronger hydration oracle, actual multirepository Git operations, and repeated bounded model comparisons. Universal reliability is outside this contract; guided recoveries do not convert failed initial runs into successes.\nSTRONGEST OBJECTION: The original image and large-review deadlines failed, the first Gemini image repairs overwrote preferences, and an old Agy worker lacks a terminal receipt. A coverage declaration would mislead if it presented later guided successes as initial-run success or implied that historical lifecycle cleanup is complete.\nCHANGE MY MIND: Choose C if the final ledger cannot link any one of the six areas or 21 capabilities to its claimed source and functional result, if the strengthened image oracle fails on either corrected candidate, or if final report totals cannot be reconciled to the immutable records. Audit only that specific gap before publication.\nACCEPTANCE CHECKS: Map each of the six requested areas and each of the 21 exact registry entries to inspectable evidence and state the scope of the observed behavior.; Keep the 62 initial reports, recoveries, Workbench trials, and guided image repairs separate; retain failures, deadlines, tool errors, and unknown terminal state.; Confirm the final image evidence checks server HTML, hydration errors, restored filters, and every observed preference write for both corrected candidates.; Verify the Git record shows operations in both synthetic repositories, preserved unrelated staging, and no production write claim.; Reconcile quality, time, model, tool, token, credit, error, probe, and loop figures by cohort; keep supervisor accounting separate and missing credits null.; State comparative model conclusions as bounded by repetitions, protocol, and harness; report Workbench’s measured cost and latency increase without claiming benefit.; Review the final report and generated outputs against the ledger, run the relevant final verification, then install the verified revision.\nRISKS: Readers may mistake scoped coverage for general reliability, guided recovery for independent success, or fixture behavior for certification. The unresolved historical worker and unknown desktop namespaces remain maintenance limitations.\nFOLLOW-UP AREAS: Root should finish final diff review, evidence reconciliation, verification, installation, and publication; pursue historical worker retirement separately when a trustworthy terminal receipt or safe retirement procedure is available.\n"
+    },
+    "installationAvailabilityConsultation": {
+      "schema_version": 3,
+      "status": "completed",
+      "outcome": "accepted",
+      "consultation_id": "ee4fe4e7-1256-4ca6-9611-3a221c0f2196",
+      "selection": {
+        "tier": "standard",
+        "model": "gpt-6-sol",
+        "effort": "xhigh",
+        "source": "live-config",
+        "revision": "sha256:66ece2191085d6736ae05eb9912825885125e84c034c7db138f0b4918afca4c6",
+        "source_revision": "sha256:66ece2191085d6736ae05eb9912825885125e84c034c7db138f0b4918afca4c6",
+        "transport_contract_version": "1.4"
+      },
+      "attempts": [
+        {
+          "number": 1,
+          "outcome": "accepted",
+          "duration_ms": 41333,
+          "usage": {
+            "cached_input": 0,
+            "input": 19639,
+            "output": 1577,
+            "reasoning": 1034
+          },
+          "availability": {
+            "cached_input": "available",
+            "input": "available",
+            "output": "available",
+            "reasoning": "available"
+          }
+        }
+      ],
+      "usage": {
+        "total_duration_ms": 41919,
+        "totals": {
+          "input": 19639,
+          "cached_input": 0,
+          "output": 1577,
+          "reasoning": 1034
+        },
+        "availability": {
+          "input": "available",
+          "cached_input": "available",
+          "output": "available",
+          "reasoning": "available"
+        }
+      },
+      "runtime": {
+        "thread_id": "01a124e0-e961-70f3-af27-4d5a1f9eda9f",
+        "parent_thread_id": "01a11913-fb4f-7822-84c1-02a33d1416b6",
+        "agent_role": "advisor-tier-standard",
+        "transport": "codex-exec",
+        "model": "gpt-6-sol",
+        "effort": "xhigh",
+        "sandbox_policy_type": "read-only",
+        "permission_profile_type": "managed"
+      },
+      "response": "ADVISOR RESPONSE\nRECOMMENDATION: Choose B now. On an ordinary reinstall, if catalog omission alone would remove a previously configured, exact-identity Gemini mapping, abort before writing and preserve the configuration. A fresh explicit canary may admit the model for that install; a subsequent ordinary reinstall must preserve it or complete without loss.\nWHY: The record has no account identity bound to historical canaries. Matching the CLI path and version does not establish that the same account or entitlement is in use. Reusing such proof as current admission would overstate the evidence. B is the smallest change that prevents silent loss without adding a new runtime contract or an automatic paid probe.\nSTRONGEST OBJECTION: Catalog omission could make every ordinary reinstall abort even while Gemini works, leaving the operator to run a paid explicit probe repeatedly. The preserved configuration could also become unusable; exact model usage checks make that failure visible but do not prevent it.\nCHANGE MY MIND: Choose A if the installer can obtain a stable, non-secret account and tenant identity from authStatus for both the canary and reinstall, persist a privacy-conscious fingerprint with each new canary, and require an exact match alongside the current CLI runtime identity. Then require canonical valid proof, an unchanged capturedAt within 24 hours, exact model and tool verification, and rejection on explicit disabled, excluded, malformed, future, or expired evidence. If identity is unavailable or ambiguous, fall back to B.\nACCEPTANCE CHECKS: With an omitted Gemini and a prior exact configured mapping, ordinary reinstall exits before any configuration write, reports the model and omission, and leaves the file byte-for-byte unchanged.; An explicit fresh canary uses a separate SDK client, verifies exactly one echo tool call, a matched nonce, and every observed usage model equal to the requested model; successful installation retains the coupled mapping.; A second ordinary reinstall either retains the mapping through current catalog evidence or aborts with the installed file unchanged.; Explicit catalog denial or exclusion is distinguished from omission; historical proof cannot override it or be revived by a later omission.; Tests cover omitted, present, and explicitly denied catalog entries, invalid canary evidence, and preservation of ProPlus, default budgets, and exclusions.\nRISKS: B favors configuration preservation over install completion. An old mapping may later fail under the worker's exact-model checks. The earlier loss time remains unknown, and neither the old benchmark nor a fresh canary guarantees future subscription access.\nFOLLOW-UP AREAS: If repeated omission becomes operationally costly, add account-bound recent admission under A with distinct verified_recent_probe status, original timestamp, and a warning. Keep rotated model quality and future availability outside that claim.\n"
+    },
+    "installationModelProbe": {
+      "probes": [
+        {
+          "id": "gemini-3.8-flash",
+          "status": "verified",
+          "capturedAt": "2026-10-10T08:17:41.431Z",
+          "toolCalls": 1,
+          "nonceMatched": true,
+          "observedModels": [
+            "gemini-3.8-flash",
+            "gemini-3.8-flash"
+          ],
+          "durationMs": 10557,
+          "aiCredits": 0.0654
+        }
+      ],
+      "scope": "Separate fresh SDK clients; explicit paid verification, not benchmark worker credits"
+    },
+    "ordinaryReinstallPreservation": {
+      "documentedAt": "2026-10-10T08:18:37.711642+00:00",
+      "exitCode": 1,
+      "expectedFailure": true,
+      "byteForByteUnchanged": true,
+      "configSha256": "153696316799148fb8cc5d3fced5b5b2c027dc1006df8e976c269bde47515c1d",
+      "coupled": {
+        "model": "gemini-3.8-flash",
+        "source": "preset"
+      },
+      "preset": "standard_pro_plus"
     }
   },
   "missingEvidence": [],
