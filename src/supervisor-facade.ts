@@ -10,7 +10,7 @@ import { runtimeIdentity } from './runtime-identity.js';
 import { recordDiagnosticIncident, writeDiagnosticIncident } from './diagnostics.js';
 import { gitContractRepair } from './git-contract.js';
 import { currentAppMode, setAppMode, assertAppModeAllows } from './app-mode.js';
-import { importAppPlanSources, readAppPlanSource, saveAppPlan, saveAppPlanDraft, appPlanSourceSchema, appPlanSchema } from './app-plan.js';
+import { importAppPlanSources, readAppPlanSource, readPlanDraft, saveAppPlan, saveAppPlanDraft, appPlanSourceSchema, appPlanSchema } from './app-plan.js';
 import { executeDangerousHostPlan, cancelDangerousHostPlan } from './danger-exec.js';
 import { gitIntentSchema, recordGitIntent } from './git-intent.js';
 import { BundleAuthorizationError } from './authorization.js';
@@ -1123,7 +1123,11 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     await facadeAuthority(input);
     if(input.action==='import'&&input.sources)return text(await importAppPlanSources(input.workspace,input.taskId,input.sources));
     if(input.action==='read'&&input.artifactId){
-      try{return await readAppPlanSource(input.workspace,input.taskId,input.artifactId,input.offset,input.limit);}
+      try{
+        const kind=(await loadArtifact(input.workspace,input.artifactId).catch(()=>null))?.kind;
+        if(kind==='WORK_PLAN_DRAFT')return await readPlanDraft(input.workspace,input.taskId,input.artifactId,input.offset,input.limit);
+        return await readAppPlanSource(input.workspace,input.taskId,input.artifactId,input.offset,input.limit);
+      }
       catch(error:any){
         if(error.code!=='TOOL_ARGUMENT_INVALID'&&error.code!=='ENOENT')throw error;
         const sources=(await listArtifacts(input.workspace,'APP_PLAN_SOURCE',input.taskId)).slice(-24).map(a=>({artifactId:a.artifactId,name:a.payload.name}));

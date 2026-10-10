@@ -173,6 +173,15 @@ export async function draftAppPlan({workspace,taskId,sourceIds,instructions='',r
   const saved=await saveArtifact(workspace,'WORK_PLAN_DRAFT',{plan:validated.plan,sourceIds:contents.map(c=>c.artifactId),sourceManifest:contents.map(c=>({artifactId:c.artifactId,name:c.name,sha256:c.sha256})),attempts:attempts.length,instructionsProvided:Boolean(instructions),implementationAuthorized:false,drafterAuthority:'copilot-worker-draft-not-supervisor-review'},{taskId,requirementVersion:task.requirementVersion||1});
   return {draftArtifactId:saved.artifactId,attempts:attempts.length,imageSourcesNotVisible:images.map(a=>a.artifactId),summary:{requirements:validated.plan.requirements.length,phases:validated.plan.phases.length,risks:validated.plan.risks.length,openQuestions:validated.plan.openQuestions.length}};
 }
+// Reviews a drafted plan: pages the JSON text without any delivery receipt (review is not source delivery).
+export async function readPlanDraft(workspace:string,taskId:string,artifactId:string,offset=0,limit=6000){
+  await planningTask(workspace,taskId);
+  const a=await loadArtifact(workspace,artifactId);
+  if(a.kind!=='WORK_PLAN_DRAFT'||a.metadata.taskId!==taskId)throw draftError('DRAFT_NOT_FOUND','no WORK_PLAN_DRAFT for this task',{artifactId});
+  if(!Number.isInteger(offset)||offset<0||!Number.isInteger(limit)||limit<1||limit>12000)throw Error('APP_PLAN_PAGE_INVALID');
+  const text=JSON.stringify(a.payload.plan,null,2),end=Math.min(text.length,offset+limit);
+  return {content:[{type:'text' as const,text:JSON.stringify({artifactId,draft:true,implementationAuthorized:false,offset,content:text.slice(offset,end),totalCharacters:text.length,nextOffset:end<text.length?end:null})}]};
+}
 // Saves a reviewed draft as APP_PLAN through the same checks as a supervisor-authored plan.
 export async function saveAppPlanDraft(workspace:string,taskId:string,draftArtifactId:string){
   const artifact=await loadArtifact(workspace,draftArtifactId);

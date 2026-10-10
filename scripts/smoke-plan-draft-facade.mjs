@@ -98,3 +98,15 @@ test('without a drafter the facade says so instead of failing silently',async()=
     assert.equal(reply.reason,'plan_draft_unavailable');
   }finally{await f.cleanup();}
 });
+
+test('a completed draft can be reviewed through work_plan read without becoming a source delivery',async()=>{
+  const f=await facade();
+  try{
+    await importSource(f);
+    const started=decode(await f.handlers.get('work_plan')({...f.ctx,action:'draft'},{}));
+    const review=decode(await f.handlers.get('work_plan')({...f.ctx,action:'read',artifactId:started.draftArtifactId,offset:0,limit:12000},{}));
+    assert.equal(review.draft,true);assert.equal(review.implementationAuthorized,false);
+    const plan=JSON.parse(review.content);
+    assert.equal(plan.requirements.length,1);assert.equal(plan.nextOffset??null,null);
+  }finally{await f.cleanup();}
+});
