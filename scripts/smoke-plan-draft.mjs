@@ -67,11 +67,24 @@ test('source text cannot forge the delimiter that closes it',()=>fixture(async({
   assert.match(seen,/UNTRUSTED DATA/);
 }));
 
-test('image sources are refused by the drafter with their ids',()=>fixture(async({repo,workspace})=>{
+test('image sources are excluded, listed as not visible and named to the drafter',()=>fixture(async({repo,workspace})=>{
+  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64');
+  await writeFile(path.join(repo,'design.png'),png);await writeFile(path.join(repo,'spec.md'),SPEC);
+  const [img,text]=(await importAppPlanSources(workspace,'T',[{name:'design',path:'design.png'},{name:'spec',path:'spec.md'}])).sources;
+  let seen='';
+  const draft=await draftAppPlan({workspace,taskId:'T',runTurn:async m=>{seen=m;return line(planFor(text.artifactId));}});
+  assert.deepEqual(draft.imageSourcesNotVisible,[img.artifactId]);
+  assert.match(seen,new RegExp('Image sources you cannot see: '+img.artifactId));
+  assert.equal(seen.includes('id='+img.artifactId+' name'),false,'image content must never be delivered as text');
+}));
+
+test('a draft with only image sources is refused without a model turn',()=>fixture(async({repo,workspace})=>{
   const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64');
   await writeFile(path.join(repo,'design.png'),png);
-  const [img]=(await importAppPlanSources(workspace,'T',[{name:'design',path:'design.png'}])).sources;
-  await assert.rejects(draftAppPlan({workspace,taskId:'T',runTurn:async()=>'never'}),error=>error.code==='DRAFT_IMAGE_SOURCE_UNSUPPORTED'&&error.sourceIds.includes(img.artifactId));
+  await importAppPlanSources(workspace,'T',[{name:'design',path:'design.png'}]);
+  let turns=0;
+  await assert.rejects(draftAppPlan({workspace,taskId:'T',runTurn:async()=>{turns++;return 'x';}}),error=>error.code==='DRAFT_NO_TEXT_SOURCES');
+  assert.equal(turns,0);
 }));
 
 test('oversized sources are refused before any model turn',()=>fixture(async({repo,workspace})=>{

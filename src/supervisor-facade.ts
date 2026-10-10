@@ -1139,7 +1139,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       const job=(async()=>{
         try{
           const result=await planDrafter({workspace:input.workspace,taskId:input.taskId,sourceIds:input.sourceIds,instructions:input.instructions});
-          const payload={operationId,workContext,outcome:'completed',draftArtifactId:result.draftArtifactId,summary:result.summary,attempts:result.attempts,finishedAt:new Date().toISOString()};
+          const payload={operationId,workContext,outcome:'completed',draftArtifactId:result.draftArtifactId,summary:result.summary,attempts:result.attempts,imageSourcesNotVisible:result.imageSourcesNotVisible??[],finishedAt:new Date().toISOString()};
           await saveArtifact(input.workspace,'WORK_PLAN_DRAFT_OPERATION',payload,{taskId:input.taskId});
           return payload;
         }catch(error:any){
@@ -1154,7 +1154,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
         const raced=await Promise.race([job.then(value=>({done:true as const,value})),new Promise<{done:false}>(resolve=>{timer=setTimeout(()=>resolve({done:false}),3000);})]);
         if(!raced.done)return text({accepted:true,operationId,workContext,state:'running',next:{tool:'work_wait',operationId,required:requiredWait},guidance:'The drafter is running server-side. Wait on this exact operation; do not start another draft or write the plan yourself meanwhile.'});
         const v:any=raced.value;
-        if(v.outcome==='completed')return text({operationId,workContext,state:'completed',draftArtifactId:v.draftArtifactId,summary:v.summary,attempts:v.attempts,next:{tool:'work_plan',action:'save',draftArtifactId:v.draftArtifactId},guidance:'Review the draft summary. Save it with work_plan save and draftArtifactId, or redraft with instructions. The draft is not an implementation authorization.'});
+        if(v.outcome==='completed')return text({operationId,workContext,state:'completed',draftArtifactId:v.draftArtifactId,summary:v.summary,attempts:v.attempts,imageSourcesNotVisible:v.imageSourcesNotVisible,next:{tool:'work_plan',action:'save',draftArtifactId:v.draftArtifactId},guidance:(v.imageSourcesNotVisible?.length?'The drafter cannot see image sources listed in imageSourcesNotVisible. Read them, describe their visual requirements in instructions and redraft, or add those requirements when you save. ':'')+'Review the draft summary. Save it with work_plan save and draftArtifactId, or redraft with instructions. The draft is not an implementation authorization.'});
         return text({blocked:true,operationId,workContext,reason:v.reason,message:v.message,sourceIds:v.sourceIds,rejectedArtifactId:v.rejectedArtifactId,next:{tool:'work_plan',action:'read'},guidance:'The drafter could not produce a valid plan. Fix the reported source or instruction problem, or write the plan yourself and save it with work_plan save.'});
       }finally{clearTimeout(timer);}
     }
