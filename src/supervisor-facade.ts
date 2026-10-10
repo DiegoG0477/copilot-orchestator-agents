@@ -37,6 +37,15 @@ type Dispatch=(name:string,input:any,extra:any)=>Promise<any>;
 type Register=(name:string,config:any,handler:(input:any,extra:any)=>Promise<any>)=>any;
 const text=(value:any)=>({content:[{type:'text' as const,text:JSON.stringify(value)}]});
 export const SUPERVISOR_CONTROL_REPLY_MAX=3200;
+// Only these exact, repeated usage templates may be shortened. Unknown prose,
+// action semantics, authority and stop fields remain verbatim in the envelope.
+const controlProseTemplates:Record<string,string>={
+  'Summarize the current user investigation request. mode=scout|planner; legacy Scout aliases mode=auto|delta|full are accepted. One completed Scout per server-issued requestId is reused by default; set refresh=true with a concrete refreshReason only when current evidence is materially insufficient.':'scout|planner; auto|delta|full=Scout. Reuse completed Scout per requestId. refresh=true requires concrete refreshReason and materially insufficient evidence.',
+  'State the exact implementation slice; reuse current evidence instead of rediscovering it. Standard strategy auto-selects mechanical/cheap/agentic/default/deep from current Scout EVID. coding_strong is experimental and requires an explicit benchmarkReason.':'Exact slice, reuse evidence. Standard routes mechanical/cheap/agentic/default/deep via Scout EVID; experimental coding_strong requires explicit benchmarkReason.',
+  'parameters.category + parameters.question are required; options/recommendation/context are optional':'Require category+question; optional options/recommendation/context.',
+  'parameters.decisionId + parameters.answer are required; freshUserReply is true only for an actual new user reply':'Require decisionId+answer. freshUserReply=true only after an actual new user reply.',
+};
+const suppliedWorkContext=(input:any)=>Object.fromEntries(['workspace','client','requestId','taskId'].map(k=>[k,input[k]]));
 /** Preserve authority verbatim; omitted detail is never a partial contract. */
 export function projectSupervisorControlReply(value:any,workspace:string,artifactId:string) {
   const pick=(from:any,keys:string[])=>Object.fromEntries(keys.filter(k=>from?.[k]!==undefined).map(k=>[k,from[k]]));
@@ -63,6 +72,32 @@ export function projectSupervisorControlReply(value:any,workspace:string,artifac
   if(JSON.stringify(result).length>SUPERVISOR_CONTROL_REPLY_MAX&&result.cheapRoutingPolicy)delete result.cheapRoutingPolicy.decisionDimensions;
   if(JSON.stringify(result).length>SUPERVISOR_CONTROL_REPLY_MAX&&result.cheapRoutingPolicy)delete result.cheapRoutingPolicy.assessmentSummary;
   if(JSON.stringify(result).length>SUPERVISOR_CONTROL_REPLY_MAX){delete result.repo;delete result.objectiveKey;}
+  if(JSON.stringify(result).length>SUPERVISOR_CONTROL_REPLY_MAX&&result.next){
+    result.next=structuredClone(result.next);
+    let replaced=false;
+    for(const name of ['investigate','implement']){
+      const instruction=result.next[name]?.instruction;
+      if(typeof instruction==='string'&&controlProseTemplates[instruction]){result.next[name].instruction=controlProseTemplates[instruction];replaced=true;}
+    }
+    for(const name of ['request','resolve']){
+      const instruction=result.next.decide?.actions?.[name];
+      if(typeof instruction==='string'&&controlProseTemplates[instruction]){result.next.decide.actions[name]=controlProseTemplates[instruction];replaced=true;}
+    }
+    if(replaced)result.controlProse={version:1,detailSection:'next'};
+  }
+  // Model-choice advice is not execution authority. Keep an explicit pointer,
+  // rather than allowing it to displace the complete mode or Git constraints.
+  if(JSON.stringify(result).length>SUPERVISOR_CONTROL_REPLY_MAX&&result.cheapRoutingPolicy)
+    result.cheapRoutingPolicy={summary:true,detailSection:'cheapRoutingPolicy'};
+  if(JSON.stringify(result).length>SUPERVISOR_CONTROL_REPLY_MAX)
+    result.guidance='Copy workContext exactly. Full details: details.tool with section=detailSection. file:// links are not MCP resources.';
+  if(JSON.stringify(result).length>SUPERVISOR_CONTROL_REPLY_MAX&&result.acceptanceAssurance?.evidence==='Criteria coverage is model assessed; inspect concrete tests and evidence.')
+    result.acceptanceAssurance={...result.acceptanceAssurance,evidence:'Coverage is model assessed; inspect tests/evidence.'};
+  if(JSON.stringify(result).length>SUPERVISOR_CONTROL_REPLY_MAX){
+    // Creation/provenance hints are in the immutable original. They do not
+    // authorize an action; the exact workContext, next and mode still do.
+    delete result.created;delete result.resumed;delete result.requestIdSource;delete result.requestIdRebased;
+  }
   if(JSON.stringify(result).length>SUPERVISOR_CONTROL_REPLY_MAX){const failure:any={
     blocked:true,reason:'work_control_reply_too_large',resultArtifactId:artifactId,details,
     next:{stop:true,noAutomaticRetry:true},guidance:'Required control fields exceed the reply budget. Authority was not truncated or inferred; report this transport limitation. No worker was started by this response.',
@@ -268,7 +303,7 @@ function facadeFailureClass(error:any){
 }
 export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch,controlSchema?:(name:string)=>any) {
   const missingContextPrefix='__WORK_CONTEXT_MISSING_';
-  const repairReasons=new Set(['publication_acceptance_scope_required','work_context_required','work_arguments_required','work_arguments_invalid','work_begin_arguments_required','work_artifact_invalid','work_artifact_section_invalid','work_resume_task_invalid','work_resume_task_repo_mismatch','work_resume_task_mismatch']);
+  const repairReasons=new Set(['publication_acceptance_scope_required','work_context_required','work_context_invalid','work_arguments_required','work_arguments_invalid','work_begin_arguments_required','work_artifact_invalid','work_artifact_section_invalid','work_resume_task_invalid','work_resume_task_repo_mismatch','work_resume_task_mismatch']);
   const facadeOperationClass=(name:string,input:any)=>name==='work_status'&&input?.artifactId?'artifact_pagination':name==='work_status'||name==='work_wait'?'polling':'operation';
   const register:Register=(name,config,handler)=>registerBase(name,config,async(input:any,extra:any)=>{
     const started=Date.now(),createdAt=new Date().toISOString();
@@ -730,11 +765,11 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     // durable and yield before the client's transport deadline.
     const immediate=await Promise.race([job.then(value=>({finished:true,value})),new Promise(resolve=>setTimeout(()=>resolve({finished:false}),3000))]) as any;
     if(immediate.finished)return bounded({accepted:true,operationId,taskId:input.taskId,state:immediate.value?.blocked?'blocked':'completed',result:immediate.value},input);
-    return text({accepted:true,operationId,taskId:input.taskId,state:'running',startedAt,next:{tool:'work_wait',operationId},guidance:'Implementation accepted and executing server-side. Use bounded work_wait on this exact operation in the SAME user turn, then validate/publish when ready. Do not restart work_implement or end the CLI while it is running. No commit/push.'});
+    return text({accepted:true,operationId,taskId:input.taskId,workContext:suppliedWorkContext(input),state:'running',startedAt,next:{tool:'work_wait',operationId,required:['workspace','client','requestId','taskId']},guidance:'Copy workContext exactly into work_wait for this operation in the SAME turn, then validate/publish. Do not reconstruct workspace spelling, restart work_implement, call work_begin again, or end the CLI while it is running. No commit/push.'});
     });
   });
   register('work_wait',{description:'Bounded wait for an exact sessionId or the first running task worker (otherwise the latest worker). No model, new lane or boundary. Never poll orphaned running records; one bounded no-progress wait is persisted and identical future waits return immediately.',inputSchema:z.object({...read,operationId:z.string().min(1).optional(),sessionId:z.string().min(1).optional(),timeoutSeconds:z.number().int().min(1).max(300).default(12).catch('__WORK_ARGUMENT_INVALID_timeoutSeconds__' as any)})},async(input,extra)=>{
-    const task=await loadTask(input.workspace,input.taskId);if(!task)return text({blocked:true,reason:'work_context_invalid',tool:'work_wait',invalid:['taskId'],next:{tool:'work_begin'},guidance:'Task not found in this workspace. Reacquire the current workContext with work_begin; do not guess another taskId.'});
+    const task=await loadTask(input.workspace,input.taskId);if(!task)return text({blocked:true,reason:'work_context_invalid',tool:'work_wait',invalid:['workspace','taskId'],next:input.operationId?{tool:'work_wait',operationId:input.operationId,required:['workspace','client','requestId','taskId']}:{tool:'work_begin'},guidance:input.operationId?'No wait was executed. Copy all four workContext fields EXACTLY from the accepted operation reply, including the entire workspace spelling. Do not reconstruct paths or open a new work_begin boundary to repair a copying error. If that exact reply is unavailable, report the blocker.':'Task not found in this workspace. Reacquire the current workContext with work_begin; do not guess another taskId.'});
     if(input.operationId){
       const investigation=input.operationId.startsWith('INVESTIGATE-');
       const operation=(investigation?investigationInFlight:implementationInFlight).get(implementationKey(input.workspace,task.id));

@@ -55,8 +55,12 @@ for(const root of roots)for(const entry of await readdir(root,{withFileTypes:tru
  const nativeCalls=events.filter(e=>e.type==='item.completed'&&['command_execution','file_change'].includes(e.item?.type)).map(e=>e.item.type);
  const agyNative=events.filter(e=>e.event==='step_update'&&e.step_update?.state==='DONE'&&e.step_update?.step_type==='tool'&&e.step_update.tool_name!=='call_mcp_tool').map(e=>e.step_update.tool_name);
  const copilotNative=events.filter(e=>e.type==='tool.execution_start'&&!String(e.data.toolName).startsWith('copilot-workers')).map(e=>e.data.toolName);
- const clientToolErrors=[];
+ const clientToolErrors=[],clientStructuredFailures=[];
  for(const e of events){
+  const item=e.type==='item.completed'&&e.item?.type==='mcp_tool_call'?e.item:null;
+  const stepOutput=e.step_update?.step_type==='tool'&&['DONE','ERROR'].includes(e.step_update.state)?e.step_update.tool_info?.output:null;
+  const outputs=item?(item.result?.content??[]).filter(c=>c.type==='text').map(c=>c.text):typeof stepOutput==='string'?[stepOutput]:[];
+  for(const raw of outputs){let value;try{value=JSON.parse(raw);}catch{continue;}if(value?.blocked===true)clientStructuredFailures.push({tool:item?.tool??e.step_update?.tool_info?.parameters?.ToolName,action:item?.arguments?.action??e.step_update?.tool_info?.parameters?.Arguments?.action,reason:value.reason??null,failureClass:value.failureClass??null,stop:value.next?.stop===true,noAutomaticRetry:value.next?.noAutomaticRetry===true});}
   if(e.type==='item.completed'&&e.item?.type==='mcp_tool_call'&&(e.item.status==='failed'||e.item.error))clientToolErrors.push({tool:e.item.tool,action:e.item.arguments?.action,transportObserved:true,message:JSON.stringify(e.item.error??e.item.result).slice(0,1000)});
   if(e.type==='tool.execution_complete'&&e.data?.success===false)clientToolErrors.push({toolCallId:e.data.toolCallId,transportObserved:true,message:JSON.stringify(e.data.error??e.data.result).slice(0,1000)});
   const step=e.step_update;if(step?.step_type==='tool'&&['DONE','ERROR'].includes(step.state)){const out=step.tool_info?.output??'';if(step.state==='ERROR'||step.error||step.tool_info?.error||/^(?:Error:|Input validation error:)/.test(String(out)))clientToolErrors.push({tool:step.tool_info?.parameters?.ToolName??step.tool_name,transportObserved:true,message:String(step.error??step.tool_info?.error??out).slice(0,1000)});}
@@ -67,6 +71,7 @@ for(const root of roots)for(const entry of await readdir(root,{withFileTypes:tru
  const refreshedTrace=buildSessionTrace(runs,1,'full',false,null);
  const review={...report,analysisAt:new Date().toISOString(),workerCreditsAtClientReport:report.workerAiCredits,workerAiCredits:creditedRuns.length?creditedRuns.reduce((n,r)=>n+r.telemetry.usage.aiCredits,0):unobservedWorkerSessions.length?null:report.workerAiCredits,supervisorMetricsAtAnalysis:refreshedTrace.supervisor,lateWorkerRuns:runs.filter(r=>r.telemetry&&Date.parse(r.finishedAt??'')>Date.parse(report.finishedAt)).map(r=>({runId:r.runId,finishedAt:r.finishedAt,aiCredits:r.telemetry.usage?.aiCredits??null})),unobservedWorkerSessions,workerCreditCoverage:unobservedWorkerSessions.length?"partial; unfinished workers may have unreported cost":"persisted runs only",buildResources,clientToolErrors,supervisorTokens,supervisorCredits,supervisorModel,observedWorkerModels:[...workerModels],byTool,workerTools,workerRunDetails:workerRuns,largestGapBetweenFacadeCallsMs:largestGapMs,nativeCalls:[...nativeCalls,...agyNative,...copilotNative],finalResponse:final,artifactKinds:artifacts.reduce((a,x)=>(a[x.kind]=(a[x.kind]??0)+1,a),{}),outcomeGrade:'mechanical checks only; human outcome review required'};
  review.supervisorRuntimeIdentity=supervisorRuntimeIdentity;review.supervisorIdentityMatchesRequest=supervisorIdentityMatchesRequest;
+ review.clientStructuredFailures=clientStructuredFailures;
  await writeFile(path.join(dir,'analysis.json'),JSON.stringify(review,null,2));records.push(review);
 }
 const summary={generatedAt:new Date().toISOString(),roots,records,byClient:{}};

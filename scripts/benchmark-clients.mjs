@@ -128,7 +128,8 @@ async function run(client,scenario){
  const branch=runGit(repo,'branch','--show-current').replace(/[^a-zA-Z0-9._-]+/g,'-'),hash=createHash('sha256').update(repo).digest('hex').slice(0,8);
  const workspace=path.join(os.homedir(),'ai-sprints',`repo-${branch}-${hash}`);
  const workspaces=[workspace];
- if(scenario==='multirepo')for(const service of JSON.parse(await readFile(path.join(dir,'services.json'),'utf8'))){const b=runGit(service,'branch','--show-current').replace(/[^a-zA-Z0-9._-]+/g,'-'),h=createHash('sha256').update(service).digest('hex').slice(0,8);workspaces.push(path.join(os.homedir(),'ai-sprints',`${path.basename(service)}-${b}-${h}`));}
+ const serviceRepos=scenario==='multirepo'?JSON.parse(await readFile(path.join(dir,'services.json'),'utf8')):(extra?.services??[]).map(s=>s.repo);
+ for(const service of serviceRepos){const b=runGit(service,'branch','--show-current').replace(/[^a-zA-Z0-9._-]+/g,'-'),h=createHash('sha256').update(service).digest('hex').slice(0,8);workspaces.push(path.join(os.homedir(),'ai-sprints',`${path.basename(service)}-${b}-${h}`));}
  const runs=(await Promise.all(workspaces.map(w=>listRuns(w)))).flat(),tasks=(await Promise.all(workspaces.map(w=>listTasks(w)))).flat(),artifacts=(await Promise.all(workspaces.map(w=>listArtifacts(w)))).flat();
  const trace=buildSessionTrace(runs,1,'full',false,null);await writeFile(path.join(dir,'trace.json'),JSON.stringify(trace,null,2));
  const stdout=await readFile(path.join(dir,'stdout.jsonl'),'utf8');let check=false;
