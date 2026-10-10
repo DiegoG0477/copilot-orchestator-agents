@@ -36,6 +36,39 @@ export const SUPERVISOR_ARTIFACT_PAGE_MAX=2500;
 type Dispatch=(name:string,input:any,extra:any)=>Promise<any>;
 type Register=(name:string,config:any,handler:(input:any,extra:any)=>Promise<any>)=>any;
 const text=(value:any)=>({content:[{type:'text' as const,text:JSON.stringify(value)}]});
+export const SUPERVISOR_CONTROL_REPLY_MAX=3200;
+/** Preserve authority verbatim; omitted detail is never a partial contract. */
+export function projectSupervisorControlReply(value:any,workspace:string,artifactId:string) {
+  const pick=(from:any,keys:string[])=>Object.fromEntries(keys.filter(k=>from?.[k]!==undefined).map(k=>[k,from[k]]));
+  const details={tool:'work_status',workspace,...(value.taskId?{taskId:value.taskId}:{}),artifactId,offset:0,limit:SUPERVISOR_ARTIFACT_PAGE_DEFAULT};
+  const result:any={workspace,resultArtifactId:artifactId,truncated:true,details,
+    ...pick(value,['taskId','workContext','objectiveKey','repo','created','resumed','status','requirementVersion','requestIdSource','requestIdRebased','next','appMode','acceptanceAssurance','pid','packageVersion','moduleRoot','capturedAt','buildInfo','sourceMetadataOnly','loadedBytesAttested','tools'])};
+  if(value.gitAuthorization)result.gitAuthorization={
+    ...pick(value.gitAuthorization,['grantId','status','actions','repo','requirementVersion','source','remote','branch','destination','expiresAt','includesPostFinalizeGit']),
+    summary:true,detailSection:'gitAuthorization',
+  };
+  if(value.cheapRoutingPolicy)result.cheapRoutingPolicy={
+    ...pick(value.cheapRoutingPolicy,['version','mode','defaultModel','pinned','variants','decisionDimensions']),
+    assessmentSummary:'Choose by concrete task demands and measured evidence, never framework alone. State demands, evidence and confidence in cheapVariantReason; retain configured when unmeasured. Read full policy before an unfamiliar model choice.',
+    summary:true,detailSection:'cheapRoutingPolicy',
+  };
+  if(value.candidate)result.candidate={
+    ...pick(value.candidate,['candidateId','sessionId','fingerprint','candidateProofReady','shadowValidationId','finalValidationPackId','finalCoverageReady','validationReady','publishReady','finalized','authoritativeCriteriaCount','authoritativeRequirementCount','localApplied','published']),
+    ...(value.candidate.finalValidationFreshness?{finalValidationFreshness:pick(value.candidate.finalValidationFreshness,['ready','reason'])}:{}),
+    summary:true,detailSection:'candidate',
+  };
+  result.guidance='Copy workContext unchanged and follow next. For full summaries call details.tool with details arguments plus section=detailSection. Client file:// links are not MCP resources.';
+  // Prefer the exact current authority/route over optional advisory prose. The
+  // full immutable policy and repository identity remain in details.
+  if(JSON.stringify(result).length>SUPERVISOR_CONTROL_REPLY_MAX&&result.cheapRoutingPolicy)delete result.cheapRoutingPolicy.decisionDimensions;
+  if(JSON.stringify(result).length>SUPERVISOR_CONTROL_REPLY_MAX&&result.cheapRoutingPolicy)delete result.cheapRoutingPolicy.assessmentSummary;
+  if(JSON.stringify(result).length>SUPERVISOR_CONTROL_REPLY_MAX){delete result.repo;delete result.objectiveKey;}
+  if(JSON.stringify(result).length>SUPERVISOR_CONTROL_REPLY_MAX){const failure:any={
+    blocked:true,reason:'work_control_reply_too_large',resultArtifactId:artifactId,details,
+    next:{stop:true,noAutomaticRetry:true},guidance:'Required control fields exceed the reply budget. Authority was not truncated or inferred; report this transport limitation. No worker was started by this response.',
+  };if(JSON.stringify(failure).length>SUPERVISOR_CONTROL_REPLY_MAX)delete failure.details;return failure;}
+  return result;
+}
 const PREPARATION_ROLES = new Set(['scout','validator','writer','planner','critic','advisor']);
 export function implementationHandoffState(taskWorkers:Array<{role?:string|null;status?:string|null}>){
   const isPreparation=(worker:{role?:string|null})=>PREPARATION_ROLES.has(String(worker.role||''));
@@ -284,9 +317,20 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       }
       if(parsed?.appMode?.mode==='plan'){parsed.next={tool:"work_plan",actions:["import","read","save"]};parsed.guidance="Dedicated app planning is active. Import/read all user sources and save a detailed APP_PLAN; no internal Planner or implementation. Exit only on an explicit user request.";result=text(parsed);}
       if(!workspace&&name==='work_begin')workspace=parsed?.workspace??null;
+      // Bound only after acceptanceAssurance and all other wrapper metadata.
+      // A client may externalize a large reply into a file it cannot expose as
+      // an MCP resource, so authority must stay in the inline envelope.
+      if(parsed&&((name==='work_begin'&&parsed.workContext)||(name==='work_usage'&&input.kind==='runtime')))
+        result=await bounded(parsed,{...input,workspace:assuranceWorkspace??input.workspace,taskId:assuranceTaskId??input.taskId});
+      const reply=resultObject(result);
+      if(reply?.reason==='work_control_reply_too_large'){
+        // Telemetry must describe the delivered stop, not the saved full reply.
+        Object.assign(parsed,{blocked:true,reason:reply.reason,next:reply.next});
+        recordDiagnosticIncident({timestamp:new Date().toISOString(),source:'supervisor',category:'facade_blocked',tool:name,message:reply.reason,taskId:assuranceTaskId,requestId:parsed?.workContext?.requestId??input.requestId});
+      }
       const effectiveRequestId=name==='work_begin'?(parsed?.workContext?.requestId??input?.requestId??null):(input?.requestId??null);
       const structuredFailureClass=parsed?.blocked===true
-        ? parsed.reason==='model_quota_exhausted'?'quota':['incident_persistence_failed','investigation_background_failure','implementation_background_failure'].includes(parsed.reason)?'infrastructure':repairReasons.has(String(parsed?.reason??''))?'contract'
+        ? parsed.reason==='model_quota_exhausted'?'quota':['incident_persistence_failed','investigation_background_failure','implementation_background_failure','work_control_reply_too_large'].includes(parsed.reason)?'infrastructure':repairReasons.has(String(parsed?.reason??''))?'contract'
           : ['worker_output_invalid','validator_output_invalid','worker_output_invalid_but_candidate_preserved','validator_output_invalid_but_evidence_preserved','implementation_interrupted_candidate_preserved'].includes(String(parsed?.reason??''))?'worker_output'
           : ['app_plan_sources_unread','final_validation_required','finalization_required','current_evidence_stop','validation_required_after_cheap_governor','validation_recheck_required','validation_slice_complete','validation_user_decision_required','validation_ready_to_publish','validation_stop_requires_final_check','candidate_proof_required','planning_not_required','user_decision_required','validation_route_not_authorized','fresh_user_reply_required','git_authorization_required','work_resume_task_closed','prior_stop_override_not_consumed','validation_infrastructure_blocked','local_materialization_conflict','worker_reconciliation_required','worker_orphaned_running','worker_maintenance_required','worker_active_in_other_process','validation_contract_invalid','validation_evidence_required'].includes(String(parsed?.reason??''))?'policy'
           : null
@@ -312,10 +356,12 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
   const beginRequired=(field:string)=>z.string().min(1).catch(`__WORK_BEGIN_MISSING_${field}__`).describe(`REQUIRED work_begin string: ${field}`);
   const argumentRequired=(field:string)=>z.string().min(1).catch(`__WORK_ARGUMENT_MISSING_${field}__`).describe(`REQUIRED semantic argument: ${field}`);
   const bounded=async(value:any,input:any)=>{
-    if(JSON.stringify(value).length<=3200)return text(value);
+    if(JSON.stringify(value).length<=SUPERVISOR_CONTROL_REPLY_MAX)return text(value);
     const effectiveWorkspace=resolveWorkspace(input.workspace);
     const task=input.taskId?await loadTask(effectiveWorkspace,input.taskId):null;
     const handle=await saveArtifact(effectiveWorkspace,'SUPERVISOR_RESULT',value,{taskId:input.taskId,requirementVersion:task?.requirementVersion||1});
+    if(value.workContext||(value.packageVersion&&value.tools&&value.cheapRoutingPolicy))
+      return text(projectSupervisorControlReply(value,effectiveWorkspace,handle.artifactId));
     const taskBound=Boolean(input.taskId);
     const resultText=typeof value?.result==='string';
     const proofFailure=value?.rejectedProofError?{rejectedProofArtifactId:value.rejectedProofArtifactId??null,rejectedProofError:String(value.rejectedProofError).slice(0,800)}:{};

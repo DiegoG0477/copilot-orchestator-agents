@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "purpose": "Recover exact preserved Python/SQLite candidate without implementation or Scout; verify authority survives supervisor transport",
+  "originalFailure": {
+    "startedAt": "2026-10-10T03:07:15.720Z",
+    "finishedAt": "2026-10-10T03:10:19.732Z",
+    "durationMs": 184012,
+    "client": "agy",
+    "supervisor": {
+      "model": "client-configured",
+      "reasoningEffort": "client-configured"
+    },
+    "status": "active",
+    "abortReason": "timeout",
+    "sourceUnchanged": true,
+    "beforeHash": "8cf6163a3b15a3e69cbab36c84f3b4df86fdef21c0a0b5e7e2cf9667bd1e8837",
+    "afterHash": "8cf6163a3b15a3e69cbab36c84f3b4df86fdef21c0a0b5e7e2cf9667bd1e8837",
+    "requirementUnchanged": true,
+    "newWorkers": [],
+    "commands": [],
+    "native": [
+      "manage_task"
+    ],
+    "workerCredits": null,
+    "supervisorCredits": null,
+    "supervisorTokens": {
+      "input_tokens": 140074,
+      "output_tokens": 13728,
+      "thinking_tokens": 11923,
+      "cache_read_tokens": 399034,
+      "total_tokens": 153802
+    }
+  },
+  "runtime": {
+    "gitSha": "751d7e377f09dc133fd1ee386f44036340a6f8be",
+    "mcp": "1.7.12",
+    "sdk": "1.0.19",
+    "copilotCli": "1.0.95",
+    "agy": "1.3.1"
+  },
+  "verifiedCause": {
+    "conversationId": "e89efc02-9c3e-41ac-8f92-9b144554ce9a",
+    "runtimeReplyCharacters": 4605,
+    "beginReplyCharacters": 6348,
+    "fullPolicyCharacters": 3530,
+    "beginContextCorrectInOriginalPayload": true,
+    "externalizedByClient": true,
+    "resourceAttemptStep": 10,
+    "resourceError": "mcp server does not support resources",
+    "missingAuthorityCorrectlyRejected": true,
+    "cause": "Expanded policy exposed unbounded work_begin/runtime transport; client externalized authority into a file URI unavailable through MCP resources."
+  },
+  "evidenceDirectory": "~/.cache/copilot-orchestrator/benchmarks/orch-matrix-IteWfL/agy-python-state-mai/declared-check-recovery",
+  "correctedRecovery": null,
+  "limits": [
+    "No worker ran in the failed recovery; this is an MCP/client transport failure, not a MAI implementation failure.",
+    "No fresh FINAL was generated in that run.",
+    "Supervisor credits are unobserved, not zero.",
+    "The paired model comparison remains unchanged; recovery uses a later runtime."
+  ],
+  "offlineFix": {
+    "maxControlReplyCharacters": 3200,
+    "originalRuntimeProjectedCharacters": 2132,
+    "originalBeginProjectedCharacters": 2930,
+    "originalContextExactlyPreserved": true,
+    "focusedTestsPassed": 49,
+    "fullImmutableDetailRetrievalVerified": true,
+    "missingStaleCrossClientAuthorityDenied": true,
+    "longGitInstructionPreservedSeparately": true,
+    "paidRecoveryPending": true
+  }
+}
