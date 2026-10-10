@@ -7,18 +7,18 @@ import * as z from "zod/v4";
 function root(workspace?: string) { return path.join(path.resolve(workspace || process.env.ORCHESTRATOR_WORKSPACE || process.cwd()), ".orchestrator", "artifacts"); }
 type ArtifactMeta = { artifactId: string; kind: string; metadata: Record<string, any>; createdAt: string; role?: string };
 const indexes = new Map<string, Promise<Map<string, ArtifactMeta>>>();
+async function directoryFiles(dir:string):Promise<string[]>{try{return await readdir(dir);}catch(error:any){if(error.code==='ENOENT')return [];throw error;}}
 async function metadataIndex(workspace?: string) {
   const dir = root(workspace);
   let pending = indexes.get(dir);
   if (!pending) { pending = (async () => {
     const entries = new Map<string, ArtifactMeta>();
-    await mkdir(path.join(dir, "index"), { recursive: true });
-    const files = (await readdir(dir)).filter(f => /^ART-[a-f0-9]{24}\.json$/.test(f));
+    const files = (await directoryFiles(dir)).filter(f => /^ART-[a-f0-9]{24}\.json$/.test(f));
     for (const file of files) {
       let m: ArtifactMeta;
       try { m = JSON.parse(await readFile(path.join(dir, "index", file), "utf8")); }
-      catch(e: any) { if (e.code !== "ENOENT") throw e; const a = JSON.parse(await readFile(path.join(dir, file), "utf8")); m = { artifactId: a.artifactId, kind: a.kind, metadata: a.metadata, createdAt: a.createdAt, role: a.payload?.role }; await writeFile(path.join(dir, "index", file), JSON.stringify(m)); }
-      if (m.kind === "WORKER_RESULT_PACK" && !m.role) { const a = JSON.parse(await readFile(path.join(dir, file), "utf8")); m.role = a.payload?.role; await writeFile(path.join(dir, "index", file), JSON.stringify(m)); }
+      catch(e: any) { if (e.code !== "ENOENT") throw e; const a = JSON.parse(await readFile(path.join(dir, file), "utf8")); m = { artifactId: a.artifactId, kind: a.kind, metadata: a.metadata, createdAt: a.createdAt, role: a.payload?.role }; }
+      if (m.kind === "WORKER_RESULT_PACK" && !m.role) { const a = JSON.parse(await readFile(path.join(dir, file), "utf8")); m.role = a.payload?.role; }
       entries.set(m.artifactId, m);
     }
     rebuildLatest(dir, entries); return entries;
@@ -93,7 +93,7 @@ export async function listArtifactMetadata(workspace: string | undefined, kind?:
   // Other MCP instances publish immutable artifacts into the same workspace.
   // Refresh only unknown IDs; warm reads retain the small metadata index.
   const dir=root(workspace);
-  for(const file of (await readdir(dir)).filter(f=>/^ART-[a-f0-9]{24}\.json$/.test(f) && !index.has(f.slice(0,-5)))) {
+  for(const file of (await directoryFiles(dir)).filter(f=>/^ART-[a-f0-9]{24}\.json$/.test(f) && !index.has(f.slice(0,-5)))) {
     let meta:ArtifactMeta;
     try {meta=JSON.parse(await readFile(path.join(dir,"index",file),"utf8"));}
     catch(error:any) {

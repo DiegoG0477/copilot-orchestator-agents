@@ -1,13 +1,13 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,mkdir,writeFile,readFile,rm} from 'node:fs/promises';
+import {mkdtemp,mkdir,writeFile,readFile,rm,stat} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {cheapRoutingPolicy} from '../dist/cheap-routing.js';
 import {projectSupervisorControlReply,SUPERVISOR_CONTROL_REPLY_MAX,facadeCandidateNext,facadeWorkerOutputRepair} from '../dist/supervisor-facade.js';
-import {saveArtifact,loadArtifact} from '../dist/artifacts.js';
+import {saveArtifact,loadArtifact,listArtifactMetadata,listCheckpoints,latestArtifact} from '../dist/artifacts.js';
 import {launchMcp} from './testing/mcp-client.mjs';
 const config={modelPreset:'standard_pro_plus',profiles:{cheap:{model:'gemini-3.8-flash',maxAiCredits:30,targetAiCredits:12}},cheapVariants:{bounded:{model:'mai-code-1.1-flash'},coupled:{model:'gemini-3.8-flash'}},discovery:{catalog:[{id:'gemini-3.8-flash'},{id:'mai-code-1.1-flash'}]}};
 const assurance={explicitContract:true,semanticCompletenessGuaranteed:false,evidence:'Criteria coverage is model assessed; inspect concrete tests and evidence.'};
@@ -88,6 +88,22 @@ test('stdio runtime and large resume remain readable with no SDK; full details a
   for(const key of ['investigate','implement','validate','decide'])for(const field of ['tool','required','optional'])assert.deepEqual(danger.next[key][field],fullNext[key][field]);
   assert.deepEqual(danger.gitAuthorization.actions,['commit','history','push']);
   const badWait=await client.call('work_wait',{...danger.workContext,workspace:workspace+'-misspelled',operationId:'IMPLEMENT-fixture'});
-  assert.equal(badWait.reason,'work_context_invalid');assert.equal(badWait.workContext,undefined);assert.equal(badWait.next.tool,'work_wait');assert.deepEqual(badWait.invalid,['workspace','taskId']);
+  await assert.rejects(stat(workspace+'-misspelled'),/ENOENT/);assert.equal(badWait.reason,'work_context_invalid');assert.equal(badWait.workContext,undefined);assert.equal(badWait.next.tool,'work_wait');assert.deepEqual(badWait.invalid,['workspace','taskId']);
  }finally{await client.close();await rm(root,{recursive:true,force:true});}
+});
+
+
+test('large operation receipts retain context, completion and nested stop authority without externalizing them',()=>{
+ const workspace='/home/fixture/workspace',workContext={workspace,taskId:'TASK-001',client:'codex',requestId:'facade-msg-fixture'};
+ const value={operationId:'IMPLEMENT-fixture',workContext,completedWait:true,result:{blocked:true,reason:'model_quota_exhausted',failureClass:'quota',next:{stop:true,noAutomaticRetry:true},result:'Long diagnostic '.repeat(5000)},next:{tool:'work_status'}};
+ const brief=projectSupervisorControlReply(value,workspace,'ART-'+'9'.repeat(24));
+ assert.deepEqual(brief.workContext,workContext);assert.equal(brief.operationId,value.operationId);assert.equal(brief.completedWait,true);assert.equal(brief.blocked,true);assert.equal(brief.reason,'model_quota_exhausted');assert.deepEqual(brief.next,value.result.next);assert.equal(brief.operationResult.detailSection,'result');assert(JSON.stringify(brief).length<=SUPERVISOR_CONTROL_REPLY_MAX);
+});
+
+
+test('metadata/checkpoint reads never create missing workspaces and later writes remain visible in warm indexes',async()=>{
+ const root=await mkdtemp(path.join(os.tmpdir(),'orch-read-context-')),workspace=path.join(root,'missing');
+ try{assert.deepEqual(await listArtifactMetadata(workspace),[]);assert.deepEqual(await listCheckpoints(workspace),[]);assert.equal(await latestArtifact(workspace,'FIXTURE'),null);await assert.rejects(stat(workspace),/ENOENT/);
+ const saved=await saveArtifact(workspace,'FIXTURE',{ok:true},{taskId:'TASK-001'});assert.equal((await listArtifactMetadata(workspace)).length,1);assert.equal((await latestArtifact(workspace,'FIXTURE')).artifactId,saved.artifactId);
+ }finally{await rm(root,{recursive:true,force:true});}
 });

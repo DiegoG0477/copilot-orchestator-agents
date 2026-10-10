@@ -33,7 +33,7 @@ test('A slow implementation yields a durable operation before MCP timeout and ne
      if(name==='start_objective')return wrap({task,created:false});
      if(name==='spawn_worker'){
        spawnCalls++;
-       await delay(5500);
+       await delay(7000);
        return wrap({status:'completed',result:'slow worker completed',workerSessionId:'worker-fixture'});
      }
      throw new Error('UNEXPECTED_ADMIN_TOOL '+name);
@@ -48,7 +48,7 @@ test('A slow implementation yields a durable operation before MCP timeout and ne
    assert.equal(decode(simultaneous[1]).operationId,accepted.operationId);
    assert.equal(spawnCalls,1);
    assert.equal(accepted.accepted,true);assert.equal(accepted.state,'running');
-   assert.match(accepted.operationId,/^IMPLEMENT-/);
+   assert.match(accepted.operationId,/^IMPLEMENT-/);assert.deepEqual(accepted.workContext,begin.workContext);
    assert(Date.now()-start<4500,'MCP transport should not wait for worker completion');
    const duplicate=decode(await handlers.get('work_implement')(args,{}));
    assert.equal(duplicate.alreadyRunning,true);assert.equal(duplicate.operationId,accepted.operationId);
@@ -56,8 +56,12 @@ test('A slow implementation yields a durable operation before MCP timeout and ne
    const ongoing=decode(await handlers.get('work_status')({workspace,taskId:task.id},{}));
    assert.equal(ongoing.implementationOperation.state,'running');
    assert.equal(ongoing.next.tool,'work_wait');assert.equal(ongoing.next.operationId,accepted.operationId);
+   const stillRunning=decode(await handlers.get('work_wait')({workspace,taskId:task.id,operationId:accepted.operationId,timeoutSeconds:1},{}));
+   assert.equal(stillRunning.completedWait,false);assert.deepEqual(stillRunning.workContext,begin.workContext);assert.deepEqual(stillRunning.next.required,['workspace','client','requestId','taskId']);
+   const wrong=decode(await handlers.get('work_wait')({workspace:workspace+'-invented',taskId:task.id,operationId:accepted.operationId,timeoutSeconds:1},{}));assert.equal(wrong.reason,'work_context_invalid');assert.equal(wrong.workContext,undefined);assert.equal(spawnCalls,1);
    const waited=decode(await handlers.get('work_wait')({workspace,taskId:task.id,operationId:accepted.operationId,timeoutSeconds:12},{}));
-   assert.equal(waited.completedWait,true);assert.equal(waited.result.result.result,'slow worker completed');
+   assert.equal(waited.completedWait,true);assert.equal(waited.result.result.result,'slow worker completed');assert.deepEqual(waited.workContext,begin.workContext);
+   const recovered=decode(await handlers.get('work_wait')({workspace,taskId:task.id,operationId:accepted.operationId,timeoutSeconds:12},{}));assert.deepEqual(recovered.workContext,begin.workContext);
    const finished=decode(await handlers.get('work_status')({workspace,taskId:task.id},{}));
    assert.equal(finished.implementationOperation.state,'completed');
    assert.equal(finished.implementationOperation.resultSummary.blocked,false);
@@ -68,6 +72,11 @@ test('A slow implementation yields a durable operation before MCP timeout and ne
    assert.equal(spawnCalls,1);
    const receipts=await listArtifacts(workspace,'WORK_IMPLEMENT_RESULT',task.id);
    assert.equal(receipts.length,1);
+   const newer=decode(await handlers.get('work_begin')({client:'antigravity',repo,objectiveKey:'slow-worker',title:'Async worker',goal:'perform a bounded implementation'},{}));
+   assert.notEqual(newer.workContext.requestId,recovered.workContext.requestId);
+   const stale=decode(await handlers.get('work_validate')({...recovered.workContext,instruction:'Old diagnostic context must not authorize mutation',parameters:{}},{}));
+   assert.equal(stale.reason,'work_context_invalid');assert.equal(spawnCalls,1);
+
  }finally{await rm(root,{recursive:true,force:true});}
 });
 
@@ -92,7 +101,7 @@ test('slow investigation survives request cancellation, deduplicates, and return
   const duplicate=decode(await handlers.get('work_investigate')(args,{}));assert.equal(duplicate.operationId,first.operationId);assert.equal(calls,1);
   const status=decode(await handlers.get('work_status')({workspace,taskId:task.id},{}));assert.equal(status.next.operationId,first.operationId);
   const waited=decode(await handlers.get('work_wait')({workspace,taskId:task.id,operationId:first.operationId,timeoutSeconds:12},{}));assert.equal(waited.completedWait,true);assert.equal(waited.result.result,'Source diagnosis');
-  const durable=decode(await handlers.get('work_wait')({workspace,taskId:task.id,operationId:first.operationId,timeoutSeconds:12},{}));assert.equal(durable.result.evidencePackId,waited.result.evidencePackId);
+  const durable=decode(await handlers.get('work_wait')({workspace,taskId:task.id,operationId:first.operationId,timeoutSeconds:12},{}));assert.equal(durable.result.evidencePackId,waited.result.evidencePackId);assert.deepEqual(durable.workContext,begin.workContext);assert.deepEqual(waited.workContext,begin.workContext);
   const repeated=decode(await handlers.get('work_investigate')(args,{}));assert.equal(repeated.reused,true);assert.equal(calls,1);assert.equal((await listArtifacts(workspace,'WORK_INVESTIGATE_RESULT',task.id)).length,1);
  }finally{await rm(root,{recursive:true,force:true});}
 });
@@ -118,5 +127,49 @@ for(const operation of ['work_investigate','work_implement'])test(operation+' pr
   for(let n=0;n<2;n++){const result=decode(await handlers.get('work_wait')({workspace,taskId:task.id,operationId:first.operationId,timeoutSeconds:12},{}));assert.equal(result.reason,'model_quota_exhausted');assert.equal(result.next.noAutomaticRetry,true);assert.equal(result.blocked,true);}
   for(const tool of ['work_investigate','work_implement','work_validate']){const result=decode(await handlers.get(tool)({...args,instruction:'Different text must not bypass quota',parameters:{}},{}));assert.equal(result.reason,'model_quota_exhausted');assert.equal(result.reusedFailure,true);}
   assert.equal(calls,1);
+ }finally{await rm(root,{recursive:true,force:true});}
+});
+
+test('a second request during an in-flight implementation never receives the first request context',async()=>{
+ const root=await mkdtemp(path.join(os.tmpdir(),'orch-v711-contest-'));
+ try{
+   const repo=path.join(root,'repo'),workspace=path.join(root,'workspace');
+   await mkdir(repo);await mkdir(workspace);
+   execFileSync('git',['-C',repo,'init','-q']);
+   await writeFile(path.join(repo,'main.ts'),'export const ok=true;\n');
+   await ensureSprint({workspace,title:'Async contest fixture',projectKey:'ASYNC'});
+   const task=await createTask({workspace,repo,title:'Async worker',objectiveKey:'slow-worker',goal:'perform a bounded implementation',acceptanceCriteria:['edit source']});
+   await saveEvidencePack(workspace,{taskId:task.id,sessionId:'scout-fixture',model:'fixture',profile:'scout',content:'Cheap bounded change required',recommendedAction:'cheap',implementationProfile:'cheap'});
+   let spawnCalls=0;
+   const handlers=new Map();
+   const dispatcher=async(name,input)=>{
+     if(name==='begin_supervisor_turn'){
+       const token='turn-contest-fixture';
+       await saveRun(workspace,{runId:token,kind:'supervisor.turn',boundarySource:'begin_supervisor_turn',client:input.client,requestId:input.requestId,repo,createdAt:new Date().toISOString()});
+       return wrap({workspace,repo,turnToken:token,active:true});
+     }
+     if(name==='ensure_sprint')return wrap({ok:true});
+     if(name==='start_objective')return wrap({task,created:false});
+     if(name==='spawn_worker'){
+       spawnCalls++;
+       await delay(7000);
+       return wrap({status:'completed',result:'contest worker completed',workerSessionId:'worker-fixture'});
+     }
+     throw new Error('UNEXPECTED_ADMIN_TOOL '+name);
+   };
+   registerSupervisorFacade((name,config,handler)=>handlers.set(name,handler),dispatcher);
+   const begin=decode(await handlers.get('work_begin')({client:'antigravity',repo,objectiveKey:'slow-worker',title:'Async worker',goal:'perform a bounded implementation'},{}));
+   const instruction='Apply exact bounded cheap change';
+   const accepted=decode(await handlers.get('work_implement')({...begin.workContext,instruction,profile:'cheap'},{}));
+   assert.equal(accepted.state,'running');
+   const rebound=decode(await handlers.get('work_begin')({client:'antigravity',repo,objectiveKey:'slow-worker',title:'Async worker',goal:'perform a bounded implementation'},{}));
+   assert.notEqual(rebound.workContext.requestId,begin.workContext.requestId);
+   const contested=decode(await handlers.get('work_implement')({...rebound.workContext,instruction,profile:'cheap'},{}));
+   // The original request's context must never leak into a different request's reply.
+   assert.notEqual(contested.workContext?.requestId,begin.workContext.requestId);
+   if(contested.alreadyRunning)assert.deepEqual(contested.workContext,rebound.workContext);
+   assert.equal(spawnCalls,1);
+   for(let i=0;i<60;i++){const status=decode(await handlers.get('work_status')({workspace,taskId:task.id},{}));if(status.implementationOperation?.state!=='running')break;await delay(250);}
+   assert.equal(spawnCalls,1);
  }finally{await rm(root,{recursive:true,force:true});}
 });

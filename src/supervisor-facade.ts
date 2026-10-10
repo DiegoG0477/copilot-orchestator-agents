@@ -20,6 +20,7 @@ import { serialized } from './failures.js';
 import { assertCoverageDeferrals } from './requirements.js';
 import { randomUUID, createHash } from 'node:crypto';
 import path from 'node:path';
+import { stat } from 'node:fs/promises';
 import { listTasks, listRuns, listWorkers, listGitOperations, loadTask, loadSprint, latestCurrentPackForTask, decisionIsCurrent, saveRun, resolveWorkspace } from './state.js';
 import { assertWorkTurn, type WorkTurn } from './turns.js';
 import { artifactRead, listArtifacts, loadArtifact, saveArtifact, sourceEvidenceStatus } from './artifacts.js';
@@ -62,12 +63,20 @@ const controlProseTemplates:Record<string,string>={
   'parameters.decisionId + parameters.answer are required; freshUserReply is true only for an actual new user reply':'Require decisionId+answer. freshUserReply=true only after an actual new user reply.',
 };
 const suppliedWorkContext=(input:any)=>Object.fromEntries(['workspace','client','requestId','taskId'].map(k=>[k,input[k]]));
+// In-flight operations are keyed by workspace and task, not request. A later request
+// must never be told to copy another request's superseded workContext.
+const contextForCaller=(stored:any,input:any)=>stored?.requestId===input.requestId?stored:suppliedWorkContext(input);
 /** Preserve authority verbatim; omitted detail is never a partial contract. */
 export function projectSupervisorControlReply(value:any,workspace:string,artifactId:string) {
   const pick=(from:any,keys:string[])=>Object.fromEntries(keys.filter(k=>from?.[k]!==undefined).map(k=>[k,from[k]]));
   const details={tool:'work_status',workspace,...(value.taskId?{taskId:value.taskId}:{}),artifactId,offset:0,limit:SUPERVISOR_ARTIFACT_PAGE_DEFAULT};
   const result:any={workspace,resultArtifactId:artifactId,truncated:true,details,
     ...pick(value,['taskId','workContext','objectiveKey','repo','created','resumed','status','requirementVersion','requestIdSource','requestIdRebased','next','appMode','acceptanceAssurance','pid','packageVersion','moduleRoot','capturedAt','buildInfo','sourceMetadataOnly','loadedBytesAttested','tools'])};
+  if(value.operationId){
+    Object.assign(result,pick(value,['operationId','accepted','alreadyRunning','alreadyAccepted','completedWait','state','startedAt','blocked','reason','failureClass','error']));
+    if(value.result?.blocked===true)Object.assign(result,pick(value.result,['blocked','reason','failureClass','next']));
+    if(value.result!==undefined)result.operationResult={summary:true,detailSection:'result',...pick(value.result,['localApplied','candidateProofReady','finalCoverageReady','evidencePackId','validationPackId','recommendedAction'])};
+  }
   if(value.gitAuthorization)result.gitAuthorization={
     ...pick(value.gitAuthorization,['grantId','status','actions','repo','requirementVersion','source','remote','branch','destination','expiresAt','includesPostFinalizeGit']),
     summary:true,detailSection:'gitAuthorization',
@@ -124,7 +133,7 @@ export function projectSupervisorControlReply(value:any,workspace:string,artifac
   }
   if(JSON.stringify(result).length>SUPERVISOR_CONTROL_REPLY_MAX){const failure:any={
     blocked:true,reason:'work_control_reply_too_large',resultArtifactId:artifactId,details,
-    next:{stop:true,noAutomaticRetry:true},guidance:'Required control fields exceed the reply budget. Authority was not truncated or inferred; report this transport limitation. No worker was started by this response.',
+    next:{stop:true,noAutomaticRetry:true},guidance:'Required control fields exceed the reply budget. Authority was not truncated or inferred; report this transport limitation. No new execution is authorized by this response.',
   };if(JSON.stringify(failure).length>SUPERVISOR_CONTROL_REPLY_MAX)delete failure.details;return failure;}
   return result;
 }
@@ -338,9 +347,13 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     // Reject damaged server-issued context before any state access or repair
     // persistence. A leading space otherwise resolves relative to MCP's cwd.
     if(workspace&&(workspace!==workspace.trim()||!path.isAbsolute(workspace)||workspace!==path.resolve(workspace)))return text({blocked:true,reason:'work_context_invalid',tool:name,invalid:['workspace'],next:{tool:name},guidance:'Copy the exact absolute workspace from work_begin.workContext, without added spaces or path rewriting. Repair this same call; do not open another work_begin to escape the existing boundary.'});
+    // Invalid read context must not materialize a fabricated workspace merely
+    // to record its rejection: only an existing directory receives telemetry.
+    // Central diagnostics still retain the incident.
+    const knownWorkspace=async()=>{if(!workspace)return false;try{return (await stat(workspace)).isDirectory();}catch{return false;}};
     const persistRepair=async(payload:any)=>{
       recordDiagnosticIncident({timestamp:new Date().toISOString(),source:'supervisor',category:'facade_contract',tool:name,message:String(payload.reason),details:{missing:payload.missing,invalid:payload.invalid}});
-      if(workspace)await saveRun(workspace,{runId:`facade-${randomUUID()}`,kind:'supervisor.facade.call',tool:name,action:typeof input?.action==='string'?input.action:null,operationKey:typeof input?.parameters?.operationKey==='string'?input.parameters.operationKey:null,operationClass:facadeOperationClass(name,input),taskId:typeof input?.taskId==='string'&&!input.taskId.startsWith(missingContextPrefix)?input.taskId:null,client:input?.client??null,requestId:input?.requestId??null,success:false,failureClass:'contract',error:`${payload.reason}:${JSON.stringify(payload.missing??payload.invalid??payload.issues??[])}`.slice(0,1200),durationMs:Date.now()-started,createdAt,finishedAt:new Date().toISOString()}).catch(()=>{});
+      if(await knownWorkspace())await saveRun(workspace,{runId:`facade-${randomUUID()}`,kind:'supervisor.facade.call',tool:name,action:typeof input?.action==='string'?input.action:null,operationKey:typeof input?.parameters?.operationKey==='string'?input.parameters.operationKey:null,operationClass:facadeOperationClass(name,input),taskId:typeof input?.taskId==='string'&&!input.taskId.startsWith(missingContextPrefix)?input.taskId:null,client:input?.client??null,requestId:input?.requestId??null,success:false,failureClass:'contract',error:`${payload.reason}:${JSON.stringify(payload.missing??payload.invalid??payload.issues??[])}`.slice(0,1200),durationMs:Date.now()-started,createdAt,finishedAt:new Date().toISOString()}).catch(()=>{});
       return text(payload);
     };
     const missingContext=Object.entries(input??{}).filter(([,value])=>typeof value==='string'&&value.startsWith(missingContextPrefix)).map(([key])=>key);
@@ -400,14 +413,14 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
           : ['app_plan_sources_unread','final_validation_required','finalization_required','current_evidence_stop','validation_required_after_cheap_governor','validation_recheck_required','validation_slice_complete','validation_user_decision_required','validation_ready_to_publish','validation_stop_requires_final_check','candidate_proof_required','planning_not_required','user_decision_required','validation_route_not_authorized','fresh_user_reply_required','git_authorization_required','work_resume_task_closed','prior_stop_override_not_consumed','validation_infrastructure_blocked','local_materialization_conflict','worker_reconciliation_required','worker_orphaned_running','worker_maintenance_required','worker_active_in_other_process','validation_contract_invalid','validation_evidence_required'].includes(String(parsed?.reason??''))?'policy'
           : null
         : null;
-      if(workspace)await saveRun(workspace,{runId:`facade-${randomUUID()}`,kind:'supervisor.facade.call',tool:name,action:typeof input?.action==='string'?input.action:null,operationKey:typeof input?.parameters?.operationKey==='string'?input.parameters.operationKey:null,operationClass:facadeOperationClass(name,input),taskId:input?.taskId??parsed?.taskId??null,client:input?.client??null,requestId:effectiveRequestId,success:!structuredFailureClass,failureClass:structuredFailureClass,...(structuredFailureClass?{error:`${parsed.reason}:${JSON.stringify(parsed.missing??parsed.invalid??parsed.issues??parsed.message??[])}`.slice(0,1200)}:{}),durationMs:Date.now()-started,createdAt,finishedAt:new Date().toISOString()}).catch(()=>{});
+      if(await knownWorkspace())await saveRun(workspace,{runId:`facade-${randomUUID()}`,kind:'supervisor.facade.call',tool:name,action:typeof input?.action==='string'?input.action:null,operationKey:typeof input?.parameters?.operationKey==='string'?input.parameters.operationKey:null,operationClass:facadeOperationClass(name,input),taskId:input?.taskId??parsed?.taskId??null,client:input?.client??null,requestId:effectiveRequestId,success:!structuredFailureClass,failureClass:structuredFailureClass,...(structuredFailureClass?{error:`${parsed.reason}:${JSON.stringify(parsed.missing??parsed.invalid??parsed.issues??parsed.message??[])}`.slice(0,1200)}:{}),durationMs:Date.now()-started,createdAt,finishedAt:new Date().toISOString()}).catch(()=>{});
       return result;
     }catch(error){
       const message=String((error as any)?.message??error);
       if(name!=='work_report_issue')recordDiagnosticIncident({timestamp:new Date().toISOString(),source:'supervisor',category:'facade_error',tool:name,message,taskId:input.taskId,requestId:input.requestId});
       const contextInvalid=/(?:WORK_BEGIN_REQUIRED|TURN_TOKEN_INVALID|WORK_TASK_MISMATCH|WORK_BOUNDARY_RECOVERY_FAILED|WORK_MESSAGE_SUPERSEDED)/.test(message);
       const failureClass=contextInvalid?'contract':facadeFailureClass(error);
-      if(workspace)await saveRun(workspace,{runId:`facade-${randomUUID()}`,kind:'supervisor.facade.call',tool:name,action:typeof input?.action==='string'?input.action:null,operationKey:typeof input?.parameters?.operationKey==='string'?input.parameters.operationKey:null,operationClass:facadeOperationClass(name,input),taskId:input?.taskId??null,client:input?.client??null,requestId:input?.requestId??null,success:false,failureClass,error:message.slice(0,1200),durationMs:Date.now()-started,createdAt,finishedAt:new Date().toISOString()}).catch(()=>{});
+      if(await knownWorkspace())await saveRun(workspace,{runId:`facade-${randomUUID()}`,kind:'supervisor.facade.call',tool:name,action:typeof input?.action==='string'?input.action:null,operationKey:typeof input?.parameters?.operationKey==='string'?input.parameters.operationKey:null,operationClass:facadeOperationClass(name,input),taskId:input?.taskId??null,client:input?.client??null,requestId:input?.requestId??null,success:false,failureClass,error:message.slice(0,1200),durationMs:Date.now()-started,createdAt,finishedAt:new Date().toISOString()}).catch(()=>{});
       const quotaStop=facadeModelQuotaStop(error);if(quotaStop)return text(quotaStop);
       if(message.startsWith('APP_PLAN_READ_ONLY'))return text({blocked:true,reason:'app_plan_read_only',message,next:{awaitUser:true},guidance:'Stay in the dedicated application planning workflow. Do not call the internal Planner or implement. Switch appMode only when explicitly requested by the user.'});
       if(message.startsWith('SHADOW_COPY_DENIED: nested repository/submodule '))return text({blocked:true,reason:'nested_repository_boundary',message:message.slice(0,1200),next:{stop:true,noAutomaticRetry:true},guidance:'This repository contains an independent repository/submodule that cannot enter a writable snapshot. Do not retry Scout, Validator or implementation on this same root. Report the exact blocked repository. A separately scoped service objective must select its own Git root; no production mutation or recursive snapshot bypass is authorized.'});
@@ -536,7 +549,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const gitAuthorization=input.gitAuthorization?await recordGitIntent(boundary.workspace,result.task.id,effectiveRequestId,input.client,input.gitAuthorization):undefined;
     return text({cheapRoutingPolicy:cheapRoutingPolicy(await loadModelProfiles().catch(()=>null)),appMode,gitAuthorization,workspace:boundary.workspace,taskId:result.task.id,objectiveKey:result.task.objectiveKey,repo:result.task.repo,created:result.created,resumed:false,requirementVersion:result.task.requirementVersion||1,requestIdSource:requestedRequestId?'legacy_hint_ignored':'server_generated',requestIdRebased,workContext:{workspace:boundary.workspace,client:input.client,requestId:effectiveRequestId,taskId:result.task.id},next:{investigate:{tool:'work_investigate',required:['instruction'],optional:['mode','plannerPhase','targetGroupId','refresh','refreshReason','parameters'],instruction:'Summarize the current user investigation request. mode=scout|planner; legacy Scout aliases mode=auto|delta|full are accepted. One completed Scout per server-issued requestId is reused by default; set refresh=true with a concrete refreshReason only when current evidence is materially insufficient.'},implement:{tool:'work_implement',required:['instruction'],optional:['profile','benchmarkReason','parameters'],instruction:'State the exact implementation slice; reuse current evidence instead of rediscovering it. Standard strategy auto-selects mechanical/cheap/agentic/default/deep from current Scout EVID. coding_strong is experimental and requires an explicit benchmarkReason.'},validate:{tool:'work_validate',required:['instruction'],optional:['mode','parameters']},decide:{tool:'work_decide',required:['action','parameters'],actions:{request:'parameters.category + parameters.question are required; options/recommendation/context are optional',resolve:'parameters.decisionId + parameters.answer are required; freshUserReply is true only for an actual new user reply'}}},guidance:'The server exclusively owns requestId. Copy every field from workContext unchanged into later work_* calls. For future explicit continuation by task ID, use work_begin({client,resumeTaskId}) instead of reconstructing objectiveKey. Standalone work_usage(kind=global|trace) remains boundary-free.'});
   });
-  const investigationInFlight=new Map<string,{operationId:string;startedAt:string;promise:Promise<any>}>();
+  const investigationInFlight=new Map<string,{operationId:string;startedAt:string;workContext:Record<string,any>;promise:Promise<any>}>();
   const executeInvestigation=async(input:any,extra:any)=>{
     const {task}=await facadeAuthority(input);
     const instruction=String(input.instruction??task?.goal??'').trim();
@@ -605,7 +618,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const key=resolveWorkspace(input.workspace)+'::'+input.taskId;
     return serialized('investigation-accept:'+key,async()=>{
       const running=investigationInFlight.get(key);
-      if(running)return text({accepted:true,alreadyRunning:true,operationId:running.operationId,state:'running',next:{tool:'work_wait',operationId:running.operationId}});
+      if(running)return text({accepted:true,alreadyRunning:true,workContext:contextForCaller(running.workContext,input),operationId:running.operationId,state:'running',next:{tool:'work_wait',operationId:running.operationId}});
       if(input.mode!=='planner'&&!input.refresh){
         const evidence=await latestCurrentPackForTask(input.workspace,'EVID',task!);
         const completed=(await listArtifacts(input.workspace,'WORK_INVESTIGATE_RESULT',input.taskId)).some(a=>a.payload.requestId===input.requestId&&a.payload.mode==='scout'&&a.payload.outcome==='completed'&&a.payload.evidencePackId===evidence?.id);
@@ -614,27 +627,27 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
         if((completed||legacyCompleted)&&evidence)return executeInvestigation(input,extra);
       }
       const startedAt=new Date().toISOString(),operationId='INVESTIGATE-'+randomUUID();
-      await saveArtifact(input.workspace,'WORK_INVESTIGATE_ACCEPTED',{operationId,requestId:input.requestId,startedAt},{taskId:input.taskId,requirementVersion:task!.requirementVersion||1});
+      await saveArtifact(input.workspace,'WORK_INVESTIGATE_ACCEPTED',{operationId,workContext:suppliedWorkContext(input),requestId:input.requestId,startedAt},{taskId:input.taskId,requirementVersion:task!.requirementVersion||1});
       const job=(async()=>{
         try{
           const response=await executeInvestigation(input,{...extra,signal:new AbortController().signal});
           const result=resultObject(response)??{unparsed:true};
-          await saveArtifact(input.workspace,'WORK_INVESTIGATE_RESULT',{operationId,requestId:input.requestId,mode:input.mode==='planner'?'planner':'scout',evidencePackId:input.mode==='planner'?null:(await latestCurrentPackForTask(input.workspace,'EVID',task!))?.id??null,result,outcome:result.blocked?'blocked':'completed',finishedAt:new Date().toISOString()},{taskId:input.taskId,requirementVersion:task!.requirementVersion||1});
+          await saveArtifact(input.workspace,'WORK_INVESTIGATE_RESULT',{operationId,workContext:suppliedWorkContext(input),requestId:input.requestId,mode:input.mode==='planner'?'planner':'scout',evidencePackId:input.mode==='planner'?null:(await latestCurrentPackForTask(input.workspace,'EVID',task!))?.id??null,result,outcome:result.blocked?'blocked':'completed',finishedAt:new Date().toISOString()},{taskId:input.taskId,requirementVersion:task!.requirementVersion||1});
           return {response,result};
         }catch(error){
           const message=String((error as any)?.message??error);
           const result=facadeModelQuotaStop(error)??{blocked:true,reason:'investigation_background_failure',message,next:{stop:true,noAutomaticRetry:true}};
           if(result.reason==='model_quota_exhausted')await saveRun(input.workspace,{runId:'operation-'+operationId,kind:'supervisor.operation.result',taskId:input.taskId,requestId:input.requestId,client:input.client,success:false,failureClass:'quota',error:message,createdAt:startedAt,finishedAt:new Date().toISOString()});
-          await saveArtifact(input.workspace,'WORK_INVESTIGATE_RESULT',{operationId,requestId:input.requestId,mode:input.mode==='planner'?'planner':'scout',result,outcome:'failed',finishedAt:new Date().toISOString()},{taskId:input.taskId,requirementVersion:task!.requirementVersion||1}).catch(()=>{});
+          await saveArtifact(input.workspace,'WORK_INVESTIGATE_RESULT',{operationId,workContext:suppliedWorkContext(input),requestId:input.requestId,mode:input.mode==='planner'?'planner':'scout',result,outcome:'failed',finishedAt:new Date().toISOString()},{taskId:input.taskId,requirementVersion:task!.requirementVersion||1}).catch(()=>{});
           return {error,result};
         }finally{if(investigationInFlight.get(key)?.operationId===operationId)investigationInFlight.delete(key);}
       })();
-      investigationInFlight.set(key,{operationId,startedAt,promise:job});
+      investigationInFlight.set(key,{operationId,startedAt,workContext:suppliedWorkContext(input),promise:job});
       let timer:ReturnType<typeof setTimeout>|undefined;
       try{
         const immediate=await Promise.race([job.then(value=>({done:true as const,value})),new Promise<{done:false}>(resolve=>{timer=setTimeout(()=>resolve({done:false}),3000);})]);
         if(immediate.done){if(immediate.value.error)throw immediate.value.error;return immediate.value.response;}
-        return text({accepted:true,operationId,taskId:input.taskId,state:'running',next:{tool:'work_wait',operationId},guidance:'Investigation is running server-side. Continue work_wait with this operationId in the SAME turn until its evidence arrives. Do not restart Scout or end the client while this operation is active.'});
+        return text({accepted:true,operationId,workContext:suppliedWorkContext(input),taskId:input.taskId,state:'running',next:{tool:'work_wait',operationId},guidance:'Investigation is running server-side. Continue work_wait with this operationId in the SAME turn until its evidence arrives. Do not restart Scout or end the client while this operation is active.'});
       }finally{clearTimeout(timer);}
     });
   });
@@ -643,7 +656,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
   // lifetime. The server owns one in-flight operation per durable task; both
   // success and failure are persisted, and an aborted client request does not
   // cancel an already accepted worker turn.
-  const implementationInFlight=new Map<string,{operationId:string;startedAt:string;promise:Promise<any>}>();
+  const implementationInFlight=new Map<string,{operationId:string;startedAt:string;workContext:Record<string,any>;promise:Promise<any>}>();
   const implementationKey=(workspace:string,taskId:string)=>resolveWorkspace(workspace)+'::'+taskId;
   const executeImplementation=async(input:any,extra:any)=>{
     const {task,marker}=await facadeAuthority(input);
@@ -777,39 +790,39 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const key=implementationKey(input.workspace,input.taskId);
     return serialized('implementation-accept:'+key,async()=>{
     const running=implementationInFlight.get(key);
-    if(running)return text({accepted:true,alreadyRunning:true,operationId:running.operationId,taskId:input.taskId,state:'running',startedAt:running.startedAt,next:{tool:'work_wait',operationId:running.operationId},guidance:'The same implementation is running server-side. Wait on this exact operation in the current turn; no duplicate was started.'});
+    if(running)return text({accepted:true,alreadyRunning:true,workContext:contextForCaller(running.workContext,input),operationId:running.operationId,taskId:input.taskId,state:'running',startedAt:running.startedAt,next:{tool:'work_wait',operationId:running.operationId},guidance:'The same implementation is running server-side. Wait on this exact operation in the current turn; no duplicate was started.'});
     const instructionHash=createHash('sha256').update(JSON.stringify({instruction:input.instruction,profile:input.profile??null,parameters:input.parameters??{}})).digest('hex');
     const prior=(await listArtifacts(input.workspace,'WORK_IMPLEMENT_ACCEPTED',task.id)).at(-1);
     if(prior?.payload.requestId===input.requestId&&prior.payload.instructionHash===instructionHash){
       const result=(await listArtifacts(input.workspace,'WORK_IMPLEMENT_RESULT',task.id)).find(a=>a.payload.operationId===prior.payload.operationId);
-      return bounded({accepted:true,alreadyAccepted:true,operationId:prior.payload.operationId,taskId:task.id,state:result?.payload.outcome??'interrupted',result:result?.payload.result??null,error:result?.payload.error??null,next:{noAutomaticRetry:true},guidance:'This exact instruction was already accepted in the current user boundary. Do not start it again. Inspect work_status after new progress or in a later request.'},input);
+      return bounded({accepted:true,alreadyAccepted:true,workContext:prior.payload.workContext,operationId:prior.payload.operationId,taskId:task.id,state:result?.payload.outcome??'interrupted',result:result?.payload.result??null,error:result?.payload.error??null,next:{noAutomaticRetry:true},guidance:'This exact instruction was already accepted in the current user boundary. Do not start it again. Inspect work_status after new progress or in a later request.'},input);
     }
     const startedAt=new Date().toISOString(),operationId='IMPLEMENT-'+randomUUID();
     // Persist the accepted operation BEFORE starting asynchronous execution.
-    await saveArtifact(input.workspace,'WORK_IMPLEMENT_ACCEPTED',{operationId,taskId:input.taskId,startedAt,requestId:input.requestId,instructionHash},{taskId:input.taskId,requirementVersion:task.requirementVersion||1});
+    await saveArtifact(input.workspace,'WORK_IMPLEMENT_ACCEPTED',{operationId,workContext:suppliedWorkContext(input),taskId:input.taskId,startedAt,requestId:input.requestId,instructionHash},{taskId:input.taskId,requirementVersion:task.requirementVersion||1});
     const backgroundExtra={...extra,signal:new AbortController().signal};
     const job=(async()=>{
       try{
         const response=await executeImplementation(input,backgroundExtra);
         const payload=resultObject(response)??{unparsed:true};
-        await saveArtifact(input.workspace,'WORK_IMPLEMENT_RESULT',{operationId,taskId:input.taskId,finishedAt:new Date().toISOString(),outcome:payload?.blocked?'blocked':'completed',result:payload},{taskId:input.taskId,requirementVersion:task.requirementVersion||1});
+        await saveArtifact(input.workspace,'WORK_IMPLEMENT_RESULT',{operationId,workContext:suppliedWorkContext(input),taskId:input.taskId,finishedAt:new Date().toISOString(),outcome:payload?.blocked?'blocked':'completed',result:payload},{taskId:input.taskId,requirementVersion:task.requirementVersion||1});
         return payload;
       }catch(error){
         const message=String((error as any)?.message??error).slice(0,2400);
         const result=facadeModelQuotaStop(error)??{blocked:true,reason:'implementation_background_failure',message,next:{stop:true,noAutomaticRetry:true}};
         if(result.reason==='model_quota_exhausted')await saveRun(input.workspace,{runId:'operation-'+operationId,kind:'supervisor.operation.result',taskId:input.taskId,requestId:input.requestId,client:input.client,success:false,failureClass:'quota',error:message,createdAt:startedAt,finishedAt:new Date().toISOString()});
-        await saveArtifact(input.workspace,'WORK_IMPLEMENT_RESULT',{operationId,taskId:input.taskId,requestId:input.requestId,finishedAt:new Date().toISOString(),outcome:'failed',error:message,result},{taskId:input.taskId,requirementVersion:task.requirementVersion||1}).catch(()=>{});
+        await saveArtifact(input.workspace,'WORK_IMPLEMENT_RESULT',{operationId,workContext:suppliedWorkContext(input),taskId:input.taskId,requestId:input.requestId,finishedAt:new Date().toISOString(),outcome:'failed',error:message,result},{taskId:input.taskId,requirementVersion:task.requirementVersion||1}).catch(()=>{});
         return result;
       }finally{
         const current=implementationInFlight.get(key);
         if(current?.operationId===operationId)implementationInFlight.delete(key);
       }
     })();
-    implementationInFlight.set(key,{operationId,startedAt,promise:job});
+    implementationInFlight.set(key,{operationId,startedAt,workContext:suppliedWorkContext(input),promise:job});
     // Short operations retain the fast synchronous UX. Longer ones are
     // durable and yield before the client's transport deadline.
     const immediate=await Promise.race([job.then(value=>({finished:true,value})),new Promise(resolve=>setTimeout(()=>resolve({finished:false}),3000))]) as any;
-    if(immediate.finished)return bounded({accepted:true,operationId,taskId:input.taskId,state:immediate.value?.blocked?'blocked':'completed',result:immediate.value},input);
+    if(immediate.finished)return bounded({accepted:true,operationId,workContext:suppliedWorkContext(input),taskId:input.taskId,state:immediate.value?.blocked?'blocked':'completed',result:immediate.value},input);
     return text({accepted:true,operationId,taskId:input.taskId,workContext:suppliedWorkContext(input),state:'running',startedAt,next:{tool:'work_wait',operationId,required:['workspace','client','requestId','taskId']},guidance:'Copy workContext exactly into work_wait for this operation in the SAME turn, then validate/publish. Do not reconstruct workspace spelling, restart work_implement, call work_begin again, or end the CLI while it is running. No commit/push.'});
     });
   });
@@ -822,11 +835,11 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
         let timer:ReturnType<typeof setTimeout>|undefined;
         try{
           const result=await Promise.race([operation.promise.then(value=>({done:true,value:investigation?value.result:value})),new Promise<{done:false}>(resolve=>{timer=setTimeout(()=>resolve({done:false}),Math.min(input.timeoutSeconds??12,20)*1000);})]);
-          return result.done?bounded({operationId:input.operationId,completedWait:true,result:result.value,next:{tool:'work_status'}},input):text({operationId:input.operationId,completedWait:false,state:'running',next:{tool:'work_wait',operationId:input.operationId},guidance:'The exact server operation is still active. Continue bounded waits in this turn; do not launch duplicate work or infer completion.'});
+          return result.done?bounded({operationId:input.operationId,workContext:operation.workContext,completedWait:true,result:result.value,next:{tool:'work_status'}},input):text({operationId:input.operationId,workContext:operation.workContext,completedWait:false,state:'running',next:{tool:'work_wait',operationId:input.operationId,required:['workspace','client','requestId','taskId']},guidance:'The exact server operation is still active. Continue bounded waits in this turn; do not launch duplicate work or infer completion.'});
         }finally{clearTimeout(timer);}
       }
       const result=(await listArtifacts(input.workspace,investigation?'WORK_INVESTIGATE_RESULT':'WORK_IMPLEMENT_RESULT',task.id)).find(a=>a.payload.operationId===input.operationId);
-      if(result)return bounded({operationId:input.operationId,completedWait:true,result:result.payload.result,error:result.payload.error??null,next:{tool:'work_status'}},input);
+      if(result)return bounded({operationId:input.operationId,workContext:result.payload.workContext,completedWait:true,result:result.payload.result,error:result.payload.error??null,next:{tool:'work_status'}},input);
       return text({blocked:true,reason:'work_operation_unavailable',operationId:input.operationId,next:{tool:'work_status'},guidance:'This exact operation is unknown or interrupted after restart; inspect durable status rather than waiting on another worker.'});
     }
     const workers=(await listWorkers(input.workspace)).filter(w=>w.taskId===task.id);
