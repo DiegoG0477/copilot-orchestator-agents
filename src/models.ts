@@ -1,9 +1,11 @@
 import { readFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { selectCheapVariant, type CheapVariant, type CheapRoutingDecision } from './cheap-routing.js';
 
 export type ModelProfile = {
   model: string;
+  pinned?: boolean;
   /** SDK-enforced session ceiling. Copilot currently requires >=30. */
   maxAiCredits?: number;
   /** Advisory orchestrator target; may be lower than the SDK hard minimum. */
@@ -15,6 +17,8 @@ export type ModelProfile = {
 export type ModelProfilesFile = {
   modelPreset?: string;
   profiles: Record<string, ModelProfile>;
+  excludedModels?: string[];
+  discovery?: { catalog?: Array<{ id: string; availabilitySource?: string }> };
 };
 
 export function modelProfilesPath() {
@@ -43,7 +47,7 @@ export async function loadModelProfiles(): Promise<ModelProfilesFile> {
   return parsed;
 }
 
-export async function resolveModelProfile(profile: string): Promise<{ profile: string; model: string; maxAiCredits?: number; targetAiCredits?: number; extensionAiCredits?: number }> {
+export async function resolveModelProfile(profile: string, selection: { cheapVariant?: CheapVariant; cheapVariantReason?: string; explicitModel?: string } = {}): Promise<{ profile: string; model: string; maxAiCredits?: number; targetAiCredits?: number; extensionAiCredits?: number; cheapRouting?: CheapRoutingDecision }> {
   const config = await loadModelProfiles();
   const value = config.profiles[profile];
   if (!value) {
@@ -52,5 +56,7 @@ export async function resolveModelProfile(profile: string): Promise<{ profile: s
   if (!value.model || typeof value.model !== "string") {
     throw new Error(`Profile '${profile}' has no valid model id in ${modelProfilesPath()}`);
   }
-  return { profile, model: value.model, maxAiCredits: value.maxAiCredits, targetAiCredits: value.targetAiCredits, extensionAiCredits: value.extensionAiCredits };
+  if (selection.cheapVariant !== undefined && profile !== 'cheap') throw Error('CHEAP_VARIANT_PROFILE_REQUIRED: variants apply only to profile=cheap; mechanical and expensive routing are unchanged');
+  const selected = profile === 'cheap' ? selectCheapVariant(config, selection) : null;
+  return { profile, model: selected?.model ?? value.model, maxAiCredits: value.maxAiCredits, targetAiCredits: value.targetAiCredits, extensionAiCredits: value.extensionAiCredits, ...(selected ? {cheapRouting:selected.cheapRouting} : {}) };
 }

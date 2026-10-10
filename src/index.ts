@@ -3843,6 +3843,8 @@ BUDGET
         acceptanceCriteria: z.array(z.string()).default([]),
         profile: z.string().default("cheap").describe("Implementation profile from ~/.config/copilot-orchestrator/models.json. V4.4 defaults to cheap; default/Sonnet is an escalation, deep is a further escalation. Use spawn_scout/validator/writer for those roles."),
         model: z.string().optional().describe("Explicit Copilot model id. Overrides profile mapping; useful for diagnostics/backward compatibility."),
+        cheapVariant: z.enum(['configured','mai','gemini']).optional().describe('First cheap lane only. Explicit evidence-backed model selection within the unchanged cheap policy; configured preserves the current mapping.'),
+        cheapVariantReason: z.string().min(1).max(1000).optional().describe('Concrete task facts justifying mai/gemini; required for an explicit variant. Not a permission or budget increase.'),
         maxAiCredits: z.number().min(30).max(500).optional().describe("Optional lower/equal cap override. Cannot raise the configured profile cap; budget increases require explicit user approval."),
         newLaneReason: z.string().optional().describe("Required to create an additional worker lane when this task already has a worker session, e.g. explicit model escalation or independent review."),
         resolvedRoutingDecisionId: z.string().optional().describe("Resolved routing/user decision id. Cheap overrides use route_cheap. If Scout/Validator says user_decision, pass the ORIGINAL resolved fresh scope/architecture/workflow decision instead of creating a fake route_default token. Expensive tiers still require their own fresh escalation decision."),
@@ -3867,7 +3869,7 @@ BUDGET
         rebaseFixPackId: z.string().optional().describe("Facade-owned exact SHADOW_REBASE_FIX_PACK, allowing only a bounded mechanical/cheap same-task repair of an overlapping local merge conflict."),
       }),
     },
-    lockedWorkerHandler(async ({ workspace, repo, taskId, taskTitle, objectiveKey, task, acceptanceCriteria, profile, model, maxAiCredits, newLaneReason, resolvedRoutingDecisionId, routingDecisionId, routingDecision, escalationContract, allowShell, allowShellReason, plugins, capabilities, capabilityMode, readRoots, planSliceKey, currentUserRequestedImplementation, currentUserOverridesPriorStop, rebaseFixPackId }) => {
+    lockedWorkerHandler(async ({ workspace, repo, taskId, taskTitle, objectiveKey, task, acceptanceCriteria, profile, model, cheapVariant, cheapVariantReason, maxAiCredits, newLaneReason, resolvedRoutingDecisionId, routingDecisionId, routingDecision, escalationContract, allowShell, allowShellReason, plugins, capabilities, capabilityMode, readRoots, planSliceKey, currentUserRequestedImplementation, currentUserOverridesPriorStop, rebaseFixPackId }) => {
       let durableTask = taskId ? await loadTask(workspace, taskId) : null;
       if (taskId && !durableTask) throw new Error(`Unknown task ${taskId}`);
       const hydratedRepo = repo?.trim() || durableTask?.repo || undefined;
@@ -3878,7 +3880,7 @@ BUDGET
       if (profile === "scout") throw new Error("Use spawn_scout for read-only scout work; spawn_worker is for implementation/review lanes.");
       if (profile === "validator") throw new Error("Use spawn_validator for deterministic runtime/test validation; do not spend an implementation worker just to drive commands.");
       if (profile === "writer") throw new Error("Use spawn_writer for documentation/report/handoff work; do not spend an implementation worker on evidence-to-Markdown tasks.");
-      const mappedProfile = await resolveModelProfile(profile);
+      const mappedProfile = await resolveModelProfile(profile, { cheapVariant, cheapVariantReason, explicitModel: model });
       const modelMatchesProfile = !model || model === mappedProfile.model;
       const resolvedProfile = modelMatchesProfile ? mappedProfile : null;
       const resolvedModel = model || mappedProfile.model;
@@ -4301,7 +4303,7 @@ BUDGET
       }
 
       const effectiveRepairOwnedPaths=rebaseFixPack?rebaseFixPack.payload.conflictPaths as string[]:[];
-      await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", allowedPaths:effectiveRepairOwnedPaths, profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, targetAiCredits: resolvedTargetAiCredits, plugins: pluginBundle.ids, readRoots: attachedReadRoots.map((r) => r.path), allowShell: resolvedAllowShell, planId: currentPremiumPlan?.id || null, planSliceKey: planSliceKey || null, escalationContract: verifiedEscalationContract, status: "running", createdAt, updatedAt: createdAt, lastCredits: 0, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
+      await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", allowedPaths:effectiveRepairOwnedPaths, profile: resolvedProfileName, model: resolvedModel, cheapRouting: mappedProfile.cheapRouting, maxAiCredits: resolvedMaxAiCredits, targetAiCredits: resolvedTargetAiCredits, plugins: pluginBundle.ids, readRoots: attachedReadRoots.map((r) => r.path), allowShell: resolvedAllowShell, planId: currentPremiumPlan?.id || null, planSliceKey: planSliceKey || null, escalationContract: verifiedEscalationContract, status: "running", createdAt, updatedAt: createdAt, lastCredits: 0, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
       await updateTask({ workspace, id: durableTask.id, workerSessionId: sessionId, status: "active" });
 
       const copilot = await getClient();
@@ -4368,7 +4370,7 @@ ${JSON.stringify(acceptanceCriteria)}`;
         const pendingDecision = needsApproval
           ? await persistApprovalDecision(workspace, durableTask.id, sessionId, answer)
           : null;
-        await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, targetAiCredits: resolvedTargetAiCredits, plugins: pluginBundle.ids, readRoots: attachedReadRoots.map((r) => r.path), allowShell: resolvedAllowShell, planId: currentPremiumPlan?.id || null, planSliceKey: planSliceKey || null, escalationContract: verifiedEscalationContract, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
+        await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", profile: resolvedProfileName, model: resolvedModel, cheapRouting: mappedProfile.cheapRouting, maxAiCredits: resolvedMaxAiCredits, targetAiCredits: resolvedTargetAiCredits, plugins: pluginBundle.ids, readRoots: attachedReadRoots.map((r) => r.path), allowShell: resolvedAllowShell, planId: currentPremiumPlan?.id || null, planSliceKey: planSliceKey || null, escalationContract: verifiedEscalationContract, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
         await updateTask({
           workspace,
           id: durableTask.id,
@@ -4378,15 +4380,15 @@ ${JSON.stringify(acceptanceCriteria)}`;
           latestCredits: aiCredits,
           workerSessionId: sessionId,
         });
-        await saveRun(workspace, { runId, kind: "worker.spawn", sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", profile: resolvedProfileName, model: resolvedModel, aiCredits, telemetry, planId: currentPremiumPlan?.id || null, planSliceKey: planSliceKey || null, premiumExecutionAuthorizationUsed: premiumEnvelopeUsed, premiumExecutionAuthorizationDecisionId: premiumEnvelopeUsed ? durableTask.premiumExecutionAuthorization?.decisionId || null : null, needsApproval, cheapGovernorTriggered, pendingDecisionId: pendingDecision?.id || null, baselineSnapshotId: baseline, answer, createdAt, finishedAt: new Date().toISOString() });
-        return textResult({ taskId: durableTask.id, sessionId, runId, profile: resolvedProfileName, model: resolvedModel, repo: resolvedRepo, targetAiCredits: resolvedTargetAiCredits, plugins: pluginBundle.ids, readRoots: attachedReadRoots.map((r) => r.path), aiCredits, usage: compactTelemetry(telemetry), cheapGovernorTriggered, needsApproval, pendingDecision, baselineSnapshotId: baseline, guidance: cheapGovernorTriggered ? "Cheap turn was intentionally bounded. Validate the current slice before any continuation; do not restart discovery." : null, result: answer });
+        await saveRun(workspace, { runId, kind: "worker.spawn", sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", profile: resolvedProfileName, model: resolvedModel, cheapRouting: mappedProfile.cheapRouting, aiCredits, telemetry, planId: currentPremiumPlan?.id || null, planSliceKey: planSliceKey || null, premiumExecutionAuthorizationUsed: premiumEnvelopeUsed, premiumExecutionAuthorizationDecisionId: premiumEnvelopeUsed ? durableTask.premiumExecutionAuthorization?.decisionId || null : null, needsApproval, cheapGovernorTriggered, pendingDecisionId: pendingDecision?.id || null, baselineSnapshotId: baseline, answer, createdAt, finishedAt: new Date().toISOString() });
+        return textResult({ taskId: durableTask.id, sessionId, runId, profile: resolvedProfileName, model: resolvedModel, cheapRouting: mappedProfile.cheapRouting, repo: resolvedRepo, targetAiCredits: resolvedTargetAiCredits, plugins: pluginBundle.ids, readRoots: attachedReadRoots.map((r) => r.path), aiCredits, usage: compactTelemetry(telemetry), cheapGovernorTriggered, needsApproval, pendingDecision, baselineSnapshotId: baseline, guidance: cheapGovernorTriggered ? "Cheap turn was intentionally bounded. Validate the current slice before any continuation; do not restart discovery." : null, result: answer });
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         const usageAfter = await safeUsageSnapshot(session);
         const telemetry = turnTelemetry.finish(usageBefore, usageAfter);
-        await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", profile: resolvedProfileName, model: resolvedModel, maxAiCredits: resolvedMaxAiCredits, targetAiCredits: resolvedTargetAiCredits, plugins: pluginBundle.ids, readRoots: attachedReadRoots.map((r) => r.path), allowShell: resolvedAllowShell, escalationContract: verifiedEscalationContract, status: "failed", createdAt, updatedAt: new Date().toISOString(), lastCredits: telemetry.usage.aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
+        await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", profile: resolvedProfileName, model: resolvedModel, cheapRouting: mappedProfile.cheapRouting, maxAiCredits: resolvedMaxAiCredits, targetAiCredits: resolvedTargetAiCredits, plugins: pluginBundle.ids, readRoots: attachedReadRoots.map((r) => r.path), allowShell: resolvedAllowShell, escalationContract: verifiedEscalationContract, status: "failed", createdAt, updatedAt: new Date().toISOString(), lastCredits: telemetry.usage.aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
         await updateTask({ workspace, id: durableTask.id, latestResult: `Worker failed: ${message}`, latestCredits: telemetry.usage.aiCredits, workerSessionId: sessionId });
-        await saveRun(workspace, { runId, kind: "worker.spawn", sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, aiCredits: telemetry.usage.aiCredits, telemetry, error: message, createdAt, finishedAt: new Date().toISOString() });
+        await saveRun(workspace, { runId, kind: "worker.spawn", sessionId, taskId: durableTask.id, repo: resolvedRepo, profile: resolvedProfileName, model: resolvedModel, cheapRouting: mappedProfile.cheapRouting, aiCredits: telemetry.usage.aiCredits, telemetry, error: message, createdAt, finishedAt: new Date().toISOString() });
         throw error;
       }
     }),
@@ -4553,7 +4555,7 @@ ${JSON.stringify(acceptanceCriteria)}`;
           throw new Error(`rollover_worker only allows the same or a cheaper profile. Requested ${targetProfile} from ${priorProfile}; use a separate explicit escalation decision for a more expensive model.`);
         }
         const resolved = await resolveModelProfile(targetProfile);
-        resolvedModel = resolved.model;
+        resolvedModel = targetProfile === priorProfile && prior.cheapRouting ? prior.model : resolved.model;
         resolvedMaxAiCredits = Math.max(30, resolved.maxAiCredits ?? 30);
         if (workerRole === "scout") resolvedTargetAiCredits = Math.max(1, resolved.targetAiCredits ?? prior.targetAiCredits ?? 12);
         if (workerRole === "validator") resolvedTargetAiCredits = Math.max(1, resolved.targetAiCredits ?? prior.targetAiCredits ?? 8);
@@ -4628,6 +4630,7 @@ ${JSON.stringify(acceptanceCriteria)}`;
         role: workerRole,
         profile: resolvedProfileName,
         model: resolvedModel,
+        cheapRouting: resolvedModel === prior.model && resolvedProfileName === priorProfile ? prior.cheapRouting : undefined,
         maxAiCredits: resolvedMaxAiCredits,
         targetAiCredits: resolvedTargetAiCredits,
         allowedPaths: prior.allowedPaths || [],
@@ -4739,6 +4742,7 @@ ${message}`;
           role: workerRole,
           profile: resolvedProfileName,
           model: resolvedModel,
+          cheapRouting: resolvedModel === prior.model && resolvedProfileName === priorProfile ? prior.cheapRouting : undefined,
           maxAiCredits: resolvedMaxAiCredits,
           targetAiCredits: resolvedTargetAiCredits,
           allowedPaths: prior.allowedPaths || [],

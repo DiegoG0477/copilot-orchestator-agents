@@ -189,6 +189,7 @@ export type TaskState = {
 };
 
 export type WorkerState = {
+  cheapRouting?: import('./cheap-routing.js').CheapRoutingDecision;
   contextAiCreditsSpent?: number;
   recoveredFromSessionId?: string | null;
   sessionId: string;
@@ -762,6 +763,8 @@ async function upsertWorkerInternal(workspace: string | undefined, worker: Worke
   const p = await ensureStateDirs(workspace);
   const file = await readJson<WorkersFile>(p.workers);
   const index = file.workers.findIndex((w) => w.sessionId === worker.sessionId);
+  const prior=file.workers[index];
+  if(!worker.cheapRouting && prior?.model===worker.model && prior?.profile===worker.profile)worker.cheapRouting=prior.cheapRouting;
   worker = {...worker, ownerProcess: worker.status === "running" ? processIdentity() : worker.ownerProcess ?? file.workers[index]?.ownerProcess};
   if(worker.taskId && worker.profile === "cheap") {
     const task=await loadTask(workspace,worker.taskId);
