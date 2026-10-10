@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {mkdtemp,mkdir,writeFile,readFile,rm} from 'node:fs/promises';
+import {execFileSync} from 'node:child_process';
+import path from 'node:path';
+import os from 'node:os';
+import {pathToFileURL} from 'node:url';
+import {launchMcp} from './testing/mcp-client.mjs';
+import {capabilityOperations,skillOperations} from '../dist/capability-facade.js';
+import {loadArtifact} from '../dist/artifacts.js';
+test('real supervisor access to resources/configuration and disabled skills, with bounded repairs and exact authority',async()=>{
+ const root=await mkdtemp(path.join(os.tmpdir(),'orch-capability-facade-')),repo=path.join(root,'repo'),workspace=path.join(root,'state');await mkdir(repo);
+ execFileSync('git',['init','-q',repo]);execFileSync('git',['-C',repo,'-c','user.name=Fixture','-c','user.email=fixture@localhost','commit','--allow-empty','-qm','fixture']);
+ await writeFile(path.join(repo,'DESIGN.md'),'# Local authority\nUse neutral backgrounds, restrained blue actions and visible keyboard focus.\n');
+ const server=path.join(root,'server.mjs');await writeFile(server,`import {serveStdio} from ${JSON.stringify(import.meta.resolve('@modelcontextprotocol/server/stdio'))};import {buildServer} from ${JSON.stringify(pathToFileURL(path.resolve('dist/index.js')).href)};serveStdio(()=>buildServer({surface:'supervisor',getClient:async()=>{throw Error('NO_SDK_ALLOWED')}}));`);
+ const client=launchMcp(process.execPath,[server],{cwd:repo,env:{...process.env,ORCHESTRATOR_REPO:repo,ORCHESTRATOR_WORKSPACE:workspace,ORCHESTRATOR_AUTO_WORKSPACE:'0',ORCHESTRATOR_SPRINTS_ROOT:root,ORCHESTRATOR_DIAGNOSTICS_DIR:path.join(root,'logs')}});
+ try{
+  await client.initialize();const tools=(await client.rpc('tools/list',{})).tools;
+  for(const name of ['work_capabilities','work_skills']){const t=tools.find(x=>x.name===name);assert.ok(t);assert(JSON.stringify(t.inputSchema).length<2200);assert.equal((await client.call(name,{action:'catalog'})).reason,'work_context_required');}
+  let context;const ids=[];
+  for(let i=0;i<3;i++){const begin=await client.call('work_begin',{client:'fixture',repo,objectiveKey:'source-'+i,title:'Source '+i,goal:'Inspect local conventions',acceptanceCriteria:['Describe existing conventions without edits']});context=begin.workContext;ids.push(begin.taskId);}
+  const call=(name,action,parameters={})=>client.call(name,{...context,action,parameters});
+  const details=async result=>result.resultArtifactId?(await client.call('work_status',{...context,artifactId:result.resultArtifactId,limit:2500})):result;
+  const catalog=await call('work_capabilities','catalog');assert(catalog.resultArtifactId||catalog.capabilities.length===21);await details(catalog);
+  const route=await call('work_capabilities','route',{intent:'Review UI accessibility',role:'reviewer',frameworks:['react']});assert(route.overlays||route.resultArtifactId);
+  const configured=await call('work_capabilities','configure',{mode:'manual',capabilities:['ui-core','theme-factory'],disabled:[]});assert(configured.capabilitySettings||configured.resultArtifactId);
+  const task=JSON.parse(await readFile(path.join(context.workspace,'.orchestrator/tasks',context.taskId+'.json'),'utf8'));assert.deepEqual(task.capabilitySettings.capabilities,['ui-core','theme-factory']);
+  const palettes=await call('work_capabilities','theme');assert.ok(Array.isArray(palettes));assert(palettes.length>0);
+  const palette=await call('work_capabilities','theme',{id:palettes[0].id});assert(palette&&Object.keys(palette).length>2);
+  const own=await call('work_capabilities','design_profile');assert(own.payload||own.resultArtifactId);
+  await call('work_capabilities','design_catalog',{query:''});
+  await call('work_capabilities','context',{repeatedReads:8,progress:0});
+  await call('work_capabilities','debug');
+  // Every published operation gets selected-operation validation, without an
+  // unrelated schema dump or an arbitrary internal dispatch escape.
+  for(const [name,ops] of [['work_capabilities',capabilityOperations],['work_skills',skillOperations]])for(const action of Object.keys(ops)){
+   const malformed=await call(name,action,{workspace:'/forged',handler:'spawn_worker'});assert.equal(malformed.blocked,true);assert.equal(malformed.reason,'work_arguments_invalid');assert(JSON.stringify(malformed).length<5000);assert.equal(malformed.next.tool,name);assert.equal(malformed.next.action,action);assert.ok(malformed.parameterExample);
+  }
+  const forged=await client.call('work_capabilities',{...context,requestId:'forged',action:'theme'});assert.equal(forged.blocked,true);assert.equal(forged.reason,'work_context_invalid');
+  await call('work_skills','candidates');
+  const created=await call('work_skills','create',{id:'fixture-local-rule',repeatedPattern:'same local convention',sourceTasks:ids,proposedKind:'overlay',triggerExamples:['local convention'],negativeTriggerExamples:['unrelated'],expectedBenefit:'bounded discovery',body:'Preserve the local convention.'});assert.ok(created.artifactId);
+  const candidate=await loadArtifact(context.workspace,created.artifactId);assert.equal(candidate.payload.status,'candidate');
+  await call('work_skills','evaluate',{candidates:[created.artifactId]});
+  await assert.rejects(()=>call('work_skills','benchmark',{candidateId:created.artifactId,withRunIds:['invented-with'],withoutRunIds:['invented-without'],stochastic:false,triggers:[]}),/BENCHMARK_NATIVE_TELEMETRY_REQUIRED/);
+  await assert.rejects(()=>call('work_skills','promote',{candidateId:created.artifactId,benchmarkId:created.artifactId,decisionId:'invented'}),/SKILL_PROMOTION_DENIED/);
+  const planning=await client.call('work_begin',{client:'fixture',repo,resumeTaskId:context.taskId,appMode:'plan',modeInstruction:'explicit plan'});context=planning.workContext;
+  await call('work_capabilities','theme');
+  assert.equal((await call('work_capabilities','configure',{mode:'off'})).reason,'app_plan_read_only');
+  assert.equal((await call('work_skills','evaluate',{candidates:[]})).reason,'app_plan_read_only');
+ }finally{await client.close();await rm(root,{recursive:true,force:true});}
+});

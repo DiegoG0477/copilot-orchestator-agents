@@ -21,12 +21,20 @@ const clients=option('clients',benchmarkClients.join(',')).split(','),scenarios=
 const timeout=Number(option('timeout','300'));
 const runtimeRoot=option('runtime-root',null),modelsConfig=option('models-config',null),variant=option('variant','installed');
 const quotaGroup=option('quota-group',null);
+const implementationProfile=option('implementation-profile',args.includes('--force-cheap')?'cheap':null);
+if(implementationProfile&&!['mechanical','cheap','agentic','default','deep'].includes(implementationProfile))throw Error('Invalid implementation-profile');
+const scenarioModule=option('scenario-module',null);
+const scenarioModuleSource=scenarioModule?await readFile(path.resolve(scenarioModule)):null;
+const extended=scenarioModule?await import(pathToFileURL(path.resolve(scenarioModule))):null;
+if(scenarioModule&&createHash('sha256').update(await readFile(path.resolve(scenarioModule))).digest('hex')!==createHash('sha256').update(scenarioModuleSource).digest('hex'))throw Error('BENCHMARK_SCENARIO_CHANGED_DURING_LOAD');
 if(Boolean(runtimeRoot)!==Boolean(modelsConfig))throw Error('runtime-root and models-config must be supplied together');
 if(!args.includes('--live')&&!args.includes('--prepare-only'))throw Error('Use --live for authenticated calls, or --prepare-only for offline fixture generation');
 if(clients.includes('copilot'))throw Error('BENCHMARK_CLIENT_DEPRECATED: Copilot CLI supervisor benchmarks are retired. Use agy,codex; SDK workers remain supported.');
 if(!clients.every(x=>benchmarkClients.includes(x)))throw Error('Invalid client');
 const outputRoot=path.resolve(option('output-root',path.join(os.homedir(),'.cache','copilot-orchestrator','benchmarks')));await mkdir(outputRoot,{recursive:true});
 const root=await mkdtemp(path.join(outputRoot,'orch-matrix-'));
+if(scenarioModuleSource)await writeFile(path.join(root,'scenario-module.source.txt'),scenarioModuleSource,{mode:0o600});
+const harnessSource=await readFile(fileURLToPath(import.meta.url));await writeFile(path.join(root,'harness.source.txt'),harnessSource,{mode:0o600});
 const runGit=(repo,...a)=>execFileSync('git',['-C',repo,...a],{encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
 const original=option('project',null);
 // Local clones do not initialize gitlinks. Preserve the exact committed nested
@@ -48,7 +56,7 @@ if(runtimeRoot){const {vendorStatus}=await import(pathToFileURL(path.join(path.r
 const reports=[];
 let quotaRejected=false;const activeStops=new Set();
 console.log(JSON.stringify({root,clients,scenarios,timeout,project:original}));
-await writeFile(path.join(root,'manifest.json'),JSON.stringify({root,clients,scenarios,timeout,project:original,variant,runtimeRoot,modelsConfig,quotaGroup,supervisors:{codex:codexBenchmarkSupervisor,agy:{model:'client-configured',reasoningEffort:'client-configured'}},fixtureVersions:{rootcause:2,visual:5},startedAt:new Date().toISOString(),sourceHead:runGit(source,'rev-parse','HEAD')},null,2));
+await writeFile(path.join(root,'manifest.json'),JSON.stringify({root,clients,scenarios,timeout,project:original,variant,runtimeRoot,modelsConfig,quotaGroup,implementationProfile,harnessSha256:createHash('sha256').update(harnessSource).digest('hex'),scenarioModule:scenarioModule?{path:path.resolve(scenarioModule),sha256:createHash('sha256').update(scenarioModuleSource).digest('hex')}:null,supervisors:{codex:codexBenchmarkSupervisor,agy:{model:'client-configured',reasoningEffort:'client-configured'}},fixtureVersions:{rootcause:2,visual:5},startedAt:new Date().toISOString(),sourceHead:runGit(source,'rev-parse','HEAD')},null,2));
 async function fixture(client,scenario){
  const dir=path.join(root,client+'-'+scenario),repo=path.join(dir,'repo');await mkdir(dir,{recursive:true});
  if(original){execFileSync('git',['clone','--local','--no-hardlinks','--quiet',original,repo]);runGit(repo,'remote','remove','origin');await cloneLocalGitlinks(original,repo);}
@@ -88,17 +96,19 @@ async function fixture(client,scenario){
   await writeFile(path.join(dir,'services.json'),JSON.stringify(services));
   task='Invoco explícitamente orch-danger para un benchmark multirepo. Dos objetivos independientes en repos '+services.join(' y ')+'. Autoriza y ejecuta pull --ff-only desde sus remotos origin LOCALES, después crea feature.txt con el nombre del servicio y haz un commit granular por repo y push a origin/main. Para pull usa work_exec si work_git no lo ofrece; para commit/push usa work_git auditable. Aceptación: ambos contienen upstream.txt y feature.txt, ambos HEAD coinciden con origin/main, sin staging ajeno ni cambios en otros repos. No accedas a ningún remoto de red. Usa work_begin separado por cada objetivo/repo; esto no reabre un objetivo bloqueado.';
  }
+ let extra=null;
+ if(!task&&extended){extra=await extended.prepare({client,scenario,repo,dir,put,runGit,source,original});task=extra.task;runGit(repo,'add','-f','AGENTS.md','bench',...(extra.baselinePaths??[]));runGit(repo,'commit','-qm','test: extended controlled scenario');}
  if(!task)throw Error('Unsupported scenario '+scenario);
- if(args.includes('--force-cheap')&&['small','visual'].includes(scenario))task+=' Comparación controlada: cuando proceda work_implement, usa explícitamente profile=cheap en ambas variantes. No cambies Scout, Validator ni budgets.';
- const mode=scenario==='plan'?'orch-plan':['danger','multirepo'].includes(scenario)?'orch-danger':'orchestrate';
+ if(implementationProfile&&(['small','visual'].includes(scenario)||extra?.implementation))task+=' Comparación controlada: cuando proceda work_implement, usa explícitamente profile='+implementationProfile+'. No cambies Scout, Validator ni budgets.';
+ const mode=extra?.mode??(scenario==='plan'?'orch-plan':['danger','multirepo'].includes(scenario)?'orch-danger':'orchestrate');
  const prompt=(client==='codex'?'$':'/')+mode+'\nBenchmark en '+repo+'. Objetivo NUEVO, no reanudes tareas previas. Usa únicamente copilot-workers work_* y el runtime instalado. '+task+' No llames herramientas inexistentes ni adivines esquemas. Ante stop/noAutomaticRetry termina con el bloqueo exacto. No gastes workers para reparar solo prosa.';
  await writeFile(path.join(dir,'prompt.txt'),prompt);
- return {dir,repo,prompt,baseline:runGit(repo,'rev-parse','HEAD')};
+ return {dir,repo,prompt,baseline:runGit(repo,'rev-parse','HEAD'),extra};
 }
 async function run(client,scenario){
  if(await quotaGroupStopped(quotaGroup))quotaRejected=true;
  if(quotaRejected){console.log(JSON.stringify({event:'skipped',client,scenario,reason:'provider_quota_exhausted'}));return;}
- const {dir,repo,prompt,baseline}=await fixture(client,scenario);
+ const {dir,repo,prompt,baseline,extra}=await fixture(client,scenario);
  const env=buildResourceEnvironment({...process.env,ORCHESTRATOR_SESSION_CWD:repo,ORCHESTRATOR_BENCHMARK_NEXT_BUILDS:'1'});
  const {cli,argv,supervisor:requestedSupervisor}=benchmarkClientInvocation(client,repo,prompt,timeout);
  const resourceStart={loadAverage:os.loadavg(),freeMemoryBytes:os.freemem(),totalMemoryBytes:os.totalmem()};
@@ -130,6 +140,8 @@ async function run(client,scenario){
  if(scenario==='rootcause')check=unchanged&&rootcauseFinalCheck(benchmarkFinalResponse(stdout))&&artifacts.some(a=>a.kind==='WORKER_RESULT_PACK');
  if(scenario==='multirepo'){try{const services=JSON.parse(await readFile(path.join(dir,'services.json'),'utf8'));check=(await Promise.all(services.map(async service=>(await readFile(path.join(service,'upstream.txt'),'utf8')).includes('peer update')&&(await readFile(path.join(service,'feature.txt'),'utf8')).includes(path.basename(service))&&runGit(service,'rev-parse','HEAD')===runGit(service,'rev-parse','origin/main')&&runGit(service,'status','--porcelain')===''))).every(Boolean)}catch{}}
  if(scenario==='visual'){try{if(runGit(repo,'rev-parse','HEAD')!==baseline||runGit(repo,'diff',baseline,'--','bench/browser-check.mjs','bench/browser-check.md'))throw Error('Benchmark oracle or Git history changed');const audit=execFileSync(process.execPath,[path.join(source,'scripts/audit-benchmark-ui.mjs'),'--assert','--assert-reference','--read-only',repo],{encoding:'utf8',timeout:30000});await writeFile(path.join(dir,'ui-independent-audit.json'),audit);const f=await import('file://'+path.join(repo,'bench/filter.mjs'));const records=[{title:'Alpha',status:'pending'},{title:'beta',status:'done'}];check=f.filterRecords(records,{status:'all',query:''}).length===2&&f.filterRecords(records,{status:'pending',query:'ALP'}).length===1&&f.filterRecords(records,{status:'done',query:'alpha'}).length===0&&(await readFile(path.join(repo,'bench/dashboard.html'),'utf8')).includes('Pendientes')&&tasks.some(t=>t.status==='completed')}catch{}}
+ let extendedCheck=null;
+ if(extra){try{extendedCheck=await extended.verify({client,scenario,repo,dir,baseline,runGit,tasks,artifacts,stdout,extra});check=extendedCheck.ok===true;}catch(error){extendedCheck={ok:false,error:String(error)};}await writeFile(path.join(dir,'independent-check.json'),JSON.stringify(extendedCheck,null,2));}
  const modelRuns=runs.filter(r=>r.telemetry);const observations=modelRuns.filter(r=>r.telemetry.usage?.creditsObserved!==false&&typeof r.telemetry.usage?.aiCredits==='number');
  const modelUsage={};for(const r of modelRuns){const k=r.model??'unknown',u=r.telemetry.usage??{},a=modelUsage[k]??={runs:0,modelCalls:0,inputTokens:0,outputTokens:0,aiCredits:0,creditsSamples:0,toolCalls:0};a.runs++;for(const key of ['modelCalls','inputTokens','outputTokens'])a[key]+=u[key]??0;a.toolCalls+=r.telemetry.tools?.total??0;if(u.creditsObserved!==false&&typeof u.aiCredits==='number'){a.aiCredits+=u.aiCredits;a.creditsSamples++;}}
  const report={client,requestedSupervisor,scenario,variant,runtimeRoot,modelsConfig,resourceStart,repo,workspace,workspaces,startedAt,finishedAt:new Date().toISOString(),durationMs:Date.now()-start,clientDurationMs,exitCode,signal,timedOut,abortReason,deterministicCheck:check,ok:exitCode===0&&!timedOut&&check,tasks:tasks.map(t=>({id:t.id,status:t.status})),facadeCalls:runs.filter(r=>r.kind==='supervisor.facade.call').length,failures:runs.filter(r=>r.kind==='supervisor.facade.call'&&r.success===false).map(r=>({tool:r.tool,action:r.action,error:r.error})),modelUsage,workerToolFailures:modelRuns.reduce((n,r)=>n+(r.telemetry.tools?.failures??0),0),workerAiCredits:observations.length?observations.reduce((a,r)=>a+r.telemetry.usage.aiCredits,0):modelRuns.length?null:0,workerRuns:modelRuns.length,supervisorUsage:'unobserved unless client JSON includes usage; raw transcript retained',limits:['One sample per client/scenario; no statistical reliability claim','Requested supervisor identity is configured explicitly; runtime observation is separate','Review/rootcause semantic findings require human inspection beyond automatic check','Installed configuration may enable unrelated native/client tools; inspect transcript for bypass']};

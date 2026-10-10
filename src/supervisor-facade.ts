@@ -1,4 +1,5 @@
 import { publicationAcceptanceIssues } from './acceptance-contract.js';
+import { capabilityOperations, skillOperations, capabilityParameterContract, publicCapabilityCatalog } from './capability-facade.js';
 export function facadeModelQuotaStop(error:unknown){
   const message=String((error as any)?.message??error);
   if((error as any)?.code!=='quota_exceeded'&&!/^You have exceeded your monthly quota(?:\s*\(|$)/i.test(message))return null;
@@ -28,7 +29,7 @@ import { loadModelProfiles } from './models.js';
 import { validateHostExecutionPlan, executeApprovedHostPlan } from './host-exec.js';
 import { cheapGovernorValidationRequired, facadeValidationRecheckEligibility } from './intelligence.js';
 import { evaluateFinalCoverageContract, finalValidationFreshness } from './final-coverage.js';
-export const SUPERVISOR_TOOLS = ['work_cleanup','work_report_issue','work_begin','work_investigate','work_implement','work_wait','work_validate','work_publish','work_decide','work_git','work_exec','work_plan','work_status','work_usage'] as const;
+export const SUPERVISOR_TOOLS = ['work_cleanup','work_report_issue','work_begin','work_investigate','work_implement','work_wait','work_validate','work_publish','work_decide','work_git','work_exec','work_plan','work_status','work_usage','work_capabilities','work_skills'] as const;
 export const SUPERVISOR_ARTIFACT_PAGE_DEFAULT=2000;
 export const SUPERVISOR_ARTIFACT_PAGE_MAX=2500;
 type Dispatch=(name:string,input:any,extra:any)=>Promise<any>;
@@ -282,7 +283,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       const structuredFailureClass=parsed?.blocked===true
         ? parsed.reason==='model_quota_exhausted'?'quota':['incident_persistence_failed','investigation_background_failure','implementation_background_failure'].includes(parsed.reason)?'infrastructure':repairReasons.has(String(parsed?.reason??''))?'contract'
           : ['worker_output_invalid','validator_output_invalid','worker_output_invalid_but_candidate_preserved','validator_output_invalid_but_evidence_preserved','implementation_interrupted_candidate_preserved'].includes(String(parsed?.reason??''))?'worker_output'
-          : ['final_validation_required','finalization_required','current_evidence_stop','validation_required_after_cheap_governor','validation_recheck_required','validation_slice_complete','validation_user_decision_required','validation_ready_to_publish','validation_stop_requires_final_check','candidate_proof_required','planning_not_required','user_decision_required','validation_route_not_authorized','fresh_user_reply_required','git_authorization_required','work_resume_task_closed','prior_stop_override_not_consumed','validation_infrastructure_blocked','local_materialization_conflict','worker_reconciliation_required','worker_orphaned_running','worker_maintenance_required','worker_active_in_other_process','validation_contract_invalid','validation_evidence_required'].includes(String(parsed?.reason??''))?'policy'
+          : ['app_plan_sources_unread','final_validation_required','finalization_required','current_evidence_stop','validation_required_after_cheap_governor','validation_recheck_required','validation_slice_complete','validation_user_decision_required','validation_ready_to_publish','validation_stop_requires_final_check','candidate_proof_required','planning_not_required','user_decision_required','validation_route_not_authorized','fresh_user_reply_required','git_authorization_required','work_resume_task_closed','prior_stop_override_not_consumed','validation_infrastructure_blocked','local_materialization_conflict','worker_reconciliation_required','worker_orphaned_running','worker_maintenance_required','worker_active_in_other_process','validation_contract_invalid','validation_evidence_required'].includes(String(parsed?.reason??''))?'policy'
           : null
         : null;
       if(workspace)await saveRun(workspace,{runId:`facade-${randomUUID()}`,kind:'supervisor.facade.call',tool:name,action:typeof input?.action==='string'?input.action:null,operationKey:typeof input?.parameters?.operationKey==='string'?input.parameters.operationKey:null,operationClass:facadeOperationClass(name,input),taskId:input?.taskId??parsed?.taskId??null,client:input?.client??null,requestId:effectiveRequestId,success:!structuredFailureClass,failureClass:structuredFailureClass,...(structuredFailureClass?{error:`${parsed.reason}:${JSON.stringify(parsed.missing??parsed.invalid??parsed.issues??parsed.message??[])}`.slice(0,1200)}:{}),durationMs:Date.now()-started,createdAt,finishedAt:new Date().toISOString()}).catch(()=>{});
@@ -319,6 +320,30 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const {authority,task}=await facadeAuthority(input);
     return unpack(await dispatch(name,{...parameters,workspace:authority.workspace,taskId:input.taskId,repo:task?.repo??authority.repo,turnToken:authority.turnToken,client:authority.client},extra));
   };
+  for(const [name,operations,description] of [
+    ['work_capabilities',capabilityOperations,'Read/configure existing advanced capabilities without workers. catalog returns the exact operations and parameter examples. configure persists role/phase-aware preferences BEFORE Scout; route explains deterministic selection. design_profile discovers repo authority; design_catalog/design_select select a pinned reference; theme lists palettes (parameters.id reads one). visual_spec/visual_compare require real images/evidence; context/debug inspect current evidence. Copy workContext unchanged. No new execution permissions.'],
+    ['work_skills',skillOperations,'Existing Skill Workbench lifecycle: catalog gives examples; candidates suggests repetitions; create requires three actual source tasks and creates a disabled candidate; evaluate attaches one only to an isolated trial; benchmark compares actual native WITH/WITHOUT runs; promote retains fresh exact human DEC and measured eligibility. No automatic promotion or upstream downloads. Copy workContext unchanged.']
+  ] as const){
+    register(name,{description,inputSchema:z.object({...work,action:z.enum(['catalog',...Object.keys(operations)] as [string,...string[]]).catch('__WORK_ARGUMENT_MISSING_action__'),parameters:z.record(z.string(),z.unknown()).default({}).catch('__WORK_ARGUMENT_INVALID_parameters__' as any)})},async(input:any,extra:any)=>{
+      await facadeAuthority(input);
+      if(input.action==='catalog')return bounded(publicCapabilityCatalog(),input);
+      const selected=(operations as any)[input.action];
+      const parsed=capabilityParameterContract(selected.tool,controlSchema?.(selected.tool),input.parameters,selected.example);
+      if(!parsed.ok)return text({blocked:true,tool:name,action:input.action,...parsed,next:{tool:name,action:input.action,parameters:selected.example},guidance:'Repair only the indicated fields using this operation example; retain workContext. Do not call internal names or invent other actions.'});
+      if(name==='work_skills'){
+        const {task}=await facadeAuthority(input),p:any=parsed.parameters;
+        const referencedTasks=[...(p.sourceTasks??[])];
+        for(const id of [p.candidateId,...(p.candidates??[])].filter(Boolean)){
+          const candidate=await loadArtifact(input.workspace,id);
+          if(candidate.payload.kind!=='SKILL_CANDIDATE')throw Error('SKILL_CANDIDATE_REQUIRED');
+          referencedTasks.push(candidate.payload.taskId);
+          if(input.action==='promote'&&candidate.payload.taskId!==input.taskId)throw Error('SKILL_PROMOTION_TASK_MISMATCH: resume the exact candidate owner before promotion');
+        }
+        for(const id of referencedTasks){const owner=await loadTask(input.workspace,id);if(!owner||owner.repo!==task?.repo)throw Error('SKILL_SOURCE_SCOPE_DENIED: source tasks and candidates must belong to the current repository');}
+      }
+      return bounded(await invoke(selected.tool,input,extra,parsed.parameters),input);
+    });
+  }
   const applyWithThreeWayRecovery=async(input:any,extra:any,task:any,candidateId:string)=>{
     try{
       const materialization=await invoke('shadow_materialize',input,extra,{candidateId});
@@ -922,7 +947,10 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     await facadeAuthority(input);
     if(input.action==='import'&&input.sources)return text(await importAppPlanSources(input.workspace,input.taskId,input.sources));
     if(input.action==='read'&&input.artifactId)return readAppPlanSource(input.workspace,input.taskId,input.artifactId,input.offset,input.limit);
-    if(input.action==='save'&&input.plan)return text(await saveAppPlan(input.workspace,input.taskId,input.plan));
+    if(input.action==='save'&&input.plan){
+      try{return text(await saveAppPlan(input.workspace,input.taskId,input.plan));}
+      catch(error:any){if(!error.message?.startsWith('APP_PLAN_SOURCES_UNREAD'))throw error;const first=error.missingSources[0];return text({blocked:true,reason:'app_plan_sources_unread',missingSources:error.missingSources.slice(0,8),next:{tool:'work_plan',action:'read',artifactId:first.artifactId,offset:first.offset,limit:6000},guidance:'Read the missing source ranges contiguously using nextOffset, then save the same plan. Import is not reading; reaching the last page after skipping ranges is not full delivery. This attests tool delivery, not semantic understanding.'});}
+    }
     return text({blocked:true,reason:'work_arguments_required',action:input.action,missing:[input.action==='import'?'sources':input.action==='read'?'artifactId':'plan']});
   });
   register('work_cleanup',{description:'Read-only shadow lifecycle inventory; no workers or paid calls. Preserves live/unknown owners, current proof/candidate, ignored files and unmerged work. Deletion is never available through this tool; offline CLI quarantine and separate purge require exclusive operator control.',inputSchema:z.object({workspace:z.string().min(1),mode:z.literal('dry-run').default('dry-run'),olderThanDays:z.number().finite().min(0).default(7),onlyTerminalRuns:z.literal(true).default(true),preserveUncommittedChanges:z.literal(true).default(true)})},async(input)=>bounded(await previewShadowCleanup(input.workspace,input),input));

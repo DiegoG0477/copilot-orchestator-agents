@@ -31,6 +31,13 @@ test('large Markdown and image snapshots retain hashes, pagination, provenance a
  const image=await readAppPlanSource(workspace,'T',imported.sources[1].artifactId);assert.deepEqual(Buffer.from(image.content[1].data,'base64'),png);
  const plan={objective:'Implement product',outOfScope:['Deployment'],requirements:[{id:'R1',text:'Required behavior',sources:[imported.sources[0].artifactId]}],phases:[{id:'P1',title:'Build',details:'Concrete changes',dependsOn:[],requirementIds:['R1'],validation:['Check behavior']}],decisions:[],risks:[],openQuestions:[]};
  assert.equal((await saveAppPlan(workspace,'T',plan)).implementationAuthorized,false);
+ const additional=await importAppPlanSources(workspace,'T',[{name:'holes',text:'x'.repeat(14000)}]);
+ const holes={...plan,requirements:[{...plan.requirements[0],sources:[additional.sources[0].artifactId]}]};
+ await readAppPlanSource(workspace,'T',additional.sources[0].artifactId,0,6000);
+ await readAppPlanSource(workspace,'T',additional.sources[0].artifactId,12000,6000);
+ await assert.rejects(saveAppPlan(workspace,'T',holes),error=>error.message.startsWith('APP_PLAN_SOURCES_UNREAD')&&error.missingSources[0].offset===6000);
+ await readAppPlanSource(workspace,'T',additional.sources[0].artifactId,6000,6000);
+ assert.equal((await saveAppPlan(workspace,'T',holes)).implementationAuthorized,false);
  await assert.rejects(saveAppPlan(workspace,'T',{...plan,phases:[{...plan.phases[0],dependsOn:['P1']}]}),/CYCLE/);
  await assert.rejects(saveAppPlan(workspace,'T',{...plan,requirements:[{...plan.requirements[0],sources:['made-up']}]}),/SOURCE_MISSING/);
  assert.equal((await currentAppMode(workspace,'T')).mode,'plan');assert.equal((await loadTask(workspace,'T')).latestPremiumProbePackId??null,null);

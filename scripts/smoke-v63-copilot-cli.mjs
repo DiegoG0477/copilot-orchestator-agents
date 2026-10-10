@@ -76,7 +76,7 @@ test('Copilot CLI configuration merges safely and limits MCP tools to supervisor
   assert.equal(server.env.ORCHESTRATOR_PLANNER_GOVERNOR, 'adaptive');
   assert.equal(server.env.ORCHESTRATOR_PREMIUM_PROBE_ABORT_AI_CREDITS, '6');
   assert.equal(server.env.ORCHESTRATOR_CHEAP_TURN_ABORT_TOOL_CALLS, '60');
-  assert.deepEqual(server.tools, ['work_cleanup','work_report_issue', 'work_begin', 'work_investigate', 'work_implement', 'work_wait', 'work_validate', 'work_publish', 'work_decide', 'work_git', 'work_exec', 'work_plan', 'work_status', 'work_usage']);
+  assert.deepEqual(server.tools, ['work_cleanup','work_report_issue', 'work_begin', 'work_investigate', 'work_implement', 'work_wait', 'work_validate', 'work_publish', 'work_decide', 'work_git', 'work_exec', 'work_plan', 'work_status', 'work_usage', 'work_capabilities', 'work_skills']);
   const agent = await readFile(path.join(home, 'agents', 'copilot-orchestrator.agent.md'), 'utf8');
   assert.match(agent, /client(?::|=)"copilot-cli"/);
   assert.match(agent, /Never supply or reuse requestId in work_begin/);
