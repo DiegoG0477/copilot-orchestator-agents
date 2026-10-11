@@ -1,0 +1,332 @@
+[
+ {
+  "id": "array-utils-set",
+  "root": "orch-prospective-Q4TvDt",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 8,
+    "totalAssertions": 8,
+    "oraclePassed": true,
+    "seconds": 103.353,
+    "credits": 0.9487654999999999
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 8,
+    "totalAssertions": 8,
+    "oraclePassed": true,
+    "seconds": 132.226,
+    "credits": 3.335811
+   }
+  }
+ },
+ {
+  "id": "date-helpers-set",
+  "root": "orch-prospective-Q4TvDt",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 11,
+    "totalAssertions": 11,
+    "oraclePassed": true,
+    "seconds": 117.098,
+    "credits": 1.7118455000000001
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 11,
+    "totalAssertions": 11,
+    "oraclePassed": true,
+    "seconds": 148.595,
+    "credits": 5.818313
+   }
+  }
+ },
+ {
+  "id": "event-routing",
+  "root": "orch-prospective-Q4TvDt",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 6,
+    "totalAssertions": 6,
+    "oraclePassed": true,
+    "seconds": 117.901,
+    "credits": 0.7606895
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 6,
+    "totalAssertions": 6,
+    "oraclePassed": true,
+    "seconds": 98.945,
+    "credits": 4.298622
+   }
+  }
+ },
+ {
+  "id": "free-slots",
+  "root": "orch-prospective-Q4TvDt",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 9,
+    "totalAssertions": 9,
+    "oraclePassed": true,
+    "seconds": 112.748,
+    "credits": 0.9761774999999999
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 9,
+    "totalAssertions": 9,
+    "oraclePassed": true,
+    "seconds": 127.683,
+    "credits": 3.506365
+   }
+  }
+ },
+ {
+  "id": "invoice-totals",
+  "root": "orch-prospective-Q4TvDt",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 9,
+    "totalAssertions": 9,
+    "oraclePassed": true,
+    "seconds": 109.075,
+    "credits": 1.3581064999999999
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 9,
+    "totalAssertions": 9,
+    "oraclePassed": true,
+    "seconds": 116.873,
+    "credits": 5.1166335
+   }
+  }
+ },
+ {
+  "id": "math-set",
+  "root": "orch-prospective-Q4TvDt",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 13,
+    "totalAssertions": 13,
+    "oraclePassed": true,
+    "seconds": 126.373,
+    "credits": 0.7904705000000001
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 13,
+    "totalAssertions": 13,
+    "oraclePassed": true,
+    "seconds": 147.508,
+    "credits": 5.5529885
+   }
+  }
+ },
+ {
+  "id": "number-format-set",
+  "root": "orch-prospective-Q4TvDt",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 13,
+    "totalAssertions": 13,
+    "oraclePassed": true,
+    "seconds": 103.503,
+    "credits": 0.8999865
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 13,
+    "totalAssertions": 13,
+    "oraclePassed": true,
+    "seconds": 160.347,
+    "credits": 4.8504195
+   }
+  }
+ },
+ {
+  "id": "order-status-map",
+  "root": "orch-prospective-Q4TvDt",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 7,
+    "totalAssertions": 7,
+    "oraclePassed": true,
+    "seconds": 104.637,
+    "credits": 0.7369835
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 7,
+    "totalAssertions": 7,
+    "oraclePassed": true,
+    "seconds": 177.271,
+    "credits": 4.1405769999999995
+   }
+  }
+ },
+ {
+  "id": "password-rules",
+  "root": "orch-prospective-Q4TvDt",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 7,
+    "totalAssertions": 7,
+    "oraclePassed": true,
+    "seconds": 93.224,
+    "credits": 0.763622
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 7,
+    "totalAssertions": 7,
+    "oraclePassed": true,
+    "seconds": 101.687,
+    "credits": 2.9181735
+   }
+  }
+ },
+ {
+  "id": "permission-inherit",
+  "root": "orch-prospective-Q4TvDt",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 8,
+    "totalAssertions": 8,
+    "oraclePassed": true,
+    "seconds": 155.928,
+    "credits": 1.0736535
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 8,
+    "totalAssertions": 8,
+    "oraclePassed": true,
+    "seconds": 107.474,
+    "credits": 2.9503145
+   }
+  }
+ },
+ {
+  "id": "price-tiers",
+  "root": "orch-prospective-Q4TvDt",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 8,
+    "totalAssertions": 8,
+    "oraclePassed": true,
+    "seconds": 105.761,
+    "credits": 0.7638505
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 8,
+    "totalAssertions": 8,
+    "oraclePassed": true,
+    "seconds": 159.768,
+    "credits": 5.1634025
+   }
+  }
+ },
+ {
+  "id": "route-normalize",
+  "root": "orch-prospective-Q4TvDt",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 8,
+    "totalAssertions": 8,
+    "oraclePassed": true,
+    "seconds": 90.74,
+    "credits": 0.740571
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 8,
+    "totalAssertions": 8,
+    "oraclePassed": true,
+    "seconds": 142.579,
+    "credits": 4.690427
+   }
+  }
+ },
+ {
+  "id": "stock-reserve",
+  "root": "orch-prospective-Q4TvDt",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 9,
+    "totalAssertions": 9,
+    "oraclePassed": true,
+    "seconds": 103.213,
+    "credits": 0.7433155
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 9,
+    "totalAssertions": 9,
+    "oraclePassed": true,
+    "seconds": 129.249,
+    "credits": 4.8110465
+   }
+  }
+ },
+ {
+  "id": "string-utils-set",
+  "root": "orch-prospective-Q4TvDt",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 9,
+    "totalAssertions": 9,
+    "oraclePassed": true,
+    "seconds": 72.963,
+    "credits": 0.6929055
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 9,
+    "totalAssertions": 9,
+    "oraclePassed": true,
+    "seconds": 116.152,
+    "credits": 3.6188675
+   }
+  }
+ },
+ {
+  "id": "unit-scale",
+  "root": "orch-prospective-Q4TvDt",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 8,
+    "totalAssertions": 8,
+    "oraclePassed": true,
+    "seconds": 142.851,
+    "credits": 0.9278355
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 8,
+    "totalAssertions": 8,
+    "oraclePassed": null,
+    "seconds": 107.031,
+    "credits": 3.1120815
+   }
+  }
+ }
+]

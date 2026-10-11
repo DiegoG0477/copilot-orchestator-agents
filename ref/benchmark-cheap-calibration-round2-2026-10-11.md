@@ -34,3 +34,9 @@ Calidad graduada = comprobaciones del oráculo cumplidas / total (scripts/grade-
 - Calidad graduada: 29 de 30 arms cumplen el 100 % de comprobaciones; la única diferencia es default-zone (bounded 0,50; coupled 1,00).
 Lectura: en estas tareas no hay calidad que comprar con coste o tiempo extra. Los oráculos quedan saturados. No se puede evaluar la pregunta "¿merece la pena pagar más por calidad?" con esta muestra: hacen falta tareas con calidad graduable, donde una solución parcial sea posible.
 Datos por par: ref/benchmark-cheap-calibration-graded-2026-10-11.json.
+
+## Tercera ronda (calidad graduada) y total de 45 parejas
+- Ronda 3 (15 tareas graduadas, ref/cheap-prereg-round3-2026-10-11.json): ambos tiers llegan al 100 % de comprobaciones en las 15 parejas, aunque existía una solución parcial de valor intermedio validada para cada tarea. Dominancia: bounded 12, trade-off 3, coupled 0.
+- Total de 45 parejas (tres rondas): bounded domina en 29, trade-off en 16, coupled domina en 0. La calidad graduada difiere sólo en una pareja (default-zone: bounded 0,50, coupled 1,00).
+- Conclusión: en las clases de tarea probadas, coupled no compra calidad observable. Ningún par muestra que el coste extra de coupled produzca un resultado mejor. Esto no demuestra que coupled nunca aporte calidad: sólo que esta muestra no contiene tareas donde bounded falle parcialmente.
+- Pendiente: diseñar tareas donde la solución parcial de bounded sea realista (alcance mayor, varias piezas interdependientes con una especificación extensa) para poder medir la pregunta de "pagar por calidad".

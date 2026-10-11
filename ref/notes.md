@@ -1297,3 +1297,12 @@ Documentado: 2026-10-11T02:30:45.596+00:00. Versiones: paquete 1.7.12, runtime 5
 - Hallazgo: default-zone dependio de la zona horaria de la maquina; el brazo bounded uso UTC-6. Oraculo dependiente del entorno.
 - Limitacion del harness: default-zone quedo con causa unknown; la clasificacion manual es interpretacion de especificacion.
 - Veredicto mecanico: falsified por la clausula de familias; criterio de adecuacion no cumplido. Lectura: rule 3 no probada en calidad; coste la contradice en esta muestra.
+
+### 2026-10-11T03:19:04.352+00:00 — Tercera ronda de calibracion (calidad graduada), preregistro 363d84e
+
+Documentado: 2026-10-11T03:19:04.352+00:00. Versiones: paquete 1.7.12, Agy 1.3.1. Cohorte:  (15 pares). Resultados: ref/benchmark-cheap-calibration-round2-2026-10-11.md y ref/benchmark-cheap-calibration-round3-graded-2026-10-11.json.
+
+- Ambos tiers alcanzan calidad graduada 1,00 en las 15 tareas, aunque la solucion parcial validada puntuaba entre 0,25 y 0,78. Los agentes completan la especificacion completa; la calidad no separa los tiers.
+- Total de 45 parejas: bounded domina en 29, trade-off en 16, coupled en 0. Calidad distinta en una pareja.
+- Limitacion del graduador: un error lanzado fuera de una aserción detiene el oraculo y pierde las comprobaciones posteriores. Se corrigio en las tareas validadas; no se ha eliminado en general.
+- Limitacion del graduador: oraculos sin tiempo limite podian colgarse con soluciones parciales; ahora hay un limite de 60 s por evaluacion.
