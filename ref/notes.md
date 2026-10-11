@@ -1500,3 +1500,20 @@ Errores de uso y estado:
 10. Fallback nativo: la skill ahora exige crear el archivo, ejecutar lo pendiente e informar. ABIERTO: sin verificacion en vivo; depende de que el cliente cumpla la skill.
 
 (c) Registro central: SI registra los bloqueos y errores del facade (132 bloqueos y 15 errores desde 19:00 UTC; 31 work_report_issue en total) en mcp-incidents.jsonl. NO registra las llamadas exitosas del supervisor: esas quedan en los runs de cada workspace (.orchestrator/runs). Brecha abierta.
+
+### 2026-10-11T22:23:47.682+00:00 — Prueba en vivo con runtime 8c953c2 (Antigravity, solicitud original, sin carpeta)
+
+Documentado: 2026-10-11T22:23:47.682+00:00. Versiones: paquete 1.7.12, codigo 8c953c2, runtime reinstalado con --probe-models, Antigravity CLI 1.3.3. Evidencia: ~/.cache/copilot-orchestrator/norepo-live/agy-r7.jsonl; ~/orchestrator-artifacts/interactive-3d-human-model-html/output/ (human_model.html 13103 B, human_model_standalone.html 8460 B, human_model_summary.md 506 B).
+
+Lo que funciono:
+- Modo directo por defecto (defaulted=true), carpeta gestionada, sin repositorio ni git.
+- Operaciones UTIL- asincronas; el worker creo los archivos; ninguna llamada cayo por el limite de 180 s.
+- human_model_standalone.html no tiene URL externa.
+
+Problemas que quedan (algunos del supervisor, no del servidor):
+- human_model.html carga Three.js desde cdnjs. La solicitud pedia autocontenido: el supervisor agrego el CDN a la instruccion. La version standalone si cumple.
+- El supervisor creo ocho operaciones de utilidad y dos archivos que no se pidieron (resumen .md, version standalone), y al final pidio borrarlos; el servidor lo rechazo (allowDelete=false), correctamente.
+- La ultima instruccion pedia a la vez dejar solo human_model.html y crear un archivo nuevo; el worker respondio que no podia cumplir ambas y no cambio nada.
+- Las respuestas del facade no mostraron outputFileMissing, output_file_exists ni utility_worker_unhealthy en esta corrida.
+
+Estado: el flujo funciona de extremo a extremo; falta que el supervisor pida solo lo que el usuario pidio (un archivo, autocontenido) y no agregue operaciones extra.
