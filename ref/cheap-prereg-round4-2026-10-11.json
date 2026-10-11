@@ -1,0 +1,138 @@
+{
+  "schemaVersion": 1,
+  "round": 4,
+  "createdAt": "2026-10-11T03:26:37.357Z",
+  "fixturesCommit": "a3de6f2f94a0ab86cf625b8fe772fdb5e05b60d8",
+  "client": "agy",
+  "supervisorModelObserved": "Gemini 3.8 Flash (High) via Antigravity log; not verified per run",
+  "costPrimary": "worker Copilot AI credits (failed arms, recoveries and repair turns included)",
+  "costSecondary": "supervisor tokens, reported separately, never summed",
+  "features": [
+    "ambiguous",
+    "coupledInvariants",
+    "sharedMutableState",
+    "expectedExtraPasses",
+    "integrationNeeded",
+    "unfixedOracle",
+    "wellSpecified",
+    "localized",
+    "independentlyCheckable"
+  ],
+  "prospectiveTasks": [
+    "ledger-pipeline",
+    "order-quote",
+    "calendar-merge",
+    "stock-events",
+    "template-render"
+  ],
+  "retrospectiveTasks": [],
+  "orderRandomization": "armOrder drawn with randomInt per pair and recorded in each registration.json before execution (not seeded)",
+  "criteria": {
+    "adequate": "On scorable prospective tasks (predicted bounded or coupled): upper 95% bound of false-bounded rate <= 0.25; heuristic regret lower than the best constant baseline; oracle concordance >= 0.90.",
+    "falsified": "Lower 95% bound of false-bounded rate > 0.10, or heuristic regret not lower than always-coupled in a majority of families.",
+    "otherwise": "inconclusive; reported as such. No rule tuning on this data may be claimed as validation."
+  },
+  "limits": [
+    "single supervisor (Agy); no cross-client confirmation",
+    "oracles are local and validated only against reference solutions and stubs",
+    "ambiguous-spec tasks are a control: they abstain by rule 1 and are not scored for regret",
+    "retrospective tasks are reported separately and never pooled with prospective results"
+  ],
+  "tasks": [
+    {
+      "id": "ledger-pipeline",
+      "family": "large-interdependent",
+      "retrospective": false,
+      "labels": {
+        "ambiguous": false,
+        "coupledInvariants": false,
+        "sharedMutableState": false,
+        "expectedExtraPasses": true,
+        "integrationNeeded": true,
+        "unfixedOracle": false,
+        "wellSpecified": true,
+        "localized": false,
+        "independentlyCheckable": true
+      },
+      "predictedTier": "coupled",
+      "ruleFired": 3,
+      "oracleSha256": "c66dbf7e14e3eff2f256c87a93a07395f761e8e4a95bd9822c696c505b9f40cb"
+    },
+    {
+      "id": "order-quote",
+      "family": "large-interdependent",
+      "retrospective": false,
+      "labels": {
+        "ambiguous": false,
+        "coupledInvariants": false,
+        "sharedMutableState": false,
+        "expectedExtraPasses": true,
+        "integrationNeeded": true,
+        "unfixedOracle": false,
+        "wellSpecified": true,
+        "localized": false,
+        "independentlyCheckable": true
+      },
+      "predictedTier": "coupled",
+      "ruleFired": 3,
+      "oracleSha256": "b20918c11692f3182f7fc97136e0520415ddead03cd2526b8583b51b95a622b1"
+    },
+    {
+      "id": "calendar-merge",
+      "family": "large-interdependent",
+      "retrospective": false,
+      "labels": {
+        "ambiguous": false,
+        "coupledInvariants": false,
+        "sharedMutableState": false,
+        "expectedExtraPasses": true,
+        "integrationNeeded": true,
+        "unfixedOracle": false,
+        "wellSpecified": true,
+        "localized": false,
+        "independentlyCheckable": true
+      },
+      "predictedTier": "coupled",
+      "ruleFired": 3,
+      "oracleSha256": "d142fd3d4570737772844d36f53771ce194f0e2a67329eb438727d215f0fd831"
+    },
+    {
+      "id": "stock-events",
+      "family": "large-interdependent",
+      "retrospective": false,
+      "labels": {
+        "ambiguous": false,
+        "coupledInvariants": true,
+        "sharedMutableState": true,
+        "expectedExtraPasses": true,
+        "integrationNeeded": true,
+        "unfixedOracle": false,
+        "wellSpecified": true,
+        "localized": false,
+        "independentlyCheckable": true
+      },
+      "predictedTier": "coupled",
+      "ruleFired": 2,
+      "oracleSha256": "04f6984863a03795729c792e2795d23c03ccff05a61da3ebefff799fada1592e"
+    },
+    {
+      "id": "template-render",
+      "family": "large-interdependent",
+      "retrospective": false,
+      "labels": {
+        "ambiguous": false,
+        "coupledInvariants": false,
+        "sharedMutableState": false,
+        "expectedExtraPasses": true,
+        "integrationNeeded": true,
+        "unfixedOracle": false,
+        "wellSpecified": true,
+        "localized": false,
+        "independentlyCheckable": true
+      },
+      "predictedTier": "coupled",
+      "ruleFired": 3,
+      "oracleSha256": "fea23c1695649a642731cbbc798319ce3b733a9c4c25bf0138c89f2d856c08e3"
+    }
+  ]
+}
