@@ -83,7 +83,7 @@ export function projectSupervisorControlReply(value:any,workspace:string,artifac
   };
   if(value.cheapRoutingPolicy)result.cheapRoutingPolicy={
     ...pick(value.cheapRoutingPolicy,['version','mode','defaultModel','pinned','variants','decisionDimensions']),
-    assessmentSummary:'Apply decisionRule in order: ambiguity→configured; coupled invariants→coupled; integration points or unfixed oracle→coupled; well-specified, localized, independently checkable→bounded; else configured. Both tiers may need several passes: pick the one expected to reach the oracle in fewer passes, less time and with better result. Tiers are model-agnostic; the model behind each tier is configured separately. State the matched rule in cheapVariantReason.',
+    assessmentSummary:'Apply decisionRule in order: ambiguity→configured; well-specified, localized or interdependent work with a checkable oracle→bounded (default); coupled only as explicit escalation after observed bounded failures in this session (cite them); else configured. Tiers are model-agnostic; the model behind each tier is configured separately. State the matched rule in cheapVariantReason.',
     summary:true,detailSection:'cheapRoutingPolicy',
   };
   if(value.candidate)result.candidate={

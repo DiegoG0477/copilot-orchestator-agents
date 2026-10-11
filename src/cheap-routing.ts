@@ -1,7 +1,7 @@
 import type { ModelProfilesFile } from './models.js';
 import { DIFFICULTY_DIMENSIONS } from './cheap-assessment.js';
 
-export const CHEAP_POLICY_VERSION = '2026-10-10.7';
+export const CHEAP_POLICY_VERSION = '2026-10-10.8';
 export type CheapVariant = 'configured' | 'bounded' | 'coupled';
 const variants = ['bounded', 'coupled'] as const;
 const validVariants: string[] = ['configured', ...variants];
@@ -66,9 +66,8 @@ export function cheapRoutingPolicy(config: ModelProfilesFile | null) {
     // oracle failures never change the tier.
     decisionRule: [
       {when:'Intent, scope or authority is ambiguous or unknown', choose:'configured', note:'Gather authority or divide verifiable units first; do not choose a tier to resolve ambiguity.'},
-      {when:'Coupled invariants: shared state, transactions, persisted preferences or cross-component contracts that must be preserved', choose:'coupled'},
-      {when:'Extra passes are expected from integration points or an unfixed oracle, or comparable evidence shows bounded needing more passes', choose:'coupled', note:'Both tiers may need several passes; prefer the one expected to reach the oracle in fewer passes, less time and with better result.'},
-      {when:'Well-specified, localized, independently checkable work with no shared state, expected to converge in few passes', choose:'bounded'},
+      {when:'Well-specified, localized or interdependent work whose oracle is independently checkable, including shared state and integration points that the spec states', choose:'bounded', note:'Default tier. Calibration (55 pairs): bounded matched coupled quality and was cheaper and usually faster, including on coupled-looking tasks.'},
+      {when:'Session evidence that bounded repeatedly delivers mediocre results, gets stuck, or loses the thread with the tools on this scenario', choose:'coupled', note:'Explicit escalation only. Cite the observed failures (count, tools, quality) in cheapVariantReason; task features alone do not justify coupled.'},
       {when:'Anything else', choose:'configured'},
     ],
     // Capabilities belong to the tier, not to a model. Any model mapped to a tier
@@ -80,7 +79,7 @@ export function cheapRoutingPolicy(config: ModelProfilesFile | null) {
       },
       coupled: {
         capabilities: 'Keeps multi-component invariants and state-preservation constraints across iterations.',
-        limits: 'Higher worker cost. Use for integration or persistence reasoning, not for exact single-file edits.',
+        limits: 'Higher worker cost. Explicit escalation after observed bounded failures in the session (cite them); not a default for coupled-looking tasks: calibration found no quality gain in 55 pairs.',
       },
       mechanical: 'Existing role for exact transformations with a clear oracle; no autonomous design.',
     },
