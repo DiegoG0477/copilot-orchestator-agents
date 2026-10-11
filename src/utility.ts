@@ -18,12 +18,12 @@ import { saveRun } from "./state.js";
 
 // One cheap scoped worker writes a whole file (for example a self-contained HTML); 120 s was too short for that.
 const UTILITY_TURN_TIMEOUT_MS = Math.max(60_000, Number(process.env.ORCHESTRATOR_UTILITY_TURN_TIMEOUT_MS || 900_000));
-export type UtilityScope ={ workspaceRoot: string; inputPaths: string[]; outputDirectories: string[]; allowCreate: boolean; allowDelete: boolean; networkPolicy: "none" };
+export type UtilityScope ={ workspaceRoot: string; inputPaths: string[]; outputDirectories: string[]; exactPaths?: string[]; allowCreate: boolean; allowDelete: boolean; networkPolicy: "none" };
 export async function utilityScope(input: UtilityScope) {
   const root = await realpath(input.workspaceRoot);
   if (await validateSupportRoot(root, true) !== "directory") throw new Error("UTILITY_SCOPE_DENIED: explicit directory workspace required");
   if (input.networkPolicy !== "none") throw new Error("UTILITY_SCOPE_DENIED: utility network defaults to none; network escalation needs engineering authority");
-  const writeScope = normalizedScope(root, { exactPaths: [], allowedDirectories: input.outputDirectories, allowCreate: input.allowCreate, allowDelete: input.allowDelete });
+  const writeScope = normalizedScope(root, { exactPaths: input.exactPaths ?? [], allowedDirectories: input.outputDirectories, allowCreate: input.allowCreate, allowDelete: input.allowDelete });
   const inputPaths = input.inputPaths.map(p => {
     if (path.isAbsolute(p) || !p || p !== path.posix.normalize(p)) throw new Error("UTILITY_SCOPE_DENIED: explicit relative input paths required");
     safeRepoPath(root, p); return p;
@@ -123,7 +123,7 @@ export async function splitCsv(scope: UtilityScope, input: string, outputDirecto
 }
 
 export function registerUtilityTools(server: any, runtime: { getClient: () => Promise<any> }) {
-  const scopeSchema = z.object({ workspaceRoot:z.string().min(1), inputPaths:z.array(z.string()).default([]), outputDirectories:z.array(z.string()).min(1), allowCreate:z.boolean().default(true), allowDelete:z.boolean().default(false), networkPolicy:z.literal("none").default("none") });
+  const scopeSchema = z.object({ workspaceRoot:z.string().min(1), inputPaths:z.array(z.string()).default([]), outputDirectories:z.array(z.string()).default([]),exactPaths:z.array(z.string()).default([]), allowCreate:z.boolean().default(true), allowDelete:z.boolean().default(false), networkPolicy:z.literal("none").default("none") });
   const checkSchema = z.object({ directory:z.string(), expectedFileCount:z.number().int().min(0).optional(), namePattern:z.string().max(240).optional(), expectedRecords:z.number().int().min(0).optional(), delimiter:z.string().length(1).optional(),format:z.enum(["text","json","csv","zip"]).default("text") });
   server.registerTool("utility_validate",{ description:"Validate scoped utility output counts/names/records/JSON without Git, sprint or model calls.", inputSchema:z.object({workspace:z.string().optional(),scope:scopeSchema,check:checkSchema}) },async({scope,check}:any)=>({content:[{type:"text",text:JSON.stringify(await utilityValidate(scope,check))}]}));
   server.registerTool("utility_run",{ description:"Execute a repositoryless utility. csv_split uses a deterministic fast path; instruction uses one cheap scoped worker. No Git, baseline, Scout, PLAN or sprint. Network isolated.", inputSchema:z.object({ workspace:z.string().optional(), scope:scopeSchema, instruction:z.string().optional(), csvSplit:z.object({input:z.string(),outputDirectory:z.string(),groupColumn:z.string(),delimiter:z.string().length(1).default(",")}).optional(), check:checkSchema.optional() }) },async({workspace,scope,instruction,csvSplit,check}:any)=>{

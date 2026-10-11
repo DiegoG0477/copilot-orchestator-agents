@@ -156,6 +156,9 @@ try {
   const exists = await call('work_utility', {client: 'codex', turnToken: direct.body.turnToken, workspace: plain, instruction: 'x', outputFile: 'output/exists.html'});
   assert.equal(exists.body.reason, 'output_file_exists');
   assert.ok(exists.body.next.suggestion && exists.body.next.suggestion !== 'output/exists.html');
+  // 10c. The same request reuses its managed folder instead of creating a new one per call.
+  const again = await call('work_begin', {...objective, executionMode: 'ARTIFACT_TRANSFORM'});
+  assert.equal(again.body.workspace, managed.body.workspace);
   // 11. A direct-mode operation id that does not exist is a structured answer.
   const unknown = await call('work_wait', {operationId: 'UTIL-missing'});
   assert.equal(unknown.body.reason, 'utility_operation_unknown');

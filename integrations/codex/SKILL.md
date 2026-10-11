@@ -156,6 +156,8 @@ Si la solicitud produce un archivo o una utilidad y no cambia código de un repo
 2. `work_utility` con `client`, `turnToken` y `workspace` de esa respuesta, `instruction`, y `outputFile` nuevo (opcional, p. ej. `output/figura.html`). Devuelve `UTIL-<id>` de inmediato.
 3. `work_wait` con ese `operationId` hasta `completed`. Entrega al usuario la ruta de `outputFiles`. No vuelvas a llamar `work_utility` para el mismo entregable mientras esté `running`.
 4. Si `output_file_exists` aparece, usa el `suggestion` o otro nombre nuevo: la herramienta nunca sobrescribe.
-5. Si la respuesta trae `fallback.allowed` (dos intentos fallidos del mismo entregable), escribe tú el archivo con tus herramientas nativas dentro de la carpeta indicada, creando un archivo nuevo, y reporta la ruta.
+5. Si la respuesta trae `fallback.allowed` (el worker falló dos veces o el circuito de salud está abierto), TÚ creas el archivo con tus herramientas nativas dentro de la carpeta indicada, como archivo nuevo, y ejecutas en ese mismo turno todo lo pendiente de la petición del usuario (p. ej. generar, guardar, comprobar). Después informas al usuario de la ruta del archivo y de lo que ejecutaste.
 
-No pidas al worker listar directorios: no tiene entradas declaradas. No inventes Three.js ni recursos de CDN si el usuario pidió un archivo autocontenido.
+No pidas al worker listar directorios: la lista de archivos ya va en su instrucción. No inventes Three.js ni recursos de CDN si el usuario pidió un archivo autocontenido.
+
+Nunca le pidas al usuario que ejecute comandos o cree archivos: si el worker no puede, hazlo tú y repórtalo. Si `work_exec` o `work_git` responden que falta un repositorio, no es un fallo del trabajo directo: usa `work_utility` o tus herramientas nativas.

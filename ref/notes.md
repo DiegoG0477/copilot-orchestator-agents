@@ -1482,3 +1482,21 @@ Documentado: 2026-10-11T21:35:18.955+00:00. Versiones: paquete 1.7.12, Antigravi
 - work_utility creo output/human_model.html; el worker tambien creo output/inspection-report.txt en una segunda operacion. Ambos dentro de la carpeta gestionada.
 - El agente resumio el archivo y dio la ruta al usuario. Duracion de la corrida: 194,7 s en el ultimo mensaje.
 - Referencias externas: ninguna de red. La unica URL es el namespace http://www.w3.org/2000/svg dentro de un data URI.
+
+### 2026-10-11T22:16:44.393+00:00 — Errores de uso observados en la sesion del usuario y correcciones (sin instalar)
+
+Documentado: 2026-10-11T22:16:44.393+00:00. Versiones: paquete 1.7.12, codigo sobre da4afcc; runtime instalado NO incluye estos cambios (instalacion bloqueada: proceso 85882, MCP de una sesion de Antigravity iniciada 15:35 UTC-6 sigue activa). Evidencia: transcripcion del usuario (51 llamadas MCP, varios bloqueos); ~/.local/state/copilot-orchestrator/logs/mcp-incidents.jsonl y mcp-events.jsonl.
+
+Errores de uso y estado:
+1. Worker sin listado: "No pude listar el directorio porque no se declararon rutas de entrada". CORREGIDO: work_utility incluye en la instruccion la lista de archivos existentes (raiz y output/, hasta 200 nombres).
+2. Entregable en la raiz imposible (index.html): la carpeta raiz nunca era escribible. CORREGIDO: outputFile en la raiz se expresa como ruta exacta (exactPaths en el alcance); la carpeta raiz sigue sin ser escribible. Sin prueba en vivo.
+3. Circuito de salud abierto (UTILITY_TOOL_HEALTH_CIRCUIT_BREAKER) reportado como utility_run_failed con guia "revisa la autoridad del turno". CORREGIDO: reason utility_worker_unhealthy y fallback inmediato (no tras dos intentos); guia de fallos corregida.
+4. Archivo no creado pero reportado como creado: el worker dijo "file missing" y la fachada no lo detectaba. CORREGIDO: outputFileMissing y cuenta como fallo.
+5. Una carpeta gestionada nueva por cada work_begin (la clave era el requestId). CORREGIDO: la carpeta se clave por objectiveKey, o por titulo/meta; smoke verifica reutilizacion.
+6. work_status rechazaba artefactos UTILITY_RESULT por falta de taskId. CORREGIDO: lectura de solo lectura de UTILITY_RESULT.
+7. work_exec y work_git respondian work_context_required sin indicar que son herramientas de repositorio. CORREGIDO: directAlternative hacia work_utility / herramientas nativas.
+8. El supervisor pidio al usuario ejecutar comandos ("! ls"). ABIERTO en el servidor: la regla vive en las skills (CORREGIDO en texto); el servidor no puede impedir que el cliente escriba al usuario.
+9. Espera de 900 s hasta timeout en una operacion UTIL- colgada. ABIERTO: el limite del worker de utilidad sigue en 15 min; un limite menor requiere decidir el compromiso con HTML grandes.
+10. Fallback nativo: la skill ahora exige crear el archivo, ejecutar lo pendiente e informar. ABIERTO: sin verificacion en vivo; depende de que el cliente cumpla la skill.
+
+(c) Registro central: SI registra los bloqueos y errores del facade (132 bloqueos y 15 errores desde 19:00 UTC; 31 work_report_issue en total) en mcp-incidents.jsonl. NO registra las llamadas exitosas del supervisor: esas quedan en los runs de cada workspace (.orchestrator/runs). Brecha abierta.

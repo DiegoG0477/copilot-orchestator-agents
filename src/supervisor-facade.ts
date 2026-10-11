@@ -384,7 +384,8 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     // Direct-mode operations (UTIL-) are task-less: waiting on them needs only the operationId.
     const directWait=name==='work_wait'&&String(input?.operationId??'').startsWith('UTIL-');
     if(missingContext.length&&!directWait){
-      return persistRepair({blocked:true,reason:'work_context_required',tool:name,missing:missingContext,next:{tool:'work_begin'},guidance:'This call has no valid workContext yet. Call work_begin once for the current user request, then copy the server-issued workspace/client/requestId/taskId unchanged. For a taskless global/trace SUPERVISOR_RESULT, work_status needs only workspace+artifactId. Do not probe internal tools.'});
+      const repoOnly=['work_exec','work_git','work_capabilities','work_validate','work_implement','work_publish'].includes(name);
+      return persistRepair({blocked:true,reason:'work_context_required',tool:name,missing:missingContext,next:{tool:'work_begin'},...(repoOnly?{directAlternative:{tool:'work_utility',note:'Repository tools need a repository boundary. For file work in a direct folder use work_utility after a direct work_begin; use your native tools for anything else. Never ask the user to run commands.'}}:{}),guidance:'This call has no valid workContext yet. Call work_begin once for the current user request, then copy the server-issued workspace/client/requestId/taskId unchanged. For a taskless global/trace SUPERVISOR_RESULT, work_status needs only workspace+artifactId. Do not probe internal tools.'});
     }
     const missingArguments=Object.entries(input??{}).filter(([,value])=>typeof value==='string'&&value.startsWith('__WORK_ARGUMENT_MISSING_')).map(([key])=>key);
     if(missingArguments.length){
@@ -551,7 +552,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const direct=input.executionMode==='ADHOC_UTILITY'||input.executionMode==='ARTIFACT_TRANSFORM';
     // Direct mode without a named folder gets a managed artifact folder, so the supervisor never has to choose one.
     // Only the managed default is created here. A folder named by the user must already exist; the boundary check validates it.
-    const directRoot=direct?(input.workspaceRoot??managedArtifactFolder(input.objectiveKey??effectiveRequestId)):undefined;
+    const directRoot=direct?(input.workspaceRoot??managedArtifactFolder(input.objectiveKey??input.title??input.goal??effectiveRequestId)):undefined;
     if(direct&&!input.workspaceRoot){try{await mkdir(directRoot!,{recursive:true});}catch(error:any){return text({blocked:true,reason:'workspace_root_invalid',workspaceRoot:directRoot,message:String(error?.message??error).slice(0,300),next:{tool:'work_begin',required:['client','executionMode']},guidance:'The managed artifact folder could not be created. Set ORCHESTRATOR_ARTIFACTS_ROOT to a writable folder.'});}}
     let initialized:any=null;
     if(input.initGit&&!direct&&input.repo){
@@ -569,7 +570,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       // Direct mode is the normal path when the request names no repository: no repo, no mode and no resume.
       // A repository is never picked by default; the supervisor must pass repo for one of repoCandidates.
       if(!input.repo&&!input.resumeTaskId&&!input.executionMode&&!pc.repoError){
-        const folder=managedArtifactFolder(input.objectiveKey??effectiveRequestId);
+        const folder=managedArtifactFolder(input.objectiveKey??input.title??input.goal??effectiveRequestId);
         await mkdir(folder,{recursive:true});
         const direct2:any=unpack(await dispatch('begin_supervisor_turn',{client:input.client,requestId:effectiveRequestId,executionMode:'ADHOC_UTILITY',workspaceRoot:folder,label:input.title??'Direct deliverable',detail:'compact'},extra));
         if(!direct2.workspace)return text({blocked:true,reason:'workspace_root_invalid',workspaceRoot:folder,next:{tool:'work_begin',required:['client','executionMode']},guidance:'The managed artifact folder could not be used. Set ORCHESTRATOR_ARTIFACTS_ROOT to a writable folder.'});
@@ -1250,10 +1251,17 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     // the folder are converted. Without outputFile the worker writes one new file inside output/.
     const relative=(p:string)=>path.relative(root,path.resolve(root,p))||'output';
     const outputFile=input.outputFile?relative(input.outputFile):null;
-    const outputDirectories=[outputFile?path.posix.dirname(outputFile.split(path.sep).join('/')):'output'];
-    const instruction=outputFile?`${input.instruction}\nCreate exactly one new file: ${outputFile}. Do not create or modify any other path.`:`${input.instruction}\nCreate exactly one new regular file inside output/ with a descriptive name and the extension the deliverable needs. Never use a directory path as a file path.`;
+    const outputDir=outputFile?path.posix.dirname(outputFile.split(path.sep).join('/')):'output';
+    // A root-level deliverable is one exact file; the folder itself never becomes writable.
+    const outputDirectories=outputFile&&outputDir==='.'?[]:[outputDir];
+    const exactPaths=outputFile?[outputFile.split(path.sep).join('/')]:[];
     const listFiles=async(dir:string)=>{const names=await readdir(path.join(root,dir)).catch(()=>[] as string[]);const found:string[]=[];for(const n of names){const info=await stat(path.join(root,dir,n)).catch(()=>null);if(info?.isFile())found.push(path.posix.join(dir,n));}return found;};
-    const before=new Set(await listFiles(outputDirectories[0]));
+    const listDir=outputDir;
+    const before=new Set(await listFiles(listDir));
+    // The worker has no listing tool without declared inputs: give it the current names instead.
+    const snapshot=[...await listFiles('.'),...await listFiles('output')];
+    const listing=snapshot.length?`\nFiles already in the folder (never overwrite them): ${snapshot.slice(0,200).join(', ')}.`:'';
+    const instruction=(outputFile?`${input.instruction}\nCreate exactly one new file: ${outputFile}. Do not create or modify any other path.`:`${input.instruction}\nCreate exactly one new regular file inside output/ with a descriptive name and the extension the deliverable needs. Never use a directory path as a file path.`)+listing;
     // Inputs are optional: a task that only creates a file reads nothing. A directory is never an input.
     const inputPaths=(input.inputPaths??[]).map(relative);
     if([...inputPaths,...outputDirectories].some(p=>p.startsWith('..')||path.isAbsolute(p)))return text({blocked:true,reason:'utility_scope_outside_folder',next:{tool:'work_utility',guidance:'Declare only folders inside the workspace folder.'},guidance:'The scope points outside the direct mode folder. Keep inputs and outputs inside it.'});
@@ -1266,15 +1274,15 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       const real=await realpath(path.join(root,dir));
       if(real!==root&&!real.startsWith(root+path.sep))return text({blocked:true,reason:'utility_scope_outside_folder',message:'The output folder resolves outside the workspace.',next:{tool:'work_utility',optional:['outputFile'],guidance:'Use a real subfolder inside the workspace.'},guidance:'The output folder is a link that points outside the direct-mode folder. Nothing was written.'});
     }
-    const scope={workspaceRoot:root,inputPaths,outputDirectories,allowCreate:input.allowCreate,allowDelete:false,networkPolicy:'none' as const};
+    const scope={workspaceRoot:root,inputPaths,outputDirectories,exactPaths,allowCreate:input.allowCreate,allowDelete:false,networkPolicy:'none' as const};
     const failureKey=`${root}\n${outputFile??'auto'}`;
     // Two failed attempts for the same deliverable: the supervisor may write the file itself (native fallback).
-    const fallbackFor=(failed:boolean)=>{const n=failed?(utilityFailures.get(failureKey)??0)+1:0;if(n)utilityFailures.set(failureKey,n);else utilityFailures.delete(failureKey);return n>=2?{allowed:true,failedAttempts:n,instruction:`Write ${outputFile??'the deliverable'} yourself with your native tools inside ${root}. Create a new file only; never overwrite an existing one. Report the path to the user.`}:null;};
-    const job:Promise<any>=dispatch('utility_run',{client:input.client,turnToken:input.turnToken,workspace:root,scope,instruction,check:input.check},extra).then(async (r:any)=>{const out=unpack(r);if(out&&!out.blocked){const after=await listFiles(outputDirectories[0]);out.outputFiles=after.filter(f=>!before.has(f));out.workspace=root;const failed=out.outputFiles.length===0;out.fallback=fallbackFor(failed);out.guidance=out.outputFiles.length?`Created ${out.outputFiles.join(', ')} inside ${root}. Tell the user this path.`:'The worker finished but created no new file.'+(out.fallback?' Two attempts failed: write the file yourself as fallback.instruction says.':' Retry once with a clearer instruction or a new outputFile.');}else if(out){out.fallback=fallbackFor(true);}return out;},(error:any)=>{
+    const fallbackFor=(failed:boolean)=>{const n=failed?(utilityFailures.get(failureKey)??0)+1:0;if(n)utilityFailures.set(failureKey,n);else utilityFailures.delete(failureKey);return n>=2?{allowed:true,failedAttempts:n,instruction:`Write ${outputFile??'the deliverable'} yourself with your native tools inside ${root}. Create a new file only; never overwrite an existing one. Then run whatever the user request still needs and report the path and what you did. Never ask the user to run commands.`}:null;};
+    const job:Promise<any>=dispatch('utility_run',{client:input.client,turnToken:input.turnToken,workspace:root,scope,instruction,check:input.check},extra).then(async (r:any)=>{const out=unpack(r);if(out&&!out.blocked){const after=await listFiles(listDir);out.outputFiles=after.filter(f=>!before.has(f));out.workspace=root;const missingFile=Boolean(outputFile)&&!(await stat(path.join(root,outputFile!)).then(()=>true,()=>false));if(missingFile)out.outputFileMissing=outputFile;const failed=out.outputFiles.length===0||missingFile;out.fallback=fallbackFor(failed);out.guidance=out.outputFiles.length?`Created ${out.outputFiles.join(', ')} inside ${root}. Tell the user this path.`:'The worker finished but created no new file.'+(out.fallback?' Two attempts failed: write the file yourself as fallback.instruction says.':' Retry once with a clearer instruction or a new outputFile.');}else if(out){const dump=JSON.stringify(out);if(/CIRCUIT_BREAKER/.test(dump)){out.reason='utility_worker_unhealthy';out.fallback={allowed:true,failedAttempts:2,instruction:`The worker is stopped by its health circuit. Write ${outputFile??'the deliverable'} yourself with your native tools inside ${root} now; create a new file only. Tell the user the path and any command you ran.`};}else out.fallback=fallbackFor(true);}return out;},(error:any)=>{
       const message=String(error?.message??error).slice(0,800);
       if(/WRITE_SCOPE_DENIED|UTILITY_SCOPE_DENIED/.test(message))return {blocked:true,reason:'utility_scope_denied',message,outputDirectories,fallback:fallbackFor(true),next:{tool:'work_utility',required:['instruction','outputFile'],guidance:'The write target must be an exact file path. Retry work_utility once with outputFile set to one file inside a subfolder, for example output/<name>.html. Do not write the file yourself.'}};
-      return {blocked:true,reason:'utility_run_failed',message,fallback:fallbackFor(true),next:{tool:'work_begin',guidance:'Check the turn authority, then retry work_utility once.'}};
-    }).catch((error:any)=>({blocked:true,reason:'utility_run_failed',message:String(error?.message??error).slice(0,800),fallback:fallbackFor(true),next:{tool:'work_begin',guidance:'Check the turn authority, then retry work_utility once.'}}));
+      return {blocked:true,reason:'utility_run_failed',message,fallback:fallbackFor(true),next:{tool:'work_begin',guidance:'Read message. Turn-authority problems need a new work_begin; any other failure: retry work_utility once, then write the file yourself as fallback.'}};
+    }).catch((error:any)=>({blocked:true,reason:'utility_run_failed',message:String(error?.message??error).slice(0,800),fallback:fallbackFor(true),next:{tool:'work_begin',guidance:'Read message. Turn-authority problems need a new work_begin; any other failure: retry work_utility once, then write the file yourself as fallback.'}}));
     const operationId='UTIL-'+randomUUID();
     utilityInFlight.set(operationId,{promise:job,workspace:root,startedAt:new Date().toISOString()});
     job.finally(()=>setTimeout(()=>utilityInFlight.delete(operationId),30*60*1000).unref?.());
@@ -1290,7 +1298,8 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     if(input.artifactId){
       try{
         const artifact=await loadArtifact(input.workspace,input.artifactId);
-        const globalSupervisorResult=artifact.kind==='SUPERVISOR_RESULT'&&artifact.metadata?.taskId==null;
+        // Direct-mode results carry a session as taskId; reading them is read-only and workspace-scoped.
+        const globalSupervisorResult=(artifact.kind==='SUPERVISOR_RESULT'&&artifact.metadata?.taskId==null)||artifact.kind==='UTILITY_RESULT';
         if(globalSupervisorResult)return text(await artifactRead(input.workspace,input.artifactId,{section:input.section,offset:input.offset,limit:input.limit}));
         if(!input.taskId)return text({blocked:true,reason:'work_context_required',tool:'work_status',missing:['taskId'],artifactId:input.artifactId,next:{tool:'work_begin'},guidance:'This artifact is task-bound. Obtain the current workContext with work_begin and retry work_status with its taskId. Global/trace SUPERVISOR_RESULT artifacts do not require a task boundary.'});
         const task=await loadTask(input.workspace,input.taskId);if(!task)return text({blocked:true,reason:'work_context_invalid',tool:'work_status',invalid:['taskId'],next:{tool:'work_begin'},guidance:'Task not found in this workspace. Reacquire the current workContext with work_begin; do not guess another taskId.'});
