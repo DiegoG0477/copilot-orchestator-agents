@@ -25,3 +25,12 @@ Oráculos de las 30 tareas (ambas rondas): stub falla, referencia pasa. Las cinc
 
 ## Límites
 Un supervisor (Agy), 15 tareas por ronda, una repetición por par, oráculos locales. La calidad sigue saturada: 14 de 15 pares concordantes.
+
+## Dominancia con calidad graduada (ambas rondas, 30 pares)
+Calidad graduada = comprobaciones del oráculo cumplidas / total (scripts/grade-calibration-quality.mjs). Dominancia: X domina Y si X tiene calidad ≥, tiempo ≤ y coste ≤, con al menos una estrictamente mejor.
+- bounded domina: 17 pares (misma calidad, más rápido y más barato).
+- trade-off (tiempo y coste en sentidos opuestos): 13 pares.
+- coupled domina: 0 pares.
+- Calidad graduada: 29 de 30 arms cumplen el 100 % de comprobaciones; la única diferencia es default-zone (bounded 0,50; coupled 1,00).
+Lectura: en estas tareas no hay calidad que comprar con coste o tiempo extra. Los oráculos quedan saturados. No se puede evaluar la pregunta "¿merece la pena pagar más por calidad?" con esta muestra: hacen falta tareas con calidad graduable, donde una solución parcial sea posible.
+Datos por par: ref/benchmark-cheap-calibration-graded-2026-10-11.json.

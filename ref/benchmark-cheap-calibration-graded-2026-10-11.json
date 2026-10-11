@@ -1,0 +1,662 @@
+[
+ {
+  "id": "csv-line",
+  "root": "orch-prospective-WjAEUs",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 8,
+    "totalAssertions": 8,
+    "oraclePassed": true,
+    "seconds": 102.647,
+    "credits": 0.8129625
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 8,
+    "totalAssertions": 8,
+    "oraclePassed": true,
+    "seconds": 156.569,
+    "credits": 3.98167
+   }
+  }
+ },
+ {
+  "id": "display-name",
+  "root": "orch-prospective-WjAEUs",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 2,
+    "totalAssertions": 2,
+    "oraclePassed": true,
+    "seconds": 95.431,
+    "credits": 0.666616
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 2,
+    "totalAssertions": 2,
+    "oraclePassed": true,
+    "seconds": 113.296,
+    "credits": 5.0211524999999995
+   }
+  }
+ },
+ {
+  "id": "duration-format",
+  "root": "orch-prospective-WjAEUs",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 11,
+    "totalAssertions": 11,
+    "oraclePassed": true,
+    "seconds": 79.996,
+    "credits": 0.6222
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 11,
+    "totalAssertions": 11,
+    "oraclePassed": true,
+    "seconds": 98.713,
+    "credits": 2.8676675
+   }
+  }
+ },
+ {
+  "id": "greeting-message",
+  "root": "orch-prospective-WjAEUs",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 2,
+    "totalAssertions": 2,
+    "oraclePassed": true,
+    "seconds": 88.706,
+    "credits": 0.599143
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 2,
+    "totalAssertions": 2,
+    "oraclePassed": true,
+    "seconds": 93.209,
+    "credits": 2.9219695000000003
+   }
+  }
+ },
+ {
+  "id": "key-codec",
+  "root": "orch-prospective-WjAEUs",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 4,
+    "totalAssertions": 4,
+    "oraclePassed": true,
+    "seconds": 118.131,
+    "credits": 0.712979
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 4,
+    "totalAssertions": 4,
+    "oraclePassed": true,
+    "seconds": 104.497,
+    "credits": 4.420097500000001
+   }
+  }
+ },
+ {
+  "id": "path-codec",
+  "root": "orch-prospective-WjAEUs",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 4,
+    "totalAssertions": 4,
+    "oraclePassed": true,
+    "seconds": 267.532,
+    "credits": 0.834465
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 4,
+    "totalAssertions": 4,
+    "oraclePassed": true,
+    "seconds": 199.597,
+    "credits": 3.079034
+   }
+  }
+ },
+ {
+  "id": "price-rounding",
+  "root": "orch-prospective-WjAEUs",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 3,
+    "totalAssertions": 3,
+    "oraclePassed": true,
+    "seconds": 116.046,
+    "credits": 0.8303325
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 3,
+    "totalAssertions": 3,
+    "oraclePassed": true,
+    "seconds": 117.584,
+    "credits": 5.320187499999999
+   }
+  }
+ },
+ {
+  "id": "ref-codec",
+  "root": "orch-prospective-WjAEUs",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 4,
+    "totalAssertions": 4,
+    "oraclePassed": true,
+    "seconds": 100.31,
+    "credits": 0.715746
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 4,
+    "totalAssertions": 4,
+    "oraclePassed": true,
+    "seconds": 96.755,
+    "credits": 2.8188165
+   }
+  }
+ },
+ {
+  "id": "result-ranking",
+  "root": "orch-prospective-WjAEUs",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 2,
+    "totalAssertions": 2,
+    "oraclePassed": true,
+    "seconds": 113.536,
+    "credits": 0.734676
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 2,
+    "totalAssertions": 2,
+    "oraclePassed": true,
+    "seconds": 111.356,
+    "credits": 4.890393
+   }
+  }
+ },
+ {
+  "id": "retry-backoff",
+  "root": "orch-prospective-WjAEUs",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 3,
+    "totalAssertions": 3,
+    "oraclePassed": true,
+    "seconds": 99.605,
+    "credits": 0.7016605
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 3,
+    "totalAssertions": 3,
+    "oraclePassed": true,
+    "seconds": 97.394,
+    "credits": 2.771255
+   }
+  }
+ },
+ {
+  "id": "roman-numerals",
+  "root": "orch-prospective-WjAEUs",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 122,
+    "totalAssertions": 122,
+    "oraclePassed": true,
+    "seconds": 114.872,
+    "credits": 0.788544
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 122,
+    "totalAssertions": 122,
+    "oraclePassed": true,
+    "seconds": 403.57,
+    "credits": 3.84454
+   }
+  }
+ },
+ {
+  "id": "semver-compare",
+  "root": "orch-prospective-WjAEUs",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 12,
+    "totalAssertions": 12,
+    "oraclePassed": true,
+    "seconds": 139.496,
+    "credits": 0.98133
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 12,
+    "totalAssertions": 12,
+    "oraclePassed": true,
+    "seconds": 190.85,
+    "credits": 5.760722
+   }
+  }
+ },
+ {
+  "id": "slug-codec",
+  "root": "orch-prospective-WjAEUs",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 4,
+    "totalAssertions": 4,
+    "oraclePassed": true,
+    "seconds": 129.26,
+    "credits": 0.9058395
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 4,
+    "totalAssertions": 4,
+    "oraclePassed": true,
+    "seconds": 141.015,
+    "credits": 4.30027
+   }
+  }
+ },
+ {
+  "id": "token-codec",
+  "root": "orch-prospective-WjAEUs",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 4,
+    "totalAssertions": 4,
+    "oraclePassed": true,
+    "seconds": 156.384,
+    "credits": 0.693342
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 4,
+    "totalAssertions": 4,
+    "oraclePassed": true,
+    "seconds": 233.147,
+    "credits": 3.8771275000000003
+   }
+  }
+ },
+ {
+  "id": "wrap-text",
+  "root": "orch-prospective-WjAEUs",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 16,
+    "totalAssertions": 16,
+    "oraclePassed": true,
+    "seconds": 107.226,
+    "credits": 0.7531705
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 16,
+    "totalAssertions": 16,
+    "oraclePassed": true,
+    "seconds": 218.162,
+    "credits": 6.406135000000001
+   }
+  }
+ },
+ {
+  "id": "bytes-human",
+  "root": "orch-prospective-V4tlRE",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 3,
+    "totalAssertions": 3,
+    "oraclePassed": true,
+    "seconds": 104.591,
+    "credits": 0.6855465000000001
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 3,
+    "totalAssertions": 3,
+    "oraclePassed": true,
+    "seconds": 115.277,
+    "credits": 4.500608
+   }
+  }
+ },
+ {
+  "id": "checksum-envelope",
+  "root": "orch-prospective-V4tlRE",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 4,
+    "totalAssertions": 4,
+    "oraclePassed": true,
+    "seconds": 99.296,
+    "credits": 0.8278679999999999
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 4,
+    "totalAssertions": 4,
+    "oraclePassed": true,
+    "seconds": 123.816,
+    "credits": 4.9805589999999995
+   }
+  }
+ },
+ {
+  "id": "clamp-swapped-bounds",
+  "root": "orch-prospective-V4tlRE",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 9,
+    "totalAssertions": 9,
+    "oraclePassed": true,
+    "seconds": 95.699,
+    "credits": 0.62722
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 9,
+    "totalAssertions": 9,
+    "oraclePassed": true,
+    "seconds": 112.775,
+    "credits": 3.248189
+   }
+  }
+ },
+ {
+  "id": "dedupe-keep-last",
+  "root": "orch-prospective-V4tlRE",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 3,
+    "totalAssertions": 3,
+    "oraclePassed": true,
+    "seconds": 97.13,
+    "credits": 0.730372
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 3,
+    "totalAssertions": 3,
+    "oraclePassed": true,
+    "seconds": 130.542,
+    "credits": 2.8658475
+   }
+  }
+ },
+ {
+  "id": "default-zone",
+  "root": "orch-prospective-V4tlRE",
+  "arms": {
+   "bounded": {
+    "grade": 0.5,
+    "passedAssertions": 1,
+    "totalAssertions": 2,
+    "oraclePassed": false,
+    "seconds": 123.128,
+    "credits": 0.6632585
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 2,
+    "totalAssertions": 2,
+    "oraclePassed": true,
+    "seconds": 158.938,
+    "credits": 3.180943
+   }
+  }
+ },
+ {
+  "id": "empty-average",
+  "root": "orch-prospective-V4tlRE",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 2,
+    "totalAssertions": 2,
+    "oraclePassed": true,
+    "seconds": 113.333,
+    "credits": 0.703707
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 2,
+    "totalAssertions": 2,
+    "oraclePassed": true,
+    "seconds": 105.064,
+    "credits": 2.225704
+   }
+  }
+ },
+ {
+  "id": "escape-order",
+  "root": "orch-prospective-V4tlRE",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 6,
+    "totalAssertions": 6,
+    "oraclePassed": true,
+    "seconds": 100.889,
+    "credits": 0.701944
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 6,
+    "totalAssertions": 6,
+    "oraclePassed": true,
+    "seconds": 99.196,
+    "credits": 4.0236005
+   }
+  }
+ },
+ {
+  "id": "hash-prefix",
+  "root": "orch-prospective-V4tlRE",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 4,
+    "totalAssertions": 4,
+    "oraclePassed": true,
+    "seconds": 194.291,
+    "credits": 1.173069
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 4,
+    "totalAssertions": 4,
+    "oraclePassed": true,
+    "seconds": 123.954,
+    "credits": 2.643609
+   }
+  }
+ },
+ {
+  "id": "money-wire",
+  "root": "orch-prospective-V4tlRE",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 4,
+    "totalAssertions": 4,
+    "oraclePassed": true,
+    "seconds": 114.666,
+    "credits": 0.6776580000000001
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 4,
+    "totalAssertions": 4,
+    "oraclePassed": true,
+    "seconds": 130.999,
+    "credits": 3.778347
+   }
+  }
+ },
+ {
+  "id": "plural-es",
+  "root": "orch-prospective-V4tlRE",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 3,
+    "totalAssertions": 3,
+    "oraclePassed": true,
+    "seconds": 136.657,
+    "credits": 1.7643300000000002
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 3,
+    "totalAssertions": 3,
+    "oraclePassed": true,
+    "seconds": 117.864,
+    "credits": 4.5552415
+   }
+  }
+ },
+ {
+  "id": "record-line",
+  "root": "orch-prospective-V4tlRE",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 5,
+    "totalAssertions": 5,
+    "oraclePassed": true,
+    "seconds": 139.324,
+    "credits": 0.7290019999999999
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 5,
+    "totalAssertions": 5,
+    "oraclePassed": true,
+    "seconds": 120.631,
+    "credits": 2.9564464999999998
+   }
+  }
+ },
+ {
+  "id": "sort-nulls-stable",
+  "root": "orch-prospective-V4tlRE",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 4,
+    "totalAssertions": 4,
+    "oraclePassed": true,
+    "seconds": 117.767,
+    "credits": 0.771763
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 4,
+    "totalAssertions": 4,
+    "oraclePassed": true,
+    "seconds": 110.24,
+    "credits": 3.229949
+   }
+  }
+ },
+ {
+  "id": "split-keep-empty",
+  "root": "orch-prospective-V4tlRE",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 6,
+    "totalAssertions": 6,
+    "oraclePassed": true,
+    "seconds": 128.828,
+    "credits": 0.6916405
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 6,
+    "totalAssertions": 6,
+    "oraclePassed": true,
+    "seconds": 118.317,
+    "credits": 2.9455525
+   }
+  }
+ },
+ {
+  "id": "tag-namespace",
+  "root": "orch-prospective-V4tlRE",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 4,
+    "totalAssertions": 4,
+    "oraclePassed": true,
+    "seconds": 99.879,
+    "credits": 0.786496
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 4,
+    "totalAssertions": 4,
+    "oraclePassed": true,
+    "seconds": 127.973,
+    "credits": 4.4507655
+   }
+  }
+ },
+ {
+  "id": "tie-order-users",
+  "root": "orch-prospective-V4tlRE",
+  "arms": {
+   "bounded": {
+    "grade": 1,
+    "passedAssertions": 1,
+    "totalAssertions": 1,
+    "oraclePassed": true,
+    "seconds": 105.69,
+    "credits": 0.6144335000000001
+   },
+   "coupled": {
+    "grade": 1,
+    "passedAssertions": 1,
+    "totalAssertions": 1,
+    "oraclePassed": true,
+    "seconds": 149.292,
+    "credits": 4.936641000000001
+   }
+  }
+ }
+]
