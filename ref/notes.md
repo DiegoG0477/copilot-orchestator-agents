@@ -1253,3 +1253,11 @@ Limites declarados:
 - Por diseno, el drafter no escribe el plan en el workspace sin revision del supervisor.
 - No verificado en vivo: el camino de timeout del drafter y el de rechazo DRAFT_INVALID.
 - El drafter no aparece en la tabla de workers de work_status; su coste queda en el registro plan.draft.
+
+### 2026-10-11T00:32:27.712+00:00 — Verificacion en vivo de visibilidad y coste del drafter (34b4bca)
+
+Documentado: 2026-10-11T00:32:27.712+00:00. Versiones: paquete 1.7.12, runtime instalado 5f09f6f, Agy 1.3.1, drafter claude-opus-5.5. Evidencia: orch-matrix-*/agy-plan-draft/stdout.jsonl (salida real de work_status) y workspace .orchestrator/runs (registro plan.draft).
+
+- work_status devuelve planDraftOperation con state completed, draftArtifactId, sessionId del drafter, modelo y aiCredits 4,8949, igual que el registro plan.draft y el worker planner. Verificado en vivo.
+- Timeout del drafter: no verificado en vivo. Las corridas dan turnos de 25-30 s; el minimo configurable es 60 s, y el helper withTurnDeadline se prueba en unitario con plazos cortos.
+- DRAFT_INVALID: no verificado en vivo. El modelo cumple el esquema aunque la instruccion pida lo contrario (el id inventado aparecio solo en texto de decisiones, no en sources). Verificado solo en unitario.
