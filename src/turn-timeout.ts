@@ -25,3 +25,11 @@ export async function withTurnDeadline<T>(run:()=>Promise<T>,ms:number,onExpire:
     ]);
   }finally{if(timer)clearTimeout(timer);}
 }
+// Fault injection for live verification of drafter failure paths. Off unless both
+// ORCHESTRATOR_FAULT_INJECTION=1 and ORCHESTRATOR_PLAN_DRAFT_FAULT are set.
+// invalid: the drafter answers with prose and no plan. timeout: the drafter turn never answers.
+export function draftFaultMode(): "invalid" | "timeout" | null {
+  if (process.env.ORCHESTRATOR_FAULT_INJECTION !== "1") return null;
+  const mode = process.env.ORCHESTRATOR_PLAN_DRAFT_FAULT;
+  return mode === "invalid" || mode === "timeout" ? mode : null;
+}

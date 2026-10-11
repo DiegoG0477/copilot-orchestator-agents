@@ -25,3 +25,17 @@ test('a drafter turn that answers in time returns its value and does not expire'
   const value=await withTurnDeadline(async()=>{await new Promise(r=>setTimeout(r,5));return 'APP_PLAN_JSON: {}';},500,()=>{expired++;});
   assert.equal(value,'APP_PLAN_JSON: {}');assert.equal(expired,0);
 });
+import {draftFaultMode} from '../dist/turn-timeout.js';
+test('drafter fault injection is off unless explicitly enabled and names a known mode',()=>{
+  const saved={f:process.env.ORCHESTRATOR_FAULT_INJECTION,m:process.env.ORCHESTRATOR_PLAN_DRAFT_FAULT};
+  try{
+    delete process.env.ORCHESTRATOR_FAULT_INJECTION;process.env.ORCHESTRATOR_PLAN_DRAFT_FAULT='invalid';
+    assert.equal(draftFaultMode(),null);
+    process.env.ORCHESTRATOR_FAULT_INJECTION='1';process.env.ORCHESTRATOR_PLAN_DRAFT_FAULT='invalid';assert.equal(draftFaultMode(),'invalid');
+    process.env.ORCHESTRATOR_PLAN_DRAFT_FAULT='timeout';assert.equal(draftFaultMode(),'timeout');
+    process.env.ORCHESTRATOR_PLAN_DRAFT_FAULT='explode';assert.equal(draftFaultMode(),null);
+  }finally{
+    if(saved.f===undefined)delete process.env.ORCHESTRATOR_FAULT_INJECTION;else process.env.ORCHESTRATOR_FAULT_INJECTION=saved.f;
+    if(saved.m===undefined)delete process.env.ORCHESTRATOR_PLAN_DRAFT_FAULT;else process.env.ORCHESTRATOR_PLAN_DRAFT_FAULT=saved.m;
+  }
+});

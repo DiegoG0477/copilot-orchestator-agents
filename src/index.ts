@@ -119,7 +119,7 @@ process.on("exit", (code) => {
   recordDiagnosticEvent("mcp.process.exit", { instanceId: MCP_INSTANCE_ID, code });
 });
 
-import { workerTurnTimeoutMs, WORKER_TURN_TIMEOUT_MS, SCOUT_STALL_MS, SCOUT_MAX_TOOL_CALLS, DRAFTER_TURN_TIMEOUT_MS, withTurnDeadline } from "./turn-timeout.js";
+import { workerTurnTimeoutMs, WORKER_TURN_TIMEOUT_MS, SCOUT_STALL_MS, SCOUT_MAX_TOOL_CALLS, DRAFTER_TURN_TIMEOUT_MS, withTurnDeadline, draftFaultMode } from "./turn-timeout.js";
 import { draftAppPlan } from "./app-plan.js";
 const WORKER_BUDGET_RESERVE_CREDITS = Math.max(0.5, Number(process.env.ORCHESTRATOR_BUDGET_RESERVE_CREDITS || 2));
 const SCOUT_OUTPUT_MAX_CHARS = Math.max(6000, Number(process.env.ORCHESTRATOR_SCOUT_OUTPUT_MAX_CHARS || 18000));
@@ -1325,7 +1325,8 @@ When the user changes to a materially different technical objective (for example
     let result:any=null,failure:any=null;
     try{
       result=await draftAppPlan({workspace,taskId,sourceIds,instructions,runTurn:async(message:string)=>{
-        const reply=await withTurnDeadline(()=>session.sendAndWait({prompt:message},DRAFTER_TURN_TIMEOUT_MS),DRAFTER_TURN_TIMEOUT_MS,()=>{session.abort().catch(()=>{});});
+        const fault=draftFaultMode();
+        const reply=fault==="invalid"?{data:{content:"Aquí tienes un plan en prosa, sin JSON."}}:await withTurnDeadline(()=>fault==="timeout"?new Promise<never>(()=>{}):session.sendAndWait({prompt:message},DRAFTER_TURN_TIMEOUT_MS),DRAFTER_TURN_TIMEOUT_MS,()=>{session.abort().catch(()=>{});});
           return String((reply as any)?.data?.content??"");
       }});
     }catch(error){failure=error;}
