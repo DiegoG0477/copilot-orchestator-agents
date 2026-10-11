@@ -148,6 +148,12 @@ try {
   // 10. initGit never touches HOME.
   const home = await call('work_begin', {...objective, repo: os.homedir(), initGit: true});
   assert.equal(home.body.reason, 'repo_init_refused');
+  // 10b. An existing output file is refused before any worker starts, with a new name suggested.
+  await fs.mkdir(path.join(plain, 'output'), {recursive: true});
+  await fs.writeFile(path.join(plain, 'output', 'exists.html'), 'x');
+  const exists = await call('work_utility', {client: 'codex', turnToken: direct.body.turnToken, workspace: plain, instruction: 'x', outputFile: 'output/exists.html'});
+  assert.equal(exists.body.reason, 'output_file_exists');
+  assert.ok(exists.body.next.suggestion && exists.body.next.suggestion !== 'output/exists.html');
   // 11. A direct-mode operation id that does not exist is a structured answer.
   const unknown = await call('work_wait', {operationId: 'UTIL-missing'});
   assert.equal(unknown.body.reason, 'utility_operation_unknown');

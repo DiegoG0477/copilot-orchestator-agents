@@ -147,3 +147,15 @@ Al entregar un diagnóstico Scout, conserva el informe y sus condiciones verific
 Si la respuesta contiene retrieval, copia sus campos (incluido section) sin reconstruirlos y continúa con nextOffset. section="result" entrega el informe directo; omitirlo pagina todo el JSON y sus metadatos, lo que añade lecturas innecesarias. No inspecciones el JSON completo para resumir un diagnóstico ya disponible como informe.
 
 Capacidades avanzadas: usa `work_capabilities` con el workContext vigente. `action="catalog"` publica operaciones y ejemplos; `configure` fija preferencias antes de Scout (`parameters={mode:"manual",capabilities:["ui-core"],disabled:[]}`); `theme` sin id lista paletas y con `parameters.id` lee una; `design_profile` conserva DESIGN.md. `route` explica selección, no ejecución. `work_skills` ofrece `catalog|candidates|create|evaluate|benchmark|promote`: los candidatos quedan desactivados y promoción sigue requiriendo comparación nativa y un DEC humano fresco exacto. No llames los nombres administrativos equivalentes. Conserva el workContext fuera de parameters; nunca incluyas repo/workspace/taskId/turnToken allí. Plan solo permite lectura de recursos existentes; no configuración de workers ni promoción.
+
+## Trabajo directo (sin repositorio)
+
+Si la solicitud produce un archivo o una utilidad y no cambia código de un repositorio:
+
+1. `work_begin` con `executionMode` `ARTIFACT_TRANSFORM` (o `ADHOC_UTILITY`). No pases `workspaceRoot` salvo que el usuario haya nombrado una carpeta existente; si no, el servidor usa una carpeta gestionada y la devuelve. No inicialices git.
+2. `work_utility` con `client`, `turnToken` y `workspace` de esa respuesta, `instruction`, y `outputFile` nuevo (opcional, p. ej. `output/figura.html`). Devuelve `UTIL-<id>` de inmediato.
+3. `work_wait` con ese `operationId` hasta `completed`. Entrega al usuario la ruta de `outputFiles`. No vuelvas a llamar `work_utility` para el mismo entregable mientras esté `running`.
+4. Si `output_file_exists` aparece, usa el `suggestion` o otro nombre nuevo: la herramienta nunca sobrescribe.
+5. Si la respuesta trae `fallback.allowed` (dos intentos fallidos del mismo entregable), escribe tú el archivo con tus herramientas nativas dentro de la carpeta indicada, creando un archivo nuevo, y reporta la ruta.
+
+No pidas al worker listar directorios: no tiene entradas declaradas. No inventes Three.js ni recursos de CDN si el usuario pidió un archivo autocontenido.

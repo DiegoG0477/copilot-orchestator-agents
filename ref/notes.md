@@ -1436,3 +1436,31 @@ Documentado: 2026-10-11T21:12:46.787+00:00. Versiones: paquete 1.7.12, Antigravi
 - La corrida de Antigravity termino con "There was a network issue connecting to the server" (dial tcp lookup de daily-cloudcode-pa.googleapis.com). El cliente se corto; la causa es de red en ese momento, no del MCP. Se verifico DNS despues: resuelve.
 - Conclusion: cambiar de modelo no resolvio el problema. La causa probable es el uso de herramientas del worker (no tiene una herramienta de listado y se confunde). No verificado: no se ha leido la sesion interna del worker.
 - Revision de seguridad (473687c): work_begin ya no crea carpetas nombradas por el usuario; solo la gestionada por defecto (smoke: carpeta inexistente no se crea). La ventana entre mkdir y escritura en work_utility queda cubierta por el chequeo de realpath del padre en el escritor (safeRepoPath); el chequeo previo del facade es una capa adicional.
+
+### 2026-10-11T21:19:00.056+00:00 — Causa del fallo del worker de utilidad y respaldo nativo
+
+Documentado: 2026-10-11T21:19:00.056+00:00. Versiones: paquete 1.7.12, Antigravity CLI 1.3.3, perfil writer (gpt-6-luna) en el worker. Evidencia: ~/ai-sprints/context-multi-2adbb6fb/.orchestrator/runs/utility-65e7f150-*.json, utility-bf6289e5-*.json, utility-0af9bb97-*.json; artefactos TOOL_FAILURE_ARTIFACT (ART-79df6fe85b154cea61d17acd y hermanos) y UTILITY_RESULT (ART-f3fe25d7e534637dc240e3f8); ~/.cache/copilot-orchestrator/norepo-live/agy-writer.jsonl.
+
+Causas verificadas en los registros:
+- El supervisor pidio en el paso 10 "revisa el contenido del directorio y reporta la lista". El worker no tenia entradas declaradas (inputPaths vacio) y devolvio un listado (utility-65e7f150: "No pude listar el directorio porque no se declararon rutas de entrada").
+- En la corrida con perfil writer, utility_write fallo 5 veces con SOURCE_CONFLICT ("another creator published this path"): el nombre figura_humana_3d.html ya existia de corridas anteriores. utility_write no sobrescribe. El worker reintento la misma escritura hasta que el circuito abrio (same_fingerprint, UTILITY_TOOL_HEALTH_CIRCUIT_BREAKER).
+- Causa primaria del HTML no creado: colision de nombres con archivos de intentos previos, mas el reintento repetido del worker. No es el modelo.
+
+Cambios:
+- work_utility devuelve output_file_exists antes de lanzar el worker, con un nombre sugerido. Nunca sobrescribe.
+- Tras dos fallos seguidos del mismo entregable (mismo workspace y outputFile), la respuesta trae fallback.allowed=true: el supervisor puede escribir el archivo con sus herramientas nativas dentro de la carpeta, creando un archivo nuevo.
+- Skills de Antigravity y Codex: seccion "Trabajo directo" con el flujo y la regla de fallback.
+- Smoke: output_file_exists cubierto (sin worker).
+
+Pendiente: corrida en vivo con Antigravity con estos cambios (en curso al escribir esta entrada); resultado se anadira aqui.
+
+### 2026-10-11T21:28:13.699+00:00 — Corrida en vivo con respaldo: el agente eligio REPO_ENGINEERING y publico en un repositorio de prueba
+
+Documentado: 2026-10-11T21:28:13.699+00:00. Versiones: paquete 1.7.12, Antigravity CLI 1.3.3, runtime reinstalado con --probe-models. Evidencia: ~/.cache/copilot-orchestrator/norepo-live/agy-fallback.jsonl (pasos 38-78); ~/.cache/copilot-orchestrator/norepo-live/multi/service-a/index.html (creado 2026-10-11 15:21:38 -0600, sin commit, untracked); workspace de sprint ~/ai-sprints/service-a-master-5f3601b0.
+
+- La solicitud original no nombraba repositorio. El agente eligio service-a (candidato del multi-repo) en modo de repositorio, y no el modo directo. Sus pasos de validacion y work_publish dieron published=true.
+- El resultado: index.html (19.7 KB, "Maniquí 3D") escrito en la copia de trabajo de service-a, sin commit. No se toco HEAD (init). El archivo fue entregado sin pedir confirmacion al usuario.
+- No se creo ningun archivo en ~/orchestrator-artifacts ni en output/ de la carpeta multi.
+- Consecuencia: la decision entre repositorio y modo directo la toma el supervisor. Con repoCandidates no vacios, el servidor ofrece el repo como opcion y el agente la elige. Esto no es lo que el usuario pidio.
+- Esta entrada no cierra la cuestion del fallback: el fallback no se activo porque no hubo dos fallos del mismo entregable en modo directo.
+- Pendiente de decision: (a) que el repositorio no sea una opcion por defecto cuando la solicitud no lo nombra, o (b) que la publicacion en la copia de trabajo pida confirmacion explicita.
