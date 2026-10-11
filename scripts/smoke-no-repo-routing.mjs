@@ -80,12 +80,14 @@ try {
 
   const objective = {client: 'codex', objectiveKey: 'norepo-check', title: 'Check', goal: 'Check routing', acceptanceCriteria: ['routing answers']};
 
-  // 1. No repo chosen in a multi-repo folder: structured choice, never a bare flag.
+  // 1. No repo named and no mode: direct mode is the default, in a managed folder; repositories are only listed.
   const noChoice = await call('work_begin', objective);
-  assert.equal(noChoice.body.blocked, true);
-  assert.equal(noChoice.body.reason, 'repo_selection_required');
-  assert.ok(noChoice.body.repoCandidates.includes(repoA) && noChoice.body.repoCandidates.includes(repoB), 'lists both repos');
-  assert.equal(noChoice.body.next.options.length, 2, 'offers repository and direct options');
+  assert.equal(noChoice.body.blocked, undefined, JSON.stringify(noChoice.body));
+  assert.equal(noChoice.body.defaulted, true);
+  assert.equal(noChoice.body.executionMode, 'ADHOC_UTILITY');
+  assert.equal(noChoice.body.orchestrationEligible, false);
+  assert.ok(noChoice.body.repoCandidates.includes(repoA) && noChoice.body.repoCandidates.includes(repoB), 'lists both repos without choosing one');
+  assert.ok(noChoice.body.workspace.startsWith(path.join(tmp, 'artifacts')), 'default folder is managed');
 
   // 2. A non-git folder passed as repo: structured block with the same options.
   const notGit = await call('work_begin', {...objective, repo: plain});

@@ -1464,3 +1464,21 @@ Documentado: 2026-10-11T21:28:13.699+00:00. Versiones: paquete 1.7.12, Antigravi
 - Consecuencia: la decision entre repositorio y modo directo la toma el supervisor. Con repoCandidates no vacios, el servidor ofrece el repo como opcion y el agente la elige. Esto no es lo que el usuario pidio.
 - Esta entrada no cierra la cuestion del fallback: el fallback no se activo porque no hubo dos fallos del mismo entregable en modo directo.
 - Pendiente de decision: (a) que el repositorio no sea una opcion por defecto cuando la solicitud no lo nombra, o (b) que la publicacion en la copia de trabajo pida confirmacion explicita.
+
+### 2026-10-11T21:31:14.170+00:00 — Modo directo como vía por defecto cuando la solicitud no nombra repositorio
+
+Documentado: 2026-10-11T21:31:14.170+00:00. Versiones: paquete 1.7.12, Antigravity CLI 1.3.3, runtime reinstalado con --probe-models. Evidencia: scripts/smoke-no-repo-routing.mjs (verde); suites de fachada verdes; corrida en vivo ~/.cache/copilot-orchestrator/norepo-live/agy-default.jsonl (en curso al escribir esta entrada).
+
+- work_begin sin repo, sin executionMode y sin resumeTaskId, en un directorio sin repositorio de launch: abre ADHOC_UTILITY en una carpeta gestionada (defaulted=true). repoCandidates se devuelve como informacion, no como eleccion.
+- Un repositorio solo se usa si la solicitud lo nombra (repo) o si el launch ya es un repositorio; ese comportamiento no cambio.
+- Antes: repo_selection_required con opciones y el agente elegia el repositorio (ver entrada anterior).
+- Limitacion: si la solicitud pide cambiar codigo de un repositorio sin nombrarlo, el agente recibira un modo directo; el usuario debe nombrar el repositorio.
+
+### 2026-10-11T21:35:18.955+00:00 — Corrida en vivo con modo directo por defecto (Antigravity)
+
+Documentado: 2026-10-11T21:35:18.955+00:00. Versiones: paquete 1.7.12, Antigravity CLI 1.3.3, runtime reinstalado con --probe-models. Evidencia: ~/.cache/copilot-orchestrator/norepo-live/agy-default.jsonl; ~/orchestrator-artifacts/standalone-human-3d-model/output/human_model.html (15655 B); repo de prueba multi/service-a sin cambios (HEAD 9c8d7e8, solo index.html de la corrida anterior sin rastrear).
+
+- La solicitud no nombro repositorio: work_begin devolvio ADHOC_UTILITY con defaulted=true en carpeta gestionada. No se eligio repositorio.
+- work_utility creo output/human_model.html; el worker tambien creo output/inspection-report.txt en una segunda operacion. Ambos dentro de la carpeta gestionada.
+- El agente resumio el archivo y dio la ruta al usuario. Duracion de la corrida: 194,7 s en el ultimo mensaje.
+- Referencias externas: ninguna de red. La unica URL es el namespace http://www.w3.org/2000/svg dentro de un data URI.

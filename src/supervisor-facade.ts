@@ -566,6 +566,15 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     }
     if(!boundary.workspace||!boundary.turnToken){
       const pc=boundary.projectContext??{};
+      // Direct mode is the normal path when the request names no repository: no repo, no mode and no resume.
+      // A repository is never picked by default; the supervisor must pass repo for one of repoCandidates.
+      if(!input.repo&&!input.resumeTaskId&&!input.executionMode&&!pc.repoError){
+        const folder=managedArtifactFolder(input.objectiveKey??effectiveRequestId);
+        await mkdir(folder,{recursive:true});
+        const direct2:any=unpack(await dispatch('begin_supervisor_turn',{client:input.client,requestId:effectiveRequestId,executionMode:'ADHOC_UTILITY',workspaceRoot:folder,label:input.title??'Direct deliverable',detail:'compact'},extra));
+        if(!direct2.workspace)return text({blocked:true,reason:'workspace_root_invalid',workspaceRoot:folder,next:{tool:'work_begin',required:['client','executionMode']},guidance:'The managed artifact folder could not be used. Set ORCHESTRATOR_ARTIFACTS_ROOT to a writable folder.'});
+        return text({orchestrationEligible:false,executionMode:'ADHOC_UTILITY',defaulted:true,workspace:direct2.workspace,turnToken:direct2.turnToken,workContext:{workspace:direct2.workspace,client:input.client,requestId:effectiveRequestId,turnToken:direct2.turnToken},repoCandidates:pc.repoCandidates??[],next:{tool:'work_utility',required:['client','turnToken','workspace','instruction']},guidance:'No repository was named, so this is direct mode in a managed folder. Create the file with work_utility, then wait with work_wait. Use a repository only if the user named one: call work_begin again with repo set to that path from repoCandidates.'});
+      }
       const options=[{executionMode:'REPO_ENGINEERING',repo:'<one of repoCandidates>',when:'the outcome changes code in that repository'},{executionMode:'ARTIFACT_TRANSFORM|ADHOC_UTILITY',workspaceRoot:'<absolute folder the user named>',when:'the deliverable is a self-contained artifact or file utility; no repository needed'}];
       if(pc.repoError)return text({blocked:true,reason:'repo_path_not_git',repo:input.repo??null,message:pc.repoError,repoCandidates:pc.repoCandidates??[],next:{tool:'work_begin',options},guidance:'The path you passed is not inside a git repository. Choose one of the options: a repository from repoCandidates, or a direct mode with a folder. Do not pass a non-git folder as repo.'});
       return text({blocked:true,reason:'repo_selection_required',repoCandidates:pc.repoCandidates??[],next:{tool:'work_begin',options},guidance:'No repository was selected. Decide from the user request: repository work needs one of repoCandidates; a self-contained deliverable needs a direct mode with workspaceRoot. For resumeTaskId the task is never recreated; repo only resolves the existing workspace.'});
