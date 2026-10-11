@@ -1287,3 +1287,13 @@ Documentado: 2026-10-11T01:38:42.385+00:00. Versiones: paquete 1.7.12, runtime 5
 - Fallo de diseno: la familia localized-with-hidden-coupling no falsifico la regla 4; el codec era legible en el workspace.
 - Desviacion del plan: la muestra prospectiva son 15 tareas nuevas; las 10 originales son control retrospectivo y no se mezclan.
 - Limitacion: la fecha del preregistro es 2026-10-11 (UTC) y su campo fixturesCommit apunta al HEAD anterior (2e513ea); el commit que lo contiene es 8f5ab16.
+
+### 2026-10-11T02:30:45.596+00:00 — Segunda ronda de calibracion (preregistro 9cf4c66)
+
+Documentado: 2026-10-11T02:30:45.596+00:00. Versiones: paquete 1.7.12, runtime 5f09f6f, Agy 1.3.1. Cohorte: /home/diego/.cache/copilot-orchestrator/benchmarks/orch-prospective-V4tlRE. Resultados: ref/benchmark-cheap-calibration-round2-2026-10-11.md.
+
+- Fallo de diseno: first-pass-trap no genero primera pasada fallida; ambos brazos aprobaron en una pasada.
+- Fallo de diseno: deep-hidden-coupling fue legible en el workspace; no falsifico la regla 4.
+- Hallazgo: default-zone dependio de la zona horaria de la maquina; el brazo bounded uso UTC-6. Oraculo dependiente del entorno.
+- Limitacion del harness: default-zone quedo con causa unknown; la clasificacion manual es interpretacion de especificacion.
+- Veredicto mecanico: falsified por la clausula de familias; criterio de adecuacion no cumplido. Lectura: rule 3 no probada en calidad; coste la contradice en esta muestra.
