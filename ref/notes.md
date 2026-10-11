@@ -1316,3 +1316,12 @@ Documentado: 2026-10-11T03:57:51.446+00:00. Versiones: paquete 1.7.12, Agy 1.3.1
 - Acumulado de cuatro rondas: 55 pares graduados, bounded domina en 37, compromiso en 18, coupled en 0; diferencia de calidad en 1 par.
 - Limitacion: 5 tareas repetidas en dos cohortes no son replicas independientes.
 - Defecto corregido durante la validacion: un total mal calculado en el oraculo order-quote (faltaba el envio). El oraculo se corrigio a la especificacion.
+
+### 2026-10-11T04:19:36.068+00:00 — Politica cheap 2026-10-10.8: bounded por defecto, coupled como escalada explicita
+
+Documentado: 2026-10-11T04:19:36.068+00:00. Versiones: paquete 1.7.12, politica 2026-10-10.8. Commits: 385ddfa (politica y skills en integrations/), e92346d (test del oraculo congelado acotado a las diez tareas originales). Instalado con --probe-models; copias locales de skills verificadas.
+
+- Regla: ambiguedad -> configured; trabajo bien especificado (incluido integracion o estado compartido declarado) -> bounded; coupled solo como escalada tras fallos observados de bounded en la sesion (citar fallos en cheapVariantReason); resto -> configured.
+- Base: cuatro rondas de calibracion (55 pares graduados): bounded domina en 37, compromiso en 18, coupled en 0; diferencia de calidad en 1 par. Coupled se conserva para casos de degradacion observada, no por caracteristicas de la tarea.
+- Test corregido: el oraculo congelado de diez tareas recorria las 60 tareas de todas las rondas; se acoto a las diez originales (round 0).
+- Fichero sin rastrear ref/guia_openadapter_advisor_auditor_v7.md: no creado en esta sesion; no incluido en commits.
