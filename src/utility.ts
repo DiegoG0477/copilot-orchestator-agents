@@ -156,7 +156,7 @@ export function registerUtilityTools(server: any, runtime: { getClient: () => Pr
     let session:any, collector:any, before:any;
     try {
       for(const file of s.inputPaths){const b=await readBytes(s.workspaceRoot,file);await mkdir(path.dirname(path.join(staging,file)),{recursive:true});await writeFile(path.join(staging,file),b);}
-      const profile=await resolveModelProfile("cheap"); session=await(await runtime.getClient()).createSession({sessionId,model:profile.model,workingDirectory:staging,tools,availableTools:tools.map(t=>t.name),sessionLimits:{maxAiCredits:30},hooks:{onPreToolUse:async(i:any)=>({permissionDecision:tools.some(t=>t.name===i.toolName)?"allow":"deny"})},onPermissionRequest:async()=>({kind:"approve-once"})});
+      const profile=await resolveModelProfile("writer"); session=await(await runtime.getClient()).createSession({sessionId,model:profile.model,workingDirectory:staging,tools,availableTools:tools.map(t=>t.name),sessionLimits:{maxAiCredits:30},hooks:{onPreToolUse:async(i:any)=>({permissionDecision:tools.some(t=>t.name===i.toolName)?"allow":"deny"})},onPermissionRequest:async()=>({kind:"approve-once"})});
       before=await safeUsageSnapshot(session);collector=attachTurnTelemetry(session,{workspace,taskId,sessionId});
       const response=await session.sendAndWait({prompt:`Perform this utility yourself. Only declared inputs/outputs are available. No Git/sprint/Scout/Planner. Use utility_exec for deterministic processing and utility_write to publish outputs; preserve existing bytes. Scope: ${JSON.stringify(s)}\n${instruction}`},UTILITY_TURN_TIMEOUT_MS);
       await collector.flushFailures();if(collector.liveSnapshot().circuitBreakerTriggered)throw new Error("UTILITY_TOOL_HEALTH_CIRCUIT_BREAKER");

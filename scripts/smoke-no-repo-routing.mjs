@@ -112,6 +112,11 @@ try {
   await fs.writeFile(afile, 'x');
   const missing = await call('work_begin', {...objective, executionMode: 'ADHOC_UTILITY', workspaceRoot: afile});
   assert.equal(missing.body.reason, 'workspace_root_invalid');
+  // 5a. A folder the user named is never created by work_begin.
+  const absent = path.join(tmp, 'not-created', 'deep');
+  const notCreated = await call('work_begin', {...objective, executionMode: 'ARTIFACT_TRANSFORM', workspaceRoot: absent});
+  assert.equal(notCreated.body.reason, 'workspace_root_invalid');
+  await assert.rejects(fs.access(absent));
 
   // 5b. work_utility without arguments answers with a structured block, not a schema error.
   const bare = await call('work_utility', {});

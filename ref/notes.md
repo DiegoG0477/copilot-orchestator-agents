@@ -1426,3 +1426,13 @@ Revision de seguridad en segundo plano (commits bd51c6d y ea167b3):
 - Escritura antes de validar el turno: corregido en work_utility (assertWorkTurn antes de mkdir). work_begin crea la carpeta nombrada por el usuario antes de dispatch; es la accion pedida, pero sigue siendo una escritura previa a la validacion del boundary.
 
 Estado: no esta resuelto como producto. Lo que falta es calidad: decidir si el worker de utilidad usa un perfil mas fuerte para generar archivos, o si el supervisor escribe el archivo nativamente tras dos fallos del worker. Cualquiera de las dos cambia coste o la regla "no escribas tu el archivo" y requiere decision.
+
+### 2026-10-11T21:12:46.787+00:00 — Worker de utilidad con perfil writer (gpt-6-luna): sin archivo final y corrida interrumpida por red
+
+Documentado: 2026-10-11T21:12:46.787+00:00. Versiones: paquete 1.7.12, Antigravity CLI 1.3.3, runtime reinstalado con --probe-models tras estos cambios, perfil writer -> gpt-6-luna (targetAiCredits 6). Evidencia: ~/.cache/copilot-orchestrator/norepo-live/agy-writer.jsonl y agy-writer.err; ~/ai-sprints/context-multi-2adbb6fb/output/listado-directorio.txt (194 B, listado, no HTML).
+
+- Antes de este cambio, el worker de utilidad usaba el perfil cheap, que resuelve a gemini-3.8-flash: la misma familia que la variante coupled. "cheap coupled" no cambiaba el modelo.
+- Corrida con writer: el worker respondio "No pude listar el directorio" y produjo un listado en vez del HTML. Una operacion UTIL- cayo con UTILITY_TOOL_HEALTH_CIRCUIT_BREAKER (utility_run_failed). La segunda operacion siguio en running durante toda la corrida.
+- La corrida de Antigravity termino con "There was a network issue connecting to the server" (dial tcp lookup de daily-cloudcode-pa.googleapis.com). El cliente se corto; la causa es de red en ese momento, no del MCP. Se verifico DNS despues: resuelve.
+- Conclusion: cambiar de modelo no resolvio el problema. La causa probable es el uso de herramientas del worker (no tiene una herramienta de listado y se confunde). No verificado: no se ha leido la sesion interna del worker.
+- Revision de seguridad (473687c): work_begin ya no crea carpetas nombradas por el usuario; solo la gestionada por defecto (smoke: carpeta inexistente no se crea). La ventana entre mkdir y escritura en work_utility queda cubierta por el chequeo de realpath del padre en el escritor (safeRepoPath); el chequeo previo del facade es una capa adicional.

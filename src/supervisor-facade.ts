@@ -549,8 +549,9 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const requestIdRebased=Boolean(requestedRequestId);
     const direct=input.executionMode==='ADHOC_UTILITY'||input.executionMode==='ARTIFACT_TRANSFORM';
     // Direct mode without a named folder gets a managed artifact folder, so the supervisor never has to choose one.
+    // Only the managed default is created here. A folder named by the user must already exist; the boundary check validates it.
     const directRoot=direct?(input.workspaceRoot??managedArtifactFolder(input.objectiveKey??effectiveRequestId)):undefined;
-    if(direct){try{await mkdir(directRoot!,{recursive:true});}catch(error:any){return text({blocked:true,reason:'workspace_root_invalid',workspaceRoot:directRoot,message:String(error?.message??error).slice(0,300),next:{tool:'work_begin',required:['client','executionMode']},guidance:'That path cannot be used as a folder. Omit workspaceRoot to get a managed folder, or name another absolute folder.'});}}
+    if(direct&&!input.workspaceRoot){try{await mkdir(directRoot!,{recursive:true});}catch(error:any){return text({blocked:true,reason:'workspace_root_invalid',workspaceRoot:directRoot,message:String(error?.message??error).slice(0,300),next:{tool:'work_begin',required:['client','executionMode']},guidance:'The managed artifact folder could not be created. Set ORCHESTRATOR_ARTIFACTS_ROOT to a writable folder.'});}}
     let initialized:any=null;
     if(input.initGit&&!direct&&input.repo){
       try{initialized=initGitBaseline(input.repo);}catch(error:any){return text({blocked:true,reason:'repo_init_failed',repo:input.repo,message:String(error?.message??error).slice(0,400),next:{tool:'work_begin',options:[{executionMode:'ADHOC_UTILITY|ARTIFACT_TRANSFORM',workspaceRoot:'<absolute folder>'}]},guidance:'git init failed in that folder. Inspect the folder and its git identity; do not retry with the same arguments.'});}

@@ -147,7 +147,7 @@ await fs.writeFile(path.join(repo,'e2e.cjs'),`const http=require('http');(async(
 git('add','.');git('commit','-qm','fixture');
 await fs.writeFile(path.join(data,'orders.csv'),'OC,name\nA,"one,two"\nB,three\nA,"four\nfive"\n');
 await fs.writeFile(path.join(data,'input.txt'),'hello\n');
-const config=path.join(tmp,'models.json');await fs.writeFile(config,JSON.stringify({profiles:{cheap:{model:'fixture',maxAiCredits:30,targetAiCredits:12},validator:{model:'fixture',maxAiCredits:30},scout:{model:'fixture',maxAiCredits:30},premium_probe:{model:'fixture',maxAiCredits:30,targetAiCredits:6}}}));
+const config=path.join(tmp,'models.json');await fs.writeFile(config,JSON.stringify({profiles:{cheap:{model:'fixture',maxAiCredits:30,targetAiCredits:12},writer:{model:'fixture',maxAiCredits:30,targetAiCredits:6},validator:{model:'fixture',maxAiCredits:30},scout:{model:'fixture',maxAiCredits:30},premium_probe:{model:'fixture',maxAiCredits:30,targetAiCredits:6}}}));
 await ensureSprint({workspace,title:'V502',projectKey:'V502'});
 let child,id=0,buffer='',stderr='',authority={};const pending=new Map();
 async function launch(cwd,repoEnv=''){
