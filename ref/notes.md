@@ -1354,3 +1354,31 @@ Documentado: 2026-10-11T19:19:11.382+00:00. Versiones: igual que la entrada ante
 - Limitacion: una corrida por variante; ruido no medido. No se afirma mejora de calidad: no se comparo el contenido de los planes.
 - Limitacion: en Codex el borrador del supervisor cuesta mas (segundo borrador); en Agy el supervisor no redacto de nuevo.
 - Limitacion: el escenario plan de Codex tiene 13,27 creditos de workers; el origen de esos workers no se ha auditado, asi que la linea base no es un supervisor puro.
+
+### 2026-10-11T19:44:54.762+00:00 — Fallo de uso real: tarea sin repo desde un directorio multi-repo (no detectado por benchmarks)
+
+Documentado: 2026-10-11T19:44:54.762+00:00. Incidente: no consta en el momento del incidente; el usuario reporto la sesion sin hora. Versiones: paquete 1.7.12, commit 7ec67ea (codigo instalado desde e9ee0b3). Evidencia: transcripcion pegada por el usuario (sesion con work_begin sobre /home/diego/ai-sprints/context-mcp-38260400 y /home/diego/repo; cliente no identificado en la transcripcion).
+
+- Solicitud: un unico archivo HTML autocontenido con un modelo 3D (sin repo). Ningun texto de la solicitud contenia las frases de no-repo que clasifica src/intelligence.ts; el modo por defecto es REPO_ENGINEERING.
+- Efecto: project_context en modo multi_repo (ai-sprints contiene muchos repos) con requiresRepoSelection=true; work_begin pide un repo; el supervisor paso directorios no git y recibio "project_context repo ... is not inside a Git repository" como Error plano, no como respuesta bloqueada estructurada.
+- Cascada: work_usage/work_status/work_git/work_capabilities respondieron work_arguments_required o work_context_required; work_report_issue fallo por esquema (category requerido). El supervisor repitio llamadas sin progreso.
+- Por que no lo detectaron los benchmarks: todos los escenarios de scripts/benchmark-clients.mjs lanzan un repo git fixture en modo orchestrate; smoke-v502-execution.mjs cubre ADHOC_UTILITY solo con frases de clasificacion y un fixture propio; no existe prueba de solicitud sin repo, sin frases de no-repo, lanzada desde un directorio multi-repo.
+- Estado: sin corregir. Pendiente decision de diseno (clasificador vs parametro explicito de modo; respuesta estructurada en repo-selection).
+
+### 2026-10-11T19:53:56.406+00:00 — Routing sin repo: respuestas estructuradas, modo directo sin git y verificacion en vivo
+
+Documentado: 2026-10-11T19:53:56.406+00:00. Versiones: paquete 1.7.12, runtime reinstalado con --probe-models desde el arbol de trabajo tras los cambios; Codex CLI 0.161.0 (lanzado con codex-orchestrator, perfil orchestrator). Evidencia: scripts/smoke-no-repo-routing.mjs (verde); suites de fachada verdes (smoke-v502-execution, smoke-v454-stabilization, smoke-app-modes, smoke-v62-facade, smoke-capability-facade, smoke-plan-draft-facade, smoke-authz-policy, smoke-v711-async); ~/.cache/copilot-orchestrator/norepo-live/codex-run2.jsonl.
+
+Cambios:
+- work_begin acepta executionMode (REPO_ENGINEERING, ADHOC_UTILITY, ARTIFACT_TRANSFORM) y workspaceRoot. El supervisor elige el modo por el significado de la solicitud; el servidor solo valida la mecanica. No se anaden patrones de texto.
+- Sin repo elegido: repo_selection_required con repoCandidates y next.options (repositorio o modo directo). Ya no se devuelve un requiresRepoSelection sin salida.
+- Ruta no git como repo: repo_path_not_git con opciones. Antes lanzaba Error de texto plano (src/index.ts deriveProjectContext).
+- Modo directo: no exige repo ni git; devuelve orchestrationEligible=false y una carpeta de trabajo. Carpeta inexistente: workspace_root_invalid.
+- work_report_issue: category pasa a tener valor por defecto 'uncategorized'.
+
+Verificacion en vivo (Codex): solicitud original ("archivo HTML autocontenido con un modelo 3D") desde un directorio multi-repo. Codex eligio ADHOC_UTILITY con workspaceRoot del directorio y recibio orchestrationEligible=false sin bloqueo. El primer tool call de work_begin devolvio texto vacio en el JSONL; no se ha investigado.
+
+Limitaciones:
+- Repositorio en carpeta no git: sigue sin funcionar. El MCP ofrece elegir un repo o un modo directo; no hace git init automaticamente. La ingenieria de repo sigue necesitando git (parches sombra y transacciones git).
+- El modo directo no ejecuta trabajo en el MCP: utility_run no esta en la superficie work_* del supervisor. El supervisor completa el artefacto con sus herramientas nativas.
+- Ninguna lista de frases ha sido ampliada: la clasificacion por texto (src/intelligence.ts) sigue como sugerencia del clasificador, no como puerta de entrada.

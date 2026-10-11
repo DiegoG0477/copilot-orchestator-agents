@@ -1,0 +1,123 @@
+// Real stdio MCP server launched from a multi-repo folder that also holds a non-git folder.
+// Covers: repo choice is structured (never a bare requiresRepoSelection), a non-git path is a
+// structured block, a direct mode needs no git, and work_report_issue works without category.
+import assert from 'node:assert/strict';
+import {execFileSync, spawn} from 'node:child_process';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'orch-norepo-'));
+const multi = path.join(tmp, 'multi');
+const plain = path.join(multi, 'notes');
+const repoA = path.join(multi, 'service-a');
+const repoB = path.join(multi, 'service-b');
+const sprints = path.join(tmp, 'sprints');
+const models = path.join(tmp, 'models.json');
+await fs.mkdir(plain, {recursive: true});
+await fs.mkdir(sprints, {recursive: true});
+await fs.writeFile(models, JSON.stringify({profiles: {}}));
+for (const repo of [repoA, repoB]) {
+  await fs.mkdir(repo, {recursive: true});
+  execFileSync('git', ['-C', repo, 'init', '-q']);
+  execFileSync('git', ['-C', repo, 'config', 'user.name', 'Fixture']);
+  execFileSync('git', ['-C', repo, 'config', 'user.email', 'fixture@example.test']);
+  await fs.writeFile(path.join(repo, 'README.md'), 'fixture\n');
+  execFileSync('git', ['-C', repo, 'add', '.']);
+  execFileSync('git', ['-C', repo, 'commit', '-qm', 'fixture']);
+}
+
+const child = spawn(process.execPath, [path.join(root, 'dist/index.js')], {
+  cwd: multi,
+  env: {
+    ...process.env,
+    ORCHESTRATOR_API_SURFACE: 'supervisor',
+    ORCHESTRATOR_SPRINTS_ROOT: sprints,
+    ORCHESTRATOR_CONTEXT_ROOT: multi,
+    ORCHESTRATOR_LAUNCH_CWD: multi,
+    ORCHESTRATOR_REPO: '',
+    ORCHESTRATOR_AUTO_WORKSPACE: '0',
+    ORCHESTRATOR_MODELS_CONFIG: models,
+    ORCHESTRATOR_DIAGNOSTICS_DIR: path.join(tmp, 'diagnostics'),
+  },
+  stdio: ['pipe', 'pipe', 'pipe'],
+});
+let buffer = '', stderr = '', id = 0;
+const pending = new Map();
+child.stderr.setEncoding('utf8');
+child.stderr.on('data', (d) => { stderr += d; });
+child.stdout.setEncoding('utf8');
+child.stdout.on('data', (d) => {
+  buffer += d;
+  while (buffer.includes('\n')) {
+    const at = buffer.indexOf('\n'), line = buffer.slice(0, at);
+    buffer = buffer.slice(at + 1);
+    try { const r = JSON.parse(line); if (pending.has(r.id)) { pending.get(r.id)(r); pending.delete(r.id); } } catch {}
+  }
+});
+function rpc(method, params) {
+  const n = ++id, p = new Promise((resolve) => pending.set(n, resolve));
+  child.stdin.write(JSON.stringify({jsonrpc: '2.0', id: n, method, params}) + '\n');
+  return Promise.race([p, new Promise((_, reject) => setTimeout(() => reject(new Error('MCP timeout ' + method + ': ' + stderr)), 45000))]);
+}
+async function call(name, args = {}) {
+  const r = await rpc('tools/call', {name, arguments: args});
+  assert.ok(r.result, JSON.stringify(r.error ?? r));
+  return {isError: Boolean(r.result.isError), body: JSON.parse(r.result.content[0].text)};
+}
+
+try {
+  await rpc('initialize', {protocolVersion: '2025-06-18', capabilities: {}, clientInfo: {name: 'no-repo-smoke', version: '1'}});
+  child.stdin.write(JSON.stringify({jsonrpc: '2.0', method: 'notifications/initialized'}) + '\n');
+  const list = await rpc('tools/list', {});
+  const begin = list.result.tools.find((t) => t.name === 'work_begin');
+  assert.ok(begin, 'work_begin is exposed');
+  assert.ok(begin.inputSchema.properties.executionMode, 'work_begin accepts executionMode');
+  assert.ok(begin.inputSchema.properties.workspaceRoot, 'work_begin accepts workspaceRoot');
+
+  const objective = {client: 'codex', objectiveKey: 'norepo-check', title: 'Check', goal: 'Check routing', acceptanceCriteria: ['routing answers']};
+
+  // 1. No repo chosen in a multi-repo folder: structured choice, never a bare flag.
+  const noChoice = await call('work_begin', objective);
+  assert.equal(noChoice.body.blocked, true);
+  assert.equal(noChoice.body.reason, 'repo_selection_required');
+  assert.ok(noChoice.body.repoCandidates.includes(repoA) && noChoice.body.repoCandidates.includes(repoB), 'lists both repos');
+  assert.equal(noChoice.body.next.options.length, 2, 'offers repository and direct options');
+
+  // 2. A non-git folder passed as repo: structured block with the same options.
+  const notGit = await call('work_begin', {...objective, repo: plain});
+  assert.equal(notGit.body.blocked, true);
+  assert.equal(notGit.body.reason, 'repo_path_not_git');
+  assert.equal(notGit.body.next.options.length, 2);
+  assert.ok(notGit.body.repoCandidates.length >= 2);
+
+  // 3. Direct mode without a folder: asks for one.
+  const noFolder = await call('work_begin', {...objective, executionMode: 'ARTIFACT_TRANSFORM'});
+  assert.equal(noFolder.body.reason, 'workspace_root_required');
+
+  // 4. Direct mode on a non-git folder: works, no repository and no git needed.
+  const direct = await call('work_begin', {...objective, executionMode: 'ARTIFACT_TRANSFORM', workspaceRoot: plain});
+  assert.equal(direct.body.blocked, undefined, JSON.stringify(direct.body));
+  assert.equal(direct.body.orchestrationEligible, false);
+  assert.equal(direct.body.executionMode, 'ARTIFACT_TRANSFORM');
+  assert.ok(direct.body.workspace, 'direct mode returns a workspace');
+
+  // 5. Direct mode on a missing folder: structured, not a crash.
+  const missing = await call('work_begin', {...objective, executionMode: 'ADHOC_UTILITY', workspaceRoot: path.join(tmp, 'absent')});
+  assert.equal(missing.body.reason, 'workspace_root_invalid');
+
+  // 6. Repository mode on a real repo still works.
+  const repo = await call('work_begin', {...objective, repo: repoA});
+  assert.equal(repo.body.blocked, undefined, JSON.stringify(repo.body));
+  assert.ok(repo.body.workContext, 'repository mode returns workContext');
+
+  // 7. Incident report without category is accepted with a default.
+  const report = await call('work_report_issue', {message: 'work_begin returned a bare requiresRepoSelection flag'});
+  assert.ok(!report.isError, JSON.stringify(report.body));
+} finally {
+  child.kill();
+  await fs.rm(tmp, {recursive: true, force: true});
+}
+console.log('no-repo routing: structured choices, direct mode without git, structured non-git block, report without category');

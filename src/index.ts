@@ -579,7 +579,20 @@ function deriveProjectContext(repoOverride?: string | null) {
   const candidate = explicit ? resolveRepoPath(explicit) : (process.env.ORCHESTRATOR_REPO || launchCwd);
   const detected = resolveGitRepo(candidate);
   if (explicit && !detected) {
-    throw new Error(`project_context repo '${candidate}' is not inside a Git repository. In a multi-service directory, pass the specific service repository path named by the user.`);
+    // Structured, not thrown: the facade turns this into repo_path_not_git with options.
+    return {
+      launchCwd,
+      contextRoot,
+      mode: "invalid_repo", orchestrationEligible: false,
+      repo: null as string | null,
+      branch: null as string | null,
+      workspace: resolveWorkspace(),
+      requiresRepoSelection: true,
+      repoError: `project_context repo '${candidate}' is not inside a Git repository.`,
+      repoCandidates: discoverGitRepos(contextRoot),
+      mcpInstanceId: MCP_INSTANCE_ID,
+      mcpStartedAt: MCP_STARTED_AT,
+    };
   }
   if (detected) {
     return {
