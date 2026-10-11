@@ -10,12 +10,15 @@ import {predict,RUBRIC_FEATURES} from './cheap-rubric.mjs';
 const source=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const sha=s=>createHash('sha256').update(s).digest('hex');
 const commit=execFileSync('git',['-C',source,'rev-parse','HEAD'],{encoding:'utf8'}).trim();
-const tasks=pairedTasks.map(t=>{
+const round=Number(process.argv[2]??1);
+const selected=pairedTasks.filter(t=>round===1?t.round!==2:t.round===round);
+const tasks=selected.map(t=>{
   const p=predict(t.labels),oracle=pairedFixture(t.id).files['bench/check.mjs'];
   return {id:t.id,family:t.family,retrospective:t.retrospective,labels:t.labels,predictedTier:p.tier,ruleFired:p.rule,oracleSha256:sha(oracle)};
 });
 const prereg={
   schemaVersion:1,
+  round,
   createdAt:new Date().toISOString(),
   fixturesCommit:commit,
   client:'agy',
@@ -34,6 +37,6 @@ const prereg={
   limits:['single supervisor (Agy); no cross-client confirmation','oracles are local and validated only against reference solutions and stubs','ambiguous-spec tasks are a control: they abstain by rule 1 and are not scored for regret','retrospective tasks are reported separately and never pooled with prospective results'],
   tasks,
 };
-const out=`ref/cheap-prereg-${new Date().toISOString().slice(0,10)}.json`;
+const out=round===1?`ref/cheap-prereg-${new Date().toISOString().slice(0,10)}.json`:`ref/cheap-prereg-round${round}-${new Date().toISOString().slice(0,10)}.json`;
 await writeFile(path.join(source,out),JSON.stringify(prereg,null,2)+'\n');
 console.log(JSON.stringify({written:out,fixturesCommit:commit,prospective:prereg.prospectiveTasks.length,retrospective:prereg.retrospectiveTasks.length}));
