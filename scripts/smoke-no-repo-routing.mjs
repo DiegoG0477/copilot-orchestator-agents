@@ -41,6 +41,7 @@ const child = spawn(process.execPath, [path.join(root, 'dist/index.js')], {
     ORCHESTRATOR_AUTO_WORKSPACE: '0',
     ORCHESTRATOR_MODELS_CONFIG: models,
     ORCHESTRATOR_DIAGNOSTICS_DIR: path.join(tmp, 'diagnostics'),
+    ORCHESTRATOR_ARTIFACTS_ROOT: path.join(tmp, 'artifacts'),
   },
   stdio: ['pipe', 'pipe', 'pipe'],
 });
@@ -93,9 +94,11 @@ try {
   assert.equal(notGit.body.next.options.length, 2);
   assert.ok(notGit.body.repoCandidates.length >= 2);
 
-  // 3. Direct mode without a folder: asks for one.
-  const noFolder = await call('work_begin', {...objective, executionMode: 'ARTIFACT_TRANSFORM'});
-  assert.equal(noFolder.body.reason, 'workspace_root_required');
+  // 3. Direct mode without a folder: a managed artifact folder is created and returned.
+  const managed = await call('work_begin', {...objective, executionMode: 'ARTIFACT_TRANSFORM'});
+  assert.equal(managed.body.blocked, undefined, JSON.stringify(managed.body));
+  assert.ok(managed.body.workspace.startsWith(path.join(tmp, 'artifacts')), 'managed folder is under the artifacts root');
+  assert.ok(managed.body.turnToken, 'managed folder comes with a turn');
 
   // 4. Direct mode on a non-git folder: works, no repository and no git needed.
   const direct = await call('work_begin', {...objective, executionMode: 'ARTIFACT_TRANSFORM', workspaceRoot: plain});
@@ -104,9 +107,19 @@ try {
   assert.equal(direct.body.executionMode, 'ARTIFACT_TRANSFORM');
   assert.ok(direct.body.workspace, 'direct mode returns a workspace');
 
-  // 5. Direct mode on a missing folder: structured, not a crash.
-  const missing = await call('work_begin', {...objective, executionMode: 'ADHOC_UTILITY', workspaceRoot: path.join(tmp, 'absent')});
+  // 5. Direct mode on a path that is a regular file: structured, not a crash.
+  const afile = path.join(tmp, 'afile');
+  await fs.writeFile(afile, 'x');
+  const missing = await call('work_begin', {...objective, executionMode: 'ADHOC_UTILITY', workspaceRoot: afile});
   assert.equal(missing.body.reason, 'workspace_root_invalid');
+
+  // 5b. work_utility without arguments answers with a structured block, not a schema error.
+  const bare = await call('work_utility', {});
+  assert.equal(bare.body.reason, 'work_utility_arguments_required');
+  // 5c. A forged turn is refused before anything is created.
+  const forged = await call('work_utility', {client: 'codex', turnToken: 'turn-forged', workspace: plain, instruction: 'x'});
+  assert.equal(forged.body.reason, 'turn_authority_invalid');
+  await assert.rejects(fs.access(path.join(plain, 'output')));
 
   // 6. Repository mode on a real repo still works.
   const repo = await call('work_begin', {...objective, repo: repoA});
@@ -130,6 +143,9 @@ try {
   // 10. initGit never touches HOME.
   const home = await call('work_begin', {...objective, repo: os.homedir(), initGit: true});
   assert.equal(home.body.reason, 'repo_init_refused');
+  // 11. A direct-mode operation id that does not exist is a structured answer.
+  const unknown = await call('work_wait', {operationId: 'UTIL-missing'});
+  assert.equal(unknown.body.reason, 'utility_operation_unknown');
 } finally {
   child.kill();
   await fs.rm(tmp, {recursive: true, force: true});

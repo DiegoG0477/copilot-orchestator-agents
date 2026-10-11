@@ -1407,3 +1407,22 @@ Limitaciones:
 - Una sola corrida en vivo; la calidad del modelo 3D no se ha evaluado (solo que el archivo existe, es autocontenido y tiene canvas/script).
 - initGit solo se ha probado en el smoke (carpeta plain); no en vivo con un repositorio real del usuario.
 - El repositorio de ingenieria en carpeta sin git sigue necesitando initGit explicito. No hay inicializacion automatica.
+
+### 2026-10-11T20:57:28.822+00:00 — Uso real en Antigravity: la mecanica funciona; la calidad del worker no es fiable para archivos grandes
+
+Documentado: 2026-10-11T20:57:28.822+00:00. Versiones: paquete 1.7.12, Antigravity CLI 1.3.3 (agy-orchestrator --print, stream-json), runtime reinstalado con --probe-models tras estos cambios. Evidencia: ~/.cache/copilot-orchestrator/norepo-live/agy-utility.jsonl (primera corrida), agy-utility2.jsonl (segunda); ~/ai-sprints/context-multi-2adbb6fb/output/ (human_3d.html 49291 B de la primera corrida; figura_humana_3d.html 31822 B de la segunda; file_list.txt 0 B de la segunda).
+
+Hallazgos del transcript real del usuario y de las corridas:
+- El agente recibio repo_selection_required sin repoCandidates y, en otra llamada, errores de validacion del SDK en work_utility (argumentos vacios). Corregido: work_utility devuelve work_utility_arguments_required con la secuencia a seguir.
+- Sin carpeta indicada, work_begin exigia una. Corregido: se crea una carpeta gestionada en ~/orchestrator-artifacts/<slug> (override con ORCHESTRATOR_ARTIFACTS_ROOT). El agente eligio ai-sprints/context-multi-... en vez de la gestionada.
+- Primera corrida: el cliente corto la llamada work_utility a los 180 s (limite MCP de Antigravity); el servidor siguio y creo human_3d.html. Corregido: work_utility devuelve UTIL-<id> en el acto y work_wait espera (la rama UTIL- no necesita contexto de tarea; el middleware de contexto la exceptua).
+- Autoridad: work_utility verifica el turno (assertWorkTurn y modo directo) antes de crear carpetas. Un turnToken falso devuelve turn_authority_invalid y no crea nada (smoke).
+- Symlink: la carpeta de salida no puede resolverse fuera de la carpeta de trabajo (smoke: no hay caso de prueba; codigo revisado).
+- Segunda corrida: el agente lanzo cuatro operaciones UTIL- con outputFile distintos; la ultima creo output/file_list.txt vacio. El worker barato no garantiza un HTML grande. No hay archivo final de esa corrida.
+
+Revision de seguridad en segundo plano (commits bd51c6d y ea167b3):
+- Ejecucion de comandos: initGitBaseline usa execFileSync con argumentos en array, sin shell; la ruta va tras -C. Sin inyeccion de opciones conocida.
+- Escritura sin autorizacion: initGit solo se activa con el flag que pone el supervisor; el servidor no puede verificar la aprobacion humana. Limitacion abierta: hace falta un mecanismo de aprobacion que el servidor pueda comprobar (p. ej. gitIntent registrado por el usuario).
+- Escritura antes de validar el turno: corregido en work_utility (assertWorkTurn antes de mkdir). work_begin crea la carpeta nombrada por el usuario antes de dispatch; es la accion pedida, pero sigue siendo una escritura previa a la validacion del boundary.
+
+Estado: no esta resuelto como producto. Lo que falta es calidad: decidir si el worker de utilidad usa un perfil mas fuerte para generar archivos, o si el supervisor escribe el archivo nativamente tras dos fallos del worker. Cualquiera de las dos cambia coste o la regla "no escribas tu el archivo" y requiere decision.

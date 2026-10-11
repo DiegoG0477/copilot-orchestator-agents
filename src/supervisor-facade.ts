@@ -22,7 +22,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import path from 'node:path';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
-import { mkdir, stat } from 'node:fs/promises';
+import { mkdir, readdir, realpath, stat } from 'node:fs/promises';
 import { listTasks, listRuns, listWorkers, listGitOperations, loadTask, loadSprint, latestCurrentPackForTask, decisionIsCurrent, saveRun, resolveWorkspace } from './state.js';
 import { assertWorkTurn, type WorkTurn } from './turns.js';
 import { artifactRead, listArtifacts, loadArtifact, saveArtifact, sourceEvidenceStatus } from './artifacts.js';
@@ -75,6 +75,11 @@ function initGitBaseline(folder:string){
   const entries=execFileSync('git',['-C',resolved,'status','--porcelain'],{encoding:'utf8'}).split('\n').filter(Boolean).length;
   execFileSync('git',['-C',resolved,'-c','user.name=copilot-orchestrator','-c','user.email=orchestrator@localhost','commit','-q','--allow-empty','-m','orchestrator: baseline (explicit initGit)']);
   return {ok:true,alreadyRepo:false,committedEntries:entries};
+}
+// Managed folder for direct-mode deliverables when the user did not name one. Override with ORCHESTRATOR_ARTIFACTS_ROOT.
+function managedArtifactFolder(key:string){
+  const slug=String(key).toLowerCase().replace(/[^a-z0-9-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,60)||'deliverable';
+  return path.join(process.env.ORCHESTRATOR_ARTIFACTS_ROOT||path.join(os.homedir(),'orchestrator-artifacts'),slug);
 }
 const suppliedWorkContext=(input:any)=>Object.fromEntries(['workspace','client','requestId','taskId'].map(k=>[k,input[k]]));
 // In-flight operations are keyed by workspace and task, not request. A later request
@@ -353,6 +358,8 @@ function facadeFailureClass(error:any){
 }
 export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch,controlSchema?:(name:string)=>any,planDrafter?:(input:{workspace:string;taskId:string;sourceIds?:string[];instructions?:string})=>Promise<any>) {
   const planDraftInFlight=new Map<string,{operationId:string;workContext:Record<string,any>;promise:Promise<any>}>();
+  // Direct-mode file work runs in the background: clients cut a single MCP call off after ~180 s.
+  const utilityInFlight=new Map<string,{promise:Promise<any>;workspace:string;startedAt:string}>();
   const missingContextPrefix='__WORK_CONTEXT_MISSING_';
   const repairReasons=new Set(['publication_acceptance_scope_required','work_context_required','work_context_invalid','work_arguments_required','work_arguments_invalid','work_begin_arguments_required','work_artifact_invalid','work_artifact_section_invalid','work_resume_task_invalid','work_resume_task_repo_mismatch','work_resume_task_mismatch']);
   const facadeOperationClass=(name:string,input:any)=>name==='work_status'&&input?.artifactId?'artifact_pagination':name==='work_status'||name==='work_wait'?'polling':'operation';
@@ -373,7 +380,9 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     };
     const missingContext=Object.entries(input??{}).filter(([,value])=>typeof value==='string'&&value.startsWith(missingContextPrefix)).map(([key])=>key);
     if(name==='work_status'&&!input?.artifactId&&!input?.taskId&&!missingContext.includes('taskId'))missingContext.push('taskId');
-    if(missingContext.length){
+    // Direct-mode operations (UTIL-) are task-less: waiting on them needs only the operationId.
+    const directWait=name==='work_wait'&&String(input?.operationId??'').startsWith('UTIL-');
+    if(missingContext.length&&!directWait){
       return persistRepair({blocked:true,reason:'work_context_required',tool:name,missing:missingContext,next:{tool:'work_begin'},guidance:'This call has no valid workContext yet. Call work_begin once for the current user request, then copy the server-issued workspace/client/requestId/taskId unchanged. For a taskless global/trace SUPERVISOR_RESULT, work_status needs only workspace+artifactId. Do not probe internal tools.'});
     }
     const missingArguments=Object.entries(input??{}).filter(([,value])=>typeof value==='string'&&value.startsWith('__WORK_ARGUMENT_MISSING_')).map(([key])=>key);
@@ -539,13 +548,15 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const effectiveRequestId=`facade-msg-${randomUUID()}`;
     const requestIdRebased=Boolean(requestedRequestId);
     const direct=input.executionMode==='ADHOC_UTILITY'||input.executionMode==='ARTIFACT_TRANSFORM';
-    if(direct&&!input.workspaceRoot)return text({blocked:true,reason:'workspace_root_required',executionMode:input.executionMode,next:{tool:'work_begin',required:['client','executionMode','workspaceRoot']},guidance:'A direct mode needs the absolute folder where the deliverable goes. Use the folder the user named. It does not have to be a git repository, and no repository is created.'});
+    // Direct mode without a named folder gets a managed artifact folder, so the supervisor never has to choose one.
+    const directRoot=direct?(input.workspaceRoot??managedArtifactFolder(input.objectiveKey??effectiveRequestId)):undefined;
+    if(direct){try{await mkdir(directRoot!,{recursive:true});}catch(error:any){return text({blocked:true,reason:'workspace_root_invalid',workspaceRoot:directRoot,message:String(error?.message??error).slice(0,300),next:{tool:'work_begin',required:['client','executionMode']},guidance:'That path cannot be used as a folder. Omit workspaceRoot to get a managed folder, or name another absolute folder.'});}}
     let initialized:any=null;
     if(input.initGit&&!direct&&input.repo){
       try{initialized=initGitBaseline(input.repo);}catch(error:any){return text({blocked:true,reason:'repo_init_failed',repo:input.repo,message:String(error?.message??error).slice(0,400),next:{tool:'work_begin',options:[{executionMode:'ADHOC_UTILITY|ARTIFACT_TRANSFORM',workspaceRoot:'<absolute folder>'}]},guidance:'git init failed in that folder. Inspect the folder and its git identity; do not retry with the same arguments.'});}
       if(!initialized.ok)return text({blocked:true,reason:initialized.reason,message:initialized.message,next:{stop:true,noAutomaticRetry:true},guidance:'The folder was not turned into a repository. Choose another folder or a direct mode.'});
     }
-    const boundary:any=await dispatch('begin_supervisor_turn',{client:input.client,requestId:effectiveRequestId,repoHint:direct?undefined:input.repo,executionMode:direct?input.executionMode:undefined,workspaceRoot:direct?input.workspaceRoot:undefined,label:input.title??input.resumeTaskId??'Resume objective',detail:'compact'},extra).then((r:any)=>unpack(r),(error:any)=>{if(!direct)throw error;return {invalidRoot:String(error?.message??error).slice(0,400)};});
+    const boundary:any=await dispatch('begin_supervisor_turn',{client:input.client,requestId:effectiveRequestId,repoHint:direct?undefined:input.repo,executionMode:direct?input.executionMode:undefined,workspaceRoot:directRoot,label:input.title??input.resumeTaskId??'Resume objective',detail:'compact'},extra).then((r:any)=>unpack(r),(error:any)=>{if(!direct)throw error;return {invalidRoot:String(error?.message??error).slice(0,400)};});
     if(boundary.invalidRoot)return text({blocked:true,reason:'workspace_root_invalid',workspaceRoot:input.workspaceRoot,message:boundary.invalidRoot,next:{tool:'work_begin',required:['client','executionMode','workspaceRoot']},guidance:'The folder must exist and be an absolute directory. Correct it with the path the user named; do not substitute a repository.'});
     if(direct){
       if(!boundary.workspace)return text({blocked:true,reason:'workspace_root_invalid',workspaceRoot:input.workspaceRoot,next:{tool:'work_begin',required:['client','executionMode','workspaceRoot']},guidance:'The folder must exist and be an absolute directory. Correct it with the path the user named; do not substitute a repository.'});
@@ -859,6 +870,16 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     });
   });
   register('work_wait',{description:'Bounded wait for an exact sessionId or the first running task worker (otherwise the latest worker). No model, new lane or boundary. Never poll orphaned running records; one bounded no-progress wait is persisted and identical future waits return immediately.',inputSchema:z.object({...read,operationId:z.string().min(1).optional(),sessionId:z.string().min(1).optional(),timeoutSeconds:z.number().int().min(1).max(300).default(12).catch('__WORK_ARGUMENT_INVALID_timeoutSeconds__' as any)})},async(input,extra)=>{
+    if(input.operationId?.startsWith('UTIL-')){
+      const job=utilityInFlight.get(input.operationId);
+      if(!job)return text({blocked:true,reason:'utility_operation_unknown',operationId:input.operationId,next:{tool:'work_status'},guidance:'No such direct-mode operation exists in this server session. Check the folder for the file before starting a new work_utility.'});
+      let timer:ReturnType<typeof setTimeout>|undefined;
+      try{
+        const raced=await Promise.race([job.promise.then(value=>({done:true as const,value})),new Promise<{done:false}>(resolve=>{timer=setTimeout(()=>resolve({done:false}),Math.min(Math.max(input.timeoutSeconds??12,60),170)*1000);})]);
+        if(raced.done)return text({...raced.value,operationId:input.operationId,completedWait:true});
+        return text({operationId:input.operationId,state:'running',workspace:job.workspace,completedWait:false,next:{tool:'work_wait',operationId:input.operationId,required:['operationId']},guidance:'The file is still being created. Call work_wait again with this operationId; do not start another work_utility for the same deliverable.'});
+      }finally{clearTimeout(timer);}
+    }
     const task=await loadTask(input.workspace,input.taskId);if(!task)return text({blocked:true,reason:'work_context_invalid',tool:'work_wait',invalid:['workspace','taskId'],next:input.operationId?{tool:'work_wait',operationId:input.operationId,required:['workspace','client','requestId','taskId']}:{tool:'work_begin'},guidance:input.operationId?'No wait was executed. Copy all four workContext fields EXACTLY from the accepted operation reply, including the entire workspace spelling. Do not reconstruct paths or open a new work_begin boundary to repair a copying error. If that exact reply is unavailable, report the blocker.':'Task not found in this workspace. Reacquire the current workContext with work_begin; do not guess another taskId.'});
     if(input.operationId?.startsWith('DRAFT-')){
       const requiredWait=['workspace','client','requestId','taskId'];
@@ -1205,26 +1226,43 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
   });
   register('work_cleanup',{description:'Read-only shadow lifecycle inventory; no workers or paid calls. Preserves live/unknown owners, current proof/candidate, ignored files and unmerged work. Deletion is never available through this tool; offline CLI quarantine and separate purge require exclusive operator control.',inputSchema:z.object({workspace:z.string().min(1),mode:z.literal('dry-run').default('dry-run'),olderThanDays:z.number().finite().min(0).default(7),onlyTerminalRuns:z.literal(true).default(true),preserveUncommittedChanges:z.literal(true).default(true)})},async(input)=>bounded(await previewShadowCleanup(input.workspace,input),input));
 
-  register('work_utility',{description:'Execute a file task in a direct mode folder (from work_begin executionMode ADHOC_UTILITY or ARTIFACT_TRANSFORM). One scoped cheap worker reads only the declared inputPaths and writes only under outputDirectories; no network, no git, no repository. REQUIRED: client, turnToken and workspace from work_begin, plus instruction. Optional check verifies the outputs.',inputSchema:z.object({client:z.string().min(1),turnToken:z.string().min(1),workspace:z.string().min(1),instruction:z.string().min(1).max(4000),outputFile:z.string().min(1).max(240).describe('REQUIRED: the exact new file the worker creates, relative to the folder, inside a subfolder, e.g. output/figura.html. Its parent folder becomes the only writable directory.'),inputPaths:z.array(z.string().min(1)).max(50).optional(),allowCreate:z.boolean().default(true),check:z.object({directory:z.string().min(1),expectedFileCount:z.number().int().min(0).optional(),namePattern:z.string().max(240).optional(),format:z.enum(['text','json','csv','zip']).default('text')}).optional()})},async(input,extra)=>{
-    const root=path.resolve(input.workspace);
+  register('work_utility',{description:'Execute a file task in a direct mode folder (from work_begin executionMode ADHOC_UTILITY or ARTIFACT_TRANSFORM). One scoped cheap worker reads only the declared inputPaths and writes only under outputDirectories; no network, no git, no repository. Returns an operationId at once: wait with work_wait(operationId) until completed, which lists outputFiles. Arguments: client, turnToken and workspace from work_begin, plus instruction; outputFile optional. Optional check verifies the outputs.',inputSchema:z.object({client:z.string().optional(),turnToken:z.string().optional(),workspace:z.string().optional(),instruction:z.string().max(4000).optional(),outputFile:z.string().min(1).max(240).optional().describe('Optional exact new file, relative to the folder, e.g. output/figura.html. Without it the worker creates one new file inside output/ with a descriptive name.'),inputPaths:z.array(z.string().min(1)).max(50).optional(),allowCreate:z.boolean().default(true),check:z.object({directory:z.string().min(1),expectedFileCount:z.number().int().min(0).optional(),namePattern:z.string().max(240).optional(),format:z.enum(['text','json','csv','zip']).default('text')}).optional()})},async(input,extra)=>{
+    const missing=['client','turnToken','workspace','instruction'].filter(k=>!String((input as any)[k]??'').trim());
+    if(missing.length)return text({blocked:true,reason:'work_utility_arguments_required',missing,next:{tool:'work_begin',sequence:['work_begin executionMode=ARTIFACT_TRANSFORM (or ADHOC_UTILITY) without workspaceRoot to get a managed folder','work_utility with workspace and turnToken from that result, plus instruction'],template:{client:'<your client>',executionMode:'ARTIFACT_TRANSFORM',objectiveKey:'<short slug>',title:'<title>',goal:'<the user request>',acceptanceCriteria:['<what the file must contain>']}},guidance:'work_utility needs a direct-mode boundary first. Call work_begin, then retry work_utility with the returned workspace and turnToken and an instruction. outputFile is optional.'});
+    // Authority first: nothing is created in the folder until the turn is proven to be a direct-mode boundary.
+    const realRoot=await realpath(path.resolve(input.workspace!)).catch(()=>null);
+    if(!realRoot)return text({blocked:true,reason:'workspace_root_invalid',workspace:input.workspace,next:{tool:'work_begin',guidance:'Call work_begin with executionMode ARTIFACT_TRANSFORM and use the workspace it returns.'},guidance:'The folder does not exist. Create the direct boundary again with work_begin.'});
+    const marker:any=await assertWorkTurn({workspace:realRoot,turnToken:input.turnToken!,client:input.client!,repo:null,executionMode:'ADHOC_UTILITY'} as any).catch((error:any)=>({error:String(error?.message??error).slice(0,300)}));
+    if(marker.error||!['ADHOC_UTILITY','ARTIFACT_TRANSFORM'].includes(marker.executionMode))return text({blocked:true,reason:'turn_authority_invalid',message:marker.error??'The turn is not a direct-mode boundary.',next:{tool:'work_begin',guidance:'Call work_begin with executionMode ARTIFACT_TRANSFORM first, then retry work_utility with its workspace and turnToken.'},guidance:'work_utility only runs inside a direct-mode boundary returned by work_begin.'});
+    const root=realRoot;
     // Scopes must be explicit relative subfolders; the whole folder is never writable. Absolute paths inside
-    // the folder are converted, and the default output is an explicit output/ subfolder.
+    // the folder are converted. Without outputFile the worker writes one new file inside output/.
     const relative=(p:string)=>path.relative(root,path.resolve(root,p))||'output';
-    const outputFile=relative(input.outputFile);
-    const outputDirectories=[path.posix.dirname(outputFile.split(path.sep).join('/'))];
-    const instruction=`${input.instruction}\nCreate exactly one new file: ${outputFile}. Do not create or modify any other path.`;
+    const outputFile=input.outputFile?relative(input.outputFile):null;
+    const outputDirectories=[outputFile?path.posix.dirname(outputFile.split(path.sep).join('/')):'output'];
+    const instruction=outputFile?`${input.instruction}\nCreate exactly one new file: ${outputFile}. Do not create or modify any other path.`:`${input.instruction}\nCreate exactly one new regular file inside output/ with a descriptive name and the extension the deliverable needs. Never use a directory path as a file path.`;
+    const listFiles=async(dir:string)=>{const names=await readdir(path.join(root,dir)).catch(()=>[] as string[]);const found:string[]=[];for(const n of names){const info=await stat(path.join(root,dir,n)).catch(()=>null);if(info?.isFile())found.push(path.posix.join(dir,n));}return found;};
+    const before=new Set(await listFiles(outputDirectories[0]));
     // Inputs are optional: a task that only creates a file reads nothing. A directory is never an input.
     const inputPaths=(input.inputPaths??[]).map(relative);
     if([...inputPaths,...outputDirectories].some(p=>p.startsWith('..')||path.isAbsolute(p)))return text({blocked:true,reason:'utility_scope_outside_folder',next:{tool:'work_utility',guidance:'Declare only folders inside the workspace folder.'},guidance:'The scope points outside the direct mode folder. Keep inputs and outputs inside it.'});
-    if(outputDirectories.includes('.'))return text({blocked:true,reason:'utility_scope_denied',message:'The whole folder is never writable.',next:{tool:'work_utility',required:['instruction','outputFile'],guidance:'Put the output in a subfolder, for example outputFile output/<name>.html.'},guidance:'Writes to the folder root are not allowed. Retry with outputFile inside a subfolder.'});
-    for(const dir of outputDirectories)await mkdir(path.join(root,dir),{recursive:true});
+    if(outputDirectories.includes('.'))return text({blocked:true,reason:'utility_scope_denied',message:'The whole folder is never writable.',next:{tool:'work_utility',optional:['outputFile'],guidance:'Omit outputFile, or put it in a subfolder such as output/<name>.html.'},guidance:'Writes to the folder root are not allowed.'});
+    for(const dir of outputDirectories){
+      await mkdir(path.join(root,dir),{recursive:true});
+      // A symlinked output folder must not lead outside the direct-mode folder.
+      const real=await realpath(path.join(root,dir));
+      if(real!==root&&!real.startsWith(root+path.sep))return text({blocked:true,reason:'utility_scope_outside_folder',message:'The output folder resolves outside the workspace.',next:{tool:'work_utility',optional:['outputFile'],guidance:'Use a real subfolder inside the workspace.'},guidance:'The output folder is a link that points outside the direct-mode folder. Nothing was written.'});
+    }
     const scope={workspaceRoot:root,inputPaths,outputDirectories,allowCreate:input.allowCreate,allowDelete:false,networkPolicy:'none' as const};
-    const result:any=await dispatch('utility_run',{client:input.client,turnToken:input.turnToken,workspace:root,scope,instruction,check:input.check},extra).then((r:any)=>unpack(r),(error:any)=>{
+    const job:Promise<any>=dispatch('utility_run',{client:input.client,turnToken:input.turnToken,workspace:root,scope,instruction,check:input.check},extra).then(async (r:any)=>{const out=unpack(r);if(out&&!out.blocked){const after=await listFiles(outputDirectories[0]);out.outputFiles=after.filter(f=>!before.has(f));out.workspace=root;out.guidance=out.outputFiles.length?`Created ${out.outputFiles.join(', ')} inside ${root}. Tell the user this path.`:'The worker finished but created no new file. Inspect the result and retry once with a clearer instruction or an explicit outputFile.';}return out;},(error:any)=>{
       const message=String(error?.message??error).slice(0,800);
       if(/WRITE_SCOPE_DENIED|UTILITY_SCOPE_DENIED/.test(message))return {blocked:true,reason:'utility_scope_denied',message,outputDirectories,next:{tool:'work_utility',required:['instruction','outputFile'],guidance:'The write target must be an exact file path. Retry work_utility once with outputFile set to one file inside a subfolder, for example output/<name>.html. Do not write the file yourself.'}};
       return {blocked:true,reason:'utility_run_failed',message,next:{tool:'work_begin',guidance:'Check the turn authority, then retry work_utility once.'}};
-    });
-    return text(result);
+    }).catch((error:any)=>({blocked:true,reason:'utility_run_failed',message:String(error?.message??error).slice(0,800),next:{tool:'work_begin',guidance:'Check the turn authority, then retry work_utility once.'}}));
+    const operationId='UTIL-'+randomUUID();
+    utilityInFlight.set(operationId,{promise:job,workspace:root,startedAt:new Date().toISOString()});
+    job.finally(()=>setTimeout(()=>utilityInFlight.delete(operationId),30*60*1000).unref?.());
+    return text({accepted:true,operationId,state:'running',workspace:root,outputFile:outputFile??null,next:{tool:'work_wait',operationId,required:['operationId']},guidance:'The worker is creating the file in the background. Call work_wait with this operationId until it returns completed; then tell the user the outputFiles path. Do not start another work_utility for the same deliverable.'});
   });
   register('work_report_issue',{description:'Persist a sanitized local incident without workers or paid calls. Works without work_begin, including startup failures. Provide category and message describing observed behavior/evidence; never send private reasoning or credentials. recorded=true means the JSONL append succeeded, not that the issue is fixed.',inputSchema:z.object({category:z.string().trim().min(1).max(120).default('uncategorized'),message:z.string().trim().min(1).max(4000),tool:z.string().max(120).optional(),severity:z.enum(['info','warning','error','warn','fatal','critical']).default('error').describe('warn is stored as warning; fatal/critical are stored as error.'),incidentAt:z.string().datetime().optional(),details:z.record(z.string(),z.string().max(4000)).refine(v=>Object.keys(v).length<=20,'At most 20 detail fields').optional()})},async(input)=>{
     try { return text(writeDiagnosticIncident({timestamp:input.incidentAt??new Date().toISOString(),source:'supervisor_report',category:input.category,message:input.message,tool:input.tool,severity:input.severity==='warn'?'warning':['fatal','critical'].includes(input.severity)?'error':input.severity,details:input.details})); }
