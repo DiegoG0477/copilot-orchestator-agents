@@ -1376,9 +1376,34 @@ Cambios:
 - Modo directo: no exige repo ni git; devuelve orchestrationEligible=false y una carpeta de trabajo. Carpeta inexistente: workspace_root_invalid.
 - work_report_issue: category pasa a tener valor por defecto 'uncategorized'.
 
-Verificacion en vivo (Codex): solicitud original ("archivo HTML autocontenido con un modelo 3D") desde un directorio multi-repo. Codex eligio ADHOC_UTILITY con workspaceRoot del directorio y recibio orchestrationEligible=false sin bloqueo. El primer tool call de work_begin devolvio texto vacio en el JSONL; no se ha investigado.
+Verificacion en vivo (Codex): solicitud original ("archivo HTML autocontenido con un modelo 3D") desde un directorio multi-repo. Codex eligio ADHOC_UTILITY con workspaceRoot del directorio y recibio orchestrationEligible=false sin bloqueo. El "texto vacio" de la primera llamada era un error de mi script de lectura: el evento item.started no trae result. El resultado llego completo en item.completed; no es un fallo del MCP.
 
 Limitaciones:
 - Repositorio en carpeta no git: sigue sin funcionar. El MCP ofrece elegir un repo o un modo directo; no hace git init automaticamente. La ingenieria de repo sigue necesitando git (parches sombra y transacciones git).
 - El modo directo no ejecuta trabajo en el MCP: utility_run no esta en la superficie work_* del supervisor. El supervisor completa el artefacto con sus herramientas nativas.
 - Ninguna lista de frases ha sido ampliada: la clasificacion por texto (src/intelligence.ts) sigue como sugerencia del clasificador, no como puerta de entrada.
+
+### 2026-10-11T20:31:57.643+00:00 — Resolucion: git explicito, ejecucion directa con work_utility y verificacion de punta a punta
+
+Documentado: 2026-10-11T20:31:57.643+00:00. Versiones: paquete 1.7.12, runtime reinstalado con --probe-models tras los cambios, Codex CLI 0.161.0 (codex-orchestrator, perfil orchestrator). Commit base de la verificacion: bd51c6d (los cambios de esta entrada no estan commiteados). Evidencia: ~/.cache/copilot-orchestrator/norepo-live/codex-utility9.jsonl; artifact-out/output/figura.html (30259 bytes, sin referencias http externas); suites: smoke-no-repo-routing, smoke-v502-execution, smoke-v454-stabilization, smoke-app-modes, smoke-v62-facade, smoke-capability-facade, smoke-plan-draft-facade, smoke-authz-policy, smoke-v711-async, smoke-agy-identity (todas en verde).
+
+Cambios:
+- work_begin acepta initGit=true (solo con aprobacion explicita del usuario) y repo: crea git en esa carpeta (git init -b main), y hace un commit baseline con todos los archivos existentes. Se rechaza HOME y la raiz del sistema. El commit baseline incluye los archivos del usuario; es invasivo y queda declarado en la opcion.
+- work_utility nuevo en la superficie del supervisor: llama a utility_run con la autoridad del turno directo. outputFile es obligatorio y su carpeta padre es la unica escritura. Entradas opcionales (inputPaths vacio por defecto). Directorios nunca son entradas. La raiz de la carpeta nunca es escribible.
+- utility_run: el scope de entrada pasa a opcional (era min(1)). El timeout del worker pasa de 120 s fijos a 15 min configurable con ORCHESTRATOR_UTILITY_TURN_TIMEOUT_MS. Un HTML 3D completo no cabe en 120 s.
+- work_report_issue: category con valor por defecto.
+
+Hallazgos del camino en vivo (todos corregidos antes de la corrida final):
+- utility_run rechazaba rutas absolutas (scope relativo obligatorio) y la raiz de la carpeta.
+- Las entradas por defecto apuntaban a la carpeta de salida; readBytes la leia como archivo (WRITE_SCOPE_DENIED "only regular files"). Corregido.
+- El supervisor no nombraba archivo y el worker escribia en la ruta de la carpeta. Corregido haciendo outputFile obligatorio.
+- Timeout de 120 s del worker. Corregido.
+- Primera corrida sin work_utility: el supervisor escribio el HTML con sus herramientas nativas tras fallos. No cuenta como verificacion del camino de ejecucion.
+
+Verificacion final: work_begin devolvio ADHOC_UTILITY con turnToken y workContext; work_utility devolvio sessionId y artifactId ART-4337b52153abcc3927761f98; el archivo output/figura.html existe y no tiene referencias externas.
+
+Limitaciones:
+- Corrida final: utility.run sin error, 3 min 51 s (20:25:53 a 20:29:44 UTC). El registro no guarda aiCredits para este camino (campo ausente), asi que el coste del worker queda sin medir.
+- Una sola corrida en vivo; la calidad del modelo 3D no se ha evaluado (solo que el archivo existe, es autocontenido y tiene canvas/script).
+- initGit solo se ha probado en el smoke (carpeta plain); no en vivo con un repositorio real del usuario.
+- El repositorio de ingenieria en carpeta sin git sigue necesitando initGit explicito. No hay inicializacion automatica.

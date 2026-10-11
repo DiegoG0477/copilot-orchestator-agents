@@ -16,7 +16,9 @@ import { safeUsageSnapshot, attachTurnTelemetry } from "./telemetry.js";
 import { resolveModelProfile } from "./models.js";
 import { saveRun } from "./state.js";
 
-export type UtilityScope = { workspaceRoot: string; inputPaths: string[]; outputDirectories: string[]; allowCreate: boolean; allowDelete: boolean; networkPolicy: "none" };
+// One cheap scoped worker writes a whole file (for example a self-contained HTML); 120 s was too short for that.
+const UTILITY_TURN_TIMEOUT_MS = Math.max(60_000, Number(process.env.ORCHESTRATOR_UTILITY_TURN_TIMEOUT_MS || 900_000));
+export type UtilityScope ={ workspaceRoot: string; inputPaths: string[]; outputDirectories: string[]; allowCreate: boolean; allowDelete: boolean; networkPolicy: "none" };
 export async function utilityScope(input: UtilityScope) {
   const root = await realpath(input.workspaceRoot);
   if (await validateSupportRoot(root, true) !== "directory") throw new Error("UTILITY_SCOPE_DENIED: explicit directory workspace required");
@@ -121,7 +123,7 @@ export async function splitCsv(scope: UtilityScope, input: string, outputDirecto
 }
 
 export function registerUtilityTools(server: any, runtime: { getClient: () => Promise<any> }) {
-  const scopeSchema = z.object({ workspaceRoot:z.string().min(1), inputPaths:z.array(z.string()).min(1), outputDirectories:z.array(z.string()).min(1), allowCreate:z.boolean().default(true), allowDelete:z.boolean().default(false), networkPolicy:z.literal("none").default("none") });
+  const scopeSchema = z.object({ workspaceRoot:z.string().min(1), inputPaths:z.array(z.string()).default([]), outputDirectories:z.array(z.string()).min(1), allowCreate:z.boolean().default(true), allowDelete:z.boolean().default(false), networkPolicy:z.literal("none").default("none") });
   const checkSchema = z.object({ directory:z.string(), expectedFileCount:z.number().int().min(0).optional(), namePattern:z.string().max(240).optional(), expectedRecords:z.number().int().min(0).optional(), delimiter:z.string().length(1).optional(),format:z.enum(["text","json","csv","zip"]).default("text") });
   server.registerTool("utility_validate",{ description:"Validate scoped utility output counts/names/records/JSON without Git, sprint or model calls.", inputSchema:z.object({workspace:z.string().optional(),scope:scopeSchema,check:checkSchema}) },async({scope,check}:any)=>({content:[{type:"text",text:JSON.stringify(await utilityValidate(scope,check))}]}));
   server.registerTool("utility_run",{ description:"Execute a repositoryless utility. csv_split uses a deterministic fast path; instruction uses one cheap scoped worker. No Git, baseline, Scout, PLAN or sprint. Network isolated.", inputSchema:z.object({ workspace:z.string().optional(), scope:scopeSchema, instruction:z.string().optional(), csvSplit:z.object({input:z.string(),outputDirectory:z.string(),groupColumn:z.string(),delimiter:z.string().length(1).default(",")}).optional(), check:checkSchema.optional() }) },async({workspace,scope,instruction,csvSplit,check}:any)=>{
@@ -156,7 +158,7 @@ export function registerUtilityTools(server: any, runtime: { getClient: () => Pr
       for(const file of s.inputPaths){const b=await readBytes(s.workspaceRoot,file);await mkdir(path.dirname(path.join(staging,file)),{recursive:true});await writeFile(path.join(staging,file),b);}
       const profile=await resolveModelProfile("cheap"); session=await(await runtime.getClient()).createSession({sessionId,model:profile.model,workingDirectory:staging,tools,availableTools:tools.map(t=>t.name),sessionLimits:{maxAiCredits:30},hooks:{onPreToolUse:async(i:any)=>({permissionDecision:tools.some(t=>t.name===i.toolName)?"allow":"deny"})},onPermissionRequest:async()=>({kind:"approve-once"})});
       before=await safeUsageSnapshot(session);collector=attachTurnTelemetry(session,{workspace,taskId,sessionId});
-      const response=await session.sendAndWait({prompt:`Perform this utility yourself. Only declared inputs/outputs are available. No Git/sprint/Scout/Planner. Use utility_exec for deterministic processing and utility_write to publish outputs; preserve existing bytes. Scope: ${JSON.stringify(s)}\n${instruction}`},120000);
+      const response=await session.sendAndWait({prompt:`Perform this utility yourself. Only declared inputs/outputs are available. No Git/sprint/Scout/Planner. Use utility_exec for deterministic processing and utility_write to publish outputs; preserve existing bytes. Scope: ${JSON.stringify(s)}\n${instruction}`},UTILITY_TURN_TIMEOUT_MS);
       await collector.flushFailures();if(collector.liveSnapshot().circuitBreakerTriggered)throw new Error("UTILITY_TOOL_HEALTH_CIRCUIT_BREAKER");
       const validation=check?await utilityValidate(s,check):await Promise.all(s.outputDirectories.map(directory=>utilityValidate(s,{directory})));
       const resultArtifact=await saveArtifact(workspace,"UTILITY_RESULT",{content:response?.data?.content,validation},{taskId,sessionId});

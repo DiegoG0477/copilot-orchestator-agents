@@ -116,6 +116,20 @@ try {
   // 7. Incident report without category is accepted with a default.
   const report = await call('work_report_issue', {message: 'work_begin returned a bare requiresRepoSelection flag'});
   assert.ok(!report.isError, JSON.stringify(report.body));
+
+  // 8. Direct mode hands back the turn authority that work_utility needs.
+  assert.ok(direct.body.turnToken && direct.body.workContext?.turnToken === direct.body.turnToken, 'direct mode returns turnToken');
+  assert.ok(list.result.tools.some((t) => t.name === 'work_utility'), 'work_utility is exposed to the supervisor');
+
+  // 9. Explicit initGit turns a non-git folder into a repository and then works as repo mode.
+  const initialized = await call('work_begin', {...objective, repo: plain, initGit: true});
+  assert.equal(initialized.body.blocked, undefined, JSON.stringify(initialized.body));
+  assert.ok(initialized.body.workContext, 'repo mode works after explicit initGit');
+  execFileSync('git', ['-C', plain, 'rev-parse', '--show-toplevel']);
+
+  // 10. initGit never touches HOME.
+  const home = await call('work_begin', {...objective, repo: os.homedir(), initGit: true});
+  assert.equal(home.body.reason, 'repo_init_refused');
 } finally {
   child.kill();
   await fs.rm(tmp, {recursive: true, force: true});
