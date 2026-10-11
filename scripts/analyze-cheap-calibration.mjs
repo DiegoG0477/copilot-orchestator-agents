@@ -132,7 +132,7 @@ async function loadRecords(cohortRoots,prereg){
       if(!entry.isDirectory()||!byId.has(entry.name))continue;
       let cmp;try{cmp=JSON.parse(await readFile(path.join(root,entry.name,'comparison.json'),'utf8'));}catch{continue;}
       const t=byId.get(entry.name);const arms={bounded:{pass:null,credits:null},coupled:{pass:null,credits:null}};
-      for(const a of cmp.arms){arms[a.variant]={pass:a.oraclePassed===null||a.oraclePassed===undefined?null:a.oraclePassed===true&&a.durableClosed===true,credits:a.workerCredits??null};}
+      for(const a of cmp.arms){arms[a.variant]={pass:a.oraclePassed===null||a.oraclePassed===undefined?null:a.oraclePassed===true,closed:a.durableClosed===true,causes:a.failureCauses??[],credits:a.workerCredits??null};}
       records.push({id:t.id,family:t.family,predictedTier:t.predictedTier,retrospective:t.retrospective,arms});
     }
   }
@@ -144,6 +144,7 @@ if(process.argv[1]&&path.resolve(process.argv[1])===new URL(import.meta.url).pat
   const records=await loadRecords(roots,prereg);
   const prospective=records.filter(r=>!r.retrospective);
   const out={generatedAt:new Date().toISOString(),prereg:process.argv[2],pairsProspective:prospective.length,pairsRetrospective:records.length-prospective.length,
+    closure:{bounded:prospective.filter(r=>r.arms.bounded.closed).length,coupled:prospective.filter(r=>r.arms.coupled.closed).length,n:prospective.length},
     prospective:{metrics:policyMetrics(prospective),verdict:verdict(prospective),bootstrap:clusterBootstrap(prospective),leaveOneFamilyOut:leaveOneFamilyOut(prospective),familyRegret:familyRegretComparison(prospective)},
     retrospective:{metrics:policyMetrics(records.filter(r=>r.retrospective))}};
   console.log(JSON.stringify(out,null,2));

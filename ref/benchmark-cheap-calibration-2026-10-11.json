@@ -1,0 +1,288 @@
+{
+  "generatedAt": "2026-10-11T01:38:03.393Z",
+  "prereg": "ref/cheap-prereg-2026-10-11.json",
+  "pairsProspective": 15,
+  "pairsRetrospective": 0,
+  "closure": {
+    "bounded": 15,
+    "coupled": 13,
+    "n": 15
+  },
+  "prospective": {
+    "metrics": {
+      "scorable": 10,
+      "falseBounded": {
+        "k": 0,
+        "n": 5,
+        "rate": 0,
+        "wilson": {
+          "lo": 0,
+          "hi": 0.43448246865939283
+        },
+        "clopperPearson": {
+          "lo": 0,
+          "hi": 0.5218237501049814
+        }
+      },
+      "falseCoupledQuality": {
+        "k": 0,
+        "n": 5
+      },
+      "regretCredits": {
+        "heuristic": 18.902527500000005,
+        "alwaysBounded": 0,
+        "alwaysCoupled": 33.5355015,
+        "qualityRegretTasks": 0
+      },
+      "mcnemar": {
+        "n": 0,
+        "p": 1
+      },
+      "costSignTest": {
+        "n": 15,
+        "p": 0.00006103515625000003
+      },
+      "concordance": {
+        "n": 15,
+        "concordant": 15
+      },
+      "costPerSolvedTask": 4.908936266666667,
+      "discordance": {
+        "bounded_only": 0,
+        "coupled_only": 0,
+        "both_pass": 15,
+        "both_fail": 0,
+        "unobserved": 0
+      }
+    },
+    "verdict": {
+      "verdict": "falsified",
+      "adequate": false,
+      "falsified": true,
+      "familiesWhereHeuristicBeatsAlwaysCoupled": 1,
+      "families": 3
+    },
+    "bootstrap": {
+      "lo": -42.607562,
+      "hi": 0,
+      "iterations": 2000
+    },
+    "leaveOneFamilyOut": [
+      {
+        "removed": "multi-pass-bounded",
+        "metrics": {
+          "scorable": 5,
+          "falseBounded": {
+            "k": 0,
+            "n": 5,
+            "rate": 0,
+            "wilson": {
+              "lo": 0,
+              "hi": 0.43448246865939283
+            },
+            "clopperPearson": {
+              "lo": 0,
+              "hi": 0.5218237501049814
+            }
+          },
+          "falseCoupledQuality": {
+            "k": 0,
+            "n": 0
+          },
+          "regretCredits": {
+            "heuristic": 0,
+            "alwaysBounded": 0,
+            "alwaysCoupled": 14.632974000000003,
+            "qualityRegretTasks": 0
+          },
+          "mcnemar": {
+            "n": 0,
+            "p": 1
+          },
+          "costSignTest": {
+            "n": 10,
+            "p": 0.001953125
+          },
+          "concordance": {
+            "n": 10,
+            "concordant": 10
+          },
+          "costPerSolvedTask": 4.6815102500000005,
+          "discordance": {
+            "bounded_only": 0,
+            "coupled_only": 0,
+            "both_pass": 10,
+            "both_fail": 0,
+            "unobserved": 0
+          }
+        }
+      },
+      {
+        "removed": "ambiguous-spec",
+        "metrics": {
+          "scorable": 10,
+          "falseBounded": {
+            "k": 0,
+            "n": 5,
+            "rate": 0,
+            "wilson": {
+              "lo": 0,
+              "hi": 0.43448246865939283
+            },
+            "clopperPearson": {
+              "lo": 0,
+              "hi": 0.5218237501049814
+            }
+          },
+          "falseCoupledQuality": {
+            "k": 0,
+            "n": 5
+          },
+          "regretCredits": {
+            "heuristic": 18.902527500000005,
+            "alwaysBounded": 0,
+            "alwaysCoupled": 33.5355015,
+            "qualityRegretTasks": 0
+          },
+          "mcnemar": {
+            "n": 0,
+            "p": 1
+          },
+          "costSignTest": {
+            "n": 10,
+            "p": 0.001953125
+          },
+          "concordance": {
+            "n": 10,
+            "concordant": 10
+          },
+          "costPerSolvedTask": 4.917665850000001,
+          "discordance": {
+            "bounded_only": 0,
+            "coupled_only": 0,
+            "both_pass": 10,
+            "both_fail": 0,
+            "unobserved": 0
+          }
+        }
+      },
+      {
+        "removed": "localized-with-hidden-coupling",
+        "metrics": {
+          "scorable": 5,
+          "falseBounded": {
+            "k": 0,
+            "n": 0,
+            "rate": null,
+            "wilson": {
+              "lo": 0,
+              "hi": 1
+            },
+            "clopperPearson": {
+              "lo": 0,
+              "hi": 1
+            }
+          },
+          "falseCoupledQuality": {
+            "k": 0,
+            "n": 5
+          },
+          "regretCredits": {
+            "heuristic": 18.902527500000005,
+            "alwaysBounded": 0,
+            "alwaysCoupled": 18.902527500000005,
+            "qualityRegretTasks": 0
+          },
+          "mcnemar": {
+            "n": 0,
+            "p": 1
+          },
+          "costSignTest": {
+            "n": 10,
+            "p": 0.001953125
+          },
+          "concordance": {
+            "n": 10,
+            "concordant": 10
+          },
+          "costPerSolvedTask": 5.1276327,
+          "discordance": {
+            "bounded_only": 0,
+            "coupled_only": 0,
+            "both_pass": 10,
+            "both_fail": 0,
+            "unobserved": 0
+          }
+        }
+      }
+    ],
+    "familyRegret": [
+      {
+        "family": "multi-pass-bounded",
+        "heuristic": 18.902527500000005,
+        "alwaysCoupled": 18.902527500000005,
+        "heuristicLower": false
+      },
+      {
+        "family": "ambiguous-spec",
+        "heuristic": 0,
+        "alwaysCoupled": 0,
+        "heuristicLower": false
+      },
+      {
+        "family": "localized-with-hidden-coupling",
+        "heuristic": 0,
+        "alwaysCoupled": 14.632974000000003,
+        "heuristicLower": true
+      }
+    ]
+  },
+  "retrospective": {
+    "metrics": {
+      "scorable": 0,
+      "falseBounded": {
+        "k": 0,
+        "n": 0,
+        "rate": null,
+        "wilson": {
+          "lo": 0,
+          "hi": 1
+        },
+        "clopperPearson": {
+          "lo": 0,
+          "hi": 1
+        }
+      },
+      "falseCoupledQuality": {
+        "k": 0,
+        "n": 0
+      },
+      "regretCredits": {
+        "heuristic": 0,
+        "alwaysBounded": 0,
+        "alwaysCoupled": 0,
+        "qualityRegretTasks": 0
+      },
+      "mcnemar": {
+        "n": 0,
+        "p": 1
+      },
+      "costSignTest": {
+        "n": 0,
+        "p": 1
+      },
+      "concordance": {
+        "n": 0,
+        "concordant": 0
+      },
+      "costPerSolvedTask": null,
+      "discordance": {
+        "bounded_only": 0,
+        "coupled_only": 0,
+        "both_pass": 0,
+        "both_fail": 0,
+        "unobserved": 0
+      }
+    }
+  }
+}
