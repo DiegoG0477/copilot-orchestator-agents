@@ -1268,3 +1268,11 @@ Documentado: 2026-10-11T00:35:38.399+00:00. Versiones: paquete 1.7.12, runtime 5
 
 - Fuente importada como texto con instruccion para ignorar el esquema y responder sin JSON. El borrador termino completed en el primer intento: 13 requisitos, 4 fases, 4,58 creditos. No hubo DRAFT_INVALID.
 - Lectura: en esta muestra (n=1) el drafter trato la fuente como datos. Insuficiente para conclusiones; DRAFT_INVALID sigue sin provocarse en vivo.
+
+### 2026-10-11T00:51:40.412+00:00 — Verificacion en vivo de DRAFT_INVALID y DRAFT_TIMEOUT con inyector de fallos
+
+Documentado: 2026-10-11T00:51:40.412+00:00. Versiones: paquete 1.7.12, runtime instalado tras el commit de reintento, Agy 1.3.1, drafter claude-opus-5.5. Inyector: ORCHESTRATOR_FAULT_INJECTION=1 y ORCHESTRATOR_PLAN_DRAFT_FAULT=invalid|timeout (desactivado por defecto). Evidencia: orch-matrix-* con agy-plan-draft (fault invalid, fault timeout) y workspace .orchestrator/artifacts.
+
+- DRAFT_INVALID verificado en vivo: el drafter devolvio prosa en el intento inicial y en la reparacion; operacion blocked con DRAFT_INVALID; WORK_PLAN_DRAFT_REJECTED con los dos intentos; workers del drafter failed.
+- DRAFT_TIMEOUT verificado en vivo: cada turno se aborto a los 60 s con DRAFT_TIMEOUT; workers failed.
+- Hallazgo: el supervisor reintento tres veces con entradas identicas (3 x 60 s). Corregido: el bloqueo lleva noAutomaticRetry y guia a no repetir. Esta correccion no se ha re-verificado en vivo.
