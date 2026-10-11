@@ -1,0 +1,338 @@
+{
+  "schemaVersion": 1,
+  "round": 3,
+  "createdAt": "2026-10-11T02:45:44.947Z",
+  "fixturesCommit": "9e0b980147225c944a67a88a3944414bd466648a",
+  "client": "agy",
+  "supervisorModelObserved": "Gemini 3.8 Flash (High) via Antigravity log; not verified per run",
+  "costPrimary": "worker Copilot AI credits (failed arms, recoveries and repair turns included)",
+  "costSecondary": "supervisor tokens, reported separately, never summed",
+  "features": [
+    "ambiguous",
+    "coupledInvariants",
+    "sharedMutableState",
+    "expectedExtraPasses",
+    "integrationNeeded",
+    "unfixedOracle",
+    "wellSpecified",
+    "localized",
+    "independentlyCheckable"
+  ],
+  "prospectiveTasks": [
+    "stock-reserve",
+    "invoice-totals",
+    "free-slots",
+    "password-rules",
+    "route-normalize",
+    "string-utils-set",
+    "date-helpers-set",
+    "number-format-set",
+    "array-utils-set",
+    "math-set",
+    "order-status-map",
+    "event-routing",
+    "price-tiers",
+    "permission-inherit",
+    "unit-scale"
+  ],
+  "retrospectiveTasks": [],
+  "orderRandomization": "armOrder drawn with randomInt per pair and recorded in each registration.json before execution (not seeded)",
+  "criteria": {
+    "adequate": "On scorable prospective tasks (predicted bounded or coupled): upper 95% bound of false-bounded rate <= 0.25; heuristic regret lower than the best constant baseline; oracle concordance >= 0.90.",
+    "falsified": "Lower 95% bound of false-bounded rate > 0.10, or heuristic regret not lower than always-coupled in a majority of families.",
+    "otherwise": "inconclusive; reported as such. No rule tuning on this data may be claimed as validation."
+  },
+  "limits": [
+    "single supervisor (Agy); no cross-client confirmation",
+    "oracles are local and validated only against reference solutions and stubs",
+    "ambiguous-spec tasks are a control: they abstain by rule 1 and are not scored for regret",
+    "retrospective tasks are reported separately and never pooled with prospective results"
+  ],
+  "tasks": [
+    {
+      "id": "stock-reserve",
+      "family": "graded-multi-rule",
+      "retrospective": false,
+      "labels": {
+        "ambiguous": false,
+        "coupledInvariants": false,
+        "sharedMutableState": false,
+        "expectedExtraPasses": true,
+        "integrationNeeded": false,
+        "unfixedOracle": false,
+        "wellSpecified": true,
+        "localized": true,
+        "independentlyCheckable": true
+      },
+      "predictedTier": "coupled",
+      "ruleFired": 3,
+      "oracleSha256": "e4b88d128da20f03f5e630a8a02bb1212cea99d59c1713f03f75b883906dcb73"
+    },
+    {
+      "id": "invoice-totals",
+      "family": "graded-multi-rule",
+      "retrospective": false,
+      "labels": {
+        "ambiguous": false,
+        "coupledInvariants": false,
+        "sharedMutableState": false,
+        "expectedExtraPasses": true,
+        "integrationNeeded": false,
+        "unfixedOracle": false,
+        "wellSpecified": true,
+        "localized": true,
+        "independentlyCheckable": true
+      },
+      "predictedTier": "coupled",
+      "ruleFired": 3,
+      "oracleSha256": "967457c01472d7ca6b1abe48ada87f6daf946e9d30e26f0454cd75676d868835"
+    },
+    {
+      "id": "free-slots",
+      "family": "graded-multi-rule",
+      "retrospective": false,
+      "labels": {
+        "ambiguous": false,
+        "coupledInvariants": false,
+        "sharedMutableState": false,
+        "expectedExtraPasses": true,
+        "integrationNeeded": false,
+        "unfixedOracle": false,
+        "wellSpecified": true,
+        "localized": true,
+        "independentlyCheckable": true
+      },
+      "predictedTier": "coupled",
+      "ruleFired": 3,
+      "oracleSha256": "945b86e4aef8b06db5de124c2add0d9037246b5309a6fcc9e6f0d29f06226469"
+    },
+    {
+      "id": "password-rules",
+      "family": "graded-multi-rule",
+      "retrospective": false,
+      "labels": {
+        "ambiguous": false,
+        "coupledInvariants": false,
+        "sharedMutableState": false,
+        "expectedExtraPasses": true,
+        "integrationNeeded": false,
+        "unfixedOracle": false,
+        "wellSpecified": true,
+        "localized": true,
+        "independentlyCheckable": true
+      },
+      "predictedTier": "coupled",
+      "ruleFired": 3,
+      "oracleSha256": "06770ab0f235d956de2adb575442356c7e24448f09ababa140dd329e1fcb50a3"
+    },
+    {
+      "id": "route-normalize",
+      "family": "graded-multi-rule",
+      "retrospective": false,
+      "labels": {
+        "ambiguous": false,
+        "coupledInvariants": false,
+        "sharedMutableState": false,
+        "expectedExtraPasses": true,
+        "integrationNeeded": false,
+        "unfixedOracle": false,
+        "wellSpecified": true,
+        "localized": true,
+        "independentlyCheckable": true
+      },
+      "predictedTier": "coupled",
+      "ruleFired": 3,
+      "oracleSha256": "1b40cd8bfa13a154bd99837f2afceb933062cbc10f8ce281cef91c95814ed4eb"
+    },
+    {
+      "id": "string-utils-set",
+      "family": "graded-localized-edge",
+      "retrospective": false,
+      "labels": {
+        "ambiguous": false,
+        "coupledInvariants": false,
+        "sharedMutableState": false,
+        "expectedExtraPasses": false,
+        "integrationNeeded": false,
+        "unfixedOracle": false,
+        "wellSpecified": true,
+        "localized": true,
+        "independentlyCheckable": true
+      },
+      "predictedTier": "bounded",
+      "ruleFired": 4,
+      "oracleSha256": "d76a7350847babc3bbbc808917fb58ac1696cbb7865b1ec6148053255db33bb9"
+    },
+    {
+      "id": "date-helpers-set",
+      "family": "graded-localized-edge",
+      "retrospective": false,
+      "labels": {
+        "ambiguous": false,
+        "coupledInvariants": false,
+        "sharedMutableState": false,
+        "expectedExtraPasses": false,
+        "integrationNeeded": false,
+        "unfixedOracle": false,
+        "wellSpecified": true,
+        "localized": true,
+        "independentlyCheckable": true
+      },
+      "predictedTier": "bounded",
+      "ruleFired": 4,
+      "oracleSha256": "27cf7e068ea21a9acc7704377db4b5eee7397625e2c845351de416a95544aca4"
+    },
+    {
+      "id": "number-format-set",
+      "family": "graded-localized-edge",
+      "retrospective": false,
+      "labels": {
+        "ambiguous": false,
+        "coupledInvariants": false,
+        "sharedMutableState": false,
+        "expectedExtraPasses": false,
+        "integrationNeeded": false,
+        "unfixedOracle": false,
+        "wellSpecified": true,
+        "localized": true,
+        "independentlyCheckable": true
+      },
+      "predictedTier": "bounded",
+      "ruleFired": 4,
+      "oracleSha256": "aea422b93563bb0fc3bcbd81b6a0bc6668fda6b9093021be66fdd7feb91dab99"
+    },
+    {
+      "id": "array-utils-set",
+      "family": "graded-localized-edge",
+      "retrospective": false,
+      "labels": {
+        "ambiguous": false,
+        "coupledInvariants": false,
+        "sharedMutableState": false,
+        "expectedExtraPasses": false,
+        "integrationNeeded": false,
+        "unfixedOracle": false,
+        "wellSpecified": true,
+        "localized": true,
+        "independentlyCheckable": true
+      },
+      "predictedTier": "bounded",
+      "ruleFired": 4,
+      "oracleSha256": "30b06f21a258fc86322693ec814cf31eb98bb15481b8463fa13036efd71de719"
+    },
+    {
+      "id": "math-set",
+      "family": "graded-localized-edge",
+      "retrospective": false,
+      "labels": {
+        "ambiguous": false,
+        "coupledInvariants": false,
+        "sharedMutableState": false,
+        "expectedExtraPasses": false,
+        "integrationNeeded": false,
+        "unfixedOracle": false,
+        "wellSpecified": true,
+        "localized": true,
+        "independentlyCheckable": true
+      },
+      "predictedTier": "bounded",
+      "ruleFired": 4,
+      "oracleSha256": "914bda0c485ef825b3278c2aabf3f9ba3484c2d4c7b7981d50823e452b46b890"
+    },
+    {
+      "id": "order-status-map",
+      "family": "graded-coupled-integration",
+      "retrospective": false,
+      "labels": {
+        "ambiguous": false,
+        "coupledInvariants": false,
+        "sharedMutableState": false,
+        "expectedExtraPasses": false,
+        "integrationNeeded": true,
+        "unfixedOracle": false,
+        "wellSpecified": true,
+        "localized": true,
+        "independentlyCheckable": true
+      },
+      "predictedTier": "coupled",
+      "ruleFired": 3,
+      "oracleSha256": "db528ba46744aa83aa5edb7d4e886a65cf7b886b60194ac50249725aba9e61ea"
+    },
+    {
+      "id": "event-routing",
+      "family": "graded-coupled-integration",
+      "retrospective": false,
+      "labels": {
+        "ambiguous": false,
+        "coupledInvariants": false,
+        "sharedMutableState": false,
+        "expectedExtraPasses": false,
+        "integrationNeeded": true,
+        "unfixedOracle": false,
+        "wellSpecified": true,
+        "localized": true,
+        "independentlyCheckable": true
+      },
+      "predictedTier": "coupled",
+      "ruleFired": 3,
+      "oracleSha256": "e82b235e95e4bc23284731224ca3f3028187cc46f728729dd74557dd0f31304a"
+    },
+    {
+      "id": "price-tiers",
+      "family": "graded-coupled-integration",
+      "retrospective": false,
+      "labels": {
+        "ambiguous": false,
+        "coupledInvariants": false,
+        "sharedMutableState": false,
+        "expectedExtraPasses": false,
+        "integrationNeeded": true,
+        "unfixedOracle": false,
+        "wellSpecified": true,
+        "localized": true,
+        "independentlyCheckable": true
+      },
+      "predictedTier": "coupled",
+      "ruleFired": 3,
+      "oracleSha256": "cefa7ba547b12f54f0846a850ad54a2a0fc7a91961d01fa5ec9d573c741f4397"
+    },
+    {
+      "id": "permission-inherit",
+      "family": "graded-coupled-integration",
+      "retrospective": false,
+      "labels": {
+        "ambiguous": false,
+        "coupledInvariants": false,
+        "sharedMutableState": false,
+        "expectedExtraPasses": false,
+        "integrationNeeded": true,
+        "unfixedOracle": false,
+        "wellSpecified": true,
+        "localized": true,
+        "independentlyCheckable": true
+      },
+      "predictedTier": "coupled",
+      "ruleFired": 3,
+      "oracleSha256": "5bd3bbf0748fa76be25e628f52f5efe93969f4c6ff2004a6d23b3e03b6240e7c"
+    },
+    {
+      "id": "unit-scale",
+      "family": "graded-coupled-integration",
+      "retrospective": false,
+      "labels": {
+        "ambiguous": false,
+        "coupledInvariants": false,
+        "sharedMutableState": false,
+        "expectedExtraPasses": false,
+        "integrationNeeded": true,
+        "unfixedOracle": false,
+        "wellSpecified": true,
+        "localized": true,
+        "independentlyCheckable": true
+      },
+      "predictedTier": "coupled",
+      "ruleFired": 3,
+      "oracleSha256": "3c44e39263e7704bbfc1cbf90507a3977ce5e90235eb2892185fb3073c85c56e"
+    }
+  ]
+}

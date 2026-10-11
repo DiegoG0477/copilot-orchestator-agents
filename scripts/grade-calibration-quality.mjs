@@ -24,15 +24,16 @@ export function report(){return {total,passed};}
 
 export async function gradeArm(armDir){
   const oracle=path.join(armDir,'..','..','common','check.mjs');
-  const repo=path.join(armDir,'repo');
+  return gradeRepo(path.join(armDir,'repo'),await readFile(oracle,'utf8'));
+}
+export async function gradeRepo(repo,src){
   const dir=await mkdtemp(path.join(os.tmpdir(),'orch-grade-'));
   try{
     const shim=path.join(dir,'soft-assert.mjs');await writeFile(shim,shimSource);
-    const src=await readFile(oracle,'utf8');
     const graded=src.replace("import assert from 'node:assert/strict';",`import assert,{report} from '${shim}';`);
     if(graded===src)throw Error('GRADER_IMPORT_NOT_FOUND');
     const file=path.join(dir,'graded-check.mjs');await writeFile(file,graded+"\nconst r=report();console.log('GRADE_JSON '+JSON.stringify(r));\n");
-    const run=spawnSync(process.execPath,[file,repo],{cwd:dir,encoding:'utf8'});
+    const run=spawnSync(process.execPath,[file,repo],{cwd:dir,encoding:'utf8',timeout:60000});
     const line=(run.stdout||'').split('\n').find(l=>l.startsWith('GRADE_JSON '));
     if(!line)return {grade:0,passed:0,total:null,reason:'oracle_failed_to_load'};
     const r=JSON.parse(line.slice('GRADE_JSON '.length));
