@@ -1276,3 +1276,14 @@ Documentado: 2026-10-11T00:51:40.412+00:00. Versiones: paquete 1.7.12, runtime i
 - DRAFT_INVALID verificado en vivo: el drafter devolvio prosa en el intento inicial y en la reparacion; operacion blocked con DRAFT_INVALID; WORK_PLAN_DRAFT_REJECTED con los dos intentos; workers del drafter failed.
 - DRAFT_TIMEOUT verificado en vivo: cada turno se aborto a los 60 s con DRAFT_TIMEOUT; workers failed.
 - Hallazgo: el supervisor reintento tres veces con entradas identicas (3 x 60 s). Corregido: el bloqueo lleva noAutomaticRetry y guia a no repetir. Esta correccion no se ha re-verificado en vivo.
+
+### 2026-10-11T01:38:42.385+00:00 — Cohorte prospectiva de calibracion (preregistro 8f5ab16)
+
+Documentado: 2026-10-11T01:38:42.385+00:00. Versiones: paquete 1.7.12, runtime 5f09f6f (instalado), Agy 1.3.1, Copilot CLI 1.0.95. Cohorte: orch-prospective-WjAEUs (15 pares, Agy). Resultados: ref/benchmark-cheap-calibration-2026-10-11.md.
+
+- Fallo de analisis detectado y corregido antes de concluir: el primer calculo contaba el cierre durable como fallo de calidad (2 discordancias espurias, causa mcp). Corregido a la definicion del protocolo (calidad = oraculo; cierre aparte).
+- Fallo de diseno: la familia multi-pass-bounded no indujo pasadas extra; todos los brazos hicieron 1 implementacion y 1 validacion. La cláusula de la regla 3 no fue probada.
+- Fallo de diseno: la familia ambiguous-spec no fue discriminante; ambas variantes pasaron los cinco oraculos.
+- Fallo de diseno: la familia localized-with-hidden-coupling no falsifico la regla 4; el codec era legible en el workspace.
+- Desviacion del plan: la muestra prospectiva son 15 tareas nuevas; las 10 originales son control retrospectivo y no se mezclan.
+- Limitacion: la fecha del preregistro es 2026-10-11 (UTC) y su campo fixturesCommit apunta al HEAD anterior (2e513ea); el commit que lo contiene es 8f5ab16.
