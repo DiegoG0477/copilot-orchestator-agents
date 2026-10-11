@@ -1306,3 +1306,13 @@ Documentado: 2026-10-11T03:19:04.352+00:00. Versiones: paquete 1.7.12, Agy 1.3.1
 - Total de 45 parejas: bounded domina en 29, trade-off en 16, coupled en 0. Calidad distinta en una pareja.
 - Limitacion del graduador: un error lanzado fuera de una aserción detiene el oraculo y pierde las comprobaciones posteriores. Se corrigio en las tareas validadas; no se ha eliminado en general.
 - Limitacion del graduador: oraculos sin tiempo limite podian colgarse con soluciones parciales; ahora hay un limite de 60 s por evaluacion.
+
+### 2026-10-11T03:57:51.446+00:00 — Cuarta ronda (tareas grandes interdependientes), preregistro 6204c31
+
+Documentado: 2026-10-11T03:57:51.446+00:00. Versiones: paquete 1.7.12, Agy 1.3.1. Cohortes: , . Resultados: ref/benchmark-cheap-calibration-round4-2026-10-11.md.
+
+- Ambos brazos completan el 100 % de comprobaciones en 10 de 10 pares; ninguna solucion parcial realista se observo en vivo.
+- Coupled domina en 0 pares; bounded en 8; compromiso en 2.
+- Acumulado de cuatro rondas: 55 pares graduados, bounded domina en 37, compromiso en 18, coupled en 0; diferencia de calidad en 1 par.
+- Limitacion: 5 tareas repetidas en dos cohortes no son replicas independientes.
+- Defecto corregido durante la validacion: un total mal calculado en el oraculo order-quote (faltaba el envio). El oraculo se corrigio a la especificacion.
