@@ -246,7 +246,7 @@ cat > "$CODEX_PROFILE" <<EOM
 [mcp_servers.copilot-workers]
 command = "$MCP_BIN"
 cwd = "$INSTALL_DIR"
-env_vars = ["ORCHESTRATOR_SESSION_CWD"]
+env_vars = ["ORCHESTRATOR_SESSION_CWD", "ORCHESTRATOR_FAULT_INJECTION", "ORCHESTRATOR_PLAN_DRAFT_FAULT"]
 enabled = true
 startup_timeout_sec = 20
 tool_timeout_sec = 21600

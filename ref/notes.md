@@ -1325,3 +1325,32 @@ Documentado: 2026-10-11T04:19:36.068+00:00. Versiones: paquete 1.7.12, politica 
 - Base: cuatro rondas de calibracion (55 pares graduados): bounded domina en 37, compromiso en 18, coupled en 0; diferencia de calidad en 1 par. Coupled se conserva para casos de degradacion observada, no por caracteristicas de la tarea.
 - Test corregido: el oraculo congelado de diez tareas recorria las 60 tareas de todas las rondas; se acoto a las diez originales (round 0).
 - Fichero sin rastrear ref/guia_openadapter_advisor_auditor_v7.md: no creado en esta sesion; no incluido en commits.
+
+### 2026-10-11T19:18:54.179+00:00 — Verificacion en vivo de noAutomaticRetry, inyector en Codex y atribucion del modelo de Agy
+
+Documentado: 2026-10-11T19:18:54.179+00:00. Versiones: paquete 1.7.12, commit base e9ee0b3 (cambios sin commit en install.sh, package.json, scripts/analyze-client-benchmarks.mjs, scripts/benchmark-clients.mjs, scripts/smoke-v4531-hotfix.mjs, scripts/benchmark-agy-identity.mjs, scripts/smoke-agy-identity.mjs, ref/cheap-paired-evaluation-protocol.md), Agy CLI 1.3.3 (las notas anteriores decian 1.3.1; el binario reporta 1.3.3), Codex CLI 0.161.0, Copilot CLI 1.0.95, supervisor Codex gpt-6-luna alto, drafter claude-opus-5.5. Evidencia: ~/.cache/copilot-orchestrator/benchmarks/orch-matrix-tUVUpy, orch-matrix-WrN8h2, orch-matrix-W33POf, orch-matrix-6WZEIY, orch-matrix-XKKwrL; logs ~/.cache/copilot-orchestrator/retry-run-invalid-*.log.
+
+- noAutomaticRetry verificado en vivo en Agy y Codex (fault invalid, orch-matrix-WrN8h2): work_plan:draft se llamo una sola vez, WORK_PLAN_DRAFT_REJECTED con DRAFT_INVALID, sin redraft. Antes de esta verificacion, la correccion de d57ebd4 solo estaba probada en unitario.
+- Fallo del harness: benchmark-clients.mjs sobrescribia la condicion de plan-draft-invalid con la de plan-draft (linea 156), y producia ok:false con el comportamiento correcto (tres corridas, tUVUpy). Corregido: la condicion ahora solo aplica a plan-draft.
+- Fallo del inyector en Codex: el bloque [mcp_servers.copilot-workers] de ~/.codex/orchestrator.config.toml reenviaba solo ORCHESTRATOR_SESSION_CWD (env_vars). Con el inyector activo, el drafter de Codex completo un borrador valido (tUVUpy; ok:false por el harness, ver arriba). Corregido en install.sh: env_vars reenvia ORCHESTRATOR_FAULT_INJECTION y ORCHESTRATOR_PLAN_DRAFT_FAULT. Las variables son inertes sin ORCHESTRATOR_FAULT_INJECTION=1. Antes del fix, las pruebas de DRAFT_INVALID/DRAFT_TIMEOUT solo cubrian Agy: el resultado de Codex no se habia comprobado.
+- Limitacion de instalacion: install.sh --non-interactive sin --probe-models falla con MODEL_CATALOG_OMISSION (gemini-3.8-flash) y deja la configuracion anterior. Hay que usar --probe-models. Este fallo se repitio al reinstalar tras cambiar install.sh.
+- Fallo del smoke: smoke-v4531-hotfix.mjs asertaba la linea env_vars antigua; el instalador aborta por esa aserción hasta actualizarla. Actualizado.
+- Atribucion del modelo del supervisor: Agy dejaba supervisorModel=null en todas las cohortes. Nuevo scripts/benchmark-agy-identity.mjs: lee el log cli-*.log que empieza dentro de la ventana de la corrida y su etiqueta "Propagating selected model override ... label=". Se atribuye solo si hay exactamente un log y una sola etiqueta. Verificado en vivo (orch-matrix-W33POf): agy -> gemini-3.8-flash alto (log cli-20261011_131019.log); codex -> gpt-6-luna alto con identityConsistent=true. Smoke: smoke-agy-identity.mjs (6 casos).
+- Limitacion de la atribucion Agy: depende de que no haya dos procesos agy en la misma ventana; si los hay, la corrida queda sin identidad (null) y no se inventa.
+- Borrador en Codex (orch-matrix-6WZEIY, plan-draft, una corrida): el supervisor redacto, leyo la imagen y volvio a redactar con requisitos visuales en instructions (imageSourcesNotVisible con el snapshot de la imagen). Dos borradores, 26,1 creditos de workers frente a 6,6 en Agy con un solo borrador. El segundo borrador necesito un intento de reparacion (attempts 2). Es la ruta prevista por la skill, no un fallo, pero duplica el coste.
+
+### 2026-10-11T19:19:11.382+00:00 — Coste del supervisor con borrador frente a la linea base plan (una corrida por variante)
+
+Documentado: 2026-10-11T19:19:11.382+00:00. Versiones: igual que la entrada anterior. Evidencia: orch-matrix-XKKwrL (plan), orch-matrix-6WZEIY (plan-draft); campos supervisorTokens de analysis.json.
+
+| Cliente | Variante | Entrada | Salida | Razonamiento/thinking | Creditos workers |
+|---|---|---|---|---|---|
+| Agy | plan (linea base) | 117.092 | 14.671 | 9.172 | 6,99 |
+| Agy | plan-draft | 98.994 | 12.385 | 7.713 | 6,56 |
+| Codex | plan (linea base) | 683.780 | 8.697 | 2.370 | 13,27 |
+| Codex | plan-draft | 674.557 | 5.582 | 2.075 | 26,13 |
+
+- Reduccion de salida del supervisor: Agy -16 %, Codex -36 %. Ninguna alcanza el 40 % que fijaba el plan.
+- Limitacion: una corrida por variante; ruido no medido. No se afirma mejora de calidad: no se comparo el contenido de los planes.
+- Limitacion: en Codex el borrador del supervisor cuesta mas (segundo borrador); en Agy el supervisor no redacto de nuevo.
+- Limitacion: el escenario plan de Codex tiene 13,27 creditos de workers; el origen de esos workers no se ha auditado, asi que la linea base no es un supervisor puro.

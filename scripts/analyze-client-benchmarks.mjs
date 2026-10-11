@@ -5,6 +5,7 @@ import {buildResourceMetrics} from '../dist/build-resource.js';
 import {buildSessionTrace,aggregateSupervisorFacade} from '../dist/trace.js';
 import {listRuns,listWorkers} from '../dist/state.js';import {listArtifacts} from '../dist/artifacts.js';
 import {observeCodexSupervisor} from './benchmark-codex-identity.mjs';
+import {observeAgySupervisor} from './benchmark-agy-identity.mjs';
 const roots=process.argv.slice(2);if(!roots.length)throw Error('Supply retained matrix directories');
 const records=[];
 function jsonLines(text){return text.split('\n').flatMap(l=>{try{return[JSON.parse(l)]}catch{return[]}})}
@@ -25,7 +26,8 @@ for(const root of roots)for(const entry of await readdir(root,{withFileTypes:tru
  for(const a of Object.values(byTool))a.meanMs=a.totalMs/a.calls;
  const sorted=scenarioCalls;let largestGapMs=0;for(let i=1;i<sorted.length;i++)largestGapMs=Math.max(largestGapMs,Date.parse(sorted[i].createdAt)-Date.parse(sorted[i-1].finishedAt??sorted[i-1].createdAt));
  let supervisorTokens=null,supervisorCredits=null,supervisorModel=null;
- const supervisorRuntimeIdentity=report.client==='codex'?await observeCodexSupervisor(events,report.repo,report.startedAt):null;
+ const supervisorRuntimeIdentity=report.client==='codex'?await observeCodexSupervisor(events,report.repo,report.startedAt):report.client==='agy'?await observeAgySupervisor(report):null;
+ if(report.client==='agy')supervisorModel=supervisorRuntimeIdentity?.observed?supervisorRuntimeIdentity.model:null;
  const supervisorIdentityMatchesRequest=report.client==='codex'&&report.requestedSupervisor?Boolean(supervisorRuntimeIdentity?.observed&&supervisorRuntimeIdentity.identityConsistent&&supervisorRuntimeIdentity.model===report.requestedSupervisor.model&&supervisorRuntimeIdentity.reasoningEffort===report.requestedSupervisor.reasoningEffort):null;
  if(report.client==='codex'){
   supervisorTokens=events.findLast(e=>e.type==='turn.completed')?.usage??null;

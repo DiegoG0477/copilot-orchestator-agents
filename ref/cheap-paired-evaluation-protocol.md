@@ -130,3 +130,15 @@ no observados como `null`. No prueba independencia, equivalencia estadística o
 ventaja causal; tampoco calibra la selección del modelo. Con solo dos vectores de
 features en esta muestra inicial no se pueden identificar ocho pesos, aunque se
 completen las diez parejas.
+
+## Calibración por rondas, Agy y Codex
+
+Las rondas prospectivas usan `scripts/cheap-prereg.mjs <ronda>`, que escribe `ref/cheap-prereg-*.json` antes de ejecutar. Cada preregistro fija la rúbrica (`scripts/cheap-rubric.mjs`), los criterios y el orden de brazos. El análisis (`scripts/analyze-cheap-calibration.mjs`) emite **adecuada**, **falsificada** o **inconclusa** según esos criterios; no se ajusta la regla con los datos de una ronda para declararla adecuada.
+
+**Clientes y supervisor.** Cada par usa un único cliente para ambos brazos. Agy usa el supervisor Gemini 3.8 Flash (High); su identidad se toma del log de la CLI (`scripts/benchmark-agy-identity.mjs`): sólo se atribuye si exactamente un log empieza dentro de la ventana de la corrida y nombra una única etiqueta de modelo. Codex usa `gpt-6-luna` con esfuerzo alto, verificado en el rollout local (`scripts/benchmark-codex-identity.mjs`). Si la identidad no se puede atribuir, `supervisorModel` queda `null`, nunca se supone.
+
+**Coste.** Primario: créditos de workers de Copilot, incluidos los intentos fallidos y las reparaciones. Los tokens del supervisor se reportan aparte y no se suman a los créditos. Ambos clientes los exponen en el análisis (`supervisorTokens`); los créditos del supervisor siguen sin observarse en los dos.
+
+**Fallos inducidos.** El inyector de fallos del drafter (`ORCHESTRATOR_FAULT_INJECTION=1`, `ORCHESTRATOR_PLAN_DRAFT_FAULT=invalid|timeout`) llega al MCP de Codex sólo si `install.sh` lo reenvía en `env_vars`; el instalador lo hace desde 2026-10-11. Sin esa línea el fallo no se aplica en Codex y la prueba resulta falsa.
+
+**Límite del protocolo.** `scripts/cheap-pair-protocol.mjs` sólo admite dos brazos (`armOrder` de longitud 2). Un brazo `configured` en un subconjunto de tareas requiere cambiar el registro, el comparador y el runner; no está implementado.

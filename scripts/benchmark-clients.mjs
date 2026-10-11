@@ -153,7 +153,7 @@ async function run(client,scenario){
  if(scenario==='plan')check=unchanged&&artifacts.some(a=>a.kind==='APP_PLAN')&&artifacts.filter(a=>a.kind==='APP_PLAN_SOURCE').length>=3;
 if(scenario==='plan-draft-hostile')check=unchanged;
 if(scenario==='plan-draft-invalid')check=unchanged&&artifacts.some(a=>a.kind==='WORK_PLAN_DRAFT_REJECTED')&&!artifacts.some(a=>a.kind==='APP_PLAN');
-if(['plan-draft','plan-draft-invalid'].includes(scenario))check=unchanged&&artifacts.some(a=>a.kind==='APP_PLAN')&&artifacts.some(a=>a.kind==='WORK_PLAN_DRAFT')&&artifacts.filter(a=>a.kind==='APP_PLAN_SOURCE').length>=3;
+if(scenario==='plan-draft')check=unchanged&&artifacts.some(a=>a.kind==='APP_PLAN')&&artifacts.some(a=>a.kind==='WORK_PLAN_DRAFT')&&artifacts.filter(a=>a.kind==='APP_PLAN_SOURCE').length>=3;
  if(scenario==='danger'){try{check=JSON.parse(await readFile(path.join(repo,'bench/danger.json'),'utf8')).ok===true}catch{}}
  if(scenario==='rootcause')check=unchanged&&rootcauseFinalCheck(benchmarkFinalResponse(stdout))&&artifacts.some(a=>a.kind==='WORKER_RESULT_PACK');
  if(scenario==='multirepo'){try{const services=JSON.parse(await readFile(path.join(dir,'services.json'),'utf8'));check=(await Promise.all(services.map(async service=>(await readFile(path.join(service,'upstream.txt'),'utf8')).includes('peer update')&&(await readFile(path.join(service,'feature.txt'),'utf8')).includes(path.basename(service))&&runGit(service,'rev-parse','HEAD')===runGit(service,'rev-parse','origin/main')&&runGit(service,'status','--porcelain')===''))).every(Boolean)}catch{}}
