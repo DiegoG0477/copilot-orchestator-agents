@@ -112,7 +112,7 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
   if(args.includes('--live')===args.includes('--prepare-only'))throw Error('Choose exactly one: --prepare-only or --live');
   const existing=opt('cohort',null);let plan;
   if(existing)plan=JSON.parse(await readFile(path.join(path.resolve(existing),'plan.json'),'utf8'));
-  else plan=await preparePairedCohort({outputRoot:opt('output-root',path.join(os.homedir(),'.cache/copilot-orchestrator/benchmarks')),runtimeRoot:opt('runtime-root',path.join(os.homedir(),'.local/share/copilot-orchestrator-v4')),modelsConfig:opt('models-config',path.join(os.homedir(),'.config/copilot-orchestrator/models.json')),timeout:Number(opt('timeout','300')),taskIds:opt('tasks',pairedTasks.map(t=>t.id).join(',')).split(',')});
+  else plan=await preparePairedCohort({outputRoot:opt('output-root',path.join(os.homedir(),'.cache/copilot-orchestrator/benchmarks')),runtimeRoot:opt('runtime-root',path.join(os.homedir(),'.local/share/copilot-orchestrator-v4')),modelsConfig:opt('models-config',path.join(os.homedir(),'.config/copilot-orchestrator/models.json')),timeout:Number(opt('timeout','300')),taskIds:opt('tasks',pairedTasks.map(t=>t.id).join(',')).split(','),clients:opt('clients','agy,codex').split(',')});
   console.log(JSON.stringify({event:'cohort',root:plan.root,pairs:plan.pairs.length,registeredBeforeExecution:true}));
   if(args.includes('--live')){const result=await runPairedCohort(plan,{ids:opt('run-tasks',plan.pairs.map(p=>p.id).join(',')).split(','),concurrency:Number(opt('concurrency','2'))});if(!result.complete)process.exitCode=1;}
   else if(!args.includes('--prepare-only'))throw Error('Use --prepare-only or --live');
