@@ -54,8 +54,18 @@ export async function reserveRollover(request:RouteRequest,sourceLaneId:string,c
     const failure=s.laneFailures?.[sourceLaneId],r={...request,attempt:prior.request.attempt+1,recoveryCount:prior.request.recoveryCount,modelChanges:prior.request.modelChanges,providerChanges:prior.request.providerChanges};
     const retryLimit=failure?.failureClass==='contract'?config.recovery.contractRetries:config.recovery.transientRetries;
     const recover=!!failure&&(failure.count>retryLimit||['quota','burst','rate_limit_unknown','credential','catalog'].includes(failure.failureClass));
+    const boundary=s.contextBoundaries?.[sourceLaneId];
+    const contextMigration=!recover&&source.providerId==='github'&&source.modelId==='claude-haiku-5.5'&&prior.request.role==='cheap'&&prior.request.variant==='bounded'&&request.role==='cheap'&&request.variant==='bounded'&&boundary?.blocked&&boundary.reason==='CONTEXT_ROLLOVER_REQUIRED'&&boundary.currentTokens!==null&&boundary.predictedNextPromptTokens!==null&&boundary.predictedNextPromptTokens>boundary.safeZoneTokens;
     let decision:RoutingDecision;
-    if(recover){
+    if(contextMigration){
+      if(!checkpointId)throw Error('ROLLOVER_CHECKPOINT_REQUIRED');
+      const target='github:mai-code-1.1-flash';
+      if(prior.request.allowedCandidates&&!prior.request.allowedCandidates.includes(target)||r.allowedCandidates&&!r.allowedCandidates.includes(target))throw Error('CONTEXT_ROLLOVER_MODEL_PINNED');
+      r.allowedCandidates=[target];r.modelChanges++;
+      r.contextMigration={sourceLaneId,checkpointId,observedAt:boundary.at,sourcePredictedTokens:boundary.predictedNextPromptTokens!};
+      const scoped=structuredClone(s);scoped.candidates=scoped.candidates.filter(c=>c.certification==='FULL');
+      decision=route(r,scoped,config,now);
+    }else if(recover){
       if(!checkpointId||['unknown','sdk','functional'].includes(failure!.failureClass))throw Error('RECOVERY_REQUIRES_DIAGNOSIS');
       const scoped=structuredClone(s);
       scoped.candidates=scoped.candidates.filter(c=>c.certification==='FULL'&&(c.providerId!==source.providerId||c.modelId!==source.modelId)&&(c.providerId===source.providerId||prior.selected!.fallback?.level==='FULL'&&prior.selected!.fallback.providerId===c.providerId&&prior.selected!.fallback.modelId===c.modelId));

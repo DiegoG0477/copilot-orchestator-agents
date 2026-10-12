@@ -1,3 +1,4 @@
+import {checkContextDispatch,ContextBoundaryError} from './balancer/context-guard.js';
 import {readBalancerStore} from './balancer/state.js';
 import {loadBalancerConfig} from './balancer/config.js';
 import {launchContext} from './balancer/launch-context.js';
@@ -4725,6 +4726,9 @@ ROLLOVER INSTRUCTION
 ${message}`;
 
       const copilot = await getClient();
+      const rolloverSourceShadow=await loadShadow(workspace,previousSessionId);
+      if(!rolloverSourceShadow)throw Error('ROLLOVER_CHECKPOINT_REQUIRED');
+      await stageShadow(workspace,rolloverSourceShadow);
       const rolloverCapability = await workerSessionTools(workerRole, resolvedRepo, prior.allowedPaths || [], (prior.validatorCapabilities || []) as ValidatorCapability[], prior.allowShell ?? true, attachedReadRoots, workspace, taskId, newSessionId, task.requirementVersion || 1);
       const session = await launchContext.run({...launchContext.getStore()!,variant:prior.cheapRouting?.requestedVariant,sourceSessionId:previousSessionId,predictedNextPromptTokens:Math.ceil((prompt.length+JSON.stringify(rolloverCapability.tools).length)/3)+(await loadBalancerConfig()).context.toolOutputReserve},()=>copilot.createSession({
         sessionId: newSessionId,
@@ -4746,7 +4750,7 @@ ${message}`;
         role: workerRole,
         profile: resolvedProfileName,
         model: resolvedModel,
-        cheapRouting: resolvedModel === prior.model && resolvedProfileName === priorProfile ? prior.cheapRouting : undefined,
+        cheapRouting: resolvedProfileName === priorProfile && prior.cheapRouting ? {...prior.cheapRouting,resolvedModel} : undefined,
         maxAiCredits: resolvedMaxAiCredits,
         targetAiCredits: resolvedTargetAiCredits,
         allowedPaths: prior.allowedPaths || [],
@@ -4844,7 +4848,7 @@ ${message}`;
           role: workerRole,
           profile: resolvedProfileName,
           model: resolvedModel,
-          cheapRouting: resolvedModel === prior.model && resolvedProfileName === priorProfile ? prior.cheapRouting : undefined,
+          cheapRouting: resolvedProfileName === priorProfile && prior.cheapRouting ? {...prior.cheapRouting,resolvedModel} : undefined,
           maxAiCredits: resolvedMaxAiCredits,
           targetAiCredits: resolvedTargetAiCredits,
           allowedPaths: prior.allowedPaths || [],
@@ -5373,6 +5377,13 @@ ${message}`;
         });
       }
 
+      const contextBoundary=recoveredFromSessionId?null:await checkContextDispatch(session,`${WORKER_POLICY}\n${automaticPackContext}\n${effectiveMsg}`,true);
+      if(contextBoundary?.blocked){
+        const authority=contextBoundary.reason==='CONTEXT_ROLLOVER_REQUIRED'&&durableTask?await cheapRolloverAuthorizationStatus(workspace,durableTask,prior):null;
+        await session.disconnect();
+        return textResult({blocked:true,reason:contextBoundary.reason,taskId:durableTaskId,sessionId:activeSessionId,profile:prior.profile,model:activeModel,aiCredits:0,contextBoundary,needsAuthorizedRollover:authority?.allowed===true,rolloverAuthorization:authority,guidance:authority?.allowed?'Renew this same task through the existing authorized rollover; preserve the candidate.':'No model call was made. Refresh unavailable context metadata, or use the existing rollover authorization/decision path. Do not retry a costly continuation.'});
+      }
+
       await upsertWorker(workspace, { ...prior, sessionId: activeSessionId, model: activeModel, contextAiCreditsSpent, recoveredFromSessionId, lastRunId: runId, status: "running", updatedAt: new Date().toISOString(), ownerInstanceId: MCP_INSTANCE_ID });
       const turnTelemetry = attachTurnTelemetry(session, { workspace, taskId: durableTask?.id ?? prior.taskId ?? undefined, requirementVersion: durableTask?.requirementVersion || 1, sessionId: activeSessionId });
       try {
@@ -5485,6 +5496,12 @@ ${message}`, {
       await saveRun(workspace, { runId, kind: workerRole === "scout" ? "worker.scout.continue" : workerRole === "validator" ? "worker.validator.continue" : workerRole === "writer" ? "worker.writer.continue" : "worker.continue", sessionId: activeSessionId, recoveredFromSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, role: workerRole, profile: prior?.profile ?? null, model: prior?.model || "unknown", aiCredits, telemetry, planId: prior?.planId || null, planSliceKey: prior?.planSliceKey || null, cheapGovernorTriggered, needsApproval, pendingDecisionId: pendingDecision?.id || null, validationFailure: continueValidationFailure, validationDecomposition: continueValidationDecomposition, repeatedFailureCount: continueRepeatedFailureCount, priorValidationPackId: priorValidationForContinue?.id || null, answer, createdAt: turnStartedAt, finishedAt: new Date().toISOString() });
       return textResult({ taskId: durableTaskId ?? null, sessionId: activeSessionId, recoveredFromSessionId, runId, role: workerRole, evidencePackId: scoutEvidence?.id || null, validationPackId: validationPack?.id || null, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, aiCredits, usage: compactTelemetry(telemetry), cheapGovernorTriggered, needsApproval, pendingDecision, guidance: cheapGovernorTriggered ? "Cheap turn was intentionally bounded. Validate the current slice before continuing or rolling over cheap." : null, result: answer });
       } catch (error) {
+        if(error instanceof ContextBoundaryError){
+          const authority=error.boundary.reason==='CONTEXT_ROLLOVER_REQUIRED'&&durableTask?await cheapRolloverAuthorizationStatus(workspace,durableTask,prior):null;
+          await upsertWorker(workspace,{...prior,sessionId:activeSessionId,model:activeModel,status:'paused',updatedAt:new Date().toISOString()});
+          await session.disconnect();
+          return textResult({blocked:true,reason:error.boundary.reason,taskId:durableTaskId,sessionId:activeSessionId,profile:prior.profile,model:activeModel,aiCredits:0,contextBoundary:error.boundary,needsAuthorizedRollover:authority?.allowed===true,rolloverAuthorization:authority,guidance:'No model call was made. Preserve the checkpoint and use the existing same-task rollover authority; do not retry this oversized continuation.'});
+        }
         const errorText = error instanceof Error ? error.message : String(error);
         const telemetry = turnTelemetry.finish(usageBefore, await safeUsageSnapshot(session));
         const aiCredits = telemetry.usage.creditsObserved ? telemetry.usage.aiCredits : null;

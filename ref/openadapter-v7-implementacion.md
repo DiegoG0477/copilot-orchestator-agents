@@ -169,3 +169,24 @@ Cheap de implementación: Haiku tiene tareas completas Agy/Codex observadas; MAI
 Verificación 2026-10-12T05:19:51Z: `npm test` completo con ORCHESTRATOR_BALANCER_DIR temporal aislado terminó exit0 (`/tmp/v7-tiers-full-suite-isolated.log`), incluyendo26 pruebas de balanceador y15 de cuotas/advisor/política/reproducciones. Las30 pruebas dirigidas también terminaron exit0 después del último cambio de código. No se realizaron nuevas llamadas pagadas Grok/Sonnet en esta ampliación.
 
 Instalación verificada 2026-10-12T05:21:32Z: código480313a, instalador no interactivo exit0 (`/tmp/v7-tiers-install.log`). SHA256 de inputs fuente/instalación idéntico `eae6382f2b24f936ba78a373cbb369bcd75d46b51d881add503d8bb4ee667137`. Configuración personal conserva audit.enforce=true y observedQuotas.enabled=true; mapping instalado Gemini/Grok/Sonnet. Gateway-check PASS:105 modelos, único proveedor OpenAdapter,0 llamadas de modelo y ninguna credencial OpenRouter reenviada. Reiniciar las sesiones al finalizar su trabajo para cargar las herramientas actualizadas.
+
+### Verificación viva Haiku→MAI — 2026-10-12
+
+Queda cerrada la transición **entre turnos**, con dos corridas reales. `checkContextDispatch` consulta `session.rpc.metadata.contextInfo` antes de continuar una lane GitHub/Haiku/cheap bounded. Suma contexto observado + mensaje entrante estimado (bytes/3) + reserva12k y compara con85k (también acota el margen usando el umbral de tarifa del catálogo cuando existe). Una sesión existente sin medición actual queda detenida. No se usa el porcentaje de ventana como sustituto del umbral de precio.
+
+Si supera el margen, `CONTEXT_ROLLOVER_REQUIRED` impide el envío y no penaliza al proveedor. La Facade consume la autorización de rollover existente; no concede nuevo presupuesto. El rollover guarda el checkpoint actual antes de copiar, verifica identidad del árbol y selecciona MAI FULL en la misma tarea. Conserva la variante bounded después del cambio. Un pin incompatible, MAI no disponible/admitido, un origen activo o una copia distinta impiden la transición. `coupled` sigue su política propia. La estimación del prompt nuevo de MAI se guarda separada del motivo y tamaño del contexto Haiku anterior.
+
+| Corrida | Contexto al bloquear | Próximo prompt previsto | Máxima entrada Haiku facturada | Llamadas reales | Créditos |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 3cUCou | 72394 | 86957 | 77450 | 7 | 1.228859 |
+| 0bjv8Q | 72521 | 87084 | 77495 | 7 | 1.336333 |
+
+Ambas desconectaron y reanudaron la sesión antes del bloqueo: no dependen solo de un contador en memoria. El envío bloqueado generó0eventos de uso. Haiku corrigió `price(0)`; MAI corrigió `cents('0.29')`, conservando el primer arreglo y un sentinel. El oráculo independiente importó el candidato real y pasó; la huella de origen no cambió y la copia del sucesor coincidió exactamente antes de su edición. Se ejercitaron sesiones SDK enrutadas y primitives reales de checkpoint/shadow/fencing. La absorción automática de `work_implement` se comprobó sin llamadas mediante integración de la Facade; esta cohorte no equivale a un E2E vivo completo de cada cliente.
+
+Total exitoso:14llamadas/2.565192créditos. Incluyendo un intento previo del arnés: **15llamadas/2.5789995créditos**. Otro intento fue rechazado durante creación por el mínimo SDK de30créditos, sin invocar modelos. Evidencia con hashes, contexto, modelo efectivo, tarifa y usage: [v7-haiku-mai-context-20261012.json](v7-haiku-mai-context-20261012.json).
+
+El SDK mostró límite de contexto100000 antes de reanudar y128000 después, manteniendo identidad Haiku en la repetición instrumentada. Causa del cambio de límite: no establecida. El margen de precio no depende de ese denominador.
+
+**Límite deliberado:** no se aborta ni cambia modelo durante una llamada activa. Un bucle interno del SDK podría cruzar100k antes del siguiente límite seguro; el SDK instalado no ofrece un hook previo a cada inferencia. Las dos corridas se mantuvieron por debajo de100k de entrada facturada. Esto verifica protección preventiva entre turnos, no un techo absoluto de facturación por llamada ni un ahorro contrafactual no medido.
+
+Verificación final 2026-10-12T18:13:35.966025+00:00: `npm run build` y `npm test` completo con ORCHESTRATOR_BALANCER_DIR temporal aislado finalizaron exit0. Incluye las cinco pruebas nuevas de contexto y Facade dentro de las20 pruebas de cuotas/advisor/política/contexto, sin fallos ni skips en ese bloque; balanceador26/26. Log temporal /tmp/haiku-mai-full-suite.log, SHA256 `4f7ba22bace6e3c47ce591dcf42fc969b5b032de70b62e16a942e3f976f43e18`. Se verificó además el JSON duradero: ambas corridas tienen cero uso en el envío bloqueado, identidad Haiku/MAI, checkpoint idéntico y oráculo PASS. No hubo nuevas llamadas pagadas en esta continuación.

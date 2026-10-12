@@ -21,6 +21,7 @@ export interface RouteRequest {
   requires: {tools?: boolean; vision?: boolean; context?: number};
   attempt: number; recoveryCount: number; modelChanges: number; providerChanges: number;
   purpose: 'production' | 'benchmark'; independentValidator?: boolean; limitedAssistance?: boolean;
+  contextMigration?:{sourceLaneId:string;checkpointId:string;observedAt:number;sourcePredictedTokens:number};
   expectedOutputTokens?: number; essential?: boolean;
   creditCeiling?: number;
   excludedFamilies?: string[];
@@ -33,6 +34,7 @@ export interface GuardState {level: GuardLevel; remainingCredits: number | null;
 export interface QuotaObservation {client: 'codex' | 'antigravity'; remainingPct: number; observedAt: number; expiresAt: number; nextResetAt: number | null; confidence: 'observed' | 'manual'}
 export interface LaneLease {taskId: string; laneId: string; providerId: ProviderId; modelId: string; fencingToken: number; ownerId: string; active: boolean; decisionId: string; successorLaneId?:string}
 export interface RoutingState {
+  contextBoundaries?:Record<string,import('./context-guard.js').ContextBoundary>;
   observedQuotas?:import('./quota.js').QuotaSnapshots;
   mode: Mode; strict: boolean; guard: GuardState; reserveGoActive: boolean;
   providers: Record<ProviderId, ProviderState>; models: Record<string, Circuit>;

@@ -1,3 +1,4 @@
+import {checkContextDispatch,ContextBoundaryError} from './balancer/context-guard.js';
 import {accessSync,constants,realpathSync} from 'node:fs';
 import path from 'node:path';
 import {execFileSync} from 'node:child_process';
@@ -11,8 +12,8 @@ import {launchContext} from './balancer/launch-context.js';
 import {runHealthProbe} from './balancer/probe.js';
 import {openAdapterSessionProvider} from './balancer/provider.js';
 
-export function instrumentRoutedSession<T extends {sessionId:string;sendAndWait:(...args:any[])=>Promise<any>}>(session:T):T{
- const send=session.sendAndWait.bind(session);let busy=false,uncertain=false;
+export function instrumentRoutedSession<T extends {sessionId:string;sendAndWait:(...args:any[])=>Promise<any>}>(session:T,resuming=false):T{
+ const send=session.sendAndWait.bind(session);let busy=false,uncertain=false,hasDispatched=resuming;
  let pendingLease:import('./balancer/types.js').LaneLease|undefined;
  (session as any).on?.('session.idle',()=>{
   const stopped=pendingLease;
@@ -25,6 +26,8 @@ export function instrumentRoutedSession<T extends {sessionId:string;sendAndWait:
    lease=(await readBalancerStore()).state.lanes[session.sessionId];
    if(lease){
     if(lease.active&&lease.ownerId!==runtimeRouteOwner)throw Error('LANE_OWNED_BY_OTHER_EXECUTOR');
+    const boundary=await checkContextDispatch(session,String(args[0]?.prompt??''),hasDispatched);
+    if(boundary?.blocked){if(lease.active)await releaseRoute(lease.laneId,lease.ownerId,lease.fencingToken,true);throw new ContextBoundaryError(boundary);}
     if(!lease.active){
      const store=await readBalancerStore(),prior=store.decisions.find(d=>d.id===lease!.decisionId);
      if(!prior)throw Error('ROUTING_DECISION_MISSING');
@@ -34,10 +37,11 @@ export function instrumentRoutedSession<T extends {sessionId:string;sendAndWait:
     }
    }
    pendingLease=lease;
+   hasDispatched=true;
    const response=await send(...args);
    if(lease)await releaseRoute(lease.laneId,lease.ownerId,lease.fencingToken,true);
    pendingLease=undefined;uncertain=false;return response;
-  }catch(error){if(pendingLease)uncertain=true;if(lease)await recordProviderFailure(session.sessionId,error);throw error;}
+  }catch(error){if(error instanceof ContextBoundaryError)throw error;if(pendingLease)uncertain=true;if(lease)await recordProviderFailure(session.sessionId,error);throw error;}
   finally{busy=false;}
  };
  return session;
@@ -119,6 +123,6 @@ export function createOrchestratorCopilotClient(){
   try{return instrumentRoutedSession(await create(workerSessionConfiguration(await providerSessionConfiguration(config.sessionId,route?{...config,model:route.modelId}:config))));}
   catch(error){if(route){await recordProviderFailure(route.laneId,error);await cancelUnstartedRoute(route.laneId,route.ownerId,route.fencingToken);}throw error;}
  };
- client.resumeSession=async(id,config)=>instrumentRoutedSession(await resume(id,workerSessionConfiguration(await providerSessionConfiguration(id,config??{},true))));
+ client.resumeSession=async(id,config)=>instrumentRoutedSession(await resume(id,workerSessionConfiguration(await providerSessionConfiguration(id,config??{},true))),true);
  return {client,runtime};
 }

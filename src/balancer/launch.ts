@@ -9,7 +9,7 @@ import {readBalancerStore,reserveRoute,reserveRollover,mutateBalancer} from './s
 import {listWorkers,loadTask,upsertWorker,loadSprint} from '../state.js';
 import type {RouteRequest} from './types.js';
 import {modelFamily} from './family.js';
-import {loadShadow,stageShadow} from '../shadow.js';
+import {loadShadow,stageShadow,shadowFingerprint} from '../shadow.js';
 export const runtimeRouteOwner=`runtime-${process.pid}-${randomUUID()}`;
 const operationRoles:Record<string,string>={spawn_scout:'scout',spawn_validator:'validator',spawn_writer:'writer',spawn_premium_probe:'premium_probe',run_sparse_supervision:'advisor',technical_advisor:'advisor',audit_candidate:'auditor'};
 export async function refreshCopilotCatalog(catalog:any[]){
@@ -82,7 +82,9 @@ export async function selectSessionLaunch(sessionId:string|undefined,model:strin
   let checkpointId:string|undefined;
   if(inherited){
     const shadow=await loadShadow(context.workspace,inherited.laneId);if(!shadow||shadow.requirementVersion!==(task.requirementVersion||1))throw Error('ROLLOVER_CHECKPOINT_REQUIRED');
-    checkpointId=(await stageShadow(context.workspace,shadow)).artifactId;
+    const checkpoint=await stageShadow(context.workspace,shadow);checkpointId=checkpoint.artifactId;
+    const target=await loadShadow(context.workspace,sessionId);
+    if(!target||await shadowFingerprint(target.root)!==checkpoint.fingerprint)throw Error('ROLLOVER_CANDIDATE_NOT_PRESERVED');
   }
   const result=inherited?await reserveRollover(request,inherited.laneId,checkpointId!,runtimeRouteOwner):await reserveRoute(request,runtimeRouteOwner);
   if(!result.lease)throw Error(`ROUTING_DEFERRED: ${result.decision.reason}; decision=${result.decision.id}`);

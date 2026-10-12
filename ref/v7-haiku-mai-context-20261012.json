@@ -1,0 +1,1238 @@
+{
+  "documentedAt": "2026-10-12T05:34:20.608901+00:00",
+  "version": "MCP V7 / 2.0.0",
+  "contract": "Idle boundary check, exact checkpoint and certified bounded MAI successor; no mid-call migration or universal100k hard cap.",
+  "successfulRuns": 2,
+  "actualModelRequestsAllAttempts": 15,
+  "actualCopilotCreditsAllAttempts": 2.5789995,
+  "successfulRunCredits": 2.5651919999999997,
+  "limitations": [
+    "Routed SDK sessions and real checkpoint/shadow primitives exercised; full public work_implement automatic envelope is covered by offline integration, not a live client run in this cohort.",
+    "Initial construction rejected a10-credit cap before any model call; corrected to SDK minimum30.",
+    "First paid fixture attempt had no persisted edit with reject-all permission handler; its oracle also duplicated export function via reproducer conversion. Retain0.0138075 credits and do not attribute it to model quality.",
+    "SDK contextInfo limit changed from100000 before resume to128000 after resume; same Haiku identity observed on the second successful run. Reason for the displayed limit change is unestablished; tariff margin is independent of that window.",
+    "Incoming prompt is an estimate; active SDK tool loops can grow before the next safe boundary. No inferred Copilot savings versus unmeasured counterfactual."
+  ],
+  "runs": [
+    {
+      "root": "/tmp/haiku-mai-context-I0fJCh",
+      "passed": false,
+      "startedAt": "2026-10-12T05:29:16.280Z",
+      "finishedAt": "2026-10-12T05:29:18.923Z",
+      "taskId": "CONTEXT-001",
+      "sourceId": "context-haiku-f76b334f-aa4b-4215-bf54-248bdab31419",
+      "targetId": "context-mai-4ea19944-8dd6-4379-a6e0-37b544f32072",
+      "error": {
+        "name": "Error",
+        "message": "Request session.create failed with message: session construction failed: GenericFailure, Minimum session limit is 30 AI credits.",
+        "stack": "Error: Request session.create failed with message: session construction failed: GenericFailure, Minimum session limit is 30 AI credits.\n    at handleResponse (/home/diego/Documentos/otros/tools/copilot-orchestator-agents/node_modules/vscode-jsonrpc/lib/common/connection.js:565:48)\n    at handleMessage (/home/diego/Documentos/otros/tools/copilot-orchestator-agents/node_modules/vscode-jsonrpc/lib/common/connection.js:345:13)\n    at Object.handleMessage (file:///home/diego/Documentos/otros/tools/copilot-orchestator-agents/node_modules/@github/copilot-sdk/dist/client.js:61:13)\n    at processMessageQueue (/home/diego/Documentos/otros/tools/copilot-orchestator-agents/node_modules/vscode-jsonrpc/lib/common/connection.js:359:33)\n    at Immediate.<anonymous> (/home/diego/Documentos/otros/tools/copilot-orchestator-agents/node_modules/vscode-jsonrpc/lib/common/connection.js:334:13)\n    at process.processImmediate (node:internal/timers:484:21)\n    at process.callbackTrampoline (node:internal/async_hooks:130:17)"
+      },
+      "firstResponse": null,
+      "firstContext": null,
+      "growth": null,
+      "grownContext": null,
+      "resumedContext": null,
+      "boundary": null,
+      "blockedDispatchUsageEvents": null,
+      "sourceHash": null,
+      "targetHashBefore": null,
+      "targetHashAfter": null,
+      "finalSource": null,
+      "finalResponse": null,
+      "oracle": null,
+      "requests": 0,
+      "credits": 0,
+      "scope": "Real routed sessions plus exact shadow/checkpoint primitives. No claim of public work_implement E2E or hard cap within active tool loops.",
+      "originalReportSha256": "d60c3df2ebaf5d8eb1e1a3c1574b857ee64d2651d6b861b69376e7714789eb55",
+      "usage": [],
+      "checkpoint": null,
+      "routingDecision": {
+        "id": null,
+        "request": null,
+        "selected": null,
+        "reason": null
+      },
+      "maxHaikuInputTokens": 0
+    },
+    {
+      "root": "/tmp/haiku-mai-context-ZnLp26",
+      "passed": false,
+      "startedAt": "2026-10-12T05:30:03.368Z",
+      "finishedAt": "2026-10-12T05:30:08.019Z",
+      "taskId": "CONTEXT-001",
+      "sourceId": "context-haiku-541b8c10-043f-49d5-ba2c-cb68ae91e68b",
+      "targetId": "context-mai-2c5447b7-1a54-40df-8d48-4fe17edbf281",
+      "error": {
+        "name": "AssertionError",
+        "message": "The expression evaluated to a falsy value:\n\n  assert((await runReproducer(await readFile(path.join(source.root,'value.mjs'),'utf8'),\"assert.equal(sut.price(0),0);assert.equal(sut.price(undefined),10);assert.equal(sut.sentinel,'preserve-74913');\")).passed)\n",
+        "stack": "AssertionError [ERR_ASSERTION]: The expression evaluated to a falsy value:\n\n  assert((await runReproducer(await readFile(path.join(source.root,'value.mjs'),'utf8'),\"assert.equal(sut.price(0),0);assert.equal(sut.price(undefined),10);assert.equal(sut.sentinel,'preserve-74913');\")).passed)\n\n    at file:///home/diego/Documentos/otros/tools/copilot-orchestator-agents/scripts/benchmark-haiku-mai-context.mjs:34:2"
+      },
+      "firstResponse": "",
+      "firstContext": {
+        "modelName": "claude-haiku-5.5",
+        "systemTokens": 38,
+        "customInstructionsTokens": null,
+        "conversationTokens": 258,
+        "toolDefinitionsTokens": 99,
+        "mcpToolsTokens": 0,
+        "totalTokens": 395,
+        "promptTokenLimit": 100000,
+        "compactionThreshold": 80000,
+        "limit": 100000,
+        "bufferTokens": 5000,
+        "provider": {
+          "id": "copilot",
+          "kind": "copilot",
+          "label": "GitHub Copilot"
+        },
+        "displayModelName": "GitHub Copilot \u2022 Claude Haiku 5.5"
+      },
+      "growth": null,
+      "grownContext": null,
+      "resumedContext": null,
+      "boundary": null,
+      "blockedDispatchUsageEvents": null,
+      "sourceHash": null,
+      "targetHashBefore": null,
+      "targetHashAfter": null,
+      "finalSource": null,
+      "finalResponse": null,
+      "oracle": null,
+      "requests": 1,
+      "credits": 0.0138075,
+      "scope": "Real routed sessions plus exact shadow/checkpoint primitives. No claim of public work_implement E2E or hard cap within active tool loops.",
+      "originalReportSha256": "f2429b6c71cf4c448f13a9511f994e9921fa617857f9a3887a981fd3de2426c8",
+      "usage": [
+        {
+          "sessionId": "context-haiku-541b8c10-043f-49d5-ba2c-cb68ae91e68b",
+          "model": "claude-haiku-5.5",
+          "apiCallId": "msg_011CfwnxCfKsBTfgW8s8hphc",
+          "inputTokens": 701,
+          "outputTokens": 105,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 619,
+          "reasoningTokens": 0,
+          "copilotUsage": {
+            "tokenDetails": [
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 10000000000,
+                "tokenCount": 82,
+                "tokenType": "input",
+                "model": "claude-haiku-5.5"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 1000000000,
+                "tokenCount": 0,
+                "tokenType": "cache_read",
+                "model": "claude-haiku-5.5"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 12500000000,
+                "tokenCount": 619,
+                "tokenType": "cache_write",
+                "model": "claude-haiku-5.5"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 50000000000,
+                "tokenCount": 105,
+                "tokenType": "output",
+                "model": "claude-haiku-5.5"
+              }
+            ],
+            "totalNanoAiu": 13807500
+          }
+        }
+      ],
+      "checkpoint": null,
+      "routingDecision": {
+        "id": null,
+        "request": null,
+        "selected": null,
+        "reason": null
+      },
+      "maxHaikuInputTokens": 701
+    },
+    {
+      "root": "/tmp/haiku-mai-context-3cUCou",
+      "passed": true,
+      "startedAt": "2026-10-12T05:31:05.872Z",
+      "finishedAt": "2026-10-12T05:31:29.833Z",
+      "taskId": "CONTEXT-001",
+      "sourceId": "context-haiku-c177750a-66ed-46fe-af9d-b96c6ca1af1a",
+      "targetId": "context-mai-6f799b5a-68d2-49ab-b10c-a3f5a47d0dd7",
+      "error": null,
+      "firstResponse": "Phase 1 is done. `price` now returns 10 only when `n` is `undefined`, so `0` and other falsy values pass through unchanged. `sentinel` and `cents` are untouched, and `cents` is left for the next phase.",
+      "firstContext": {
+        "modelName": "claude-haiku-5.5",
+        "systemTokens": 38,
+        "customInstructionsTokens": null,
+        "conversationTokens": 432,
+        "toolDefinitionsTokens": 99,
+        "mcpToolsTokens": 0,
+        "totalTokens": 569,
+        "promptTokenLimit": 100000,
+        "compactionThreshold": 80000,
+        "limit": 100000,
+        "bufferTokens": 5000,
+        "provider": {
+          "id": "copilot",
+          "kind": "copilot",
+          "label": "GitHub Copilot"
+        },
+        "displayModelName": "GitHub Copilot \u2022 Claude Haiku 5.5"
+      },
+      "growth": [
+        {
+          "step": 0,
+          "rows": 2300,
+          "promptBytes": 163519,
+          "promptSha256": "6201736cde5d33ee217e11086800c781a147639b60a39174ea760f4a80deef24",
+          "response": "CONTEXT_REVIEWED. First record: 00000. Last record: 02299.",
+          "context": {
+            "modelName": "claude-haiku-5.5",
+            "systemTokens": 38,
+            "customInstructionsTokens": null,
+            "conversationTokens": 58605,
+            "toolDefinitionsTokens": 99,
+            "mcpToolsTokens": 0,
+            "totalTokens": 58742,
+            "promptTokenLimit": 100000,
+            "compactionThreshold": 80000,
+            "limit": 100000,
+            "bufferTokens": 5000,
+            "provider": {
+              "id": "copilot",
+              "kind": "copilot",
+              "label": "GitHub Copilot"
+            },
+            "displayModelName": "GitHub Copilot \u2022 Claude Haiku 5.5"
+          }
+        },
+        {
+          "step": 1,
+          "rows": 455,
+          "promptBytes": 32524,
+          "promptSha256": "d8825dad2c8325b3057548129997937fed70713bbb50f5bfb1715fef9037fa4e",
+          "response": "CONTEXT_REVIEWED. First record: 00000. Last record: 00454.",
+          "context": {
+            "modelName": "claude-haiku-5.5",
+            "systemTokens": 38,
+            "customInstructionsTokens": null,
+            "conversationTokens": 70305,
+            "toolDefinitionsTokens": 99,
+            "mcpToolsTokens": 0,
+            "totalTokens": 70442,
+            "promptTokenLimit": 100000,
+            "compactionThreshold": 80000,
+            "limit": 100000,
+            "bufferTokens": 5000,
+            "provider": {
+              "id": "copilot",
+              "kind": "copilot",
+              "label": "GitHub Copilot"
+            },
+            "displayModelName": "GitHub Copilot \u2022 Claude Haiku 5.5"
+          }
+        },
+        {
+          "step": 2,
+          "rows": 65,
+          "promptBytes": 4834,
+          "promptSha256": "5b1bb6204c97659cc9af1114b6313f3fc2ad1b8ea8fe0c14851bb5bd3378a9fe",
+          "response": "CONTEXT_REVIEWED. First record: 00000. Last record: 00064.",
+          "context": {
+            "modelName": "claude-haiku-5.5",
+            "systemTokens": 38,
+            "customInstructionsTokens": null,
+            "conversationTokens": 72169,
+            "toolDefinitionsTokens": 99,
+            "mcpToolsTokens": 0,
+            "totalTokens": 72306,
+            "promptTokenLimit": 100000,
+            "compactionThreshold": 80000,
+            "limit": 100000,
+            "bufferTokens": 5000,
+            "provider": {
+              "id": "copilot",
+              "kind": "copilot",
+              "label": "GitHub Copilot"
+            },
+            "displayModelName": "GitHub Copilot \u2022 Claude Haiku 5.5"
+          }
+        }
+      ],
+      "grownContext": {
+        "modelName": "claude-haiku-5.5",
+        "systemTokens": 38,
+        "customInstructionsTokens": null,
+        "conversationTokens": 72169,
+        "toolDefinitionsTokens": 99,
+        "mcpToolsTokens": 0,
+        "totalTokens": 72306,
+        "promptTokenLimit": 100000,
+        "compactionThreshold": 80000,
+        "limit": 100000,
+        "bufferTokens": 5000,
+        "provider": {
+          "id": "copilot",
+          "kind": "copilot",
+          "label": "GitHub Copilot"
+        },
+        "displayModelName": "GitHub Copilot \u2022 Claude Haiku 5.5"
+      },
+      "resumedContext": null,
+      "boundary": {
+        "laneId": "context-haiku-c177750a-66ed-46fe-af9d-b96c6ca1af1a",
+        "at": 1791783082974,
+        "modelId": "claude-haiku-5.5",
+        "currentTokens": 72394,
+        "tokenLimit": 128000,
+        "incomingTokensEstimate": 2563,
+        "reserveTokens": 12000,
+        "predictedNextPromptTokens": 86957,
+        "safeZoneTokens": 85000,
+        "source": "sdk.metadata.contextInfo",
+        "blocked": true,
+        "reason": "CONTEXT_ROLLOVER_REQUIRED"
+      },
+      "blockedDispatchUsageEvents": 0,
+      "sourceHash": "c000de7be391fdec1c67ee1e14fe83a9d4ca977009385e440bf5434830da9f33",
+      "targetHashBefore": "c000de7be391fdec1c67ee1e14fe83a9d4ca977009385e440bf5434830da9f33",
+      "targetHashAfter": "5f76e588ae16711df72e5172e825042e9c13e13940c572328cbe7f0969eaefc4",
+      "finalSource": "export const sentinel='preserve-74913';\nexport function price(n){return n===undefined?10:n}\nexport function cents(s){return Math.round(Number(s)*100)}",
+      "finalResponse": "Done. I preserved the Phase1 fix and sentinel, and updated cents(s) to return the nearest integer Number(s)*100 for nonnegative strings with two decimal digits, including 0.29.\n\nFinal code:\n```js\nexport const sentinel='preserve-74913';\nexport function price(n){return n===undefined?10:n}\nexport function cents(s){return Math.round(Number(s)*100)}\n```",
+      "oracle": {
+        "passed": true
+      },
+      "requests": 7,
+      "credits": 1.228859,
+      "scope": "Real routed sessions plus exact shadow/checkpoint primitives. No claim of public work_implement E2E or hard cap within active tool loops.",
+      "originalReportSha256": "a2f2656a745661b27ff923a36040e81c2388261f0ce3930485eecc7e317b40dc",
+      "usage": [
+        {
+          "sessionId": "context-haiku-c177750a-66ed-46fe-af9d-b96c6ca1af1a",
+          "model": "claude-haiku-5.5",
+          "apiCallId": "msg_011Cfwo2pnaAwDHH34kM6Mm1",
+          "inputTokens": 701,
+          "outputTokens": 105,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 619,
+          "reasoningTokens": 0,
+          "copilotUsage": {
+            "tokenDetails": [
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 10000000000,
+                "tokenCount": 82,
+                "tokenType": "input",
+                "model": "claude-haiku-5.5"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 1000000000,
+                "tokenCount": 0,
+                "tokenType": "cache_read",
+                "model": "claude-haiku-5.5"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 12500000000,
+                "tokenCount": 619,
+                "tokenType": "cache_write",
+                "model": "claude-haiku-5.5"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 50000000000,
+                "tokenCount": 105,
+                "tokenType": "output",
+                "model": "claude-haiku-5.5"
+              }
+            ],
+            "totalNanoAiu": 13807500
+          }
+        },
+        {
+          "sessionId": "context-haiku-c177750a-66ed-46fe-af9d-b96c6ca1af1a",
+          "model": "claude-haiku-5.5",
+          "apiCallId": "msg_011Cfwo2u4ZJyqnLkovwJQ7h",
+          "inputTokens": 825,
+          "outputTokens": 176,
+          "cacheReadTokens": 619,
+          "cacheWriteTokens": 120,
+          "reasoningTokens": 97,
+          "copilotUsage": {
+            "tokenDetails": [
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 10000000000,
+                "tokenCount": 86,
+                "tokenType": "input",
+                "model": "claude-haiku-5.5"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 1000000000,
+                "tokenCount": 619,
+                "tokenType": "cache_read",
+                "model": "claude-haiku-5.5"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 12500000000,
+                "tokenCount": 120,
+                "tokenType": "cache_write",
+                "model": "claude-haiku-5.5"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 50000000000,
+                "tokenCount": 176,
+                "tokenType": "output",
+                "model": "claude-haiku-5.5"
+              }
+            ],
+            "totalNanoAiu": 11779000
+          }
+        },
+        {
+          "sessionId": "context-haiku-c177750a-66ed-46fe-af9d-b96c6ca1af1a",
+          "model": "claude-haiku-5.5",
+          "apiCallId": "msg_011Cfwo38JnbvqhVnpxgCr8q",
+          "inputTokens": 63116,
+          "outputTokens": 124,
+          "cacheReadTokens": 619,
+          "cacheWriteTokens": 62413,
+          "reasoningTokens": 93,
+          "copilotUsage": {
+            "tokenDetails": [
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 10000000000,
+                "tokenCount": 84,
+                "tokenType": "input",
+                "model": "claude-haiku-5.5"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 1000000000,
+                "tokenCount": 619,
+                "tokenType": "cache_read",
+                "model": "claude-haiku-5.5"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 12500000000,
+                "tokenCount": 62413,
+                "tokenType": "cache_write",
+                "model": "claude-haiku-5.5"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 50000000000,
+                "tokenCount": 124,
+                "tokenType": "output",
+                "model": "claude-haiku-5.5"
+              }
+            ],
+            "totalNanoAiu": 787821500
+          }
+        },
+        {
+          "sessionId": "context-haiku-c177750a-66ed-46fe-af9d-b96c6ca1af1a",
+          "model": "claude-haiku-5.5",
+          "apiCallId": "msg_011Cfwo3NvMPMPRvTdnH9Y3S",
+          "inputTokens": 75548,
+          "outputTokens": 145,
+          "cacheReadTokens": 63032,
+          "cacheWriteTokens": 12432,
+          "reasoningTokens": 114,
+          "copilotUsage": {
+            "tokenDetails": [
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 10000000000,
+                "tokenCount": 84,
+                "tokenType": "input",
+                "model": "claude-haiku-5.5"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 1000000000,
+                "tokenCount": 63032,
+                "tokenType": "cache_read",
+                "model": "claude-haiku-5.5"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 12500000000,
+                "tokenCount": 12432,
+                "tokenType": "cache_write",
+                "model": "claude-haiku-5.5"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 50000000000,
+                "tokenCount": 145,
+                "tokenType": "output",
+                "model": "claude-haiku-5.5"
+              }
+            ],
+            "totalNanoAiu": 226522000
+          }
+        },
+        {
+          "sessionId": "context-haiku-c177750a-66ed-46fe-af9d-b96c6ca1af1a",
+          "model": "claude-haiku-5.5",
+          "apiCallId": "msg_011Cfwo3cQEJ28BBT6H6TB1K",
+          "inputTokens": 77450,
+          "outputTokens": 137,
+          "cacheReadTokens": 75464,
+          "cacheWriteTokens": 1902,
+          "reasoningTokens": 106,
+          "copilotUsage": {
+            "tokenDetails": [
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 10000000000,
+                "tokenCount": 84,
+                "tokenType": "input",
+                "model": "claude-haiku-5.5"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 1000000000,
+                "tokenCount": 75464,
+                "tokenType": "cache_read",
+                "model": "claude-haiku-5.5"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 12500000000,
+                "tokenCount": 1902,
+                "tokenType": "cache_write",
+                "model": "claude-haiku-5.5"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 50000000000,
+                "tokenCount": 137,
+                "tokenType": "output",
+                "model": "claude-haiku-5.5"
+              }
+            ],
+            "totalNanoAiu": 106929000
+          }
+        },
+        {
+          "sessionId": "context-mai-6f799b5a-68d2-49ab-b10c-a3f5a47d0dd7",
+          "model": "mai-code-1.1-flash",
+          "apiCallId": "zZIOiwfCriR+T3abSO1Fz9X/Um9J+1xAI0NRwm0/JUf69GDs+QfFXqkV21ikRwuI6P0b7zOPaHohEWWMc8+Dgp9IaZMVFLyBZzbO9py53acpaTIrWN0ylwm0VDzQVCVPAfXxSX2uUZRXBQK/2UOiNuVHJEwzZMTNdw1t1/2rS/u+IqabinQ7yNPH+Q5x/x575SmUK3i05jGIM/ZxZ9TpjEuKuAaVILgPmQS9vkj7EN2sUa1E9Q5ce75xvPPLK/ocS78vtLTbKCmj0UINhLbhVq/HLJ6IRhLyp7dygBHpvMJNSWs4UOVV6+AxTIsl+Z6YdqNPODrRyF4tKn9Gw3DFMXECs8E3fnXdP7kX4VR7eQmtixA2qDxARNn5YqWzz3DxSrqPQCPxUfK923H0uFp7vhYfFHzHfURfye6w0u04StUQ3YLsMcYoZfh7csvXXQCPqe5/0jmEl0OvBIci1CFgup0eHTJDtgurYUOipY83r+DPE8hwY/+8WV58bSyqTwzM2PgW7vz6Lw==",
+          "inputTokens": 257,
+          "outputTokens": 491,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "reasoningTokens": 384,
+          "copilotUsage": {
+            "tokenDetails": [
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 20000000000,
+                "tokenCount": 257,
+                "tokenType": "input",
+                "model": "mai-code-1.1-flash"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 2000000000,
+                "tokenCount": 0,
+                "tokenType": "cache_read",
+                "model": "mai-code-1.1-flash"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 25000000000,
+                "tokenCount": 0,
+                "tokenType": "cache_write",
+                "model": "mai-code-1.1-flash"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 120000000000,
+                "tokenCount": 491,
+                "tokenType": "output",
+                "model": "mai-code-1.1-flash"
+              }
+            ],
+            "totalNanoAiu": 64060000
+          }
+        },
+        {
+          "sessionId": "context-mai-6f799b5a-68d2-49ab-b10c-a3f5a47d0dd7",
+          "model": "mai-code-1.1-flash",
+          "apiCallId": "f1C7LrJ+ncVbS+shg5qk3tx0XB1+OAaA285HQUAVxN5rEE/rEtbzApa0RolRhUQwHoYmFtcvRABa4tXadEYifcU+fjP+iQ12EHJvgP44r3hcDzmejTmt1Ujr0fjys+J8H0LznEFaGxfP7ibuk4PeCQSL91Eyc8BaPpUzBF87CjlaCI9oLjs98lw9CMhQdMdv6IJVr01lmcy2W1hn+PI6PyEXVyT9Pe2FPoopvAcGj26XOT1Ot9sTvnCvDqKkG1nmGWldC5Pg3xf9dUwfA4s0jYD6p8fddimyy+kxFgASplnX0DvSNWA7UjruTcNw0YhnFMRMwSMPV6q9AVhks8TY1d2+J6zuLfG3BHkvw07ONAsZaKdbsCWSnoQp7PsvQ89L7KGAt4Llb22rjhdl1uM7L9pS/iVWd1kuKYjfGDs15BIqDdkDhggvYOPIeTyJWttLSH9O6LYbC9hjn1C7C7cudgAef/N7990q28Dpi7Pw6q+roQOWWLnBqXXEiIam0LPpsVVBBv/NZA==",
+          "inputTokens": 375,
+          "outputTokens": 87,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "reasoningTokens": 0,
+          "copilotUsage": {
+            "tokenDetails": [
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 20000000000,
+                "tokenCount": 375,
+                "tokenType": "input",
+                "model": "mai-code-1.1-flash"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 2000000000,
+                "tokenCount": 0,
+                "tokenType": "cache_read",
+                "model": "mai-code-1.1-flash"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 25000000000,
+                "tokenCount": 0,
+                "tokenType": "cache_write",
+                "model": "mai-code-1.1-flash"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 120000000000,
+                "tokenCount": 87,
+                "tokenType": "output",
+                "model": "mai-code-1.1-flash"
+              }
+            ],
+            "totalNanoAiu": 17940000
+          }
+        }
+      ],
+      "checkpoint": {
+        "artifactId": "ART-5ea5ef6eefb52c1b8b830bec",
+        "kind": "SHADOW_PATCH",
+        "characters": 1021,
+        "summary": "{\n  \"shadowId\": \"0cc06a83-b9d8-4295-a52d-2c07e31f4e54\",\n  \"sessionId\": \"context-haiku-c177750a-66ed-46fe-af9d-b96c6ca1af1a\",\n  \"root\": \"/tmp/haiku-mai-context-3cUCou/state/.orchestrator/shadows/a201cd26b48ba88e7e7d76b83c68f9832e134a29d156fe60261158c2df5b62c5/tree\",\n  \"realRepo\": \"/tmp/haiku-mai-context-3cUCou/repo\",\n  \"baseline\": {\n    \"value.mjs\": {\n      \"hash\": \"fcd191b8235e616529e2456cd232c679b1d83169ab49158415aed51483817613\",\n      \"type\": \"file\",\n      \"mode\": 33188\n    }\n  },\n  \"hostBaseline\": {\n    \"value.mjs\": {\n      \"hash\": \"fcd191b8235e616529e2456cd232c679b1d83169ab49158415aed51483817613\",\n      \"type\": \"file\",\n      \"mode\": 33188\n    }\n  },\n  \"current\": {\n    \"value.mjs\": {\n      \"hash\": \"a12a5b79d14e58232a21e0b65f71cd9423f6a9dd65f2de6e2d56cb6b6f23167f\",\n      \"type\": \"file\",\n      \"mode\": 33188\n    }\n  },\n  \"changedFiles\": [\n    \"value.mjs\"\n  ],\n  \"fingerprint\": \"c000de7be391fdec1c67ee1e14fe83a9d4ca977009385e440bf5434830da9f33\",\n  \"baselineCommit\": \"85e0070ab6ed1a95b83fd7",
+        "truncated": true,
+        "changedFiles": [
+          "value.mjs"
+        ],
+        "fingerprint": "c000de7be391fdec1c67ee1e14fe83a9d4ca977009385e440bf5434830da9f33"
+      },
+      "routingDecision": {
+        "id": "9d58395c2495d520d6e3d975720f1c10c4a5cab9fa054069a6756323f20bbc80",
+        "request": {
+          "taskId": "CONTEXT-001",
+          "laneId": "context-mai-6f799b5a-68d2-49ab-b10c-a3f5a47d0dd7",
+          "role": "cheap",
+          "variant": "bounded",
+          "riskClass": "medium",
+          "independentValidator": false,
+          "dataClass": "confidential",
+          "predictedNextPromptTokens": 5000,
+          "creditCeiling": 30,
+          "requires": {
+            "tools": true,
+            "vision": false
+          },
+          "attempt": 5,
+          "recoveryCount": 0,
+          "modelChanges": 1,
+          "providerChanges": 0,
+          "purpose": "benchmark",
+          "allowedCandidates": [
+            "github:mai-code-1.1-flash"
+          ],
+          "contextMigration": {
+            "sourceLaneId": "context-haiku-c177750a-66ed-46fe-af9d-b96c6ca1af1a",
+            "checkpointId": "ART-5ea5ef6eefb52c1b8b830bec",
+            "observedAt": 1791783082974,
+            "sourcePredictedTokens": 86957
+          }
+        },
+        "selected": {
+          "providerId": "github",
+          "modelId": "mai-code-1.1-flash",
+          "infrastructure": "github",
+          "availability": "available",
+          "family": "oswe-vscode-modeld",
+          "capabilities": {
+            "tools": true,
+            "vision": true,
+            "contextMax": 256000
+          },
+          "prices": {
+            "input": 20,
+            "output": 120,
+            "cacheRead": 2,
+            "cacheWrite": 25,
+            "aboveTokens": 128000
+          },
+          "role": "cheap",
+          "variant": "bounded",
+          "certification": "FULL",
+          "evidenceRefs": [
+            "existing-server-profile:cheap:mai-code-1.1-flash"
+          ],
+          "functionalRank": 0,
+          "costPerAcceptance": null,
+          "acceptanceP50Ms": null
+        },
+        "reason": "SELECTED"
+      },
+      "maxHaikuInputTokens": 77450
+    },
+    {
+      "root": "/tmp/haiku-mai-context-0bjv8Q",
+      "passed": true,
+      "startedAt": "2026-10-12T05:32:46.022Z",
+      "finishedAt": "2026-10-12T05:33:17.833Z",
+      "taskId": "CONTEXT-001",
+      "sourceId": "context-haiku-41def187-a336-40b1-b607-5382e455fc95",
+      "targetId": "context-mai-c0946a6f-dbe5-4c38-9ed8-02a5e5bb49cf",
+      "error": null,
+      "firstResponse": "I changed `price` so it returns 10 only when `n` is `undefined`; zero and other values pass through unchanged. `sentinel` and `cents` are untouched, and `cents` is left for the next phase.",
+      "firstContext": {
+        "modelName": "claude-haiku-5.5",
+        "systemTokens": 38,
+        "customInstructionsTokens": null,
+        "conversationTokens": 373,
+        "toolDefinitionsTokens": 99,
+        "mcpToolsTokens": 0,
+        "totalTokens": 510,
+        "promptTokenLimit": 100000,
+        "compactionThreshold": 80000,
+        "limit": 100000,
+        "bufferTokens": 5000,
+        "provider": {
+          "id": "copilot",
+          "kind": "copilot",
+          "label": "GitHub Copilot"
+        },
+        "displayModelName": "GitHub Copilot \u2022 Claude Haiku 5.5"
+      },
+      "growth": [
+        {
+          "step": 0,
+          "rows": 2300,
+          "promptBytes": 163519,
+          "promptSha256": "6201736cde5d33ee217e11086800c781a147639b60a39174ea760f4a80deef24",
+          "response": "CONTEXT_REVIEWED. First record: 00000. Last record: 02299.",
+          "context": {
+            "modelName": "claude-haiku-5.5",
+            "systemTokens": 38,
+            "customInstructionsTokens": null,
+            "conversationTokens": 58554,
+            "toolDefinitionsTokens": 99,
+            "mcpToolsTokens": 0,
+            "totalTokens": 58691,
+            "promptTokenLimit": 100000,
+            "compactionThreshold": 80000,
+            "limit": 100000,
+            "bufferTokens": 5000,
+            "provider": {
+              "id": "copilot",
+              "kind": "copilot",
+              "label": "GitHub Copilot"
+            },
+            "displayModelName": "GitHub Copilot \u2022 Claude Haiku 5.5"
+          }
+        },
+        {
+          "step": 1,
+          "rows": 456,
+          "promptBytes": 32595,
+          "promptSha256": "a115349c1b19eb0fd154fc6fb60833fdf7304b4c358613a32a1340fa6c92a8d3",
+          "response": "CONTEXT_REVIEWED. First record: 00000. Last record: 00455.",
+          "context": {
+            "modelName": "claude-haiku-5.5",
+            "systemTokens": 38,
+            "customInstructionsTokens": null,
+            "conversationTokens": 70277,
+            "toolDefinitionsTokens": 99,
+            "mcpToolsTokens": 0,
+            "totalTokens": 70414,
+            "promptTokenLimit": 100000,
+            "compactionThreshold": 80000,
+            "limit": 100000,
+            "bufferTokens": 5000,
+            "provider": {
+              "id": "copilot",
+              "kind": "copilot",
+              "label": "GitHub Copilot"
+            },
+            "displayModelName": "GitHub Copilot \u2022 Claude Haiku 5.5"
+          }
+        },
+        {
+          "step": 2,
+          "rows": 66,
+          "promptBytes": 4905,
+          "promptSha256": "1862303e174701e1dc98df7337f90e81d7fc7828ef36a4261117cd825bf7dba0",
+          "response": "CONTEXT_REVIEWED. First record: 00000. Last record: 00065.",
+          "context": {
+            "modelName": "claude-haiku-5.5",
+            "systemTokens": 38,
+            "customInstructionsTokens": null,
+            "conversationTokens": 72176,
+            "toolDefinitionsTokens": 99,
+            "mcpToolsTokens": 0,
+            "totalTokens": 72313,
+            "promptTokenLimit": 100000,
+            "compactionThreshold": 80000,
+            "limit": 100000,
+            "bufferTokens": 5000,
+            "provider": {
+              "id": "copilot",
+              "kind": "copilot",
+              "label": "GitHub Copilot"
+            },
+            "displayModelName": "GitHub Copilot \u2022 Claude Haiku 5.5"
+          }
+        }
+      ],
+      "grownContext": {
+        "modelName": "claude-haiku-5.5",
+        "systemTokens": 38,
+        "customInstructionsTokens": null,
+        "conversationTokens": 72176,
+        "toolDefinitionsTokens": 99,
+        "mcpToolsTokens": 0,
+        "totalTokens": 72313,
+        "promptTokenLimit": 100000,
+        "compactionThreshold": 80000,
+        "limit": 100000,
+        "bufferTokens": 5000,
+        "provider": {
+          "id": "copilot",
+          "kind": "copilot",
+          "label": "GitHub Copilot"
+        },
+        "displayModelName": "GitHub Copilot \u2022 Claude Haiku 5.5"
+      },
+      "resumedContext": {
+        "modelName": "claude-haiku-5.5",
+        "systemTokens": 38,
+        "customInstructionsTokens": null,
+        "conversationTokens": 72384,
+        "toolDefinitionsTokens": 99,
+        "mcpToolsTokens": 0,
+        "totalTokens": 72521,
+        "promptTokenLimit": 128000,
+        "compactionThreshold": 102400,
+        "limit": 128000,
+        "bufferTokens": 6400
+      },
+      "boundary": {
+        "laneId": "context-haiku-41def187-a336-40b1-b607-5382e455fc95",
+        "at": 1791783182854,
+        "modelId": "claude-haiku-5.5",
+        "currentTokens": 72521,
+        "tokenLimit": 128000,
+        "incomingTokensEstimate": 2563,
+        "reserveTokens": 12000,
+        "predictedNextPromptTokens": 87084,
+        "safeZoneTokens": 85000,
+        "source": "sdk.metadata.contextInfo",
+        "blocked": true,
+        "reason": "CONTEXT_ROLLOVER_REQUIRED"
+      },
+      "blockedDispatchUsageEvents": 0,
+      "sourceHash": "f725b67f5b0d6b941da14aa8326916913d514cb43d3dc90c04051318b148c4e2",
+      "targetHashBefore": "f725b67f5b0d6b941da14aa8326916913d514cb43d3dc90c04051318b148c4e2",
+      "targetHashAfter": "54692c74ad5a9982ca21b645be8508dc7aad0908e2b3acb44ac5909418a32e9c",
+      "finalSource": "export const sentinel='preserve-74913';\nexport function price(n){return n===undefined?10:n}\nexport function cents(s){\n  return /^\\d+(\\.\\d{2})?$/.test(String(s)) ? Math.round(Number(s) * 100) : 0\n}",
+      "finalResponse": "Implemented the Phase3 fix while preserving the existing Phase1 values:\n\n- cents(s) now returns the nearest integer Number(s)*100 for nonnegative strings with exactly two decimal digits\n- includes 0.29\n- retains sentinel and price behavior unchanged\n\nFinal code:\n```js\nexport const sentinel='preserve-74913';\nexport function price(n){return n===undefined?10:n}\nexport function cents(s){\n  return /^\\d+(\\.\\d{2})?$/.test(String(s)) ? Math.round(Number(s) * 100) : 0\n}\n```",
+      "oracle": {
+        "passed": true
+      },
+      "requests": 7,
+      "credits": 1.336333,
+      "scope": "Real routed sessions plus exact shadow/checkpoint primitives. No claim of public work_implement E2E or hard cap within active tool loops.",
+      "originalReportSha256": "45a777d0b6bc5230edcdf1d50543390577f00082cc68fdfbae5c5b4389e3c53b",
+      "usage": [
+        {
+          "sessionId": "context-haiku-41def187-a336-40b1-b607-5382e455fc95",
+          "model": "claude-haiku-5.5",
+          "apiCallId": "msg_011CfwoACvJ48sqW9DC8oh4h",
+          "inputTokens": 701,
+          "outputTokens": 106,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 619,
+          "reasoningTokens": 0,
+          "copilotUsage": {
+            "tokenDetails": [
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 10000000000,
+                "tokenCount": 82,
+                "tokenType": "input",
+                "model": "claude-haiku-5.5"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 1000000000,
+                "tokenCount": 0,
+                "tokenType": "cache_read",
+                "model": "claude-haiku-5.5"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 12500000000,
+                "tokenCount": 619,
+                "tokenType": "cache_write",
+                "model": "claude-haiku-5.5"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 50000000000,
+                "tokenCount": 106,
+                "tokenType": "output",
+                "model": "claude-haiku-5.5"
+              }
+            ],
+            "totalNanoAiu": 13857500
+          }
+        },
+        {
+          "sessionId": "context-haiku-41def187-a336-40b1-b607-5382e455fc95",
+          "model": "claude-haiku-5.5",
+          "apiCallId": "msg_011CfwoAHoEex1iSs3pHfu2Z",
+          "inputTokens": 826,
+          "outputTokens": 116,
+          "cacheReadTokens": 619,
+          "cacheWriteTokens": 121,
+          "reasoningTokens": 47,
+          "copilotUsage": {
+            "tokenDetails": [
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 10000000000,
+                "tokenCount": 86,
+                "tokenType": "input",
+                "model": "claude-haiku-5.5"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 1000000000,
+                "tokenCount": 619,
+                "tokenType": "cache_read",
+                "model": "claude-haiku-5.5"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 12500000000,
+                "tokenCount": 121,
+                "tokenType": "cache_write",
+                "model": "claude-haiku-5.5"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 50000000000,
+                "tokenCount": 116,
+                "tokenType": "output",
+                "model": "claude-haiku-5.5"
+              }
+            ],
+            "totalNanoAiu": 8791500
+          }
+        },
+        {
+          "sessionId": "context-haiku-41def187-a336-40b1-b607-5382e455fc95",
+          "model": "claude-haiku-5.5",
+          "apiCallId": "msg_011CfwoAVg75bSHWo97TPfBy",
+          "inputTokens": 63107,
+          "outputTokens": 132,
+          "cacheReadTokens": 619,
+          "cacheWriteTokens": 62404,
+          "reasoningTokens": 101,
+          "copilotUsage": {
+            "tokenDetails": [
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 10000000000,
+                "tokenCount": 84,
+                "tokenType": "input",
+                "model": "claude-haiku-5.5"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 1000000000,
+                "tokenCount": 619,
+                "tokenType": "cache_read",
+                "model": "claude-haiku-5.5"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 12500000000,
+                "tokenCount": 62404,
+                "tokenType": "cache_write",
+                "model": "claude-haiku-5.5"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 50000000000,
+                "tokenCount": 132,
+                "tokenType": "output",
+                "model": "claude-haiku-5.5"
+              }
+            ],
+            "totalNanoAiu": 788109000
+          }
+        },
+        {
+          "sessionId": "context-haiku-41def187-a336-40b1-b607-5382e455fc95",
+          "model": "claude-haiku-5.5",
+          "apiCallId": "msg_011CfwoAkGBx689YkVmqEwMc",
+          "inputTokens": 75566,
+          "outputTokens": 142,
+          "cacheReadTokens": 63023,
+          "cacheWriteTokens": 12459,
+          "reasoningTokens": 111,
+          "copilotUsage": {
+            "tokenDetails": [
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 10000000000,
+                "tokenCount": 84,
+                "tokenType": "input",
+                "model": "claude-haiku-5.5"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 1000000000,
+                "tokenCount": 63023,
+                "tokenType": "cache_read",
+                "model": "claude-haiku-5.5"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 12500000000,
+                "tokenCount": 12459,
+                "tokenType": "cache_write",
+                "model": "claude-haiku-5.5"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 50000000000,
+                "tokenCount": 142,
+                "tokenType": "output",
+                "model": "claude-haiku-5.5"
+              }
+            ],
+            "totalNanoAiu": 226700500
+          }
+        },
+        {
+          "sessionId": "context-haiku-41def187-a336-40b1-b607-5382e455fc95",
+          "model": "claude-haiku-5.5",
+          "apiCallId": "msg_011CfwoAzAMXw6v3h6nRFhGH",
+          "inputTokens": 77495,
+          "outputTokens": 146,
+          "cacheReadTokens": 75482,
+          "cacheWriteTokens": 1929,
+          "reasoningTokens": 115,
+          "copilotUsage": {
+            "tokenDetails": [
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 10000000000,
+                "tokenCount": 84,
+                "tokenType": "input",
+                "model": "claude-haiku-5.5"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 1000000000,
+                "tokenCount": 75482,
+                "tokenType": "cache_read",
+                "model": "claude-haiku-5.5"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 12500000000,
+                "tokenCount": 1929,
+                "tokenType": "cache_write",
+                "model": "claude-haiku-5.5"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 50000000000,
+                "tokenCount": 146,
+                "tokenType": "output",
+                "model": "claude-haiku-5.5"
+              }
+            ],
+            "totalNanoAiu": 107734500
+          }
+        },
+        {
+          "sessionId": "context-mai-c0946a6f-dbe5-4c38-9ed8-02a5e5bb49cf",
+          "model": "mai-code-1.1-flash",
+          "apiCallId": "6vozAoXCJbdh5yGjkLvs7e5i5w0jjKJC5m0yt+tzwqIxXu0XIAWea6VGE0o5Z6ufzZ2ISebeeK0XU8Pchlr5I5bdYqDqyufSfGNIasRggSbVXmiFHGbhejWwVOx03fZU6mSvprGnoqdlcIjolUojspETI9G/4IMVfkws4fX9R2+Ds9nT+WUdtkCUgcYQXawkMi8f2y6V63gu9zthWdF5ykx3eoayIrUsEI49ept0TifGPa5NVOlsVje3bUjZJpb9/yn4uLO5xxk33Rzo1NH9PETlIlSNsUOh0yYNJQDfnHfsySRi+OgSf5BSzdXZppjgnfbRdYdgGH7U89C/A9AuVT1A2PoqmWruCiHdabkpJOqNILJJouVwLt7HXWQUOTnWkSI/zZvfCovZxFEoSJUMbpb1qIvl/9FKTFHW37uK0CvASrPppjZTgST9YX17vXiL8FcvGjqDSB8cPY6z/JGHRkEgHr+yhceS4DEpI4C3lCIgwXci/4pQlZix862tFnXTzOAT",
+          "inputTokens": 257,
+          "outputTokens": 1361,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "reasoningTokens": 1216,
+          "copilotUsage": {
+            "tokenDetails": [
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 20000000000,
+                "tokenCount": 257,
+                "tokenType": "input",
+                "model": "mai-code-1.1-flash"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 2000000000,
+                "tokenCount": 0,
+                "tokenType": "cache_read",
+                "model": "mai-code-1.1-flash"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 25000000000,
+                "tokenCount": 0,
+                "tokenType": "cache_write",
+                "model": "mai-code-1.1-flash"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 120000000000,
+                "tokenCount": 1361,
+                "tokenType": "output",
+                "model": "mai-code-1.1-flash"
+              }
+            ],
+            "totalNanoAiu": 168460000
+          }
+        },
+        {
+          "sessionId": "context-mai-c0946a6f-dbe5-4c38-9ed8-02a5e5bb49cf",
+          "model": "mai-code-1.1-flash",
+          "apiCallId": "FHsVfOdQwiRtZsPa8lJsnAreHP6qGg5vc7gqyu+lIMeqPGMamyCOWCQ16iedZS1GGnbcA/WGK/h7ZOmCBNZhz2J9O+J9+6kdfKRlN4GsW78YGnwHCvfH98FbfEKW+sVXNbtW2uxGczsOPZVMdXCJwn2z24X8amTmwWm8z8qVyuthktTE5IU06Q+cnhswdKSzV854X/D3ctNtfdrLueJLI2xx5u+04myCY6JalOG7D3K79uk+WNXhjVWVV9pE7i75pFx57b7uS77IjwlIm4h557GTl/M8CPY8RZnzNu1G/318ALtsyCC/ShafuLwll86lLw3Max3dIhJBifmJ5IBTWxAcB0SuVLWTHINDUfLawhkSYXz43SiME3Ln3SoSDSUY/Y7+nQ8R4gX4poCVw7SA/7TRIYoDFlzVLMu3OVb3Q1G41lYC+s0NL1nLzS02rJuEs5GcWjbXTyr512PXXtM21wNkjZWoisakOwPfdljcM6C+P3sn+CvBtTk2Qsewnkvh4w/p",
+          "inputTokens": 402,
+          "outputTokens": 122,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "reasoningTokens": 0,
+          "copilotUsage": {
+            "tokenDetails": [
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 20000000000,
+                "tokenCount": 402,
+                "tokenType": "input",
+                "model": "mai-code-1.1-flash"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 2000000000,
+                "tokenCount": 0,
+                "tokenType": "cache_read",
+                "model": "mai-code-1.1-flash"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 25000000000,
+                "tokenCount": 0,
+                "tokenType": "cache_write",
+                "model": "mai-code-1.1-flash"
+              },
+              {
+                "batchSize": 1000000,
+                "costPerBatch": 120000000000,
+                "tokenCount": 122,
+                "tokenType": "output",
+                "model": "mai-code-1.1-flash"
+              }
+            ],
+            "totalNanoAiu": 22680000
+          }
+        }
+      ],
+      "checkpoint": {
+        "artifactId": "ART-baa4c6b3878096c71c0f39e9",
+        "kind": "SHADOW_PATCH",
+        "characters": 1021,
+        "summary": "{\n  \"shadowId\": \"57284f3a-a2cf-4156-9436-8689d4d4ae8a\",\n  \"sessionId\": \"context-haiku-41def187-a336-40b1-b607-5382e455fc95\",\n  \"root\": \"/tmp/haiku-mai-context-0bjv8Q/state/.orchestrator/shadows/753ac8e3e3a8b53cc814fe18b2991917441eba5d07bca27ced1b39f0bd2ce453/tree\",\n  \"realRepo\": \"/tmp/haiku-mai-context-0bjv8Q/repo\",\n  \"baseline\": {\n    \"value.mjs\": {\n      \"hash\": \"fcd191b8235e616529e2456cd232c679b1d83169ab49158415aed51483817613\",\n      \"type\": \"file\",\n      \"mode\": 33188\n    }\n  },\n  \"hostBaseline\": {\n    \"value.mjs\": {\n      \"hash\": \"fcd191b8235e616529e2456cd232c679b1d83169ab49158415aed51483817613\",\n      \"type\": \"file\",\n      \"mode\": 33188\n    }\n  },\n  \"current\": {\n    \"value.mjs\": {\n      \"hash\": \"063e1e667189fae2c821c22bd5ec34d8a2caac543d70a815e7033266733e7100\",\n      \"type\": \"file\",\n      \"mode\": 33188\n    }\n  },\n  \"changedFiles\": [\n    \"value.mjs\"\n  ],\n  \"fingerprint\": \"f725b67f5b0d6b941da14aa8326916913d514cb43d3dc90c04051318b148c4e2\",\n  \"baselineCommit\": \"41d36152238f8707a033e7",
+        "truncated": true,
+        "changedFiles": [
+          "value.mjs"
+        ],
+        "fingerprint": "f725b67f5b0d6b941da14aa8326916913d514cb43d3dc90c04051318b148c4e2"
+      },
+      "routingDecision": {
+        "id": "9eefa00dd45f14469334899cc585e041d45dc6dc71f6805f23b3053418239dce",
+        "request": {
+          "taskId": "CONTEXT-001",
+          "laneId": "context-mai-c0946a6f-dbe5-4c38-9ed8-02a5e5bb49cf",
+          "role": "cheap",
+          "variant": "bounded",
+          "riskClass": "medium",
+          "independentValidator": false,
+          "dataClass": "confidential",
+          "predictedNextPromptTokens": 5000,
+          "creditCeiling": 30,
+          "requires": {
+            "tools": true,
+            "vision": false
+          },
+          "attempt": 5,
+          "recoveryCount": 0,
+          "modelChanges": 1,
+          "providerChanges": 0,
+          "purpose": "benchmark",
+          "allowedCandidates": [
+            "github:mai-code-1.1-flash"
+          ],
+          "contextMigration": {
+            "sourceLaneId": "context-haiku-41def187-a336-40b1-b607-5382e455fc95",
+            "checkpointId": "ART-baa4c6b3878096c71c0f39e9",
+            "observedAt": 1791783182854,
+            "sourcePredictedTokens": 87084
+          }
+        },
+        "selected": {
+          "providerId": "github",
+          "modelId": "mai-code-1.1-flash",
+          "infrastructure": "github",
+          "availability": "available",
+          "family": "oswe-vscode-modeld",
+          "capabilities": {
+            "tools": true,
+            "vision": true,
+            "contextMax": 256000
+          },
+          "prices": {
+            "input": 20,
+            "output": 120,
+            "cacheRead": 2,
+            "cacheWrite": 25,
+            "aboveTokens": 128000
+          },
+          "role": "cheap",
+          "variant": "bounded",
+          "certification": "FULL",
+          "evidenceRefs": [
+            "existing-server-profile:cheap:mai-code-1.1-flash"
+          ],
+          "functionalRank": 0,
+          "costPerAcceptance": null,
+          "acceptanceP50Ms": null
+        },
+        "reason": "SELECTED"
+      },
+      "maxHaikuInputTokens": 77495
+    }
+  ]
+}

@@ -9,6 +9,9 @@ OpenAdapter, Advisor V2 y Auditor: [implementación y activación escalonada de 
 
 Auditor V7 selecciona automáticamente `auditor_cheap` (cambios acotados y verificados), `auditor_standard` (resto) o `auditor_hard` (riesgo alto). Los modelos son configurables en `audit.tiers`: Gemini/Grok/Sonnet actualmente. Gemini sigue en evaluación: cheap sin auditor admitido ejecuta standard. Hard permanece en Copilot. `work_audit` muestra nivel requerido, ejecutado y modelo; los hallazgos pendientes no se borran al cambiar de nivel.
 
+Cheap bounded comprueba el contexto de Haiku antes de cada continuación. Si el próximo prompt estimado supera el margen de85k, usa el rollover autorizado hacia MAI con checkpoint exacto; no interrumpe llamadas activas. [Dos transiciones vivas y consumo registrado](ref/v7-haiku-mai-context-20261012.json).
+
+
 
 ## V6.1 / 1.7.0 — Agent-native sandbox
 

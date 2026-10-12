@@ -201,7 +201,7 @@ export function facadeAuthorizedRollover(result:any,latest:any,instruction:strin
     sourceSessionId:result.sessionId??latest.sessionId,
     message:instruction,
     profile:latest.profile,
-    reason:'Facade absorbed an already-authorized same-lane rollover after soft-target pressure',
+    reason:result?.reason==='CONTEXT_ROLLOVER_REQUIRED'?'Facade absorbed an authorized context-pressure rollover preserving the candidate':'Facade absorbed an already-authorized same-lane rollover after soft-target pressure',
   };
 }
 
