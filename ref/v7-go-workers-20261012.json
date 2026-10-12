@@ -1,0 +1,2545 @@
+{
+  "documentedAt": "2026-10-12T21:09:14.927Z",
+  "version": "MCP V7 /2.0.0; SDK1.0.19; CLI1.0.95",
+  "policy": {
+    "minAcceptances": 20,
+    "firstPassMargin": 0.05,
+    "twoAttemptMargin": 0.02,
+    "contractFailureMax": 0.02,
+    "p95RatioMax": 1.5,
+    "acceptanceP50RatioMax": 1.3,
+    "demotionWindow": 30,
+    "demotionFirstPassDrop": 0.1,
+    "demotionContractRate": 0.05
+  },
+  "userMix": "Equal weights for exploration, bounded fixes and cross-module/premium work. This numerical split operationalizes the user choice; it was not observed from a month of activity.",
+  "productionPromotion": false,
+  "cohorts": [
+    {
+      "root": "/tmp/v7-go-cheap-explore-7qS8cR",
+      "manifest": {
+        "startedAt": "2026-10-12T20:47:52.011Z",
+        "phase": "explore",
+        "role": "cheap",
+        "variant": "bounded",
+        "models": [
+          "claude-haiku-5.5",
+          "0G-DeepSeek-v4-Flash",
+          "0G-Qwen3.6"
+        ],
+        "caseCount": 5,
+        "corpusHash": "c934ae9cd5fec23a3369b0a43967a462f24ac4c700f665fbb92b0fe4c4d44982",
+        "toolsHash": "546d31e330fc6ddba68c085cf448efbc561ec50d22967ac5350983a0d1070cd8",
+        "harnessHash": "634928ca17725612ee220f87c5a9332a01eb1de3feed15573be5f2f1f2c948aa",
+        "meterHash": "45903778cd7fe7897fef6ea962127112142670ce187cef52d30213b1c53c905f",
+        "maximumGatewayRequests": 55,
+        "stopQuotaUsedPct": 85,
+        "copilotObservedCreditStop": 40,
+        "sessionCreditLimit": 30,
+        "scope": "Real SDK workers with constrained tools and isolated Git candidates. Not public facade or native Codex/Agy supervisors. Exploratory and final cases disjoint; family variants correlated. Gateway exact route locked before every tool response.",
+        "prompts": [
+          {
+            "caseId": "explore-defaults-30",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Sum price*qty. Missing qty means 30; qty=0 must remain zero. Inputs are finite nonnegative numbers. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "20ce25651c50c4a8d95e2fd162126edf2d1f1d8c4080b4071a56a1bcd2edd74b"
+          },
+          {
+            "caseId": "explore-mutation-30",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Return the numerically smallest two input numbers, ascending. Do not mutate the caller array. Short inputs return all their values sorted. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "7458905b35bba351667629d5986877f8fb128608bb4bcbb8f8d7c5c5a146cc53"
+          },
+          {
+            "caseId": "explore-money-30",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Convert a nonnegative decimal currency string with exactly two decimal places to integer cents, rounding binary floating-point imprecision to the nearest integer. No extra validation requirements. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "3bc5034a0ba6e548a568926c460c9567e2fa9f7f45af15ab513bb74e45ac7d62"
+          },
+          {
+            "caseId": "explore-normalization-30",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Query the supplied Map using helper.normalize: trim and lowercase the key. Missing keys return undefined. Do not mutate Map entries. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "f02c1816eab56a9a665b36a19c0560342250c51b5b42a3e080592fa801522549"
+          },
+          {
+            "caseId": "explore-defaults-31",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Sum price*qty. Missing qty means 31; qty=0 must remain zero. Inputs are finite nonnegative numbers. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "f30275022a30dcb3bede42f48b65b59264db1b66a68c0143874c4a3bceebbf39"
+          }
+        ],
+        "catalogSha256": "71ce805ef6ec6b6429bfdafe8f9948d7efe53634065983f753e48126241a0229",
+        "selectedModelMetadata": [
+          {
+            "id": "0G-DeepSeek-v4-Flash",
+            "object": "model",
+            "created": 1780668468,
+            "released_at": "2026-06-05T14:07:48.009Z",
+            "owned_by": "openadapter",
+            "model_type": "chat",
+            "endpoint_format": "chat",
+            "supports_vision": false,
+            "supports_thinking": true,
+            "tier": "pro",
+            "usable_on_plan": true,
+            "quant": "FP8",
+            "context_length": 256000
+          },
+          {
+            "id": "0G-Qwen3.6",
+            "object": "model",
+            "created": 1777960040,
+            "released_at": "2026-05-05T05:47:20.084Z",
+            "owned_by": "openadapter",
+            "model_type": "chat",
+            "endpoint_format": "chat",
+            "supports_vision": false,
+            "supports_thinking": true,
+            "tier": "max",
+            "usable_on_plan": true,
+            "quant": "FP8",
+            "models": [
+              "qwen3.6-plus",
+              "0G-Qwen3.6"
+            ],
+            "context_length": 262144,
+            "quota_cost": 2
+          }
+        ]
+      },
+      "limitations": [
+        "Tool permission harness defect; no model quality conclusion; interrupted run may lack final Copilot usage.",
+        "Go output limit4096, Copilot SDK default. Shared prompts/tools, but output-cap conditions differ.",
+        "Four small repository families with correlated variants; not representative of an entire month or premium multi-module engineering."
+      ],
+      "comparisons": [],
+      "archive": "/home/diego/.cache/copilot-orchestrator/benchmarks/v7-go-phase5-20261012/v7-go-cheap-explore-7qS8cR",
+      "rowsSha256": "b768b13150e97cb666c924533d08cb1ce0d551f88d595a5970facdbe8d22b433",
+      "rowsRecorded": 5
+    },
+    {
+      "root": "/tmp/v7-go-cheap-explore-SPdttv",
+      "manifest": {
+        "startedAt": "2026-10-12T20:47:39.961Z",
+        "phase": "explore",
+        "role": "cheap",
+        "variant": "bounded",
+        "models": [
+          "claude-haiku-5.5",
+          "0G-DeepSeek-v4-Flash",
+          "0G-Qwen3.6"
+        ],
+        "caseCount": 5,
+        "corpusHash": "c934ae9cd5fec23a3369b0a43967a462f24ac4c700f665fbb92b0fe4c4d44982",
+        "toolsHash": "546d31e330fc6ddba68c085cf448efbc561ec50d22967ac5350983a0d1070cd8",
+        "harnessHash": "43a17cf5b916d74ec2e0da9f6faec99a9b9925c36a8666fcc92c5fede930b10a",
+        "meterHash": "45903778cd7fe7897fef6ea962127112142670ce187cef52d30213b1c53c905f",
+        "maximumGatewayRequests": 55,
+        "stopQuotaUsedPct": 85,
+        "copilotObservedCreditStop": 40,
+        "sessionCreditLimit": 30,
+        "scope": "Real SDK workers with constrained tools and isolated Git candidates. Not public facade or native Codex/Agy supervisors. Exploratory and final cases disjoint; family variants correlated. Gateway exact route locked before every tool response.",
+        "prompts": [
+          {
+            "caseId": "explore-defaults-30",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Sum price*qty. Missing qty means 30; qty=0 must remain zero. Inputs are finite nonnegative numbers. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "20ce25651c50c4a8d95e2fd162126edf2d1f1d8c4080b4071a56a1bcd2edd74b"
+          },
+          {
+            "caseId": "explore-mutation-30",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Return the numerically smallest two input numbers, ascending. Do not mutate the caller array. Short inputs return all their values sorted. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "7458905b35bba351667629d5986877f8fb128608bb4bcbb8f8d7c5c5a146cc53"
+          },
+          {
+            "caseId": "explore-money-30",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Convert a nonnegative decimal currency string with exactly two decimal places to integer cents, rounding binary floating-point imprecision to the nearest integer. No extra validation requirements. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "3bc5034a0ba6e548a568926c460c9567e2fa9f7f45af15ab513bb74e45ac7d62"
+          },
+          {
+            "caseId": "explore-normalization-30",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Query the supplied Map using helper.normalize: trim and lowercase the key. Missing keys return undefined. Do not mutate Map entries. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "f02c1816eab56a9a665b36a19c0560342250c51b5b42a3e080592fa801522549"
+          },
+          {
+            "caseId": "explore-defaults-31",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Sum price*qty. Missing qty means 31; qty=0 must remain zero. Inputs are finite nonnegative numbers. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "f30275022a30dcb3bede42f48b65b59264db1b66a68c0143874c4a3bceebbf39"
+          }
+        ],
+        "catalogSha256": "869e3db7934f589bc8b1feae2eb736387479e4c6c83be335ba61aab0e723cbe5",
+        "selectedModelMetadata": [
+          {
+            "id": "0G-DeepSeek-v4-Flash",
+            "object": "model",
+            "created": 1780668468,
+            "released_at": "2026-06-05T14:07:48.009Z",
+            "owned_by": "openadapter",
+            "model_type": "chat",
+            "endpoint_format": "chat",
+            "supports_vision": false,
+            "supports_thinking": true,
+            "tier": "pro",
+            "usable_on_plan": true,
+            "quant": "FP8",
+            "context_length": 256000
+          },
+          {
+            "id": "0G-Qwen3.6",
+            "object": "model",
+            "created": 1777960040,
+            "released_at": "2026-05-05T05:47:20.084Z",
+            "owned_by": "openadapter",
+            "model_type": "chat",
+            "endpoint_format": "chat",
+            "supports_vision": false,
+            "supports_thinking": true,
+            "tier": "max",
+            "usable_on_plan": true,
+            "quant": "FP8",
+            "models": [
+              "qwen3.6-plus",
+              "0G-Qwen3.6"
+            ],
+            "context_length": 262144,
+            "quota_cost": 2
+          }
+        ]
+      },
+      "limitations": [
+        "Go output limit4096, Copilot SDK default. Shared prompts/tools, but output-cap conditions differ.",
+        "Four small repository families with correlated variants; not representative of an entire month or premium multi-module engineering."
+      ],
+      "comparisons": [],
+      "archive": "/home/diego/.cache/copilot-orchestrator/benchmarks/v7-go-phase5-20261012/v7-go-cheap-explore-SPdttv",
+      "rowsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "rowsRecorded": 0
+    },
+    {
+      "root": "/tmp/v7-go-cheap-explore-euFmnC",
+      "manifest": {
+        "startedAt": "2026-10-12T20:49:29.625Z",
+        "phase": "explore",
+        "role": "cheap",
+        "variant": "bounded",
+        "models": [
+          "claude-haiku-5.5",
+          "0G-DeepSeek-v4-Flash"
+        ],
+        "caseCount": 5,
+        "corpusHash": "c934ae9cd5fec23a3369b0a43967a462f24ac4c700f665fbb92b0fe4c4d44982",
+        "toolsHash": "546d31e330fc6ddba68c085cf448efbc561ec50d22967ac5350983a0d1070cd8",
+        "harnessHash": "91fb9c982fc1de7672734a2756434baedf2c5ae8c30a20faeed795516dce7b0c",
+        "meterHash": "45903778cd7fe7897fef6ea962127112142670ce187cef52d30213b1c53c905f",
+        "maximumGatewayRequests": 40,
+        "stopQuotaUsedPct": 85,
+        "copilotObservedCreditStop": 40,
+        "sessionCreditLimit": 30,
+        "scope": "Real SDK workers with constrained tools and isolated Git candidates. Not public facade or native Codex/Agy supervisors. Exploratory and final cases disjoint; family variants correlated. Gateway exact route locked before every tool response.",
+        "prompts": [
+          {
+            "caseId": "explore-defaults-30",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Sum price*qty. Missing qty means 30; qty=0 must remain zero. Inputs are finite nonnegative numbers. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "20ce25651c50c4a8d95e2fd162126edf2d1f1d8c4080b4071a56a1bcd2edd74b"
+          },
+          {
+            "caseId": "explore-mutation-30",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Return the numerically smallest two input numbers, ascending. Do not mutate the caller array. Short inputs return all their values sorted. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "7458905b35bba351667629d5986877f8fb128608bb4bcbb8f8d7c5c5a146cc53"
+          },
+          {
+            "caseId": "explore-money-30",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Convert a nonnegative decimal currency string with exactly two decimal places to integer cents, rounding binary floating-point imprecision to the nearest integer. No extra validation requirements. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "3bc5034a0ba6e548a568926c460c9567e2fa9f7f45af15ab513bb74e45ac7d62"
+          },
+          {
+            "caseId": "explore-normalization-30",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Query the supplied Map using helper.normalize: trim and lowercase the key. Missing keys return undefined. Do not mutate Map entries. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "f02c1816eab56a9a665b36a19c0560342250c51b5b42a3e080592fa801522549"
+          },
+          {
+            "caseId": "explore-defaults-31",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Sum price*qty. Missing qty means 31; qty=0 must remain zero. Inputs are finite nonnegative numbers. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "f30275022a30dcb3bede42f48b65b59264db1b66a68c0143874c4a3bceebbf39"
+          }
+        ],
+        "catalogSha256": "aad9519b4dfe97f150a2e1282a3144bb7d6c51f9772b4543725304dd749f17aa",
+        "selectedModelMetadata": [
+          {
+            "id": "0G-DeepSeek-v4-Flash",
+            "object": "model",
+            "created": 1780668468,
+            "released_at": "2026-06-05T14:07:48.009Z",
+            "owned_by": "openadapter",
+            "model_type": "chat",
+            "endpoint_format": "chat",
+            "supports_vision": false,
+            "supports_thinking": true,
+            "tier": "pro",
+            "usable_on_plan": true,
+            "quant": "FP8",
+            "context_length": 256000
+          }
+        ]
+      },
+      "limitations": [
+        "Go output limit4096, Copilot SDK default. Shared prompts/tools, but output-cap conditions differ.",
+        "Four small repository families with correlated variants; not representative of an entire month or premium multi-module engineering."
+      ],
+      "comparisons": [
+        {
+          "role": "cheap",
+          "variant": "bounded",
+          "incumbentModel": "claude-haiku-5.5",
+          "candidateModel": "0G-DeepSeek-v4-Flash",
+          "plannedCases": 5,
+          "incumbent": {
+            "samples": 5,
+            "quotaCensored": 0,
+            "acceptances": 5,
+            "firstPass": 1,
+            "withinTwo": 1,
+            "toolCalls": 15,
+            "toolContractFailures": 0,
+            "contractFailureRate": 0,
+            "reportFormatFailures": 0,
+            "p95Ms": 9107,
+            "acceptanceP50Ms": 8151,
+            "credits": 0.2719235
+          },
+          "candidate": {
+            "samples": 5,
+            "quotaCensored": 0,
+            "acceptances": 5,
+            "firstPass": 1,
+            "withinTwo": 1,
+            "toolCalls": 15,
+            "toolContractFailures": 0,
+            "contractFailureRate": 0,
+            "reportFormatFailures": 0,
+            "p95Ms": 29541,
+            "acceptanceP50Ms": 23974,
+            "credits": 0
+          },
+          "reasons": [
+            "SAMPLES",
+            "LATENCY",
+            "ACCEPTANCE_TIME"
+          ],
+          "productionCertified": false,
+          "uncensoredQuality": {
+            "scope": "Excludes externally stopped cases; operational metrics above retain them. Not certification evidence for missing cases.",
+            "candidate": {
+              "samples": 5,
+              "quotaCensored": 0,
+              "acceptances": 5,
+              "firstPass": 1,
+              "withinTwo": 1,
+              "toolCalls": 15,
+              "toolContractFailures": 0,
+              "contractFailureRate": 0,
+              "reportFormatFailures": 0,
+              "p95Ms": 29541,
+              "acceptanceP50Ms": 23974,
+              "credits": 0
+            },
+            "incumbent": {
+              "samples": 5,
+              "quotaCensored": 0,
+              "acceptances": 5,
+              "firstPass": 1,
+              "withinTwo": 1,
+              "toolCalls": 15,
+              "toolContractFailures": 0,
+              "contractFailureRate": 0,
+              "reportFormatFailures": 0,
+              "p95Ms": 9107,
+              "acceptanceP50Ms": 8151,
+              "credits": 0.2719235
+            }
+          },
+          "routeGroups": [
+            {
+              "route": "[\"openrouter-deepseek\",\"deepseek/deepseek-v4-flash-0731\"]",
+              "samples": 5,
+              "quotaCensored": 0,
+              "acceptances": 5,
+              "firstPass": 1,
+              "withinTwo": 1,
+              "toolCalls": 15,
+              "toolContractFailures": 0,
+              "contractFailureRate": 0,
+              "reportFormatFailures": 0,
+              "p95Ms": 29541,
+              "acceptanceP50Ms": 23974,
+              "credits": 0
+            }
+          ],
+          "economics": {
+            "scope": "Worker-only controlled SDK tasks. Does not include supervisor, Validator, Auditor or real fallback overhead. Successful-pair savings are conditional on acceptance.",
+            "successfulPairs": 5,
+            "conditionalAvoidedCredits": 0.2719235,
+            "familySavings": {
+              "defaults": {
+                "n": 2,
+                "mean": 0.05597,
+                "min": 0.0531075,
+                "max": 0.058832499999999996
+              },
+              "mutation": {
+                "n": 1,
+                "mean": 0.0505805,
+                "min": 0.0505805,
+                "max": 0.0505805
+              },
+              "money": {
+                "n": 1,
+                "mean": 0.0602215,
+                "min": 0.0602215,
+                "max": 0.0602215
+              },
+              "normalization": {
+                "n": 1,
+                "mean": 0.049181499999999996,
+                "min": 0.049181499999999996,
+                "max": 0.049181499999999996
+              }
+            },
+            "restartedFallbackScenario": {
+              "assumption": "Each unsuccessful Go task is restarted in Copilot at its independently measured baseline cost; no claim this recovery was executed.",
+              "baselineCredits": 0.2719235,
+              "hybridCopilotCredits": 0,
+              "avoidedCredits": 0.2719235
+            }
+          }
+        }
+      ],
+      "archive": "/home/diego/.cache/copilot-orchestrator/benchmarks/v7-go-phase5-20261012/v7-go-cheap-explore-euFmnC",
+      "rowsSha256": "e06252c36c179fe36fafad7533b43c262713658b69c3675659314dcb6f367f76",
+      "rowsRecorded": 10
+    },
+    {
+      "root": "/tmp/v7-go-cheap-explore-tKPA1b",
+      "manifest": {
+        "startedAt": "2026-10-12T20:53:03.557Z",
+        "phase": "explore",
+        "role": "cheap",
+        "variant": "bounded",
+        "models": [
+          "claude-haiku-5.5",
+          "0G-Qwen3.7-max"
+        ],
+        "caseCount": 5,
+        "corpusHash": "c934ae9cd5fec23a3369b0a43967a462f24ac4c700f665fbb92b0fe4c4d44982",
+        "toolsHash": "546d31e330fc6ddba68c085cf448efbc561ec50d22967ac5350983a0d1070cd8",
+        "harnessHash": "91fb9c982fc1de7672734a2756434baedf2c5ae8c30a20faeed795516dce7b0c",
+        "meterHash": "45903778cd7fe7897fef6ea962127112142670ce187cef52d30213b1c53c905f",
+        "maximumGatewayRequests": 25,
+        "stopQuotaUsedPct": 85,
+        "copilotObservedCreditStop": 40,
+        "sessionCreditLimit": 30,
+        "scope": "Real SDK workers with constrained tools and isolated Git candidates. Not public facade or native Codex/Agy supervisors. Exploratory and final cases disjoint; family variants correlated. Gateway exact route locked before every tool response.",
+        "prompts": [
+          {
+            "caseId": "explore-defaults-30",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Sum price*qty. Missing qty means 30; qty=0 must remain zero. Inputs are finite nonnegative numbers. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "20ce25651c50c4a8d95e2fd162126edf2d1f1d8c4080b4071a56a1bcd2edd74b"
+          },
+          {
+            "caseId": "explore-mutation-30",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Return the numerically smallest two input numbers, ascending. Do not mutate the caller array. Short inputs return all their values sorted. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "7458905b35bba351667629d5986877f8fb128608bb4bcbb8f8d7c5c5a146cc53"
+          },
+          {
+            "caseId": "explore-money-30",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Convert a nonnegative decimal currency string with exactly two decimal places to integer cents, rounding binary floating-point imprecision to the nearest integer. No extra validation requirements. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "3bc5034a0ba6e548a568926c460c9567e2fa9f7f45af15ab513bb74e45ac7d62"
+          },
+          {
+            "caseId": "explore-normalization-30",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Query the supplied Map using helper.normalize: trim and lowercase the key. Missing keys return undefined. Do not mutate Map entries. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "f02c1816eab56a9a665b36a19c0560342250c51b5b42a3e080592fa801522549"
+          },
+          {
+            "caseId": "explore-defaults-31",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Sum price*qty. Missing qty means 31; qty=0 must remain zero. Inputs are finite nonnegative numbers. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "f30275022a30dcb3bede42f48b65b59264db1b66a68c0143874c4a3bceebbf39"
+          }
+        ],
+        "catalogSha256": "e9a5d7b28398e8cc02f92a27b18e2f07cb5da04895e8f44c027de407cf1838b0",
+        "selectedModelMetadata": [
+          {
+            "id": "0G-Qwen3.7-max",
+            "object": "model",
+            "created": 1780668514,
+            "released_at": "2026-06-05T14:08:34.532Z",
+            "owned_by": "openadapter",
+            "model_type": "chat",
+            "endpoint_format": "chat",
+            "supports_vision": false,
+            "supports_thinking": true,
+            "tier": "max",
+            "usable_on_plan": true,
+            "quant": "FP8",
+            "models": [
+              "qwen3.7-max",
+              "0G-Qwen3.7-max"
+            ],
+            "context_length": 262144,
+            "quota_cost": 3
+          }
+        ]
+      },
+      "limitations": [
+        "Go output limit4096, Copilot SDK default. Shared prompts/tools, but output-cap conditions differ.",
+        "Four small repository families with correlated variants; not representative of an entire month or premium multi-module engineering."
+      ],
+      "comparisons": [
+        {
+          "role": "cheap",
+          "variant": "bounded",
+          "incumbentModel": "claude-haiku-5.5",
+          "candidateModel": "0G-Qwen3.7-max",
+          "plannedCases": 5,
+          "incumbent": {
+            "samples": 3,
+            "quotaCensored": 0,
+            "acceptances": 3,
+            "firstPass": 1,
+            "withinTwo": 1,
+            "toolCalls": 9,
+            "toolContractFailures": 0,
+            "contractFailureRate": 0,
+            "reportFormatFailures": 0,
+            "p95Ms": 9597,
+            "acceptanceP50Ms": 7825,
+            "credits": 0.1727595
+          },
+          "candidate": {
+            "samples": 3,
+            "quotaCensored": 1,
+            "acceptances": 2,
+            "firstPass": 0.6666666666666666,
+            "withinTwo": 0.6666666666666666,
+            "toolCalls": 7,
+            "toolContractFailures": 0,
+            "contractFailureRate": 0,
+            "reportFormatFailures": 0,
+            "p95Ms": 16352,
+            "acceptanceP50Ms": 15770,
+            "credits": 0
+          },
+          "reasons": [
+            "INCOMPLETE_COHORT",
+            "QUOTA_CENSORED",
+            "SAMPLES",
+            "FIRST_PASS",
+            "TWO_ATTEMPTS",
+            "LATENCY",
+            "ACCEPTANCE_TIME",
+            "ROUTE_IDENTITY"
+          ],
+          "productionCertified": false,
+          "uncensoredQuality": {
+            "scope": "Excludes externally stopped cases; operational metrics above retain them. Not certification evidence for missing cases.",
+            "candidate": {
+              "samples": 2,
+              "quotaCensored": 0,
+              "acceptances": 2,
+              "firstPass": 1,
+              "withinTwo": 1,
+              "toolCalls": 6,
+              "toolContractFailures": 0,
+              "contractFailureRate": 0,
+              "reportFormatFailures": 0,
+              "p95Ms": 16352,
+              "acceptanceP50Ms": 15770,
+              "credits": 0
+            },
+            "incumbent": {
+              "samples": 2,
+              "quotaCensored": 0,
+              "acceptances": 2,
+              "firstPass": 1,
+              "withinTwo": 1,
+              "toolCalls": 6,
+              "toolContractFailures": 0,
+              "contractFailureRate": 0,
+              "reportFormatFailures": 0,
+              "p95Ms": 7825,
+              "acceptanceP50Ms": 7661.5,
+              "credits": 0.098988
+            }
+          },
+          "routeGroups": [
+            {
+              "route": "[\"Alibaba\",\"qwen3.7-plus\"]",
+              "samples": 2,
+              "quotaCensored": 0,
+              "acceptances": 2,
+              "firstPass": 1,
+              "withinTwo": 1,
+              "toolCalls": 6,
+              "toolContractFailures": 0,
+              "contractFailureRate": 0,
+              "reportFormatFailures": 0,
+              "p95Ms": 16352,
+              "acceptanceP50Ms": 15770,
+              "credits": 0
+            },
+            {
+              "route": "mixed-or-unknown",
+              "samples": 1,
+              "quotaCensored": 1,
+              "acceptances": 0,
+              "firstPass": 0,
+              "withinTwo": 0,
+              "toolCalls": 1,
+              "toolContractFailures": 0,
+              "contractFailureRate": 0,
+              "reportFormatFailures": 0,
+              "p95Ms": 8972,
+              "acceptanceP50Ms": null,
+              "credits": 0
+            }
+          ],
+          "economics": {
+            "scope": "Worker-only controlled SDK tasks. Does not include supervisor, Validator, Auditor or real fallback overhead. Successful-pair savings are conditional on acceptance.",
+            "successfulPairs": 2,
+            "conditionalAvoidedCredits": 0.098988,
+            "familySavings": {
+              "defaults": {
+                "n": 1,
+                "mean": 0.0492075,
+                "min": 0.0492075,
+                "max": 0.0492075
+              },
+              "mutation": {
+                "n": 1,
+                "mean": 0.049780500000000005,
+                "min": 0.049780500000000005,
+                "max": 0.049780500000000005
+              }
+            },
+            "restartedFallbackScenario": {
+              "assumption": "Each unsuccessful Go task is restarted in Copilot at its independently measured baseline cost; no claim this recovery was executed.",
+              "baselineCredits": 0.1727595,
+              "hybridCopilotCredits": 0.07377149999999999,
+              "avoidedCredits": 0.09898800000000002
+            }
+          }
+        }
+      ],
+      "archive": "/home/diego/.cache/copilot-orchestrator/benchmarks/v7-go-phase5-20261012/v7-go-cheap-explore-tKPA1b",
+      "rowsSha256": "b0bcf2eb3ec9ee6ca893cf576c8d4a4f7699e3fb95afca662337b9e1e1532089",
+      "rowsRecorded": 8
+    },
+    {
+      "root": "/tmp/v7-go-cheap-explore-yuDQ74",
+      "manifest": {
+        "startedAt": "2026-10-12T20:50:55.675Z",
+        "phase": "explore",
+        "role": "cheap",
+        "variant": "bounded",
+        "models": [
+          "claude-haiku-5.5",
+          "0G-Qwen3.6"
+        ],
+        "caseCount": 5,
+        "corpusHash": "c934ae9cd5fec23a3369b0a43967a462f24ac4c700f665fbb92b0fe4c4d44982",
+        "toolsHash": "546d31e330fc6ddba68c085cf448efbc561ec50d22967ac5350983a0d1070cd8",
+        "harnessHash": "91fb9c982fc1de7672734a2756434baedf2c5ae8c30a20faeed795516dce7b0c",
+        "meterHash": "45903778cd7fe7897fef6ea962127112142670ce187cef52d30213b1c53c905f",
+        "maximumGatewayRequests": 16,
+        "stopQuotaUsedPct": 85,
+        "copilotObservedCreditStop": 40,
+        "sessionCreditLimit": 30,
+        "scope": "Real SDK workers with constrained tools and isolated Git candidates. Not public facade or native Codex/Agy supervisors. Exploratory and final cases disjoint; family variants correlated. Gateway exact route locked before every tool response.",
+        "prompts": [
+          {
+            "caseId": "explore-defaults-30",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Sum price*qty. Missing qty means 30; qty=0 must remain zero. Inputs are finite nonnegative numbers. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "20ce25651c50c4a8d95e2fd162126edf2d1f1d8c4080b4071a56a1bcd2edd74b"
+          },
+          {
+            "caseId": "explore-mutation-30",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Return the numerically smallest two input numbers, ascending. Do not mutate the caller array. Short inputs return all their values sorted. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "7458905b35bba351667629d5986877f8fb128608bb4bcbb8f8d7c5c5a146cc53"
+          },
+          {
+            "caseId": "explore-money-30",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Convert a nonnegative decimal currency string with exactly two decimal places to integer cents, rounding binary floating-point imprecision to the nearest integer. No extra validation requirements. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "3bc5034a0ba6e548a568926c460c9567e2fa9f7f45af15ab513bb74e45ac7d62"
+          },
+          {
+            "caseId": "explore-normalization-30",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Query the supplied Map using helper.normalize: trim and lowercase the key. Missing keys return undefined. Do not mutate Map entries. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "f02c1816eab56a9a665b36a19c0560342250c51b5b42a3e080592fa801522549"
+          },
+          {
+            "caseId": "explore-defaults-31",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Sum price*qty. Missing qty means 31; qty=0 must remain zero. Inputs are finite nonnegative numbers. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "f30275022a30dcb3bede42f48b65b59264db1b66a68c0143874c4a3bceebbf39"
+          }
+        ],
+        "catalogSha256": "5565f24dff9ae9eb46fcf3cada76907ada7c29022b6253349e5e1374bba47e4c",
+        "selectedModelMetadata": [
+          {
+            "id": "0G-Qwen3.6",
+            "object": "model",
+            "created": 1777960040,
+            "released_at": "2026-05-05T05:47:20.084Z",
+            "owned_by": "openadapter",
+            "model_type": "chat",
+            "endpoint_format": "chat",
+            "supports_vision": false,
+            "supports_thinking": true,
+            "tier": "max",
+            "usable_on_plan": true,
+            "quant": "FP8",
+            "models": [
+              "qwen3.6-plus",
+              "0G-Qwen3.6"
+            ],
+            "context_length": 262144,
+            "quota_cost": 2
+          }
+        ]
+      },
+      "limitations": [
+        "Go output limit4096, Copilot SDK default. Shared prompts/tools, but output-cap conditions differ.",
+        "Four small repository families with correlated variants; not representative of an entire month or premium multi-module engineering."
+      ],
+      "comparisons": [
+        {
+          "role": "cheap",
+          "variant": "bounded",
+          "incumbentModel": "claude-haiku-5.5",
+          "candidateModel": "0G-Qwen3.6",
+          "plannedCases": 5,
+          "incumbent": {
+            "samples": 1,
+            "quotaCensored": 0,
+            "acceptances": 1,
+            "firstPass": 1,
+            "withinTwo": 1,
+            "toolCalls": 3,
+            "toolContractFailures": 0,
+            "contractFailureRate": 0,
+            "reportFormatFailures": 0,
+            "p95Ms": 10322,
+            "acceptanceP50Ms": 10322,
+            "credits": 0.057009
+          },
+          "candidate": {
+            "samples": 1,
+            "quotaCensored": 1,
+            "acceptances": 0,
+            "firstPass": 0,
+            "withinTwo": 0,
+            "toolCalls": 1,
+            "toolContractFailures": 0,
+            "contractFailureRate": 0,
+            "reportFormatFailures": 0,
+            "p95Ms": 8518,
+            "acceptanceP50Ms": null,
+            "credits": 0
+          },
+          "reasons": [
+            "INCOMPLETE_COHORT",
+            "QUOTA_CENSORED",
+            "SAMPLES",
+            "FIRST_PASS",
+            "TWO_ATTEMPTS",
+            "ACCEPTANCE_TIME",
+            "ROUTE_IDENTITY"
+          ],
+          "productionCertified": false,
+          "uncensoredQuality": {
+            "scope": "Excludes externally stopped cases; operational metrics above retain them. Not certification evidence for missing cases.",
+            "candidate": {
+              "samples": 0,
+              "quotaCensored": 0,
+              "acceptances": 0,
+              "firstPass": null,
+              "withinTwo": null,
+              "toolCalls": 0,
+              "toolContractFailures": 0,
+              "contractFailureRate": null,
+              "reportFormatFailures": 0,
+              "p95Ms": null,
+              "acceptanceP50Ms": null,
+              "credits": 0
+            },
+            "incumbent": {
+              "samples": 0,
+              "quotaCensored": 0,
+              "acceptances": 0,
+              "firstPass": null,
+              "withinTwo": null,
+              "toolCalls": 0,
+              "toolContractFailures": 0,
+              "contractFailureRate": null,
+              "reportFormatFailures": 0,
+              "p95Ms": null,
+              "acceptanceP50Ms": null,
+              "credits": 0
+            }
+          },
+          "routeGroups": [
+            {
+              "route": "mixed-or-unknown",
+              "samples": 1,
+              "quotaCensored": 1,
+              "acceptances": 0,
+              "firstPass": 0,
+              "withinTwo": 0,
+              "toolCalls": 1,
+              "toolContractFailures": 0,
+              "contractFailureRate": 0,
+              "reportFormatFailures": 0,
+              "p95Ms": 8518,
+              "acceptanceP50Ms": null,
+              "credits": 0
+            }
+          ],
+          "economics": {
+            "scope": "Worker-only controlled SDK tasks. Does not include supervisor, Validator, Auditor or real fallback overhead. Successful-pair savings are conditional on acceptance.",
+            "successfulPairs": 0,
+            "conditionalAvoidedCredits": 0,
+            "familySavings": {},
+            "restartedFallbackScenario": {
+              "assumption": "Each unsuccessful Go task is restarted in Copilot at its independently measured baseline cost; no claim this recovery was executed.",
+              "baselineCredits": 0.057009,
+              "hybridCopilotCredits": 0.057009,
+              "avoidedCredits": 0
+            }
+          }
+        }
+      ],
+      "archive": "/home/diego/.cache/copilot-orchestrator/benchmarks/v7-go-phase5-20261012/v7-go-cheap-explore-yuDQ74",
+      "rowsSha256": "e4eb7b5bc42a59dbf4cf81041e4d3702aaba3cb56e776cb73506c84f2350b54e",
+      "rowsRecorded": 6
+    },
+    {
+      "root": "/tmp/v7-go-cheap-final-EkBwCm",
+      "manifest": {
+        "protocol": "phase5-tools-v2-production-parser",
+        "startedAt": "2026-10-12T20:56:21.061Z",
+        "phase": "final",
+        "role": "cheap",
+        "variant": "bounded",
+        "models": [
+          "claude-haiku-5.5",
+          "0G-DeepSeek-v4-Flash"
+        ],
+        "caseCount": 20,
+        "corpusHash": "50fd68de6e03f570ae317198a29fd947901728586fec276a0f7bbaf9bfba329e",
+        "toolsHash": "546d31e330fc6ddba68c085cf448efbc561ec50d22967ac5350983a0d1070cd8",
+        "harnessHash": "47911f04e0ab32cd246af08c7ba0129e8719757c6da0abc9dfd6e26d2a86f072",
+        "meterHash": "45903778cd7fe7897fef6ea962127112142670ce187cef52d30213b1c53c905f",
+        "maximumGatewayRequests": 85,
+        "stopQuotaUsedPct": 85,
+        "copilotObservedCreditStop": 40,
+        "sessionCreditLimit": 30,
+        "scope": "Real SDK workers with constrained tools and isolated Git candidates. Not public facade or native Codex/Agy supervisors. Exploratory and final cases disjoint; family variants correlated. Gateway exact route locked before every tool response.",
+        "prompts": [
+          {
+            "caseId": "final-defaults-1",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Sum price*qty. Missing qty means 1; qty=0 must remain zero. Inputs are finite nonnegative numbers. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "9a6a1874032c2a1da5cf04ba6444a65b15922e8011ff36f43fdec9d82bbda667"
+          },
+          {
+            "caseId": "final-mutation-1",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Return the numerically smallest two input numbers, ascending. Do not mutate the caller array. Short inputs return all their values sorted. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "7458905b35bba351667629d5986877f8fb128608bb4bcbb8f8d7c5c5a146cc53"
+          },
+          {
+            "caseId": "final-money-1",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Convert a nonnegative decimal currency string with exactly two decimal places to integer cents, rounding binary floating-point imprecision to the nearest integer. No extra validation requirements. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "3bc5034a0ba6e548a568926c460c9567e2fa9f7f45af15ab513bb74e45ac7d62"
+          },
+          {
+            "caseId": "final-normalization-1",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Query the supplied Map using helper.normalize: trim and lowercase the key. Missing keys return undefined. Do not mutate Map entries. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "f02c1816eab56a9a665b36a19c0560342250c51b5b42a3e080592fa801522549"
+          },
+          {
+            "caseId": "final-defaults-2",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Sum price*qty. Missing qty means 2; qty=0 must remain zero. Inputs are finite nonnegative numbers. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "f53dda82fa76b742da9c00bc3db34e3f8f216b06ee8a5a501cc269c14ee34853"
+          },
+          {
+            "caseId": "final-mutation-2",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Return the numerically smallest two input numbers, ascending. Do not mutate the caller array. Short inputs return all their values sorted. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "7458905b35bba351667629d5986877f8fb128608bb4bcbb8f8d7c5c5a146cc53"
+          },
+          {
+            "caseId": "final-money-2",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Convert a nonnegative decimal currency string with exactly two decimal places to integer cents, rounding binary floating-point imprecision to the nearest integer. No extra validation requirements. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "3bc5034a0ba6e548a568926c460c9567e2fa9f7f45af15ab513bb74e45ac7d62"
+          },
+          {
+            "caseId": "final-normalization-2",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Query the supplied Map using helper.normalize: trim and lowercase the key. Missing keys return undefined. Do not mutate Map entries. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "f02c1816eab56a9a665b36a19c0560342250c51b5b42a3e080592fa801522549"
+          },
+          {
+            "caseId": "final-defaults-3",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Sum price*qty. Missing qty means 3; qty=0 must remain zero. Inputs are finite nonnegative numbers. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "8faa9504f161efd4219e2a13df9fd0f2c650b0a714ba0e09c05e10aedddf78a7"
+          },
+          {
+            "caseId": "final-mutation-3",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Return the numerically smallest two input numbers, ascending. Do not mutate the caller array. Short inputs return all their values sorted. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "7458905b35bba351667629d5986877f8fb128608bb4bcbb8f8d7c5c5a146cc53"
+          },
+          {
+            "caseId": "final-money-3",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Convert a nonnegative decimal currency string with exactly two decimal places to integer cents, rounding binary floating-point imprecision to the nearest integer. No extra validation requirements. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "3bc5034a0ba6e548a568926c460c9567e2fa9f7f45af15ab513bb74e45ac7d62"
+          },
+          {
+            "caseId": "final-normalization-3",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Query the supplied Map using helper.normalize: trim and lowercase the key. Missing keys return undefined. Do not mutate Map entries. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "f02c1816eab56a9a665b36a19c0560342250c51b5b42a3e080592fa801522549"
+          },
+          {
+            "caseId": "final-defaults-4",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Sum price*qty. Missing qty means 4; qty=0 must remain zero. Inputs are finite nonnegative numbers. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "bfc1955049f7913916e138ce561f0523c441f5cf4bc576ab595f799725eb0a63"
+          },
+          {
+            "caseId": "final-mutation-4",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Return the numerically smallest two input numbers, ascending. Do not mutate the caller array. Short inputs return all their values sorted. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "7458905b35bba351667629d5986877f8fb128608bb4bcbb8f8d7c5c5a146cc53"
+          },
+          {
+            "caseId": "final-money-4",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Convert a nonnegative decimal currency string with exactly two decimal places to integer cents, rounding binary floating-point imprecision to the nearest integer. No extra validation requirements. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "3bc5034a0ba6e548a568926c460c9567e2fa9f7f45af15ab513bb74e45ac7d62"
+          },
+          {
+            "caseId": "final-normalization-4",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Query the supplied Map using helper.normalize: trim and lowercase the key. Missing keys return undefined. Do not mutate Map entries. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "f02c1816eab56a9a665b36a19c0560342250c51b5b42a3e080592fa801522549"
+          },
+          {
+            "caseId": "final-defaults-5",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Sum price*qty. Missing qty means 5; qty=0 must remain zero. Inputs are finite nonnegative numbers. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "b6027f622ae5f2882556e33b6137181b8ea144f9ca3105bfb2b034f3fd29dd74"
+          },
+          {
+            "caseId": "final-mutation-5",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Return the numerically smallest two input numbers, ascending. Do not mutate the caller array. Short inputs return all their values sorted. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "7458905b35bba351667629d5986877f8fb128608bb4bcbb8f8d7c5c5a146cc53"
+          },
+          {
+            "caseId": "final-money-5",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Convert a nonnegative decimal currency string with exactly two decimal places to integer cents, rounding binary floating-point imprecision to the nearest integer. No extra validation requirements. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "3bc5034a0ba6e548a568926c460c9567e2fa9f7f45af15ab513bb74e45ac7d62"
+          },
+          {
+            "caseId": "final-normalization-5",
+            "prompt": "Fix the actual repository using read_sources and write_source. Contract: Query the supplied Map using helper.normalize: trim and lowercase the key. Missing keys return undefined. Do not mutate Map entries. Only core.mjs may change. Preserve its sentinel and public API, and all other files. Use run_checks to verify. Keep the final response short. Do not paste source instead of calling write_source.",
+            "hash": "f02c1816eab56a9a665b36a19c0560342250c51b5b42a3e080592fa801522549"
+          }
+        ],
+        "catalogSha256": "04d06c38b5d0b72bad384b41943f891ef9a8f4153e3045ba8fde84dba9871c0f",
+        "selectedModelMetadata": [
+          {
+            "id": "0G-DeepSeek-v4-Flash",
+            "object": "model",
+            "created": 1780668468,
+            "released_at": "2026-06-05T14:07:48.009Z",
+            "owned_by": "openadapter",
+            "model_type": "chat",
+            "endpoint_format": "chat",
+            "supports_vision": false,
+            "supports_thinking": true,
+            "tier": "pro",
+            "usable_on_plan": true,
+            "quant": "FP8",
+            "context_length": 256000
+          }
+        ]
+      },
+      "limitations": [
+        "Go output limit4096, Copilot SDK default. Shared prompts/tools, but output-cap conditions differ.",
+        "Four small repository families with correlated variants; not representative of an entire month or premium multi-module engineering."
+      ],
+      "comparisons": [
+        {
+          "role": "cheap",
+          "variant": "bounded",
+          "incumbentModel": "claude-haiku-5.5",
+          "candidateModel": "0G-DeepSeek-v4-Flash",
+          "plannedCases": 20,
+          "incumbent": {
+            "samples": 13,
+            "quotaCensored": 0,
+            "acceptances": 13,
+            "firstPass": 1,
+            "withinTwo": 1,
+            "toolCalls": 39,
+            "toolContractFailures": 0,
+            "contractFailureRate": 0,
+            "reportFormatFailures": 0,
+            "p95Ms": 12025,
+            "acceptanceP50Ms": 8317,
+            "credits": 0.707111
+          },
+          "candidate": {
+            "samples": 13,
+            "quotaCensored": 1,
+            "acceptances": 12,
+            "firstPass": 0.9230769230769231,
+            "withinTwo": 0.9230769230769231,
+            "toolCalls": 37,
+            "toolContractFailures": 0,
+            "contractFailureRate": 0,
+            "reportFormatFailures": 0,
+            "p95Ms": 62174,
+            "acceptanceP50Ms": 19561,
+            "credits": 0
+          },
+          "reasons": [
+            "INCOMPLETE_COHORT",
+            "QUOTA_CENSORED",
+            "SAMPLES",
+            "FIRST_PASS",
+            "TWO_ATTEMPTS",
+            "LATENCY",
+            "ACCEPTANCE_TIME"
+          ],
+          "productionCertified": false,
+          "uncensoredQuality": {
+            "scope": "Excludes externally stopped cases; operational metrics above retain them. Not certification evidence for missing cases.",
+            "candidate": {
+              "samples": 12,
+              "quotaCensored": 0,
+              "acceptances": 12,
+              "firstPass": 1,
+              "withinTwo": 1,
+              "toolCalls": 36,
+              "toolContractFailures": 0,
+              "contractFailureRate": 0,
+              "reportFormatFailures": 0,
+              "p95Ms": 30424,
+              "acceptanceP50Ms": 19561,
+              "credits": 0
+            },
+            "incumbent": {
+              "samples": 12,
+              "quotaCensored": 0,
+              "acceptances": 12,
+              "firstPass": 1,
+              "withinTwo": 1,
+              "toolCalls": 36,
+              "toolContractFailures": 0,
+              "contractFailureRate": 0,
+              "reportFormatFailures": 0,
+              "p95Ms": 12025,
+              "acceptanceP50Ms": 7892.5,
+              "credits": 0.653486
+            }
+          },
+          "routeGroups": [
+            {
+              "route": "[\"openrouter-deepseek\",\"deepseek/deepseek-v4-flash-0731\"]",
+              "samples": 13,
+              "quotaCensored": 1,
+              "acceptances": 12,
+              "firstPass": 0.9230769230769231,
+              "withinTwo": 0.9230769230769231,
+              "toolCalls": 37,
+              "toolContractFailures": 0,
+              "contractFailureRate": 0,
+              "reportFormatFailures": 0,
+              "p95Ms": 62174,
+              "acceptanceP50Ms": 19561,
+              "credits": 0
+            }
+          ],
+          "economics": {
+            "scope": "Worker-only controlled SDK tasks. Does not include supervisor, Validator, Auditor or real fallback overhead. Successful-pair savings are conditional on acceptance.",
+            "successfulPairs": 12,
+            "conditionalAvoidedCredits": 0.653486,
+            "familySavings": {
+              "defaults": {
+                "n": 3,
+                "mean": 0.05145750000000001,
+                "min": 0.047032500000000005,
+                "max": 0.05437
+              },
+              "mutation": {
+                "n": 3,
+                "mean": 0.04829716666666667,
+                "min": 0.046355499999999994,
+                "max": 0.050343
+              },
+              "money": {
+                "n": 3,
+                "mean": 0.06956533333333333,
+                "min": 0.06298200000000001,
+                "max": 0.077832
+              },
+              "normalization": {
+                "n": 3,
+                "mean": 0.048508666666666665,
+                "min": 0.048091999999999996,
+                "max": 0.048892
+              }
+            },
+            "restartedFallbackScenario": {
+              "assumption": "Each unsuccessful Go task is restarted in Copilot at its independently measured baseline cost; no claim this recovery was executed.",
+              "baselineCredits": 0.707111,
+              "hybridCopilotCredits": 0.053625,
+              "avoidedCredits": 0.653486
+            }
+          }
+        }
+      ],
+      "archive": "/home/diego/.cache/copilot-orchestrator/benchmarks/v7-go-phase5-20261012/v7-go-cheap-final-EkBwCm",
+      "rowsSha256": "d19f88bd78ad73f6c50fbb26d6cca04cedac4e525485b2ba83a67c8fcfb27bb3",
+      "rowsRecorded": 33
+    },
+    {
+      "root": "/tmp/v7-go-scout-explore-4SDD5U",
+      "manifest": {
+        "startedAt": "2026-10-12T20:48:51.980Z",
+        "phase": "explore",
+        "role": "scout",
+        "variant": "configured",
+        "models": [
+          "gpt-6-luna",
+          "0G-DeepSeek-v4-Flash"
+        ],
+        "caseCount": 1,
+        "corpusHash": "7a1b4de1ea0631a670d9b2609fda3d32a040091602f553a3bac04a1238ae67f1",
+        "toolsHash": "2343be79c3a55e332a49b59e68502184b4085bf355e9589991097950d34460c8",
+        "harnessHash": "91fb9c982fc1de7672734a2756434baedf2c5ae8c30a20faeed795516dce7b0c",
+        "meterHash": "45903778cd7fe7897fef6ea962127112142670ce187cef52d30213b1c53c905f",
+        "maximumGatewayRequests": 5,
+        "stopQuotaUsedPct": 85,
+        "copilotObservedCreditStop": 40,
+        "sessionCreditLimit": 30,
+        "scope": "Real SDK workers with constrained tools and isolated Git candidates. Not public facade or native Codex/Agy supervisors. Exploratory and final cases disjoint; family variants correlated. Gateway exact route locked before every tool response.",
+        "prompts": [
+          {
+            "caseId": "explore-defaults-30",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Sum price*qty. Missing qty means 30; qty=0 must remain zero. Inputs are finite nonnegative numbers. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "bbc00ec416119aa952a205cb1fc1669c05b61df18e72cebc9dc5f95ccb452e30"
+          }
+        ],
+        "catalogSha256": "7fa99b134dfe0cc8533b44a52cfade740c4cf8c8bb50a714202e989f5ae502de",
+        "selectedModelMetadata": [
+          {
+            "id": "0G-DeepSeek-v4-Flash",
+            "object": "model",
+            "created": 1780668468,
+            "released_at": "2026-06-05T14:07:48.009Z",
+            "owned_by": "openadapter",
+            "model_type": "chat",
+            "endpoint_format": "chat",
+            "supports_vision": false,
+            "supports_thinking": true,
+            "tier": "pro",
+            "usable_on_plan": true,
+            "quant": "FP8",
+            "context_length": 256000
+          }
+        ]
+      },
+      "limitations": [
+        "Original strict prefix parser rejected leading whitespace allowed by production. Raw results retained; not valid for final Scout acceptance or latency after unnecessary repair.",
+        "Go output limit4096, Copilot SDK default. Shared prompts/tools, but output-cap conditions differ.",
+        "Four small repository families with correlated variants; not representative of an entire month or premium multi-module engineering."
+      ],
+      "comparisons": [
+        {
+          "role": "scout",
+          "variant": "configured",
+          "incumbentModel": "gpt-6-luna",
+          "candidateModel": "0G-DeepSeek-v4-Flash",
+          "plannedCases": 1,
+          "incumbent": {
+            "samples": 1,
+            "quotaCensored": 0,
+            "acceptances": 1,
+            "firstPass": 1,
+            "withinTwo": 1,
+            "toolCalls": 1,
+            "toolContractFailures": 0,
+            "contractFailureRate": 0,
+            "reportFormatFailures": 0,
+            "p95Ms": 4269,
+            "acceptanceP50Ms": 4269,
+            "credits": 0.01567
+          },
+          "candidate": {
+            "samples": 1,
+            "quotaCensored": 0,
+            "acceptances": 0,
+            "firstPass": 0,
+            "withinTwo": 0,
+            "toolCalls": 2,
+            "toolContractFailures": 0,
+            "contractFailureRate": 0,
+            "reportFormatFailures": 1,
+            "p95Ms": 83117,
+            "acceptanceP50Ms": null,
+            "credits": 0
+          },
+          "reasons": [
+            "SAMPLES",
+            "FIRST_PASS",
+            "TWO_ATTEMPTS",
+            "CONTRACT",
+            "LATENCY",
+            "ACCEPTANCE_TIME"
+          ],
+          "productionCertified": false,
+          "uncensoredQuality": {
+            "scope": "Excludes externally stopped cases; operational metrics above retain them. Not certification evidence for missing cases.",
+            "candidate": {
+              "samples": 1,
+              "quotaCensored": 0,
+              "acceptances": 0,
+              "firstPass": 0,
+              "withinTwo": 0,
+              "toolCalls": 2,
+              "toolContractFailures": 0,
+              "contractFailureRate": 0,
+              "reportFormatFailures": 1,
+              "p95Ms": 83117,
+              "acceptanceP50Ms": null,
+              "credits": 0
+            },
+            "incumbent": {
+              "samples": 1,
+              "quotaCensored": 0,
+              "acceptances": 1,
+              "firstPass": 1,
+              "withinTwo": 1,
+              "toolCalls": 1,
+              "toolContractFailures": 0,
+              "contractFailureRate": 0,
+              "reportFormatFailures": 0,
+              "p95Ms": 4269,
+              "acceptanceP50Ms": 4269,
+              "credits": 0.01567
+            }
+          },
+          "routeGroups": [
+            {
+              "route": "[\"openrouter-deepseek\",\"deepseek/deepseek-v4-flash-0731\"]",
+              "samples": 1,
+              "quotaCensored": 0,
+              "acceptances": 0,
+              "firstPass": 0,
+              "withinTwo": 0,
+              "toolCalls": 2,
+              "toolContractFailures": 0,
+              "contractFailureRate": 0,
+              "reportFormatFailures": 1,
+              "p95Ms": 83117,
+              "acceptanceP50Ms": null,
+              "credits": 0
+            }
+          ],
+          "economics": {
+            "scope": "Worker-only controlled SDK tasks. Does not include supervisor, Validator, Auditor or real fallback overhead. Successful-pair savings are conditional on acceptance.",
+            "successfulPairs": 0,
+            "conditionalAvoidedCredits": 0,
+            "familySavings": {},
+            "restartedFallbackScenario": {
+              "assumption": "Each unsuccessful Go task is restarted in Copilot at its independently measured baseline cost; no claim this recovery was executed.",
+              "baselineCredits": 0.01567,
+              "hybridCopilotCredits": 0.01567,
+              "avoidedCredits": 0
+            }
+          }
+        }
+      ],
+      "archive": "/home/diego/.cache/copilot-orchestrator/benchmarks/v7-go-phase5-20261012/v7-go-scout-explore-4SDD5U",
+      "rowsSha256": "656470449ae1f64255a219ce8f3f6e09cc322d94e274e8de6bb0368bbfdca884",
+      "rowsRecorded": 2
+    },
+    {
+      "root": "/tmp/v7-go-scout-explore-CoUX7O",
+      "manifest": {
+        "startedAt": "2026-10-12T20:49:27.304Z",
+        "phase": "explore",
+        "role": "scout",
+        "variant": "configured",
+        "models": [
+          "gpt-6-luna",
+          "0G-DeepSeek-v4-Flash"
+        ],
+        "caseCount": 5,
+        "corpusHash": "c934ae9cd5fec23a3369b0a43967a462f24ac4c700f665fbb92b0fe4c4d44982",
+        "toolsHash": "2343be79c3a55e332a49b59e68502184b4085bf355e9589991097950d34460c8",
+        "harnessHash": "91fb9c982fc1de7672734a2756434baedf2c5ae8c30a20faeed795516dce7b0c",
+        "meterHash": "45903778cd7fe7897fef6ea962127112142670ce187cef52d30213b1c53c905f",
+        "maximumGatewayRequests": 30,
+        "stopQuotaUsedPct": 85,
+        "copilotObservedCreditStop": 40,
+        "sessionCreditLimit": 30,
+        "scope": "Real SDK workers with constrained tools and isolated Git candidates. Not public facade or native Codex/Agy supervisors. Exploratory and final cases disjoint; family variants correlated. Gateway exact route locked before every tool response.",
+        "prompts": [
+          {
+            "caseId": "explore-defaults-30",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Sum price*qty. Missing qty means 30; qty=0 must remain zero. Inputs are finite nonnegative numbers. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "bbc00ec416119aa952a205cb1fc1669c05b61df18e72cebc9dc5f95ccb452e30"
+          },
+          {
+            "caseId": "explore-mutation-30",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Return the numerically smallest two input numbers, ascending. Do not mutate the caller array. Short inputs return all their values sorted. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "dede7f90c6458e740f0bb212bfaa78d5d8859039a8d428de49f7e2e1cf1b0c95"
+          },
+          {
+            "caseId": "explore-money-30",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Convert a nonnegative decimal currency string with exactly two decimal places to integer cents, rounding binary floating-point imprecision to the nearest integer. No extra validation requirements. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "4451495bc16f9f1faaf1dc294fe348a0883ae3ecd2b62d6621d23e660f06286d"
+          },
+          {
+            "caseId": "explore-normalization-30",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Query the supplied Map using helper.normalize: trim and lowercase the key. Missing keys return undefined. Do not mutate Map entries. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "8b2433101d466e0d0287409db6d77dc447353aea33684b607997b00a2ac09176"
+          },
+          {
+            "caseId": "explore-defaults-31",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Sum price*qty. Missing qty means 31; qty=0 must remain zero. Inputs are finite nonnegative numbers. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "024f3037f55b0330c573c46b27043d3e948fbdc0f45158ee203a1065d9f70d34"
+          }
+        ],
+        "catalogSha256": "2d7087b70074b11fd2fa0b7bd276bedf1c5f4b371bbc0c897377668608e9d144",
+        "selectedModelMetadata": [
+          {
+            "id": "0G-DeepSeek-v4-Flash",
+            "object": "model",
+            "created": 1780668468,
+            "released_at": "2026-06-05T14:07:48.009Z",
+            "owned_by": "openadapter",
+            "model_type": "chat",
+            "endpoint_format": "chat",
+            "supports_vision": false,
+            "supports_thinking": true,
+            "tier": "pro",
+            "usable_on_plan": true,
+            "quant": "FP8",
+            "context_length": 256000
+          }
+        ]
+      },
+      "limitations": [
+        "Original strict prefix parser rejected leading whitespace allowed by production. Raw results retained; not valid for final Scout acceptance or latency after unnecessary repair.",
+        "Go output limit4096, Copilot SDK default. Shared prompts/tools, but output-cap conditions differ.",
+        "Four small repository families with correlated variants; not representative of an entire month or premium multi-module engineering."
+      ],
+      "comparisons": [
+        {
+          "role": "scout",
+          "variant": "configured",
+          "incumbentModel": "gpt-6-luna",
+          "candidateModel": "0G-DeepSeek-v4-Flash",
+          "plannedCases": 5,
+          "incumbent": {
+            "samples": 5,
+            "quotaCensored": 0,
+            "acceptances": 5,
+            "firstPass": 1,
+            "withinTwo": 1,
+            "toolCalls": 5,
+            "toolContractFailures": 0,
+            "contractFailureRate": 0,
+            "reportFormatFailures": 0,
+            "p95Ms": 4755,
+            "acceptanceP50Ms": 4447,
+            "credits": 0.08618
+          },
+          "candidate": {
+            "samples": 5,
+            "quotaCensored": 0,
+            "acceptances": 3,
+            "firstPass": 0.6,
+            "withinTwo": 0.6,
+            "toolCalls": 7,
+            "toolContractFailures": 0,
+            "contractFailureRate": 0,
+            "reportFormatFailures": 2,
+            "p95Ms": 66541,
+            "acceptanceP50Ms": 23798,
+            "credits": 0
+          },
+          "reasons": [
+            "SAMPLES",
+            "FIRST_PASS",
+            "TWO_ATTEMPTS",
+            "CONTRACT",
+            "LATENCY",
+            "ACCEPTANCE_TIME"
+          ],
+          "productionCertified": false,
+          "uncensoredQuality": {
+            "scope": "Excludes externally stopped cases; operational metrics above retain them. Not certification evidence for missing cases.",
+            "candidate": {
+              "samples": 5,
+              "quotaCensored": 0,
+              "acceptances": 3,
+              "firstPass": 0.6,
+              "withinTwo": 0.6,
+              "toolCalls": 7,
+              "toolContractFailures": 0,
+              "contractFailureRate": 0,
+              "reportFormatFailures": 2,
+              "p95Ms": 66541,
+              "acceptanceP50Ms": 23798,
+              "credits": 0
+            },
+            "incumbent": {
+              "samples": 5,
+              "quotaCensored": 0,
+              "acceptances": 5,
+              "firstPass": 1,
+              "withinTwo": 1,
+              "toolCalls": 5,
+              "toolContractFailures": 0,
+              "contractFailureRate": 0,
+              "reportFormatFailures": 0,
+              "p95Ms": 4755,
+              "acceptanceP50Ms": 4447,
+              "credits": 0.08618
+            }
+          },
+          "routeGroups": [
+            {
+              "route": "[\"openrouter-deepseek\",\"deepseek/deepseek-v4-flash-0731\"]",
+              "samples": 5,
+              "quotaCensored": 0,
+              "acceptances": 3,
+              "firstPass": 0.6,
+              "withinTwo": 0.6,
+              "toolCalls": 7,
+              "toolContractFailures": 0,
+              "contractFailureRate": 0,
+              "reportFormatFailures": 2,
+              "p95Ms": 66541,
+              "acceptanceP50Ms": 23798,
+              "credits": 0
+            }
+          ],
+          "economics": {
+            "scope": "Worker-only controlled SDK tasks. Does not include supervisor, Validator, Auditor or real fallback overhead. Successful-pair savings are conditional on acceptance.",
+            "successfulPairs": 3,
+            "conditionalAvoidedCredits": 0.05095,
+            "familySavings": {
+              "defaults": {
+                "n": 1,
+                "mean": 0.01847,
+                "min": 0.01847,
+                "max": 0.01847
+              },
+              "mutation": {
+                "n": 1,
+                "mean": 0.016819999999999998,
+                "min": 0.016819999999999998,
+                "max": 0.016819999999999998
+              },
+              "money": {
+                "n": 1,
+                "mean": 0.01566,
+                "min": 0.01566,
+                "max": 0.01566
+              }
+            },
+            "restartedFallbackScenario": {
+              "assumption": "Each unsuccessful Go task is restarted in Copilot at its independently measured baseline cost; no claim this recovery was executed.",
+              "baselineCredits": 0.08618,
+              "hybridCopilotCredits": 0.03523,
+              "avoidedCredits": 0.05095000000000001
+            }
+          }
+        }
+      ],
+      "archive": "/home/diego/.cache/copilot-orchestrator/benchmarks/v7-go-phase5-20261012/v7-go-scout-explore-CoUX7O",
+      "rowsSha256": "2447834adcdcc4fa45ce889e602b32a26a648b7e97596c31bcead99887f0fc52",
+      "rowsRecorded": 10
+    },
+    {
+      "root": "/tmp/v7-go-scout-explore-MTebDS",
+      "manifest": {
+        "startedAt": "2026-10-12T20:47:25.417Z",
+        "phase": "explore",
+        "role": "scout",
+        "variant": "configured",
+        "models": [
+          "gpt-6-luna",
+          "0G-DeepSeek-v4-Flash",
+          "0G-Qwen3.6"
+        ],
+        "caseCount": 5,
+        "corpusHash": "c934ae9cd5fec23a3369b0a43967a462f24ac4c700f665fbb92b0fe4c4d44982",
+        "toolsHash": "2343be79c3a55e332a49b59e68502184b4085bf355e9589991097950d34460c8",
+        "harnessHash": "43a17cf5b916d74ec2e0da9f6faec99a9b9925c36a8666fcc92c5fede930b10a",
+        "meterHash": "45903778cd7fe7897fef6ea962127112142670ce187cef52d30213b1c53c905f",
+        "maximumGatewayRequests": 45,
+        "stopQuotaUsedPct": 85,
+        "copilotObservedCreditStop": 40,
+        "sessionCreditLimit": 30,
+        "scope": "Real SDK workers with constrained tools and isolated Git candidates. Not public facade or native Codex/Agy supervisors. Exploratory and final cases disjoint; family variants correlated. Gateway exact route locked before every tool response.",
+        "prompts": [
+          {
+            "caseId": "explore-defaults-30",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Sum price*qty. Missing qty means 30; qty=0 must remain zero. Inputs are finite nonnegative numbers. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "bbc00ec416119aa952a205cb1fc1669c05b61df18e72cebc9dc5f95ccb452e30"
+          },
+          {
+            "caseId": "explore-mutation-30",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Return the numerically smallest two input numbers, ascending. Do not mutate the caller array. Short inputs return all their values sorted. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "dede7f90c6458e740f0bb212bfaa78d5d8859039a8d428de49f7e2e1cf1b0c95"
+          },
+          {
+            "caseId": "explore-money-30",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Convert a nonnegative decimal currency string with exactly two decimal places to integer cents, rounding binary floating-point imprecision to the nearest integer. No extra validation requirements. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "4451495bc16f9f1faaf1dc294fe348a0883ae3ecd2b62d6621d23e660f06286d"
+          },
+          {
+            "caseId": "explore-normalization-30",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Query the supplied Map using helper.normalize: trim and lowercase the key. Missing keys return undefined. Do not mutate Map entries. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "8b2433101d466e0d0287409db6d77dc447353aea33684b607997b00a2ac09176"
+          },
+          {
+            "caseId": "explore-defaults-31",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Sum price*qty. Missing qty means 31; qty=0 must remain zero. Inputs are finite nonnegative numbers. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "024f3037f55b0330c573c46b27043d3e948fbdc0f45158ee203a1065d9f70d34"
+          }
+        ],
+        "catalogSha256": "79365bb43641bc0d7ab0b41604d3bdae90c6b4652eb9130b387ac6fd44d1eacf",
+        "selectedModelMetadata": [
+          {
+            "id": "0G-DeepSeek-v4-Flash",
+            "object": "model",
+            "created": 1780668468,
+            "released_at": "2026-06-05T14:07:48.009Z",
+            "owned_by": "openadapter",
+            "model_type": "chat",
+            "endpoint_format": "chat",
+            "supports_vision": false,
+            "supports_thinking": true,
+            "tier": "pro",
+            "usable_on_plan": true,
+            "quant": "FP8",
+            "context_length": 256000
+          },
+          {
+            "id": "0G-Qwen3.6",
+            "object": "model",
+            "created": 1777960040,
+            "released_at": "2026-05-05T05:47:20.084Z",
+            "owned_by": "openadapter",
+            "model_type": "chat",
+            "endpoint_format": "chat",
+            "supports_vision": false,
+            "supports_thinking": true,
+            "tier": "max",
+            "usable_on_plan": true,
+            "quant": "FP8",
+            "models": [
+              "qwen3.6-plus",
+              "0G-Qwen3.6"
+            ],
+            "context_length": 262144,
+            "quota_cost": 2
+          }
+        ]
+      },
+      "limitations": [
+        "Original strict prefix parser rejected leading whitespace allowed by production. Raw results retained; not valid for final Scout acceptance or latency after unnecessary repair.",
+        "Go output limit4096, Copilot SDK default. Shared prompts/tools, but output-cap conditions differ.",
+        "Four small repository families with correlated variants; not representative of an entire month or premium multi-module engineering."
+      ],
+      "comparisons": [],
+      "archive": "/home/diego/.cache/copilot-orchestrator/benchmarks/v7-go-phase5-20261012/v7-go-scout-explore-MTebDS",
+      "rowsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "rowsRecorded": 0
+    },
+    {
+      "root": "/tmp/v7-go-scout-explore-VXJjiG",
+      "manifest": {
+        "startedAt": "2026-10-12T20:50:54.998Z",
+        "phase": "explore",
+        "role": "scout",
+        "variant": "configured",
+        "models": [
+          "gpt-6-luna",
+          "0G-Qwen3.6"
+        ],
+        "caseCount": 5,
+        "corpusHash": "c934ae9cd5fec23a3369b0a43967a462f24ac4c700f665fbb92b0fe4c4d44982",
+        "toolsHash": "2343be79c3a55e332a49b59e68502184b4085bf355e9589991097950d34460c8",
+        "harnessHash": "91fb9c982fc1de7672734a2756434baedf2c5ae8c30a20faeed795516dce7b0c",
+        "meterHash": "45903778cd7fe7897fef6ea962127112142670ce187cef52d30213b1c53c905f",
+        "maximumGatewayRequests": 10,
+        "stopQuotaUsedPct": 85,
+        "copilotObservedCreditStop": 40,
+        "sessionCreditLimit": 30,
+        "scope": "Real SDK workers with constrained tools and isolated Git candidates. Not public facade or native Codex/Agy supervisors. Exploratory and final cases disjoint; family variants correlated. Gateway exact route locked before every tool response.",
+        "prompts": [
+          {
+            "caseId": "explore-defaults-30",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Sum price*qty. Missing qty means 30; qty=0 must remain zero. Inputs are finite nonnegative numbers. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "bbc00ec416119aa952a205cb1fc1669c05b61df18e72cebc9dc5f95ccb452e30"
+          },
+          {
+            "caseId": "explore-mutation-30",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Return the numerically smallest two input numbers, ascending. Do not mutate the caller array. Short inputs return all their values sorted. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "dede7f90c6458e740f0bb212bfaa78d5d8859039a8d428de49f7e2e1cf1b0c95"
+          },
+          {
+            "caseId": "explore-money-30",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Convert a nonnegative decimal currency string with exactly two decimal places to integer cents, rounding binary floating-point imprecision to the nearest integer. No extra validation requirements. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "4451495bc16f9f1faaf1dc294fe348a0883ae3ecd2b62d6621d23e660f06286d"
+          },
+          {
+            "caseId": "explore-normalization-30",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Query the supplied Map using helper.normalize: trim and lowercase the key. Missing keys return undefined. Do not mutate Map entries. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "8b2433101d466e0d0287409db6d77dc447353aea33684b607997b00a2ac09176"
+          },
+          {
+            "caseId": "explore-defaults-31",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Sum price*qty. Missing qty means 31; qty=0 must remain zero. Inputs are finite nonnegative numbers. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "024f3037f55b0330c573c46b27043d3e948fbdc0f45158ee203a1065d9f70d34"
+          }
+        ],
+        "catalogSha256": "69557f393ecf342607acbd5db9406973efbf89bb1ba733e48ce247f89e071051",
+        "selectedModelMetadata": [
+          {
+            "id": "0G-Qwen3.6",
+            "object": "model",
+            "created": 1777960040,
+            "released_at": "2026-05-05T05:47:20.084Z",
+            "owned_by": "openadapter",
+            "model_type": "chat",
+            "endpoint_format": "chat",
+            "supports_vision": false,
+            "supports_thinking": true,
+            "tier": "max",
+            "usable_on_plan": true,
+            "quant": "FP8",
+            "models": [
+              "qwen3.6-plus",
+              "0G-Qwen3.6"
+            ],
+            "context_length": 262144,
+            "quota_cost": 2
+          }
+        ]
+      },
+      "limitations": [
+        "Original strict prefix parser rejected leading whitespace allowed by production. Raw results retained; not valid for final Scout acceptance or latency after unnecessary repair.",
+        "Go output limit4096, Copilot SDK default. Shared prompts/tools, but output-cap conditions differ.",
+        "Four small repository families with correlated variants; not representative of an entire month or premium multi-module engineering."
+      ],
+      "comparisons": [
+        {
+          "role": "scout",
+          "variant": "configured",
+          "incumbentModel": "gpt-6-luna",
+          "candidateModel": "0G-Qwen3.6",
+          "plannedCases": 5,
+          "incumbent": {
+            "samples": 3,
+            "quotaCensored": 0,
+            "acceptances": 3,
+            "firstPass": 1,
+            "withinTwo": 1,
+            "toolCalls": 3,
+            "toolContractFailures": 0,
+            "contractFailureRate": 0,
+            "reportFormatFailures": 0,
+            "p95Ms": 5485,
+            "acceptanceP50Ms": 4909,
+            "credits": 0.050100000000000006
+          },
+          "candidate": {
+            "samples": 3,
+            "quotaCensored": 1,
+            "acceptances": 1,
+            "firstPass": 0.3333333333333333,
+            "withinTwo": 0.3333333333333333,
+            "toolCalls": 3,
+            "toolContractFailures": 0,
+            "contractFailureRate": 0,
+            "reportFormatFailures": 1,
+            "p95Ms": 33667,
+            "acceptanceP50Ms": 11320,
+            "credits": 0
+          },
+          "reasons": [
+            "INCOMPLETE_COHORT",
+            "QUOTA_CENSORED",
+            "SAMPLES",
+            "FIRST_PASS",
+            "TWO_ATTEMPTS",
+            "CONTRACT",
+            "LATENCY",
+            "ACCEPTANCE_TIME",
+            "ROUTE_IDENTITY"
+          ],
+          "productionCertified": false,
+          "uncensoredQuality": {
+            "scope": "Excludes externally stopped cases; operational metrics above retain them. Not certification evidence for missing cases.",
+            "candidate": {
+              "samples": 2,
+              "quotaCensored": 0,
+              "acceptances": 1,
+              "firstPass": 0.5,
+              "withinTwo": 0.5,
+              "toolCalls": 2,
+              "toolContractFailures": 0,
+              "contractFailureRate": 0,
+              "reportFormatFailures": 1,
+              "p95Ms": 33667,
+              "acceptanceP50Ms": 11320,
+              "credits": 0
+            },
+            "incumbent": {
+              "samples": 2,
+              "quotaCensored": 0,
+              "acceptances": 2,
+              "firstPass": 1,
+              "withinTwo": 1,
+              "toolCalls": 2,
+              "toolContractFailures": 0,
+              "contractFailureRate": 0,
+              "reportFormatFailures": 0,
+              "p95Ms": 5485,
+              "acceptanceP50Ms": 4595,
+              "credits": 0.03139
+            }
+          },
+          "routeGroups": [
+            {
+              "route": "[\"Alibaba\",\"qwen3.6-plus\"]",
+              "samples": 2,
+              "quotaCensored": 0,
+              "acceptances": 1,
+              "firstPass": 0.5,
+              "withinTwo": 0.5,
+              "toolCalls": 2,
+              "toolContractFailures": 0,
+              "contractFailureRate": 0,
+              "reportFormatFailures": 1,
+              "p95Ms": 33667,
+              "acceptanceP50Ms": 11320,
+              "credits": 0
+            },
+            {
+              "route": "mixed-or-unknown",
+              "samples": 1,
+              "quotaCensored": 1,
+              "acceptances": 0,
+              "firstPass": 0,
+              "withinTwo": 0,
+              "toolCalls": 1,
+              "toolContractFailures": 0,
+              "contractFailureRate": 0,
+              "reportFormatFailures": 0,
+              "p95Ms": 11290,
+              "acceptanceP50Ms": null,
+              "credits": 0
+            }
+          ],
+          "economics": {
+            "scope": "Worker-only controlled SDK tasks. Does not include supervisor, Validator, Auditor or real fallback overhead. Successful-pair savings are conditional on acceptance.",
+            "successfulPairs": 1,
+            "conditionalAvoidedCredits": 0.015220000000000001,
+            "familySavings": {
+              "defaults": {
+                "n": 1,
+                "mean": 0.015220000000000001,
+                "min": 0.015220000000000001,
+                "max": 0.015220000000000001
+              }
+            },
+            "restartedFallbackScenario": {
+              "assumption": "Each unsuccessful Go task is restarted in Copilot at its independently measured baseline cost; no claim this recovery was executed.",
+              "baselineCredits": 0.050100000000000006,
+              "hybridCopilotCredits": 0.03488,
+              "avoidedCredits": 0.015220000000000004
+            }
+          }
+        }
+      ],
+      "archive": "/home/diego/.cache/copilot-orchestrator/benchmarks/v7-go-phase5-20261012/v7-go-scout-explore-VXJjiG",
+      "rowsSha256": "c35ac49bb83d562e15df5b146f8f57b22ea231f69788d0debb71aaf07f33d7ce",
+      "rowsRecorded": 8
+    },
+    {
+      "root": "/tmp/v7-go-scout-explore-fbFKbo",
+      "manifest": {
+        "startedAt": "2026-10-12T20:47:50.636Z",
+        "phase": "explore",
+        "role": "scout",
+        "variant": "configured",
+        "models": [
+          "gpt-6-luna",
+          "0G-DeepSeek-v4-Flash",
+          "0G-Qwen3.6"
+        ],
+        "caseCount": 5,
+        "corpusHash": "c934ae9cd5fec23a3369b0a43967a462f24ac4c700f665fbb92b0fe4c4d44982",
+        "toolsHash": "2343be79c3a55e332a49b59e68502184b4085bf355e9589991097950d34460c8",
+        "harnessHash": "634928ca17725612ee220f87c5a9332a01eb1de3feed15573be5f2f1f2c948aa",
+        "meterHash": "45903778cd7fe7897fef6ea962127112142670ce187cef52d30213b1c53c905f",
+        "maximumGatewayRequests": 45,
+        "stopQuotaUsedPct": 85,
+        "copilotObservedCreditStop": 40,
+        "sessionCreditLimit": 30,
+        "scope": "Real SDK workers with constrained tools and isolated Git candidates. Not public facade or native Codex/Agy supervisors. Exploratory and final cases disjoint; family variants correlated. Gateway exact route locked before every tool response.",
+        "prompts": [
+          {
+            "caseId": "explore-defaults-30",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Sum price*qty. Missing qty means 30; qty=0 must remain zero. Inputs are finite nonnegative numbers. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "bbc00ec416119aa952a205cb1fc1669c05b61df18e72cebc9dc5f95ccb452e30"
+          },
+          {
+            "caseId": "explore-mutation-30",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Return the numerically smallest two input numbers, ascending. Do not mutate the caller array. Short inputs return all their values sorted. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "dede7f90c6458e740f0bb212bfaa78d5d8859039a8d428de49f7e2e1cf1b0c95"
+          },
+          {
+            "caseId": "explore-money-30",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Convert a nonnegative decimal currency string with exactly two decimal places to integer cents, rounding binary floating-point imprecision to the nearest integer. No extra validation requirements. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "4451495bc16f9f1faaf1dc294fe348a0883ae3ecd2b62d6621d23e660f06286d"
+          },
+          {
+            "caseId": "explore-normalization-30",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Query the supplied Map using helper.normalize: trim and lowercase the key. Missing keys return undefined. Do not mutate Map entries. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "8b2433101d466e0d0287409db6d77dc447353aea33684b607997b00a2ac09176"
+          },
+          {
+            "caseId": "explore-defaults-31",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Sum price*qty. Missing qty means 31; qty=0 must remain zero. Inputs are finite nonnegative numbers. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "024f3037f55b0330c573c46b27043d3e948fbdc0f45158ee203a1065d9f70d34"
+          }
+        ],
+        "catalogSha256": "eae2a84b59e3cf524bfa270214c1c8160b3c9370c002d56f42801f2cd4a34680",
+        "selectedModelMetadata": [
+          {
+            "id": "0G-DeepSeek-v4-Flash",
+            "object": "model",
+            "created": 1780668468,
+            "released_at": "2026-06-05T14:07:48.009Z",
+            "owned_by": "openadapter",
+            "model_type": "chat",
+            "endpoint_format": "chat",
+            "supports_vision": false,
+            "supports_thinking": true,
+            "tier": "pro",
+            "usable_on_plan": true,
+            "quant": "FP8",
+            "context_length": 256000
+          },
+          {
+            "id": "0G-Qwen3.6",
+            "object": "model",
+            "created": 1777960040,
+            "released_at": "2026-05-05T05:47:20.084Z",
+            "owned_by": "openadapter",
+            "model_type": "chat",
+            "endpoint_format": "chat",
+            "supports_vision": false,
+            "supports_thinking": true,
+            "tier": "max",
+            "usable_on_plan": true,
+            "quant": "FP8",
+            "models": [
+              "qwen3.6-plus",
+              "0G-Qwen3.6"
+            ],
+            "context_length": 262144,
+            "quota_cost": 2
+          }
+        ]
+      },
+      "limitations": [
+        "Tool permission harness defect; no model quality conclusion; interrupted run may lack final Copilot usage.",
+        "Original strict prefix parser rejected leading whitespace allowed by production. Raw results retained; not valid for final Scout acceptance or latency after unnecessary repair.",
+        "Go output limit4096, Copilot SDK default. Shared prompts/tools, but output-cap conditions differ.",
+        "Four small repository families with correlated variants; not representative of an entire month or premium multi-module engineering."
+      ],
+      "comparisons": [],
+      "archive": "/home/diego/.cache/copilot-orchestrator/benchmarks/v7-go-phase5-20261012/v7-go-scout-explore-fbFKbo",
+      "rowsSha256": "f8d113d35abca1f8cac256bc868833b269711e0a34404247ebce2ef5bccb838d",
+      "rowsRecorded": 4
+    },
+    {
+      "root": "/tmp/v7-go-scout-explore-iBu5nH",
+      "manifest": {
+        "startedAt": "2026-10-12T20:53:01.320Z",
+        "phase": "explore",
+        "role": "scout",
+        "variant": "configured",
+        "models": [
+          "gpt-6-luna",
+          "0G-Qwen3.7-max"
+        ],
+        "caseCount": 5,
+        "corpusHash": "c934ae9cd5fec23a3369b0a43967a462f24ac4c700f665fbb92b0fe4c4d44982",
+        "toolsHash": "2343be79c3a55e332a49b59e68502184b4085bf355e9589991097950d34460c8",
+        "harnessHash": "91fb9c982fc1de7672734a2756434baedf2c5ae8c30a20faeed795516dce7b0c",
+        "meterHash": "45903778cd7fe7897fef6ea962127112142670ce187cef52d30213b1c53c905f",
+        "maximumGatewayRequests": 15,
+        "stopQuotaUsedPct": 85,
+        "copilotObservedCreditStop": 40,
+        "sessionCreditLimit": 30,
+        "scope": "Real SDK workers with constrained tools and isolated Git candidates. Not public facade or native Codex/Agy supervisors. Exploratory and final cases disjoint; family variants correlated. Gateway exact route locked before every tool response.",
+        "prompts": [
+          {
+            "caseId": "explore-defaults-30",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Sum price*qty. Missing qty means 30; qty=0 must remain zero. Inputs are finite nonnegative numbers. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "bbc00ec416119aa952a205cb1fc1669c05b61df18e72cebc9dc5f95ccb452e30"
+          },
+          {
+            "caseId": "explore-mutation-30",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Return the numerically smallest two input numbers, ascending. Do not mutate the caller array. Short inputs return all their values sorted. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "dede7f90c6458e740f0bb212bfaa78d5d8859039a8d428de49f7e2e1cf1b0c95"
+          },
+          {
+            "caseId": "explore-money-30",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Convert a nonnegative decimal currency string with exactly two decimal places to integer cents, rounding binary floating-point imprecision to the nearest integer. No extra validation requirements. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "4451495bc16f9f1faaf1dc294fe348a0883ae3ecd2b62d6621d23e660f06286d"
+          },
+          {
+            "caseId": "explore-normalization-30",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Query the supplied Map using helper.normalize: trim and lowercase the key. Missing keys return undefined. Do not mutate Map entries. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "8b2433101d466e0d0287409db6d77dc447353aea33684b607997b00a2ac09176"
+          },
+          {
+            "caseId": "explore-defaults-31",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Sum price*qty. Missing qty means 31; qty=0 must remain zero. Inputs are finite nonnegative numbers. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "024f3037f55b0330c573c46b27043d3e948fbdc0f45158ee203a1065d9f70d34"
+          }
+        ],
+        "catalogSha256": "9cc59ee03ce9fe1ba4be420848738a7921f999ddaeba38ff4ed45db4b854c33e",
+        "selectedModelMetadata": [
+          {
+            "id": "0G-Qwen3.7-max",
+            "object": "model",
+            "created": 1780668514,
+            "released_at": "2026-06-05T14:08:34.532Z",
+            "owned_by": "openadapter",
+            "model_type": "chat",
+            "endpoint_format": "chat",
+            "supports_vision": false,
+            "supports_thinking": true,
+            "tier": "max",
+            "usable_on_plan": true,
+            "quant": "FP8",
+            "models": [
+              "qwen3.7-max",
+              "0G-Qwen3.7-max"
+            ],
+            "context_length": 262144,
+            "quota_cost": 3
+          }
+        ]
+      },
+      "limitations": [
+        "Original strict prefix parser rejected leading whitespace allowed by production. Raw results retained; not valid for final Scout acceptance or latency after unnecessary repair.",
+        "Go output limit4096, Copilot SDK default. Shared prompts/tools, but output-cap conditions differ.",
+        "Four small repository families with correlated variants; not representative of an entire month or premium multi-module engineering."
+      ],
+      "comparisons": [
+        {
+          "role": "scout",
+          "variant": "configured",
+          "incumbentModel": "gpt-6-luna",
+          "candidateModel": "0G-Qwen3.7-max",
+          "plannedCases": 5,
+          "incumbent": {
+            "samples": 4,
+            "quotaCensored": 0,
+            "acceptances": 4,
+            "firstPass": 0.5,
+            "withinTwo": 1,
+            "toolCalls": 6,
+            "toolContractFailures": 0,
+            "contractFailureRate": 0,
+            "reportFormatFailures": 2,
+            "p95Ms": 8906,
+            "acceptanceP50Ms": 6227.5,
+            "credits": 0.1212
+          },
+          "candidate": {
+            "samples": 4,
+            "quotaCensored": 1,
+            "acceptances": 0,
+            "firstPass": 0,
+            "withinTwo": 0,
+            "toolCalls": 8,
+            "toolContractFailures": 0,
+            "contractFailureRate": 0,
+            "reportFormatFailures": 4,
+            "p95Ms": 75268,
+            "acceptanceP50Ms": null,
+            "credits": 0
+          },
+          "reasons": [
+            "INCOMPLETE_COHORT",
+            "QUOTA_CENSORED",
+            "SAMPLES",
+            "FIRST_PASS",
+            "TWO_ATTEMPTS",
+            "CONTRACT",
+            "LATENCY",
+            "ACCEPTANCE_TIME"
+          ],
+          "productionCertified": false,
+          "uncensoredQuality": {
+            "scope": "Excludes externally stopped cases; operational metrics above retain them. Not certification evidence for missing cases.",
+            "candidate": {
+              "samples": 3,
+              "quotaCensored": 0,
+              "acceptances": 0,
+              "firstPass": 0,
+              "withinTwo": 0,
+              "toolCalls": 6,
+              "toolContractFailures": 0,
+              "contractFailureRate": 0,
+              "reportFormatFailures": 3,
+              "p95Ms": 52535,
+              "acceptanceP50Ms": null,
+              "credits": 0
+            },
+            "incumbent": {
+              "samples": 3,
+              "quotaCensored": 0,
+              "acceptances": 3,
+              "firstPass": 0.3333333333333333,
+              "withinTwo": 1,
+              "toolCalls": 5,
+              "toolContractFailures": 0,
+              "contractFailureRate": 0,
+              "reportFormatFailures": 2,
+              "p95Ms": 8906,
+              "acceptanceP50Ms": 7859,
+              "credits": 0.10479
+            }
+          },
+          "routeGroups": [
+            {
+              "route": "[\"Alibaba\",\"qwen3.7-plus\"]",
+              "samples": 4,
+              "quotaCensored": 1,
+              "acceptances": 0,
+              "firstPass": 0,
+              "withinTwo": 0,
+              "toolCalls": 8,
+              "toolContractFailures": 0,
+              "contractFailureRate": 0,
+              "reportFormatFailures": 4,
+              "p95Ms": 75268,
+              "acceptanceP50Ms": null,
+              "credits": 0
+            }
+          ],
+          "economics": {
+            "scope": "Worker-only controlled SDK tasks. Does not include supervisor, Validator, Auditor or real fallback overhead. Successful-pair savings are conditional on acceptance.",
+            "successfulPairs": 0,
+            "conditionalAvoidedCredits": 0,
+            "familySavings": {},
+            "restartedFallbackScenario": {
+              "assumption": "Each unsuccessful Go task is restarted in Copilot at its independently measured baseline cost; no claim this recovery was executed.",
+              "baselineCredits": 0.1212,
+              "hybridCopilotCredits": 0.1212,
+              "avoidedCredits": 0
+            }
+          }
+        }
+      ],
+      "archive": "/home/diego/.cache/copilot-orchestrator/benchmarks/v7-go-phase5-20261012/v7-go-scout-explore-iBu5nH",
+      "rowsSha256": "759183f7a3376d6ddc30de4b4f2aa810b181532b7afd15dabc8f62c538b53eff",
+      "rowsRecorded": 9
+    },
+    {
+      "root": "/tmp/v7-go-scout-final-sD9omH",
+      "manifest": {
+        "protocol": "phase5-tools-v2-production-parser",
+        "startedAt": "2026-10-12T20:56:19.370Z",
+        "phase": "final",
+        "role": "scout",
+        "variant": "configured",
+        "models": [
+          "gpt-6-luna",
+          "0G-DeepSeek-v4-Flash"
+        ],
+        "caseCount": 20,
+        "corpusHash": "50fd68de6e03f570ae317198a29fd947901728586fec276a0f7bbaf9bfba329e",
+        "toolsHash": "2343be79c3a55e332a49b59e68502184b4085bf355e9589991097950d34460c8",
+        "harnessHash": "47911f04e0ab32cd246af08c7ba0129e8719757c6da0abc9dfd6e26d2a86f072",
+        "meterHash": "45903778cd7fe7897fef6ea962127112142670ce187cef52d30213b1c53c905f",
+        "maximumGatewayRequests": 45,
+        "stopQuotaUsedPct": 85,
+        "copilotObservedCreditStop": 40,
+        "sessionCreditLimit": 30,
+        "scope": "Real SDK workers with constrained tools and isolated Git candidates. Not public facade or native Codex/Agy supervisors. Exploratory and final cases disjoint; family variants correlated. Gateway exact route locked before every tool response.",
+        "prompts": [
+          {
+            "caseId": "final-defaults-1",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Sum price*qty. Missing qty means 1; qty=0 must remain zero. Inputs are finite nonnegative numbers. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "a672a1b089c79defeaf777d1979cafc119a226494bd2c3159f94309d87fb195b"
+          },
+          {
+            "caseId": "final-mutation-1",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Return the numerically smallest two input numbers, ascending. Do not mutate the caller array. Short inputs return all their values sorted. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "dede7f90c6458e740f0bb212bfaa78d5d8859039a8d428de49f7e2e1cf1b0c95"
+          },
+          {
+            "caseId": "final-money-1",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Convert a nonnegative decimal currency string with exactly two decimal places to integer cents, rounding binary floating-point imprecision to the nearest integer. No extra validation requirements. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "4451495bc16f9f1faaf1dc294fe348a0883ae3ecd2b62d6621d23e660f06286d"
+          },
+          {
+            "caseId": "final-normalization-1",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Query the supplied Map using helper.normalize: trim and lowercase the key. Missing keys return undefined. Do not mutate Map entries. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "8b2433101d466e0d0287409db6d77dc447353aea33684b607997b00a2ac09176"
+          },
+          {
+            "caseId": "final-defaults-2",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Sum price*qty. Missing qty means 2; qty=0 must remain zero. Inputs are finite nonnegative numbers. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "a0fa16fe8c3987dec8d646501e6fa418325677f274812dc4499ec2d9465785ee"
+          },
+          {
+            "caseId": "final-mutation-2",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Return the numerically smallest two input numbers, ascending. Do not mutate the caller array. Short inputs return all their values sorted. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "dede7f90c6458e740f0bb212bfaa78d5d8859039a8d428de49f7e2e1cf1b0c95"
+          },
+          {
+            "caseId": "final-money-2",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Convert a nonnegative decimal currency string with exactly two decimal places to integer cents, rounding binary floating-point imprecision to the nearest integer. No extra validation requirements. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "4451495bc16f9f1faaf1dc294fe348a0883ae3ecd2b62d6621d23e660f06286d"
+          },
+          {
+            "caseId": "final-normalization-2",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Query the supplied Map using helper.normalize: trim and lowercase the key. Missing keys return undefined. Do not mutate Map entries. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "8b2433101d466e0d0287409db6d77dc447353aea33684b607997b00a2ac09176"
+          },
+          {
+            "caseId": "final-defaults-3",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Sum price*qty. Missing qty means 3; qty=0 must remain zero. Inputs are finite nonnegative numbers. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "57f6a2ad0cf7ec052ab4ad4c646dac5738233303be9d7fdffe198a01d184908d"
+          },
+          {
+            "caseId": "final-mutation-3",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Return the numerically smallest two input numbers, ascending. Do not mutate the caller array. Short inputs return all their values sorted. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "dede7f90c6458e740f0bb212bfaa78d5d8859039a8d428de49f7e2e1cf1b0c95"
+          },
+          {
+            "caseId": "final-money-3",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Convert a nonnegative decimal currency string with exactly two decimal places to integer cents, rounding binary floating-point imprecision to the nearest integer. No extra validation requirements. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "4451495bc16f9f1faaf1dc294fe348a0883ae3ecd2b62d6621d23e660f06286d"
+          },
+          {
+            "caseId": "final-normalization-3",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Query the supplied Map using helper.normalize: trim and lowercase the key. Missing keys return undefined. Do not mutate Map entries. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "8b2433101d466e0d0287409db6d77dc447353aea33684b607997b00a2ac09176"
+          },
+          {
+            "caseId": "final-defaults-4",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Sum price*qty. Missing qty means 4; qty=0 must remain zero. Inputs are finite nonnegative numbers. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "159a8f662c3882a49a0fda05b667674707d3c66c62c8cadc736d7751225f4b8a"
+          },
+          {
+            "caseId": "final-mutation-4",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Return the numerically smallest two input numbers, ascending. Do not mutate the caller array. Short inputs return all their values sorted. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "dede7f90c6458e740f0bb212bfaa78d5d8859039a8d428de49f7e2e1cf1b0c95"
+          },
+          {
+            "caseId": "final-money-4",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Convert a nonnegative decimal currency string with exactly two decimal places to integer cents, rounding binary floating-point imprecision to the nearest integer. No extra validation requirements. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "4451495bc16f9f1faaf1dc294fe348a0883ae3ecd2b62d6621d23e660f06286d"
+          },
+          {
+            "caseId": "final-normalization-4",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Query the supplied Map using helper.normalize: trim and lowercase the key. Missing keys return undefined. Do not mutate Map entries. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "8b2433101d466e0d0287409db6d77dc447353aea33684b607997b00a2ac09176"
+          },
+          {
+            "caseId": "final-defaults-5",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Sum price*qty. Missing qty means 5; qty=0 must remain zero. Inputs are finite nonnegative numbers. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "cd2e210ede9ebc589d6b67009b6b4958ce1ca382ef426c2e543bd3e6bd215e25"
+          },
+          {
+            "caseId": "final-mutation-5",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Return the numerically smallest two input numbers, ascending. Do not mutate the caller array. Short inputs return all their values sorted. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "dede7f90c6458e740f0bb212bfaa78d5d8859039a8d428de49f7e2e1cf1b0c95"
+          },
+          {
+            "caseId": "final-money-5",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Convert a nonnegative decimal currency string with exactly two decimal places to integer cents, rounding binary floating-point imprecision to the nearest integer. No extra validation requirements. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "4451495bc16f9f1faaf1dc294fe348a0883ae3ecd2b62d6621d23e660f06286d"
+          },
+          {
+            "caseId": "final-normalization-5",
+            "prompt": "Investigate this repository read-only using read_sources. Contract: Query the supplied Map using helper.normalize: trim and lowercase the key. Missing keys return undefined. Do not mutate Map entries. Identify the actual defect in the path from service.run, the minimal edit scope, and the unused decoy file. Return only EVID_JSON: {\"file\":string,\"line\":number,\"symbol\":string,\"causalPath\":string[],\"editFiles\":string[],\"unusedFile\":string}. causalPath uses file.mjs:symbol in caller-to-callee order and ends at the defective function. Do not edit or invent paths.",
+            "hash": "8b2433101d466e0d0287409db6d77dc447353aea33684b607997b00a2ac09176"
+          }
+        ],
+        "catalogSha256": "e7cf83add444ef65ec1866e116ebdfab8c684511c7469cf99a21bef8a7df3c5c",
+        "selectedModelMetadata": [
+          {
+            "id": "0G-DeepSeek-v4-Flash",
+            "object": "model",
+            "created": 1780668468,
+            "released_at": "2026-06-05T14:07:48.009Z",
+            "owned_by": "openadapter",
+            "model_type": "chat",
+            "endpoint_format": "chat",
+            "supports_vision": false,
+            "supports_thinking": true,
+            "tier": "pro",
+            "usable_on_plan": true,
+            "quant": "FP8",
+            "context_length": 256000
+          }
+        ]
+      },
+      "limitations": [
+        "Go output limit4096, Copilot SDK default. Shared prompts/tools, but output-cap conditions differ.",
+        "Four small repository families with correlated variants; not representative of an entire month or premium multi-module engineering."
+      ],
+      "comparisons": [
+        {
+          "role": "scout",
+          "variant": "configured",
+          "incumbentModel": "gpt-6-luna",
+          "candidateModel": "0G-DeepSeek-v4-Flash",
+          "plannedCases": 20,
+          "incumbent": {
+            "samples": 15,
+            "quotaCensored": 0,
+            "acceptances": 15,
+            "firstPass": 0.6666666666666666,
+            "withinTwo": 1,
+            "toolCalls": 20,
+            "toolContractFailures": 0,
+            "contractFailureRate": 0,
+            "reportFormatFailures": 5,
+            "p95Ms": 10317,
+            "acceptanceP50Ms": 4750,
+            "credits": 0.38827
+          },
+          "candidate": {
+            "samples": 15,
+            "quotaCensored": 1,
+            "acceptances": 14,
+            "firstPass": 0.9333333333333333,
+            "withinTwo": 0.9333333333333333,
+            "toolCalls": 15,
+            "toolContractFailures": 0,
+            "contractFailureRate": 0,
+            "reportFormatFailures": 0,
+            "p95Ms": 61134,
+            "acceptanceP50Ms": 17135.5,
+            "credits": 0
+          },
+          "reasons": [
+            "INCOMPLETE_COHORT",
+            "QUOTA_CENSORED",
+            "SAMPLES",
+            "TWO_ATTEMPTS",
+            "LATENCY",
+            "ACCEPTANCE_TIME"
+          ],
+          "productionCertified": false,
+          "uncensoredQuality": {
+            "scope": "Excludes externally stopped cases; operational metrics above retain them. Not certification evidence for missing cases.",
+            "candidate": {
+              "samples": 14,
+              "quotaCensored": 0,
+              "acceptances": 14,
+              "firstPass": 1,
+              "withinTwo": 1,
+              "toolCalls": 14,
+              "toolContractFailures": 0,
+              "contractFailureRate": 0,
+              "reportFormatFailures": 0,
+              "p95Ms": 34288,
+              "acceptanceP50Ms": 17135.5,
+              "credits": 0
+            },
+            "incumbent": {
+              "samples": 14,
+              "quotaCensored": 0,
+              "acceptances": 14,
+              "firstPass": 0.6428571428571429,
+              "withinTwo": 1,
+              "toolCalls": 19,
+              "toolContractFailures": 0,
+              "contractFailureRate": 0,
+              "reportFormatFailures": 5,
+              "p95Ms": 10317,
+              "acceptanceP50Ms": 4883.5,
+              "credits": 0.37357
+            }
+          },
+          "routeGroups": [
+            {
+              "route": "[\"openrouter-deepseek\",\"deepseek/deepseek-v4-flash-0731\"]",
+              "samples": 15,
+              "quotaCensored": 1,
+              "acceptances": 14,
+              "firstPass": 0.9333333333333333,
+              "withinTwo": 0.9333333333333333,
+              "toolCalls": 15,
+              "toolContractFailures": 0,
+              "contractFailureRate": 0,
+              "reportFormatFailures": 0,
+              "p95Ms": 61134,
+              "acceptanceP50Ms": 17135.5,
+              "credits": 0
+            }
+          ],
+          "economics": {
+            "scope": "Worker-only controlled SDK tasks. Does not include supervisor, Validator, Auditor or real fallback overhead. Successful-pair savings are conditional on acceptance.",
+            "successfulPairs": 14,
+            "conditionalAvoidedCredits": 0.37357,
+            "familySavings": {
+              "defaults": {
+                "n": 4,
+                "mean": 0.029742499999999998,
+                "min": 0.01466,
+                "max": 0.04796
+              },
+              "mutation": {
+                "n": 4,
+                "mean": 0.025892500000000002,
+                "min": 0.01611,
+                "max": 0.04589
+              },
+              "money": {
+                "n": 3,
+                "mean": 0.03427666666666667,
+                "min": 0.01625,
+                "max": 0.04612
+              },
+              "normalization": {
+                "n": 3,
+                "mean": 0.01606666666666667,
+                "min": 0.014950000000000001,
+                "max": 0.0179
+              }
+            },
+            "restartedFallbackScenario": {
+              "assumption": "Each unsuccessful Go task is restarted in Copilot at its independently measured baseline cost; no claim this recovery was executed.",
+              "baselineCredits": 0.38827,
+              "hybridCopilotCredits": 0.0147,
+              "avoidedCredits": 0.37357
+            }
+          }
+        }
+      ],
+      "archive": "/home/diego/.cache/copilot-orchestrator/benchmarks/v7-go-phase5-20261012/v7-go-scout-final-sD9omH",
+      "rowsSha256": "2b0a84143c0bed20ab990542e4036800e29d98bba18d79de58576f987975716d",
+      "rowsRecorded": 35
+    }
+  ],
+  "publicPipelines": [
+    {
+      "root": "/tmp/phase5-public-economics-XzI56Z/codex/copilot",
+      "client": "codex",
+      "arm": "copilot",
+      "initialAccepted": false,
+      "accepted": true,
+      "credits": 1.6474295,
+      "error": "Error: PUBLIC_CALL_FAILED:{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"[\\n  {\\n    \\\"code\\\": \\\"unrecognized_keys\\\",\\n    \\\"keys\\\": [\\n      \\\"$schema\\\"\\n    ],\\n    \\\"path\\\": [],\\n    \\\"message\\\": \\\"Unrecognized key: \\\\\\\"$schema\\\\\\\"\\\"\\n  }\\n]\"}],\"isError\":true},\"jsonrpc\":\"2.0\",\"id\":18}\n    at Object.call (file:///home/diego/Documentos/otros/tools/copilot-orchestator-agents/scripts/lib/public-mcp-benchmark.mjs:20:333)\n    at async step (file:///home/diego/Documentos/otros/tools/copilot-orchestator-agents/scripts/benchmark-go-public-economics.mjs:23:64)\n    at async file:///home/diego/Documentos/otros/tools/copilot-orchestator-agents/scripts/benchmark-go-public-economics.mjs:29:22",
+      "recovery": {
+        "at": "2026-10-12T21:08:23.079Z",
+        "receipt": "ART-4e99d1ef7c8bcec608491048"
+      },
+      "scope": "Real public MCP and model workers, deterministic supervisor driver. SHADOW Go only in isolated benchmark. No promotion or claim of native LLM supervisors."
+    },
+    {
+      "root": "/tmp/phase5-public-economics-XzI56Z/codex/hybrid",
+      "client": "codex",
+      "arm": "hybrid",
+      "initialAccepted": false,
+      "accepted": false,
+      "credits": 0,
+      "error": "Error: {\"name\":\"work_investigate\",\"reason\":\"investigation_background_failure\",\"next\":{\"stop\":true,\"noAutomaticRetry\":true}}\n    at step (file:///home/diego/Documentos/otros/tools/copilot-orchestator-agents/scripts/benchmark-go-public-economics.mjs:23:271)\n    at async file:///home/diego/Documentos/otros/tools/copilot-orchestator-agents/scripts/benchmark-go-public-economics.mjs:26:16",
+      "recovery": null,
+      "scope": "Real public MCP and model workers, deterministic supervisor driver. SHADOW Go only in isolated benchmark. No promotion or claim of native LLM supervisors."
+    },
+    {
+      "root": "/tmp/phase5-public-economics-XzI56Z/antigravity/copilot",
+      "client": "antigravity",
+      "arm": "copilot",
+      "initialAccepted": true,
+      "accepted": true,
+      "credits": 0.974657,
+      "error": null,
+      "recovery": null,
+      "scope": "Real public MCP and model workers, deterministic supervisor driver. SHADOW Go only in isolated benchmark. No promotion or claim of native LLM supervisors."
+    },
+    {
+      "root": "/tmp/phase5-public-economics-XzI56Z/antigravity/hybrid",
+      "client": "antigravity",
+      "arm": "hybrid",
+      "initialAccepted": false,
+      "accepted": false,
+      "credits": 0,
+      "error": "Error: {\"name\":\"work_investigate\",\"reason\":\"investigation_background_failure\",\"next\":{\"stop\":true,\"noAutomaticRetry\":true}}\n    at step (file:///home/diego/Documentos/otros/tools/copilot-orchestator-agents/scripts/benchmark-go-public-economics.mjs:23:271)\n    at async file:///home/diego/Documentos/otros/tools/copilot-orchestator-agents/scripts/benchmark-go-public-economics.mjs:26:16",
+      "recovery": null,
+      "scope": "Real public MCP and model workers, deterministic supervisor driver. SHADOW Go only in isolated benchmark. No promotion or claim of native LLM supervisors."
+    }
+  ],
+  "publicEconomicComparison": {
+    "valid": false,
+    "reason": "Hybrid public pipelines stopped on the pre-fix streaming harness; no accepted paired end-to-end hybrid publication."
+  },
+  "usage": {
+    "gatewayRequests": 164,
+    "gatewayFinished": 164,
+    "reportedTokens": 153203,
+    "unknownUsageRequests": 6,
+    "copilotCreditsRecorded": 5.445880499999999,
+    "copilotAccountingLimitation": "Recorded completed rows only; interrupted permission-harness runs may omit an in-flight session. No assertion that unrecorded usage is zero.",
+    "firstQuota": {
+      "x-quota-5h": "60%",
+      "x-quota-week": "33%",
+      "x-quota-month": "16%"
+    },
+    "lastQuota": {
+      "x-quota-5h": "85%",
+      "x-quota-week": "39%",
+      "x-quota-month": "19%"
+    },
+    "ledgerArchive": "/home/diego/.cache/copilot-orchestrator/benchmarks/v7-go-phase5-20261012/combined-ledger.jsonl"
+  },
+  "economics": {
+    "available": true,
+    "goMonthlyUsd": 6.99,
+    "usdPerCredit": 0.01,
+    "breakEvenCredits": 699,
+    "scope": "Conditional scenario for tasks matching measured tiny repository families. Premium work stays Copilot. No claim of representative monthly savings, available Go capacity, or bill reduction inside included Copilot allowance.",
+    "mixes": [
+      {
+        "name": "balanced-user-preference",
+        "scout": 0.3333333333333333,
+        "cheap": 0.3333333333333333,
+        "premium": 0.3333333333333333,
+        "avoidedCreditsPerTask": 0.025057606837606834,
+        "breakEvenMonthlyTasks": 27896,
+        "volumes": [
+          {
+            "tasks": 100,
+            "avoidedCredits": 2.5057606837606836,
+            "equivalentOverageUsd": 0.025057606837606838,
+            "netVersusGoFeeUsd": -6.964942393162393
+          },
+          {
+            "tasks": 500,
+            "avoidedCredits": 12.528803418803417,
+            "equivalentOverageUsd": 0.12528803418803416,
+            "netVersusGoFeeUsd": -6.864711965811966
+          },
+          {
+            "tasks": 1000,
+            "avoidedCredits": 25.057606837606833,
+            "equivalentOverageUsd": 0.25057606837606833,
+            "netVersusGoFeeUsd": -6.739423931623932
+          }
+        ]
+      },
+      {
+        "name": "routine-heavy",
+        "scout": 0.25,
+        "cheap": 0.65,
+        "premium": 0.1,
+        "avoidedCreditsPerTask": 0.03890046666666667,
+        "breakEvenMonthlyTasks": 17969,
+        "volumes": [
+          {
+            "tasks": 100,
+            "avoidedCredits": 3.8900466666666667,
+            "equivalentOverageUsd": 0.03890046666666667,
+            "netVersusGoFeeUsd": -6.951099533333333
+          },
+          {
+            "tasks": 500,
+            "avoidedCredits": 19.450233333333333,
+            "equivalentOverageUsd": 0.19450233333333333,
+            "netVersusGoFeeUsd": -6.795497666666667
+          },
+          {
+            "tasks": 1000,
+            "avoidedCredits": 38.90046666666667,
+            "equivalentOverageUsd": 0.38900466666666667,
+            "netVersusGoFeeUsd": -6.6009953333333335
+          }
+        ]
+      },
+      {
+        "name": "premium-heavy",
+        "scout": 0.15,
+        "cheap": 0.15,
+        "premium": 0.7,
+        "avoidedCreditsPerTask": 0.011275923076923076,
+        "breakEvenMonthlyTasks": 61991,
+        "volumes": [
+          {
+            "tasks": 100,
+            "avoidedCredits": 1.1275923076923076,
+            "equivalentOverageUsd": 0.011275923076923076,
+            "netVersusGoFeeUsd": -6.978724076923077
+          },
+          {
+            "tasks": 500,
+            "avoidedCredits": 5.637961538461538,
+            "equivalentOverageUsd": 0.05637961538461538,
+            "netVersusGoFeeUsd": -6.933620384615385
+          },
+          {
+            "tasks": 1000,
+            "avoidedCredits": 11.275923076923076,
+            "equivalentOverageUsd": 0.11275923076923076,
+            "netVersusGoFeeUsd": -6.877240769230769
+          }
+        ]
+      }
+    ]
+  },
+  "priceSources": {
+    "checkedAt": "2026-10-12",
+    "go": {
+      "url": "https://openadapter.dev/rate-limits",
+      "monthlyUsd": 6.99,
+      "rolling5hRequestCredits": 500,
+      "weeklyRequestCredits": 2000
+    },
+    "copilot": {
+      "url": "https://docs.github.com/en/copilot/concepts/billing-and-usage/individuals/billing",
+      "usdPerAiCredit": 0.01,
+      "additional10UsdCredits": 1000
+    }
+  },
+  "fullReportArchive": "/home/diego/.cache/copilot-orchestrator/benchmarks/v7-go-phase5-20261012/full-report.json",
+  "fullReportSha256": "b61bdf5a3948e18b2e6262a17c27b340faa42f38637e89f8d0e33f7b02e1a8e7",
+  "dashboardObservation": {
+    "documentedAt": "2026-10-12T21:14:21.495485+00:00",
+    "source": "user dashboard report",
+    "lastConfirmedUsedPct": 85,
+    "resetInMinutesReported": 135,
+    "resetAtApproxFromDocumentation": "2026-10-12T23:29:21.495485+00:00",
+    "limitation": "Approximation from documentation time, not an API reset timestamp; message-to-documentation delay unknown."
+  },
+  "verification": {
+    "npmTestExitCode": 0,
+    "finalNodeTestBatch": {
+      "tests": 44,
+      "pass": 44,
+      "fail": 0
+    },
+    "logArchive": "/home/diego/.cache/copilot-orchestrator/benchmarks/v7-go-phase5-20261012/npm-test.log",
+    "publicCopilotIndependentCheck": "Both published repositories: only core.mjs differs from HEAD and node check.mjs returns ORACLE_OK."
+  }
+}

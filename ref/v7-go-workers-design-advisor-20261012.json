@@ -1,0 +1,60 @@
+{
+  "schema_version": 3,
+  "status": "completed",
+  "outcome": "accepted",
+  "consultation_id": "b3d5a344-e41f-49b0-82a8-544db52402d0",
+  "selection": {
+    "tier": "standard",
+    "model": "gpt-6-sol",
+    "effort": "xhigh",
+    "source": "live-config",
+    "revision": "sha256:66ece2191085d6736ae05eb9912825885125e84c034c7db138f0b4918afca4c6",
+    "source_revision": "sha256:66ece2191085d6736ae05eb9912825885125e84c034c7db138f0b4918afca4c6",
+    "transport_contract_version": "1.4"
+  },
+  "attempts": [
+    {
+      "number": 1,
+      "outcome": "accepted",
+      "duration_ms": 28274,
+      "usage": {
+        "cached_input": 0,
+        "input": 18209,
+        "output": 1259,
+        "reasoning": 516
+      },
+      "availability": {
+        "cached_input": "available",
+        "input": "available",
+        "output": "available",
+        "reasoning": "available"
+      }
+    }
+  ],
+  "usage": {
+    "total_duration_ms": 28839,
+    "totals": {
+      "input": 18209,
+      "cached_input": 0,
+      "output": 1259,
+      "reasoning": 516
+    },
+    "availability": {
+      "input": "available",
+      "cached_input": "available",
+      "output": "available",
+      "reasoning": "available"
+    }
+  },
+  "runtime": {
+    "thread_id": "01a131dc-0204-7c83-9330-3279900de06c",
+    "parent_thread_id": "01a12d4a-7f97-7761-a9df-d0cccf2ceb42",
+    "agent_role": "advisor-tier-standard",
+    "transport": "codex-exec",
+    "model": "gpt-6-sol",
+    "effort": "xhigh",
+    "sandbox_policy_type": "read-only",
+    "permission_profile_type": "managed"
+  },
+  "response": "ADVISOR RESPONSE\nRECOMMENDATION: Run a five-case paired SDK exploration for each candidate and incumbent, then select viable candidates for a frozen, held-out cohort. Build the minimum fail-closed identity and tool controls needed to run that cohort; defer a general worker certificate guard until quality supports it. Do not promote Scout or CHEAP Go from SDK results alone. Reserve FULL for a separately verified public-facade workflow with registered workers, exact served-route identity on every request, and role-specific evidence.\nWHY: This sequence tests quality before investing in a general guard while preserving the safety requirements of multi-request tool use. Keep exploratory cases out of the certification cohort. Twenty acceptances per role and variant provide a bounded operational gate, not strong statistical evidence of a 2-point quality margin: on 20 cases, one outcome changes the rate by 5 points. State the resulting claim narrowly by role, model, route, task families, client, and time window. Coupled and long-context variants need their own evidence.\nSTRONGEST OBJECTION: The proposed budget and cohort may be insufficient to obtain 20 acceptances per role and variant after failures, retries, incumbent pairs, and route changes. Stopping at the budget limit could leave no certifiable result even when a candidate appears promising.\nCHANGE MY MIND: I would favor building the general guard first if a candidate already had independent, held-out evidence near the incumbent and guard work were the only barrier to representative public execution. I would support a broader FULL claim only after more independent tasks across repositories and time windows, with uncertainty estimates that can meaningfully assess the required margins.\nACCEPTANCE CHECKS: Freeze prompts, tools, conditions, oracle, thresholds, route grouping, and selection rules before the certification cohort; exclude exploratory cases from its scores.; Obtain at least 20 accepted paired cases per role and variant on the exact served route. Count failures, unknown-usage calls, retries, and fallback calls; a budget stop yields an incomplete result, not a pass.; Use real temporary Git files and constrained SDK tools. Judge Scout causal locations, call paths, and scope independently; judge Go output by executing the candidate and frozen checks, without model self-grading.; Verify served identity across every request before tool execution; fail closed on route changes or missing identity. Catalog null infrastructure and advertised context length do not establish execution identity or tool support.; Apply the existing first-pass, within-two, tool-contract, latency, and accepted-cost gates without relaxing thresholds after seeing results. Report counts and uncertainty alongside point estimates.; Confirm qualifying candidates through the public MCP facade with actual registered workers. Label SDK and native-supervisor evidence separately; do not transfer bounded certification to Coupled.; Report paired credits per accepted task including retries and fallback, plus Go requests, tokens, and observed shared quota. Separate Validator and Auditor overhead from worker-only savings, and show family-level and mix-weight sensitivity.; Verify current Go and additional-Copilot pricing before making a spending recommendation; make no monthly savings claim from one quota window.\nRISKS: Route drift can invalidate pooled results; a small cohort can make close quality margins look decisive; family variants may be correlated; SDK savings may disappear in the public workflow. The quota and HTTP caps can truncate the study, and a 40-credit observation is not a hard SDK cost ceiling.\nFOLLOW-UP AREAS: Define what FULL certifies and its expiry or revalidation trigger; predefine treatment of ties and the 2-point gate at this sample size; obtain the user's task-mix weights; verify current pricing; plan a larger, independent public cohort if the intended claim extends beyond the bounded task families.\n"
+}
