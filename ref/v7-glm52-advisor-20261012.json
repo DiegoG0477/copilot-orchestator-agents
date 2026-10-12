@@ -1,0 +1,63 @@
+{
+  "consultation": {
+    "schema_version": 3,
+    "status": "completed",
+    "outcome": "accepted",
+    "consultation_id": "9bc96409-5e0e-4a9e-be84-781c23484a27",
+    "selection": {
+      "tier": "standard",
+      "model": "gpt-6-sol",
+      "effort": "xhigh",
+      "source": "live-config",
+      "revision": "sha256:66ece2191085d6736ae05eb9912825885125e84c034c7db138f0b4918afca4c6",
+      "source_revision": "sha256:66ece2191085d6736ae05eb9912825885125e84c034c7db138f0b4918afca4c6",
+      "transport_contract_version": "1.4"
+    },
+    "attempts": [
+      {
+        "number": 1,
+        "outcome": "accepted",
+        "duration_ms": 25561,
+        "usage": {
+          "cached_input": 16128,
+          "input": 17925,
+          "output": 1117,
+          "reasoning": 568
+        },
+        "availability": {
+          "cached_input": "available",
+          "input": "available",
+          "output": "available",
+          "reasoning": "available"
+        }
+      }
+    ],
+    "usage": {
+      "total_duration_ms": 26107,
+      "totals": {
+        "input": 17925,
+        "cached_input": 16128,
+        "output": 1117,
+        "reasoning": 568
+      },
+      "availability": {
+        "input": "available",
+        "cached_input": "available",
+        "output": "available",
+        "reasoning": "available"
+      }
+    },
+    "runtime": {
+      "thread_id": "01a131a0-ed86-7353-b242-f607b30a4208",
+      "parent_thread_id": "01a12d4a-7f97-7761-a9df-d0cccf2ceb42",
+      "agent_role": "advisor-tier-standard",
+      "transport": "codex-exec",
+      "model": "gpt-6-sol",
+      "effort": "xhigh",
+      "sandbox_policy_type": "read-only",
+      "permission_profile_type": "managed"
+    },
+    "response": "ADVISOR RESPONSE\nRECOMMENDATION: Keep GLM-5.2 certification for routine auditor blocked. Use option A to gather bounded evidence. Consider option B only as a separately specified, route-checked bounded workload policy; do not record an observed input envelope as a known context maximum.\nWHY: The 20-case Gateway run supports further evaluation: it passed all cases and its p95 ratio to Grok is about 1.09, within the 1.5 threshold. It does not establish p50 compliance, a context maximum, or acceptance for each observed infrastructure route. The current certifier requires infrastructure evidence, and the proxy does not reject route mismatches. A Gateway-wide infrastructure label under option C would conceal those distinctions.\nSTRONGEST OBJECTION: Requiring provider documentation may block a model that already works reliably for a narrow auditor workload. Bounded empirical use could be defensible, but only if its scope is explicit, its routes are enforced, and it does not claim a discovered maximum.\nCHANGE MY MIND: Promote only after a documented route and context guarantee supports the existing certification semantics, or after a reviewed bounded-workload policy defines what empirical evidence means, enforces its input and route limits, and passes the unchanged acceptance thresholds for every permitted route.\nACCEPTANCE CHECKS: Predeclare the routine auditor prompts, input-size ceiling, route allowlist, sample count, and Gateway-only spend cap before testing.; Seek Gateway or provider documentation for route identity, route selection or pinning, and supported context. Record absent guarantees as unknown.; Run at least 20 acceptances per role and permitted route variant on the same prompts as Grok; report p50 and p95 against the existing 1.3 and 1.5 limits, plus zero excess false positives.; Probe representative inputs near the proposed workload ceiling; label the result an observed envelope, never contextMax.; Before trusting an auditor result, reject responses whose observed route is outside the accepted set; verify this behavior in the public flow.; Keep Grok standard and Sonnet hard as defaults until all applicable checks pass.\nRISKS: Gateway routing may change between calls, and response headers reveal the route only after a request incurs cost. A small long-input sample cannot prove a maximum. Neither a route-name suffix nor a manually entered infrastructure value closes that gap.\nFOLLOW-UP AREAS: Resolve whether Gateway offers a documented route constraint or stable route guarantee; define the semantics of any bounded-workload policy; collect missing p50 and per-route acceptance evidence.\n"
+  },
+  "rootDecision": "accept evidence-first; no production promotion or fabricated context maximum"
+}

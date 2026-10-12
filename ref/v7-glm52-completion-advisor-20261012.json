@@ -1,0 +1,63 @@
+{
+  "consultation": {
+    "schema_version": 3,
+    "status": "completed",
+    "outcome": "accepted",
+    "consultation_id": "34383a53-4b28-4e73-bc7f-152233fa2cd1",
+    "selection": {
+      "tier": "standard",
+      "model": "gpt-6-sol",
+      "effort": "xhigh",
+      "source": "live-config",
+      "revision": "sha256:66ece2191085d6736ae05eb9912825885125e84c034c7db138f0b4918afca4c6",
+      "source_revision": "sha256:66ece2191085d6736ae05eb9912825885125e84c034c7db138f0b4918afca4c6",
+      "transport_contract_version": "1.4"
+    },
+    "attempts": [
+      {
+        "number": 1,
+        "outcome": "accepted",
+        "duration_ms": 19749,
+        "usage": {
+          "cached_input": 0,
+          "input": 17965,
+          "output": 879,
+          "reasoning": 431
+        },
+        "availability": {
+          "cached_input": "available",
+          "input": "available",
+          "output": "available",
+          "reasoning": "available"
+        }
+      }
+    ],
+    "usage": {
+      "total_duration_ms": 20306,
+      "totals": {
+        "input": 17965,
+        "cached_input": 0,
+        "output": 879,
+        "reasoning": 431
+      },
+      "availability": {
+        "input": "available",
+        "cached_input": "available",
+        "output": "available",
+        "reasoning": "available"
+      }
+    },
+    "runtime": {
+      "thread_id": "01a131a7-533f-7c30-95dc-2ceea634cd5d",
+      "parent_thread_id": "01a12d4a-7f97-7761-a9df-d0cccf2ceb42",
+      "agent_role": "advisor-tier-standard",
+      "transport": "codex-exec",
+      "model": "gpt-6-sol",
+      "effort": "xhigh",
+      "sandbox_policy_type": "read-only",
+      "permission_profile_type": "managed"
+    },
+    "response": "ADVISOR RESPONSE\nRECOMMENDATION: Accept the bounded investigation as technically complete, with commit and push still pending. Keep production certification pending.\nWHY: The fifth call provides real evidence that one observed GLM5.2 route handled 75,948 input tokens and retrieved exact start, middle, and tail markers. The earlier calls add reported 81k-token inputs, but their harness flaws prevent a true-tail retrieval claim. Five calls across differing routes, with no reported context maximum or route guarantee, cannot establish production behavior.\nSTRONGEST OBJECTION: A single corrected success may be specific to that request and route. The 20/20 functional cohort and latency summary do not close the context, routing, or public-flow gaps.\nCHANGE MY MIND: Withdraw the context-evidence claim if the raw fifth response, wire ledger, script hashes, marker placement, or executed assertions fail independent reproduction. Reconsider certification after either an enforceable provider route/context contract or an explicitly approved empirical policy with route and input enforcement, comparative per-route evidence, and public-flow tests.\nACCEPTANCE CHECKS: Verify the fifth manifest against the raw request and response: reported token usage, exact marker locations, route, and returned markers.; Run the recorded assertions against the imported bad and repaired sources; confirm the bad source fails and the repaired source passes.; Confirm scripts match the manifest hashes and the durable record preserves all five calls and the original harness flaws.; Confirm the report makes no contextMax, pooled-route, 128k true-tail, quota-causation, MCP/SDK end-to-end, or production-certification claim.; Confirm commit and push publish only the stated benchmark and documentation changes, with no production configuration or default-order change.\nRISKS: Route variation, unknown context limits, one corrected trial, shared-account quota noise, and missing matched Grok raw data limit generalization.\nFOLLOW-UP AREAS: Seek provider route and context guarantees only with user authorization, or define a separate empirical certification policy and test each enforceable route and the public flow.\n"
+  },
+  "rootDecision": "accept bounded investigation; no promotion, production certification remains pending"
+}
