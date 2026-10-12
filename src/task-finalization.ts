@@ -1,3 +1,4 @@
+import {enforceAuditReadiness} from './audit.js';
 import { withStateLock } from './state-lock.js';
 import { loadTask, updateTask, listWorkers, reconcileTaskWorkers, loadValidationPack, latestCurrentPackForTask, listRuns, listGitOperations, loadSprint, decisionIsCurrent, resolveWorkspace } from './state.js';
 import { listArtifacts, assertCurrentSourceEvidence } from './artifacts.js';
@@ -17,6 +18,7 @@ export async function finalizeTask(input:{workspace?:string;taskId:string;valida
       const publicationStatus=currentShadowPublicationStatus(pendingShadows,publishedShadows,task.requirementVersion||1);
       if(!publicationStatus.ready)
         throw new Error('SHADOW_PUBLICATION_REQUIRED: publish the CURRENT exact candidate '+publicationStatus.latestCandidateId+' before finalizing (older shadow checkpoints are superseded)');
+      if(publicationStatus.latestCandidateId)await enforceAuditReadiness(workspace,taskId,publicationStatus.latestCandidateId);
       await reconcileTaskWorkers(workspace, taskId, liveSessions);
       const workers = await listWorkers(workspace);
       const running = workers.filter(w => w.status === "running" && (w.taskId === taskId || task.workerSessions.includes(w.sessionId)));
@@ -106,6 +108,10 @@ export async function finalizeTask(input:{workspace?:string;taskId:string;valida
         latestResult: summary || `Accepted by ${validation.id}: ${clip(validation.content || "", 4000)}`,
 
       });
+      if(completed.status==='completed'&&publicationStatus.latestCandidateId){
+        const candidate=pendingShadows.find(a=>a.artifactId===publicationStatus.latestCandidateId);
+        if(candidate){const {recordTaskAcceptance}=await import('./balancer/telemetry.js');await recordTaskAcceptance(taskId,candidate.payload.sessionId,validation.id);}
+      }
       return ({
         task: completed,
         validationRequired: true,

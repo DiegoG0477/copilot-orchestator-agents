@@ -69,7 +69,16 @@ ok "Installed and compiled at $INSTALL_DIR"
 ok "Build inputs SHA-256: $INSTALLED_CONTENT_SHA (Git $SOURCE_GIT_SHA; dirty entries=$SOURCE_DIRTY)"
 if [[ "$SOURCE_CONTENT_SHA" != "$INSTALLED_CONTENT_SHA" ]]; then warn "Installed build inputs differ from source; the installation may contain files from an older release."; fi
 
+node "$INSTALL_DIR/scripts/configure-openadapter.mjs" || warn "OpenAdapter setup failed; Copilot installation continues."
+
 log "2/10 Installing stable launchers"
+backup "$BIN_DIR/opencode-orchestrator"
+cat > "$BIN_DIR/opencode-orchestrator" <<EOM
+#!/usr/bin/env bash
+set -Eeuo pipefail
+exec node "$INSTALL_DIR/bin/opencode-orchestrator.mjs" "\$@"
+EOM
+chmod +x "$BIN_DIR/opencode-orchestrator"
 backup "$MCP_BIN"; backup "$ORCH_BIN"; backup "$CODEX_BIN"; backup "$AGY_BIN"; backup "$COPILOT_CLI_BIN"
 cat > "$MCP_BIN" <<EOM
 #!/usr/bin/env bash
@@ -197,6 +206,12 @@ cp "$INSTALL_DIR/integrations/antigravity/agent.md" "$AG_AGENT"
 cp "$INSTALL_DIR/integrations/antigravity/SKILL.md" "$AG_SKILL"
 cp "$INSTALL_DIR/integrations/antigravity/trace/SKILL.md" "$AG_TRACE_SKILL"
 cp "$INSTALL_DIR/integrations/antigravity/usage/SKILL.md" "$AG_USAGE_SKILL"
+for feature in openadapter advisor; do
+  feature_dir="$HOME/.gemini/antigravity-cli/skills/orch-$feature"
+  mkdir -p "$feature_dir"
+  backup "$feature_dir/SKILL.md"
+  cp "$INSTALL_DIR/integrations/antigravity/$feature/SKILL.md" "$feature_dir/SKILL.md"
+done
 python3 - "$AG_SETTINGS" <<'PY'
 import json, os, sys
 p=sys.argv[1]
@@ -315,6 +330,16 @@ PY
 cp "$INSTALL_DIR/integrations/codex/SKILL.md" "$CODEX_SKILL"
 cp "$INSTALL_DIR/integrations/codex/trace/SKILL.md" "$CODEX_TRACE_SKILL"
 cp "$INSTALL_DIR/integrations/codex/usage/SKILL.md" "$CODEX_USAGE_SKILL"
+for feature in openadapter advisor; do
+  feature_dir="$CODEX_HOME_DIR/skills/orch-$feature"
+  mkdir -p "$feature_dir"
+  backup "$feature_dir/SKILL.md"
+  cp "$INSTALL_DIR/integrations/codex/$feature/SKILL.md" "$feature_dir/SKILL.md"
+  opencode_feature_dir="$HOME/.config/opencode/skills/orch-$feature"
+  mkdir -p "$opencode_feature_dir"
+  backup "$opencode_feature_dir/SKILL.md"
+  cp "$INSTALL_DIR/integrations/opencode/$feature/SKILL.md" "$opencode_feature_dir/SKILL.md"
+done
 ok "Codex profile + \$orchestrate + \$orch-trace + \$orch-usage skills configured"
 
 log "7/10 Configuring legacy GitHub Copilot CLI supervisor compatibility"

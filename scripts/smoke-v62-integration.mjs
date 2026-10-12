@@ -8,7 +8,7 @@ import path from 'node:path';
 const ids = ['gpt-6-luna','mai-code-1.1-flash','gemini-3.8-flash','claude-haiku-4.5','claude-sonnet-5.5','claude-sonnet-5','claude-opus-5.5','gpt-5.6-terra','gpt-6.1-sol','kimi-k3'];
 const models = ids.map(id => ({ id }));
 const build = (extra = {}) => buildModelConfiguration({ models, ...extra });
-test('catalog preferences and control-plane roles', () => { const c=build(); assert.equal(c.profiles.cheap.model,'gemini-3.8-flash'); assert.equal(c.profiles.default.model,'claude-sonnet-5.5'); assert.equal(c.profiles.deep.model,'claude-opus-5.5'); assert.equal(c.profiles.scout.model,'gpt-6-luna'); assert.equal(c.profiles.mechanical.model,'mai-code-1.1-flash'); });
+test('catalog preferences and control-plane roles', () => { const c=build(); assert.equal(c.profiles.cheap.model,'gemini-3.8-flash'); assert.equal(c.profiles.default.model,'claude-sonnet-5.5'); assert.equal(c.profiles.deep.model,'claude-sonnet-5.5'); assert.equal(c.profiles.scout.model,'gpt-6-luna'); assert.equal(c.profiles.mechanical.model,'mai-code-1.1-flash'); });
 test('all generated profiles are SDK-visible', () => { for (const p of Object.values(build().profiles)) assert(ids.includes(p.model)); });
 test('missing Flash uses allowed cheap fallback, not MAI engineering or premium', () => assert.equal(build({models: models.filter(m=>m.id!=='gemini-3.8-flash')}).profiles.cheap.model,'claude-haiku-4.5'));
 test('missing control models fails rather than inventing Luna', () => assert.throws(()=>build({models:[{id:'claude-sonnet-5.5'}]}), /no allowed/));
@@ -17,7 +17,10 @@ test('MAI override restricted to mechanical role', () => assert.throws(()=>build
 test('unavailable explicit ID is rejected', () => assert.throws(()=>build({env:{ORCHESTRATOR_DEEP_MODEL:'not-real'}}), /unavailable/));
 test('disabled model is not SDK-available', () => assert.equal(build({models:models.map(m=>m.id==='gemini-3.8-flash'?{...m,policy:{state:'disabled'}}:m)}).profiles.cheap.model,'claude-haiku-4.5'));
 test('every special profile is validated, including reviewer/advisor', () => assert.throws(()=>build({previous:{profiles:{auto_reviewer:{model:'removed',pinned:true}}}}), /auto_reviewer/));
-test('pinned compatible configuration wins', () => assert.equal(build({previous:{profiles:{deep:{model:'claude-sonnet-5',pinned:true}}}}).profiles.deep.model,'claude-sonnet-5'));
+test('pinned compatible configuration wins and retired premium models are rejected', () => {
+  assert.equal(build({previous:{profiles:{deep:{model:'claude-sonnet-5.5',pinned:true}}}}).profiles.deep.model,'claude-sonnet-5.5');
+  assert.throws(()=>build({previous:{profiles:{deep:{model:'claude-sonnet-5',pinned:true}}}}),/excluded by policy/);
+});
 test('preserve budgets and unrelated metadata', () => { const c=build({previous:{custom:'kept',profiles:{cheap:{maxAiCredits:40,targetAiCredits:3,extensionAiCredits:60,notes:'kept'}}}}); assert.equal(c.custom,'kept'); assert.equal(c.profiles.cheap.maxAiCredits,40); assert.equal(c.profiles.cheap.targetAiCredits,3); assert.equal(c.profiles.cheap.notes,'kept'); });
 test('invalid existing profile maps fail without mutation', () => assert.throws(()=>build({previous:{profiles:[]}}), /Invalid/));
 test('empty catalog fails', () => assert.throws(()=>build({models:[]}), /empty/));

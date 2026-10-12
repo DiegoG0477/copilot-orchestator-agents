@@ -48,9 +48,9 @@ test('standard cheap falls back 3.8 -> 3.7 -> MAI without Haiku',()=>{
  assert(!Object.values(noGemini.profiles).some(p=>p.model==='claude-haiku-4.5'));
 });
 
-test('standard Pro+ uses Opus for all deep roles and excludes Sol from auto-route',()=>{
+test('standard Pro+ uses Sonnet for all deep roles and excludes Sol from auto-route',()=>{
  const c=build('standard_pro_plus');
- for(const role of ['deep','deep_coding','deep_architecture'])assert.equal(c.profiles[role].model,'claude-opus-5.5');
+ for(const role of ['deep','deep_coding','deep_architecture'])assert.equal(c.profiles[role].model,'claude-sonnet-5.5');
  assert(!Object.values(c.profiles).some(p=>p.model==='gpt-6.1-sol'));
  assert.equal(c.profiles.coding_strong.model,'gpt-5.3-codex');
 });
@@ -84,11 +84,11 @@ test('Cheap Pro preserves former option-2 behavior',()=>{
  assert.equal(c.profiles.mechanical.model,'mai-code-1.1-flash');
 });
 
-test('Cheap Pro+ preserves former Sol coding / Opus architecture behavior',()=>{
+test('Cheap Pro+ applies the v7 Sonnet-only deep policy',()=>{
  const c=build('cheap_pro_plus');
- assert.equal(c.profiles.deep.model,'gpt-6.1-sol');
- assert.equal(c.profiles.deep_coding.model,'gpt-6.1-sol');
- assert.equal(c.profiles.deep_architecture.model,'claude-opus-5.5');
+ assert.equal(c.profiles.deep.model,'claude-sonnet-5.5');
+ assert.equal(c.profiles.deep_coding.model,'claude-sonnet-5.5');
+ assert.equal(c.profiles.deep_architecture.model,'claude-sonnet-5.5');
 });
 
 test('historical pro/pro_plus IDs still migrate to Cheap',()=>{
@@ -107,8 +107,9 @@ test('catalog diagnostics distinguish SDK absence, disabled and exclusion',()=>{
 });
 
 test('pinned user configuration remains owned when policy permits it',()=>{
- const c=build('standard_pro',{profiles:{deep:{model:'claude-opus-5.5',pinned:true,maxAiCredits:40,targetAiCredits:9}}});
- assert.equal(c.profiles.deep.model,'claude-opus-5.5');
+ assert.throws(()=>build('standard_pro',{profiles:{deep:{model:'claude-opus-5.5',pinned:true}}}),/excluded by policy/);
+ const c=build('standard_pro',{profiles:{deep:{model:'claude-sonnet-5.5',pinned:true,maxAiCredits:40,targetAiCredits:9}}});
+ assert.equal(c.profiles.deep.model,'claude-sonnet-5.5');
  assert.equal(c.profiles.deep.maxAiCredits,40);
  assert.equal(c.profiles.deep.targetAiCredits,9);
  const pinnedCheap=build('standard_pro',{profiles:{cheap:{model:'mai-code-1.1-flash',pinned:true}}});
@@ -147,12 +148,12 @@ test('installer selection persists without invoking SDK',async()=>{
 
 test('decks own provider-independent variant mappings; explicit mappings survive rebuilds',()=>{
  const c=build('standard_pro_plus');
- assert.deepEqual(c.cheapVariants,{bounded:{model:'mai-code-1.1-flash',source:'preset'},coupled:{model:'gemini-3.8-flash',source:'preset'}});
+ assert.deepEqual(Object.fromEntries(Object.entries(c.cheapVariants).map(([k,{candidates,...v}])=>[k,v])),{bounded:{model:'mai-code-1.1-flash',source:'preset'},coupled:{model:'gemini-3.8-flash',source:'preset'}});
  assert.throws(()=>build('standard_pro_plus',c,{models:models.filter(m=>m.id!=='gemini-3.8-flash')}),/MODEL_CATALOG_OMISSION/);
  assert.throws(()=>build('standard_pro_plus',c,{models:models.filter(m=>!m.id.startsWith('gemini-'))}),/MODEL_CATALOG_OMISSION/);
  const explicit={...c,cheapVariants:{bounded:{model:'future-small-v2'},coupled:{model:'future-integrated-v4',source:'user'}}};
  const rebuilt=build('standard_pro_plus',explicit,{models:[...models,{id:'future-small-v2'},{id:'future-integrated-v4'}]});
- assert.deepEqual(rebuilt.cheapVariants,{bounded:{model:'future-small-v2',source:'user'},coupled:{model:'future-integrated-v4',source:'user'}});
+ assert.deepEqual(Object.fromEntries(Object.entries(rebuilt.cheapVariants).map(([k,{candidates,...v}])=>[k,v])),{bounded:{model:'future-small-v2',source:'user'},coupled:{model:'future-integrated-v4',source:'user'}});
  assert.throws(()=>build('standard_pro_plus',explicit),/explicit model unavailable/);
  assert.throws(()=>build('standard_pro_plus',{...c,cheapVariants:{mai:{model:'mai-code-1.1-flash'}}}),/use bounded\/coupled only/);
  assert.equal(build('standard_pro_plus',{...c,excludedModels:['gemini-3.8-flash']}).cheapVariants.coupled.model,'gemini-3.7-flash');

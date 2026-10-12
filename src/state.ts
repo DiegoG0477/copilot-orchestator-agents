@@ -189,6 +189,8 @@ export type TaskState = {
 };
 
 export type WorkerState = {
+  providerId?: 'github' | 'openadapter';
+  routingDecisionId?: string;
   startupFailure?: {phase: 'before_first_turn'; error: string; creditsObserved: false};
   cheapRouting?: import('./cheap-routing.js').CheapRoutingDecision;
   contextAiCreditsSpent?: number;
@@ -762,6 +764,8 @@ async function updateTaskInternal(input: {
 }
 
 async function upsertWorkerInternal(workspace: string | undefined, worker: WorkerState) {
+  const binding=(await (await import('./balancer/state.js')).readBalancerStore()).state.lanes[worker.sessionId];
+  if(binding)worker={...worker,model:binding.modelId,providerId:binding.providerId,routingDecisionId:binding.decisionId,...(worker.cheapRouting?{cheapRouting:{...worker.cheapRouting,resolvedModel:binding.modelId}}:{})};
   const p = await ensureStateDirs(workspace);
   const file = await readJson<WorkersFile>(p.workers);
   const index = file.workers.findIndex((w) => w.sessionId === worker.sessionId);
@@ -792,7 +796,7 @@ export async function saveEvidencePack(workspace: string | undefined, input: {
   content: string;
   usage?: Record<string, unknown> | null;
   recommendedAction?: "stop" | "writer" | "validator" | "default" | "deep" | "user_decision" | "unknown";
-  implementationProfile?: "mechanical" | "cheap" | "agentic" | "default" | "deep" | "unknown";
+  implementationProfile?: "mechanical" | "cheap" | "agentic" | "coding_strong" | "default" | "deep" | "unknown";
   coordinationRisk?: Record<string, unknown> | null;
   decisionFallback?: Record<string, unknown> | null;
 }) {
@@ -1014,6 +1018,11 @@ export async function latestPremiumProbePackForTask(workspace: string | undefine
 }
 
 export async function saveRun(workspace: string | undefined, value: Record<string, unknown>) {
+  if(typeof value.sessionId==='string'){
+    const binding=(await (await import('./balancer/state.js')).readBalancerStore()).state.lanes[value.sessionId];
+    if(binding)value={...value,model:binding.modelId,providerId:binding.providerId,routingDecisionId:binding.decisionId};
+  }
+  await (await import('./balancer/telemetry.js')).recordBalancedRun(value);
   const p = statePaths(workspace);
   await mkdir(p.runs,{recursive:true});
   const runId = String(value.runId || `run-${randomUUID()}`);
@@ -1306,6 +1315,9 @@ export async function reconcileTaskWorkers(workspace: string | undefined, taskId
       if (worker.status !== 'running') continue;
       const recovery = workerRecovery(worker, runs, live.has(worker.sessionId));
       if (recovery.recoverable) {
+        const {readBalancerStore,releaseRoute}=await import('./balancer/state.js');
+        const lease=(await readBalancerStore()).state.lanes[worker.sessionId];
+        if(lease?.active)await releaseRoute(lease.laneId,lease.ownerId,lease.fencingToken,true);
         // Preserve the original execution timestamp: reconciliation is not a new implementation.
         worker.status = 'failed';
         reconciled.push(worker.sessionId);

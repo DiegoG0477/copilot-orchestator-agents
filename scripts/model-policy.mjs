@@ -1,4 +1,4 @@
-import { MODEL_PRESETS, normalizePreset } from './model-presets.mjs';
+import { MODEL_PRESETS, normalizePreset, EXPERIMENTAL_CANDIDATES } from './model-presets.mjs';
 import { canaryVerified } from './model-canary.mjs';
 // Catalog or explicitly observed live availability; quota size is never a plan ID.
 export const PROFILE_CANDIDATES = Object.freeze({
@@ -8,11 +8,11 @@ export const PROFILE_CANDIDATES = Object.freeze({
   writer: ['gpt-6-luna', 'gpt-5.6-luna', 'claude-haiku-4.5'],
   scout: ['gpt-6-luna', 'gpt-5.6-luna', 'claude-haiku-4.5'],
   cheap: ['gemini-3.8-flash', 'claude-haiku-4.5', 'gpt-6-luna', 'gpt-5.6-luna'],
-  premium_probe: ['claude-sonnet-5.5', 'claude-sonnet-5', 'gpt-5.6-terra', 'gpt-5.4'],
-  app_planner: ['claude-opus-5.5', 'claude-sonnet-5.5', 'gpt-6-sol', 'gpt-5.6-terra'],
-  advisor: ['claude-sonnet-5.5', 'claude-sonnet-5', 'gpt-5.6-terra', 'gpt-5.4'],
-  default: ['claude-sonnet-5.5', 'claude-sonnet-5', 'gpt-5.6-terra', 'gpt-5.4'],
-  deep: ['claude-opus-5.5', 'claude-sonnet-5.5', 'claude-sonnet-5', 'gpt-5.6-terra', 'gpt-5.4'],
+  premium_probe: ['claude-sonnet-5.5'],
+  app_planner: ['claude-sonnet-5.5'],
+  advisor: ['claude-sonnet-5.5'],
+  default: ['claude-sonnet-5.5'],
+  deep: ['claude-sonnet-5.5'],
   fallback: ['gpt-5.6-terra', 'gpt-5.4', 'claude-sonnet-5.5', 'claude-sonnet-5'],
 });
 const excludedFamily = /(?:^|[-_/])(kimi|qwen|deepseek|glm|minimax|ernie|hunyuan|doubao)(?:[-_/]|$)/i;
@@ -45,7 +45,7 @@ export function buildModelConfiguration({ models, probes = [], previous = {}, en
   const rawCatalog = new Map(models.filter(m => m && typeof m.id === 'string' && m.id.trim()).map(m => [m.id, m]));
   const available = new Map([...rawCatalog].filter(([,m]) => m.available !== false && m.isAvailable !== false && m.policy?.state !== 'disabled'));
   for(const probe of probes)if(canaryVerified(probe)&&!rawCatalog.has(probe.id)&&/^gemini-3\.[78]-flash$/.test(probe.id)&&!excluded.has(probe.id))available.set(probe.id,{id:probe.id,availabilitySource:'verified_live_probe'});
-  const allowed = (id, name) => available.has(id) && !excluded.has(id) && !excludedFamily.test(id) && (!mechanicalOnly.test(id) || name === 'mechanical' || (preset !== 'current' && name === 'cheap'));
+  const allowed = (id, name) => (!['advisor','advisor_deep','default','deep','deep_coding','deep_architecture','planner','app_planner','premium_probe'].includes(name) || id === 'claude-sonnet-5.5') && available.has(id) && !excluded.has(id) && !excludedFamily.test(id) && (!mechanicalOnly.test(id) || name === 'mechanical' || (preset !== 'current' && name === 'cheap'));
   const candidateReason = (id, name) => {
     const raw=rawCatalog.get(id);
     if(!raw)return available.has(id)?'verified_live_probe':'not_returned_by_sdk';
@@ -116,10 +116,11 @@ export function buildModelConfiguration({ models, probes = [], previous = {}, en
       const model=candidates.find(id=>allowed(id,'cheap'));
       if(model)cheapVariants[name]={model,source:'preset'};
     }
+    if(cheapVariants[name])cheapVariants[name].candidates=(EXPERIMENTAL_CANDIDATES[name]??[]).filter(id=>available.has(id)&&!excluded.has(id)).map(id=>({providerId:'github',modelId:id,certificationStatus:'UNTESTED',activation:'benchmark_and_approval_required',capabilities:available.get(id).capabilities??null,billing:available.get(id).billing??null}));
   }
   const plan = detectCopilotPlan({ auth, quota, override: env.ORCHESTRATOR_COPILOT_PLAN });
   if (plan.plan === 'unknown') warnings.push('Copilot plan is unknown: this runtime did not provide unambiguous explicit subscription metadata. Quota/catalog do not identify a plan.');
   const quotaSnapshots = Object.fromEntries(Object.entries(quota?.quotaSnapshots ?? {}).map(([key, value]) => [key, Object.fromEntries(['entitlementRequests','usedRequests','remainingPercentage','resetDate'].filter(k => ['string','number'].includes(typeof value?.[k])).map(k => [k, value[k]]))]));
   const candidateDiagnostics=Object.fromEntries(Object.entries(choices).map(([name,candidates])=>[name,candidates.map(id=>({id,status:candidateReason(id,name)}))]));
-  return { ...previous, modelPreset:preset, profiles, cheapVariants, excludedModels: [...excluded], discovery: { capturedAt: now, probes, plan, quotaSnapshots, selections, candidateDiagnostics, catalog: [...available.values()].map(m => ({ id: m.id, ...(m.availabilitySource?{availabilitySource:m.availabilitySource}:{}), ...(m.billing && typeof m.billing === 'object' ? { billing: { multiplier: m.billing.multiplier ?? null, tokenPrices: m.billing.tokenPrices ?? null } } : {}) })), warnings } };
+  return { ...previous, modelPreset:preset, profiles, cheapVariants, excludedModels: [...excluded], discovery: { capturedAt: now, probes, plan, quotaSnapshots, selections, candidateDiagnostics, catalog: [...available.values()].map(m => ({ id: m.id, providerId:'github', capabilities:m.capabilities??null, ...(m.availabilitySource?{availabilitySource:m.availabilitySource}:{}), ...(m.billing && typeof m.billing === 'object' ? { billing: { multiplier: m.billing.multiplier ?? null, tokenPrices: m.billing.tokenPrices ?? null } } : {}) })), warnings } };
 }

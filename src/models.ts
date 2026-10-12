@@ -5,6 +5,8 @@ import { selectCheapVariant, type CheapVariant, type CheapRoutingDecision } from
 
 export type ModelProfile = {
   model: string;
+  providerId?: 'github' | 'openadapter';
+  candidates?: import('./balancer/types.js').Candidate[];
   pinned?: boolean;
   /** SDK-enforced session ceiling. Copilot currently requires >=30. */
   maxAiCredits?: number;
@@ -17,7 +19,7 @@ export type ModelProfile = {
 export type ModelProfilesFile = {
   modelPreset?: string;
   profiles: Record<string, ModelProfile>;
-  cheapVariants?: Partial<Record<'bounded' | 'coupled', { model: string; source?: 'preset' | 'user' }>>;
+  cheapVariants?: Partial<Record<'bounded' | 'coupled', { model: string; source?: 'preset' | 'user'; candidates?: Array<{providerId:'github'|'openadapter';modelId:string;certificationStatus:string;activation?:string;capabilities?:unknown;billing?:unknown}> }>>;
   excludedModels?: string[];
   discovery?: { catalog?: Array<{ id: string; availabilitySource?: string }> };
 };
@@ -54,6 +56,7 @@ export async function resolveModelProfile(profile: string, selection: { cheapVar
   if (!value) {
     throw new Error(`Unknown model profile '${profile}' in ${modelProfilesPath()}. Available: ${Object.keys(config.profiles).join(", ") || "none"}`);
   }
+  if (profile === 'advisor' && (value.model !== 'claude-sonnet-5.5' || value.providerId === 'openadapter')) throw Error('ADVISOR_MODEL_POLICY: Sonnet 5.5 via Copilot required');
   if (!value.model || typeof value.model !== "string") {
     throw new Error(`Profile '${profile}' has no valid model id in ${modelProfilesPath()}`);
   }

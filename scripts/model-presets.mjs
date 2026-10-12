@@ -3,14 +3,21 @@
 const legacyLuna = ['gpt-6-luna', 'gpt-5.6-luna', 'claude-haiku-4.5'];
 const standardLuna = ['gpt-6-luna', 'gpt-5.6-luna'];
 const sonnet = ['claude-sonnet-5.5'];
-const opus = ['claude-opus-5.5', ...sonnet];
 const legacyFlash = ['gemini-3.8-flash', 'claude-haiku-4.5', 'gpt-6-luna'];
 const cheapVariants = {bounded:['mai-code-1.1-flash'],coupled:['gemini-3.8-flash','gemini-3.7-flash']};
 const standardCheap = ['gemini-3.8-flash', 'gemini-3.7-flash', 'mai-code-1.1-flash'];
 const agentic = ['grok-4.7', 'claude-sonnet-5.5', 'gpt-5.3-codex'];
 const codingStrong = ['gpt-5.3-codex'];
-// Plan drafting is a Copilot-quota worker task: strongest reasoning first, then the Sonnet fallback.
-const appPlanner = ['claude-opus-5.5', ...sonnet];
+// Discovery preferences only. They do not override the incumbent before the
+// role/variant benchmark and explicit certification approval.
+export const EXPERIMENTAL_CANDIDATES = Object.freeze({
+  bounded: ['claude-haiku-5.5','mai-code-1.1-flash','gemini-3.8-flash'],
+  coupled: ['claude-haiku-5.5','gemini-3.8-flash'],
+  coding_strong: ['gpt-5.3-codex','grok-4.7'],
+  auditor: ['grok-4.7','claude-sonnet-5.5'],
+});
+// v7 premium roles use Sonnet 5.5 in every strategy.
+const appPlanner = sonnet;
 const legacyControl = Object.fromEntries(['scout','validator','writer','critic','auto_reviewer'].map(role=>[role,legacyLuna]));
 const standardControl = Object.fromEntries(['scout','validator','writer','critic','auto_reviewer'].map(role=>[role,standardLuna]));
 
@@ -53,8 +60,8 @@ export const MODEL_PRESETS = Object.freeze({
   standard_pro_plus: {
     cheapVariants,
     label:'Estándar — Pro+',
-    description:'Como Estándar Pro, con Opus 5.5 como deep/deep coding/deep architecture. GPT-6.1 Sol no forma parte del auto-route.',
-    candidates:{...standardBase,deep:opus,deep_coding:opus,deep_architecture:opus,fallback:['gpt-5.6-terra',...sonnet]}
+    description:'Estándar Pro+ con Sonnet 5.5 en todos los roles premium; sin sustitución automática por Opus o GPT.',
+    candidates:{...standardBase,deep:sonnet,deep_coding:sonnet,deep_architecture:sonnet,fallback:['gpt-5.6-terra',...sonnet]}
   },
 
   // Preserve the former "Nueva — Pro/Pro+" behavior as the explicit Cheap strategy.
@@ -67,8 +74,8 @@ export const MODEL_PRESETS = Object.freeze({
   cheap_pro_plus: {
     cheapVariants,
     label:'Cheap — Pro+',
-    description:'Baraja barata anterior Pro+: MAI cheap; Sol preferido para deep coding y Opus 5.5 para arquitectura cuando el SDK los expone.',
-    candidates:{...cheapBase,deep:['gpt-6.1-sol',...sonnet],deep_coding:['gpt-6.1-sol',...sonnet],deep_architecture:['claude-opus-5.5',...sonnet],fallback:['gemini-3.8-flash','gpt-5.6-terra']}
+    description:'Cheap Pro+: MAI cheap y Sonnet 5.5 para deep coding y arquitectura conforme a la política v7.',
+    candidates:{...cheapBase,deep:sonnet,deep_coding:sonnet,deep_architecture:sonnet,fallback:['gemini-3.8-flash','gpt-5.6-terra']}
   },
 });
 

@@ -28,7 +28,7 @@ test('reinstall preserves configured Gemini on omission without promoting histor
  const models=[...new Set(Object.values(MODEL_PRESETS.standard_pro_plus.candidates).flat())].filter(id=>!id.startsWith('gemini-')).map(id=>({id}));
  const env={ORCHESTRATOR_MODEL_PRESET:'standard_pro_plus'},previous=buildModelConfiguration({models,env,probes:[probe]});
  const before=JSON.stringify(previous);
- assert.equal(previous.cheapVariants.coupled.model,probe.id);assert.equal(previous.profiles.deep.model,'claude-opus-5.5');
+ assert.equal(previous.cheapVariants.coupled.model,probe.id);assert.equal(previous.profiles.deep.model,'claude-sonnet-5.5');
  assert.throws(()=>buildModelConfiguration({models,env,previous}),/MODEL_CATALOG_OMISSION/);
  assert.equal(JSON.stringify(previous),before,'no prior bytes/state mutated');
  assert.throws(()=>buildModelConfiguration({models,env,previous,probes:[{...probe,observedModels:['wrong-model']}]}),/MODEL_CATALOG_OMISSION/);

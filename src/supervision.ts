@@ -81,10 +81,10 @@ export async function supervisionEligibility(workspace: string | undefined, task
   const checkpoint = JSON.stringify([role, packet.requirementVersion, packet.lastFailure?.validationId ?? null, packet.planId, packet.planSliceKey, packet.destructiveActionProposed, packet.contradictions, packet.taskCapsule.debugPack?.artifactId??null, packet.taskCapsule.changeManifest?.patchFingerprint ?? packet.changedFiles]);
   const existing = checkpoints.find(a => a.payload.checkpoint === checkpoint);
   if (existing) return { allowed: false, reason: "checkpoint_already_reserved", existing, checkpoint };
-  const invocations = checkpoints.filter(a => a.payload.role === role);
+  const invocations = checkpoints.filter(a => a.payload.role === role && a.payload.status !== 'not_started');
   const spent = invocations.reduce((sum,a) => sum + Number(a.payload.aiCredits ?? a.payload.targetAiCredits ?? 4),0);
-  if (invocations.length >= (role === "advisor" ? 2 : 4) || spent >= (role === "advisor" ? 8 : 6)) return { allowed: false, reason: "task_invocation_cap", checkpoint };
+  if (invocations.length >= (role === "advisor" ? 2 : 4) || spent >= 6) return { allowed: false, reason: "task_invocation_cap", checkpoint };
   const triggered = packet.routing.modelCallRequired || packet.contextRoi.action === "diagnose";
   if (!triggered || (role === "advisor" && packet.routing.transition !== "ESCALATE_ADVISOR")) return { allowed: false, reason: "no_sparse_trigger", checkpoint };
-  return { allowed: true, checkpoint, targetAiCredits: Math.min(role === "advisor" ? 3 : 1.5, (role === "advisor" ? 8 : 6) - spent) };
+  return { allowed: true, checkpoint, targetAiCredits: Math.min(role === "advisor" ? 3 : 1.5, 6 - spent) };
 }

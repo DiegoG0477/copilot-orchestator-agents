@@ -1,3 +1,4 @@
+import {registerReviewTools} from './review-tools.js';
 import {ContextBudgetManager,sessionContextBudgets} from './context-budget.js';
 import {captureToolExceptions} from './toolhealth.js';
 import { randomUUID } from "node:crypto";
@@ -13,6 +14,7 @@ import { attachTurnTelemetry, safeUsageSnapshot } from "./telemetry.js";
 import { orchestrationMetrics } from "./v5metrics.js";
 const result = (value: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(value, null, 2) }] });
 export function registerV5Tools(server: McpServer, runtime: { getClient: () => Promise<any>; sendWorkerTurn: (session: any, prompt: string, options: any) => Promise<any>; instanceId: string; sessionTools?:(role:"critic"|"advisor",repo:string,workspace:string|undefined,taskId:string,sessionId:string,version:number)=>Promise<any> }) {
+  registerReviewTools(server,runtime);
   const workspace = z.string().optional();
   server.registerTool("authorize_sparse_supervision", { description: "Persist a bounded Advisor envelope from a resolved fresh escalation decision. Reuse it until its invocation/credit/expiry cap; no repeated approval per exception.", inputSchema: z.object({ workspace, taskId: z.string(), decisionId: z.string(), maxInvocations: z.number().int().min(1).max(2).default(2), maxTaskAiCredits: z.number().min(1).max(8).default(6), until: z.string(), note: z.string().min(1) }) }, async ({ workspace, taskId, decisionId, maxInvocations, maxTaskAiCredits, until, note }) => {
     const current = await loadTask(workspace, taskId);

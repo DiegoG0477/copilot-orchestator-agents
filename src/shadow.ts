@@ -1,3 +1,4 @@
+import {enforceAuditReadiness} from './audit.js';
 import { assertNoShadowMaintenance } from './shadow-cleanup.js';
 import path from 'node:path';
 import os from 'node:os';
@@ -251,12 +252,18 @@ export async function publishShadow(workspace:string|undefined,candidateId:strin
   if(!task||(task.requirementVersion||1)!==caps.requirementVersion)throw new Error("SHADOW_AUTHORITY_STALE: current task revision required");
   for(const a of [candidate,validation,graph])if(a.metadata.taskId!==caps.taskId||a.metadata.requirementVersion!==caps.requirementVersion)throw new Error('SHADOW_AUTHORITY_STALE');
   const s=await loadShadow(workspace,p.sessionId);if(!s||s.snapshotKind==='readonly-diagnostic'||s.role!=='implementation'&&s.role!=='writer'||s.root!==p.root||task?.repo!==s.repo)throw new Error('SHADOW_PUBLICATION_DENIED');
-  const receipt=(await listArtifacts(workspace,'SHADOW_PUBLICATION',s.taskId)).find(a=>a.payload.candidateId===candidateId);if(receipt)return {ok:true,reused:true,candidateId,artifactId:receipt.artifactId};
+  const receipt=(await listArtifacts(workspace,'SHADOW_PUBLICATION',s.taskId)).find(a=>a.payload.candidateId===candidateId);
   const materialized=(await listArtifacts(workspace,'SHADOW_MATERIALIZATION',s.taskId)).find(a=>a.payload.candidateId===candidateId);
   return serialized('source:'+s.repo,()=>serialized('source:'+s.root,async()=>{
     const fresh=await resolveCapabilities(source);if(fresh.requirementVersion!==s.requirementVersion)throw new Error('SHADOW_AUTHORITY_STALE');
+    await enforceAuditReadiness(workspace,s.taskId,candidateId);
     if(fresh.debugAuthority){const {assertDebugEdit}=await import('./debug.js');await assertDebugEdit(workspace,{...task,repo:s.root});}
     if(await shadowFingerprint(s.root)!==p.fingerprint||validation.payload.fingerprint!==p.fingerprint)throw new Error('SHADOW_CONFLICT: candidate changed after validation');
+    if(receipt){
+      const installed=await captureWorktree(s.repo,{allowHardlinks:true});
+      if((p.changedFiles??[]).some((file:string)=>!sameFile(installed[file],p.current[file])))throw Error('SHADOW_CONFLICT: published candidate diverged');
+      return {ok:true,reused:true,candidateId,artifactId:receipt.artifactId};
+    }
     const checks=await detectMandatoryChecks(workspace,s,candidateId);
     if(checks.length){
       const validator=await loadShadow(workspace,validation.metadata.sessionId);
@@ -289,6 +296,8 @@ export async function publishShadow(workspace:string|undefined,candidateId:strin
       const beforeApply=Object.fromEntries(Object.entries(await captureWorktree(s.repo,{allowHardlinks:true})).filter(([file])=>!secretPath(file)&&!stagedPaths.has(file)));
       assertNoFileConflicts(beforeApply,p,changes);
       for(const file of changes){if(sameFile(beforeApply[file],p.current[file]))continue;const dest=path.join(s.repo,file);if(staged.has(file)){await rename(staged.get(file)!,dest);staged.delete(file);}else await rm(dest);applied.push(file);}
+      const installed=await captureWorktree(s.repo,{allowHardlinks:true});
+      if(changes.some(file=>!sameFile(installed[file],p.current[file])))throw Error('SHADOW_POSTCONDITION_FAILED: installed files differ from audited candidate');
     }catch(error){for(const file of applied.reverse()){const bytes=backups.get(file);const dest=path.join(s.repo,file);if(bytes){const tmp=dest+'.shadow-rollback-'+randomUUID();await writeFile(tmp,bytes,{mode:p.baseline[file].mode&0o777,flag:'wx'});await rename(tmp,dest);}else await rm(dest,{force:true});}throw error;}
     finally{for(const tmp of staged.values())await rm(tmp,{force:true});}
     s.published=true;s.publishedSnapshot=p.current;s.hostBaseline=Object.fromEntries(Object.entries(await captureWorktree(s.repo,{allowHardlinks:true})).filter(([f])=>!secretPath(f)));await persist(workspace,s);
