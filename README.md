@@ -588,6 +588,7 @@ V3.3 is based on real usage with dirty repositories and partially implemented fe
 - **One worker per task lane.** A task with an existing worker session rejects another `spawn_worker` unless the supervisor provides an explicit `newLaneReason`. Normal iteration uses `continue_worker`.
 - **Git baseline snapshots.** `repo_snapshot` records HEAD, branch, porcelain status, a binary patch for tracked changes, and hashes of untracked files before workers touch a dirty repo.
 - **Scope expansion approval gate.** Workers must return `NEEDS_APPROVAL` before introducing schedulers/crons, infrastructure, deploy config, database migrations, major dependencies, external services, auth/security changes, or broad architectural refactors unless explicitly approved. The supervisor records approval with `approve_scope_change`.
+- **Requirement decision gate.** An implementation worker that finds two or more materially different readings of its task returns `NEEDS_DECISION` on its own line. The MCP persists a pending `requirement` DEC that needs a fresh user reply; the lane resumes with `continue_worker` after `resolve_decision`. Scope expansion still uses `NEEDS_APPROVAL`.
 - **Antigravity supervisor tool isolation.** The installed custom supervisor uses `excludeDefaultComponents: true` so its built-in repo read/write/shell tools are removed; implementation stays behind the `copilot-workers` MCP control plane.
 
 V3.3 also tightens the Antigravity/Codex supervisor contracts so supervisors do not re-open the target repository to independently re-solve worker conclusions.

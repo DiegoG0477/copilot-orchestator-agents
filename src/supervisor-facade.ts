@@ -872,7 +872,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       try{
         const response=await executeImplementation(input,backgroundExtra);
         const payload=resultObject(response)??{unparsed:true};
-        await saveArtifact(input.workspace,'WORK_IMPLEMENT_RESULT',{operationId,workContext:suppliedWorkContext(input),taskId:input.taskId,finishedAt:new Date().toISOString(),outcome:payload?.blocked?'blocked':'completed',result:payload},{taskId:input.taskId,requirementVersion:task.requirementVersion||1});
+        await saveArtifact(input.workspace,'WORK_IMPLEMENT_RESULT',{operationId,workContext:suppliedWorkContext(input),taskId:input.taskId,finishedAt:new Date().toISOString(),outcome:payload?.blocked||payload?.needsDecision?'blocked':'completed',result:payload},{taskId:input.taskId,requirementVersion:task.requirementVersion||1});
         return payload;
       }catch(error){
         const message=String((error as any)?.message??error).slice(0,2400);
@@ -1088,7 +1088,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
   const decisions={advisor:'technical_advisor_decision',request:'request_decision',resolve:'resolve_decision',revise:'revise_task_requirements',write_scope:'set_write_scope',execution:'set_execution_policy',validation:'set_validation_authorization',rollover:'set_rollover_authorization',reconcile:'state_reconcile',device:'register_device_profile',complete_slice:'complete_plan_slice',finalize:'finalize_task'} as const;
   const requestParameters=z.object({
     impact:z.enum(['product','scope','security','external_infrastructure','extraordinary_cost','privilege','publication','irreversible','routing_mechanic']).optional(),
-    category:z.enum(['scope','workflow','architecture','validation','git','deployment','budget','escalation','other']),
+    category:z.enum(['scope','workflow','architecture','validation','git','deployment','budget','escalation','requirement','other']),
     question:z.string().min(1),
     options:z.array(z.string()).default([]),
     recommendation:z.string().optional(),

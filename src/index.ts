@@ -124,6 +124,7 @@ process.on("exit", (code) => {
 });
 
 import { workerTurnTimeoutMs, WORKER_TURN_TIMEOUT_MS, SCOUT_STALL_MS, SCOUT_MAX_TOOL_CALLS, DRAFTER_TURN_TIMEOUT_MS, withTurnDeadline, draftFaultMode } from "./turn-timeout.js";
+import { classifyWorkerStop, type WorkerStop } from "./worker-stop.js";
 import { draftAppPlan } from "./app-plan.js";
 const WORKER_BUDGET_RESERVE_CREDITS = Math.max(0.5, Number(process.env.ORCHESTRATOR_BUDGET_RESERVE_CREDITS || 2));
 const SCOUT_OUTPUT_MAX_CHARS = Math.max(6000, Number(process.env.ORCHESTRATOR_SCOUT_OUTPUT_MAX_CHARS || 18000));
@@ -233,6 +234,11 @@ Code navigation discipline:
 Scope expansion gate:
 - Do not introduce new schedulers/crons, infrastructure, deployment configuration, external services, major dependencies, database migrations, auth/security model changes, or broad architectural refactors unless they are explicitly required by the task or listed under APPROVED SCOPE CHANGES.
 - If one of those changes appears necessary but is not approved, STOP before making it and report NEEDS_APPROVAL with: what you found, why the expansion seems necessary, the smallest options, and the trade-offs. Do not implement the expansion speculatively.
+
+Requirement ambiguity gate:
+- Use this only when two or more materially different interpretations of the request or its acceptance criteria exist, and neither the repo nor TASK, DEC, EVID or PLAN resolves them.
+- STOP before editing the behavior that depends on the ambiguity. Write NEEDS_DECISION alone on its own line and report: what is ambiguous, up to three interpretations with their implications, your recommendation, what you already completed safely, and which slice is now blocked.
+- Do not use NEEDS_DECISION for scope expansion (use NEEDS_APPROVAL for that) or for questions the repo answers. A minor assumption belongs in your result without stopping.
 
 Shell/token discipline:
 - Use worker_exec for command execution. Full local toolchains and project scripts are available inside the writable shadow. Real-repo publication is separate: exact PatchGraph + Validator proof + scope/policy + CAS. No host secrets or direct remote network.
@@ -1244,6 +1250,33 @@ async function persistApprovalDecision(workspace: string | undefined, taskId: st
   });
 }
 
+// Requires a fresh user reply: the supervisor must not settle a requirement ambiguity on its own.
+async function persistClarificationDecision(workspace: string | undefined, taskId: string, sessionId: string, workerReport: string) {
+  return requestDecision({
+    workspace,
+    taskId,
+    category: "requirement",
+    question: "The worker paused because the task or its acceptance criteria are ambiguous. Choose an interpretation or provide the missing requirement.",
+    options: [],
+    context: clip(workerReport, 6000),
+    sourceWorkerSessionId: sessionId,
+    requiresFreshUserReply: true,
+    persistHint: "none",
+  });
+}
+
+async function persistWorkerStopDecision(workspace: string | undefined, taskId: string, sessionId: string, answer: string, stop: WorkerStop | null) {
+  if (stop === "approval") return persistApprovalDecision(workspace, taskId, sessionId, answer);
+  if (stop === "decision") return persistClarificationDecision(workspace, taskId, sessionId, answer);
+  return null;
+}
+
+function workerStopBlockedReason(stop: WorkerStop | null) {
+  if (stop === "approval") return "Worker requested explicit scope approval. Review its NEEDS_APPROVAL report with the user.";
+  if (stop === "decision") return "Worker requested a requirement decision. Review its NEEDS_DECISION report with the user.";
+  return null;
+}
+
 function lockedWorkerHandler<T extends Record<string, any>>(handler: (input: T) => Promise<any>) {
   return async (input: T) => {
     const worker = input.sessionId ? (await listWorkers(input.workspace)).find(w => w.sessionId === input.sessionId) : null;
@@ -2203,7 +2236,7 @@ When the user changes to a materially different technical objective (for example
         workspace: workspaceField,
         taskId: z.string().optional(),
         impact:z.enum(["product","scope","security","external_infrastructure","extraordinary_cost","privilege","publication","irreversible","routing_mechanic"]).optional(),
-        category: z.enum(["scope", "workflow", "architecture", "validation", "git", "deployment", "budget", "escalation", "other"]),
+        category: z.enum(["scope", "workflow", "architecture", "validation", "git", "deployment", "budget", "escalation", "requirement", "other"]),
         question: z.string().min(1),
         options: z.array(z.string()).default([]),
         recommendation: z.string().optional(),
@@ -4467,22 +4500,22 @@ ${JSON.stringify(acceptanceCriteria)}`;
         const aiCredits = telemetry.usage.aiCredits;
         const answer = clip(response?.data?.content ?? null, 12000);
         const cheapGovernorTriggered = /^CHEAP_TURN_GOVERNOR_HANDOFF\b/.test(answer);
-        const needsApproval = /\bNEEDS_APPROVAL\b/.test(answer);
-        const pendingDecision = needsApproval
-          ? await persistApprovalDecision(workspace, durableTask.id, sessionId, answer)
-          : null;
+        const workerStop = classifyWorkerStop(answer);
+        const needsApproval = workerStop === "approval";
+        const needsDecision = workerStop === "decision";
+        const pendingDecision = await persistWorkerStopDecision(workspace, durableTask.id, sessionId, answer, workerStop);
         await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", profile: resolvedProfileName, model: resolvedModel, cheapRouting: mappedProfile.cheapRouting, maxAiCredits: resolvedMaxAiCredits, targetAiCredits: resolvedTargetAiCredits, plugins: pluginBundle.ids, readRoots: attachedReadRoots.map((r) => r.path), allowShell: resolvedAllowShell, planId: currentPremiumPlan?.id || null, planSliceKey: planSliceKey || null, escalationContract: verifiedEscalationContract, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
         await updateTask({
           workspace,
           id: durableTask.id,
-          status: needsApproval ? "blocked" : "active",
-          blockedReason: needsApproval ? "Worker requested explicit scope approval. Review its NEEDS_APPROVAL report with the user." : null,
+          status: workerStop ? "blocked" : "active",
+          blockedReason: workerStopBlockedReason(workerStop),
           latestResult: answer,
           latestCredits: aiCredits,
           workerSessionId: sessionId,
         });
         await saveRun(workspace, { runId, kind: "worker.spawn", sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", profile: resolvedProfileName, model: resolvedModel, cheapRouting: mappedProfile.cheapRouting, aiCredits, telemetry, planId: currentPremiumPlan?.id || null, planSliceKey: planSliceKey || null, premiumExecutionAuthorizationUsed: premiumEnvelopeUsed, premiumExecutionAuthorizationDecisionId: premiumEnvelopeUsed ? durableTask.premiumExecutionAuthorization?.decisionId || null : null, needsApproval, cheapGovernorTriggered, pendingDecisionId: pendingDecision?.id || null, baselineSnapshotId: baseline, answer, createdAt, finishedAt: new Date().toISOString() });
-        return textResult({ taskId: durableTask.id, sessionId, runId, profile: resolvedProfileName, model: resolvedModel, cheapRouting: mappedProfile.cheapRouting, repo: resolvedRepo, targetAiCredits: resolvedTargetAiCredits, plugins: pluginBundle.ids, readRoots: attachedReadRoots.map((r) => r.path), aiCredits, usage: compactTelemetry(telemetry), cheapGovernorTriggered, needsApproval, pendingDecision, baselineSnapshotId: baseline, guidance: cheapGovernorTriggered ? "Cheap turn was intentionally bounded. Validate the current slice before any continuation; do not restart discovery." : null, result: answer });
+        return textResult({ taskId: durableTask.id, sessionId, runId, profile: resolvedProfileName, model: resolvedModel, cheapRouting: mappedProfile.cheapRouting, repo: resolvedRepo, targetAiCredits: resolvedTargetAiCredits, plugins: pluginBundle.ids, readRoots: attachedReadRoots.map((r) => r.path), aiCredits, usage: compactTelemetry(telemetry), cheapGovernorTriggered, needsApproval, needsDecision, pendingDecision, baselineSnapshotId: baseline, guidance: cheapGovernorTriggered ? "Cheap turn was intentionally bounded. Validate the current slice before any continuation; do not restart discovery." : null, result: answer });
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         const usageAfter = await safeUsageSnapshot(session);
@@ -4836,10 +4869,10 @@ ${message}`;
             })
           : null;
         const cheapGovernorTriggered = /^CHEAP_TURN_GOVERNOR_HANDOFF\b/.test(answer);
-        const needsApproval = /\bNEEDS_APPROVAL\b/.test(answer);
-        const pendingDecision = needsApproval
-          ? await persistApprovalDecision(workspace, taskId, newSessionId, answer)
-          : null;
+        const workerStop = classifyWorkerStop(answer);
+        const needsApproval = workerStop === "approval";
+        const needsDecision = workerStop === "decision";
+        const pendingDecision = await persistWorkerStopDecision(workspace, taskId, newSessionId, answer, workerStop);
 
         await upsertWorker(workspace, {
           sessionId: newSessionId,
@@ -4871,12 +4904,12 @@ ${message}`;
         await updateTask({
           workspace,
           id: taskId,
-          status: needsApproval
+          status: workerStop
           ? "blocked"
           : workerRole === "writer" && task.workKind === "documentation"
             ? "completed"
             : "active",
-          blockedReason: needsApproval ? "Worker requested explicit scope approval. Review its NEEDS_APPROVAL report with the user." : null,
+          blockedReason: workerStopBlockedReason(workerStop),
           latestResult: workerRole === "scout" && scoutEvidence
             ? `Scout evidence pack ${scoutEvidence.id} ready.`
             : workerRole === "validator" && validationPack
@@ -4910,6 +4943,7 @@ ${message}`;
           rolloverRecommendation: recommendation,
           cheapGovernorTriggered,
           needsApproval,
+          needsDecision,
           pendingDecisionId: pendingDecision?.id || null,
           validationFailure: rolloverValidationFailure,
           validationDecomposition: rolloverValidationDecomposition,
@@ -4946,6 +4980,7 @@ ${message}`;
           rolloverRecommendation: recommendation,
           cheapGovernorTriggered,
           needsApproval,
+          needsDecision,
           pendingDecision,
           rolloverAuthorizationUsed: authorizationUsed,
           automaticRollover:Boolean(rolloverAuthorizationStatus?.automatic),
@@ -5470,20 +5505,22 @@ ${message}`, {
         : null;
       const createdAt = prior?.createdAt || new Date().toISOString();
       const cheapGovernorTriggered = /^CHEAP_TURN_GOVERNOR_HANDOFF\b/.test(answer);
-      const needsApproval = /\bNEEDS_APPROVAL\b/.test(answer);
-      const pendingDecision = needsApproval && durableTaskId
-        ? await persistApprovalDecision(workspace, durableTaskId, activeSessionId, answer)
+      const workerStop = classifyWorkerStop(answer);
+      const needsApproval = workerStop === "approval";
+      const needsDecision = workerStop === "decision";
+      const pendingDecision = durableTaskId
+        ? await persistWorkerStopDecision(workspace, durableTaskId, activeSessionId, answer, workerStop)
         : null;
       await upsertWorker(workspace, { sessionId: activeSessionId, contextAiCreditsSpent, recoveredFromSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, role: workerRole, profile: prior?.profile ?? null, model: activeModel, maxAiCredits: resolvedContinueCredits, targetAiCredits: prior.targetAiCredits ?? null, allowedPaths: prior.allowedPaths || [], validatorCapabilities: prior.validatorCapabilities || [], plugins: continuedPlugins.ids, readRoots: attachedReadRoots.map((r) => r.path), allowShell: prior.allowShell ?? true, planId: prior.planId || null, planSliceKey: prior.planSliceKey || null, escalationContract: prior.escalationContract || null, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
       if (durableTaskId) await updateTask({
         workspace,
         id: durableTaskId,
-        status: needsApproval
+        status: workerStop
           ? "blocked"
           : workerRole === "writer" && durableTask?.workKind === "documentation"
             ? "completed"
             : "active",
-        blockedReason: needsApproval ? "Worker requested explicit scope approval. Review its NEEDS_APPROVAL report with the user." : null,
+        blockedReason: workerStopBlockedReason(workerStop),
         latestResult: workerRole === "scout" && scoutEvidence
           ? `Scout evidence pack ${scoutEvidence.id} ready.`
           : workerRole === "validator" && validationPack
@@ -5494,7 +5531,7 @@ ${message}`, {
 
       });
       await saveRun(workspace, { runId, kind: workerRole === "scout" ? "worker.scout.continue" : workerRole === "validator" ? "worker.validator.continue" : workerRole === "writer" ? "worker.writer.continue" : "worker.continue", sessionId: activeSessionId, recoveredFromSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, role: workerRole, profile: prior?.profile ?? null, model: prior?.model || "unknown", aiCredits, telemetry, planId: prior?.planId || null, planSliceKey: prior?.planSliceKey || null, cheapGovernorTriggered, needsApproval, pendingDecisionId: pendingDecision?.id || null, validationFailure: continueValidationFailure, validationDecomposition: continueValidationDecomposition, repeatedFailureCount: continueRepeatedFailureCount, priorValidationPackId: priorValidationForContinue?.id || null, answer, createdAt: turnStartedAt, finishedAt: new Date().toISOString() });
-      return textResult({ taskId: durableTaskId ?? null, sessionId: activeSessionId, recoveredFromSessionId, runId, role: workerRole, evidencePackId: scoutEvidence?.id || null, validationPackId: validationPack?.id || null, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, aiCredits, usage: compactTelemetry(telemetry), cheapGovernorTriggered, needsApproval, pendingDecision, guidance: cheapGovernorTriggered ? "Cheap turn was intentionally bounded. Validate the current slice before continuing or rolling over cheap." : null, result: answer });
+      return textResult({ taskId: durableTaskId ?? null, sessionId: activeSessionId, recoveredFromSessionId, runId, role: workerRole, evidencePackId: scoutEvidence?.id || null, validationPackId: validationPack?.id || null, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, aiCredits, usage: compactTelemetry(telemetry), cheapGovernorTriggered, needsApproval, needsDecision, pendingDecision, guidance: cheapGovernorTriggered ? "Cheap turn was intentionally bounded. Validate the current slice before continuing or rolling over cheap." : null, result: answer });
       } catch (error) {
         if(error instanceof ContextBoundaryError){
           const authority=error.boundary.reason==='CONTEXT_ROLLOVER_REQUIRED'&&durableTask?await cheapRolloverAuthorizationStatus(workspace,durableTask,prior):null;

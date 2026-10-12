@@ -178,6 +178,25 @@ supervisor → continue_worker(existing session)
 
 Do not create another worker after approval.
 
+## Requirement decision gate
+
+An implementation worker stops with `NEEDS_DECISION` on its own line when two or more materially different readings of the request or its acceptance criteria exist and the repo, TASK, DEC, EVID or PLAN do not resolve them. It is not a scope request: scope expansion stays `NEEDS_APPROVAL`.
+
+The runtime records a pending DEC with category `requirement`, blocks the task with `blockedReason` "Worker requested a requirement decision", and returns `needsDecision: true`. A same-line `NEEDS_APPROVAL` takes precedence.
+
+Flow:
+
+```text
+worker → NEEDS_DECISION (interpretations, recommendation, safe work done, blocked slice)
+supervisor → present the ambiguity and interpretations to the user
+user answers in a NEW message
+supervisor → resolve_decision(freshUserReply=true) for the requirement DEC
+supervisor → revise_task_requirements when the answer changes requirements (planImpact local or structural)
+supervisor → continue_worker(same session, same task lane)
+```
+
+The supervisor must not settle a requirement ambiguity on its own: the DEC requires a fresh user reply. Do not create another worker to resolve it.
+
 ## Routing
 
 - `scout`: read-only evidence gathering / archaeology.
