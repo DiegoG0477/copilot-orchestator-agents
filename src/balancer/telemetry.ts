@@ -1,5 +1,6 @@
 import {mutateBalancer,readBalancerStore} from './state.js';
-import {productionBurn,computeGuard,supervisorReserve} from './guard.js';
+import {currentSupervisorReserve} from './quota.js';
+import {productionBurn,computeGuard} from './guard.js';
 import {observeSuccess,observeFailure} from './breakers.js';
 import type {AttemptRecord} from './types.js';
 import {shouldDemote} from './certify.js';
@@ -24,7 +25,7 @@ export async function recordBalancedRun(value:Record<string,any>){
     // A completed model call is not acceptance. Validator owns acceptance evidence.
     if(!value.error){observeSuccess(store.state,lane.providerId,lane.modelId,attempt.at,config);delete store.state.laneFailures?.[lane.laneId];}
     store.attempts.push(attempt);
-    store.state.reserveGoActive=supervisorReserve(store.supervisor,store.state.reserveGoActive,attempt.at,0,config);
+    store.state.reserveGoActive=currentSupervisorReserve(store,attempt.at,config);
     // Actual wire requests debit the Go cap before forwarding, including SDK-internal tool rounds.
   });
 }

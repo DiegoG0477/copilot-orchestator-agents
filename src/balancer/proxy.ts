@@ -5,6 +5,8 @@ import {pipeline} from 'node:stream/promises';
 import {loadBalancerConfig} from './config.js';
 import {openAdapterCredential} from './provider.js';
 import {mutateBalancer} from './state.js';
+import {openAdapterQuota} from './quota.js';
+import {usageTap,recordWireUsage} from './wire-usage.js';
 import {observeFailure} from './breakers.js';
 import type {LaneLease} from './types.js';
 const bindings=new Map<string,{laneId:string;ownerId:string}>();
@@ -22,11 +24,12 @@ export async function reserveWireRequest(binding:{laneId:string;ownerId:string},
   const requestId=randomUUID();s.wireRequests??={};s.wireRequests[requestId]={laneId:lane.laneId,fencingToken:lane.fencingToken};
   s.wireCallsByLease??={};s.wireCallsByLease[key]=prior+1;s.wireConcurrency=Object.keys(s.wireRequests).length;
   if(prior)s.goCallsByTask[lane.taskId]=(s.goCallsByTask[lane.taskId]??0)+1;
-  return {modelId:lane.modelId,taskId:lane.taskId,requestId};
+  const decision=store.decisions.find(d=>d.id===lane.decisionId);
+  return {modelId:lane.modelId,taskId:lane.taskId,requestId,purpose:decision?.request.purpose??'production'};
  });
 }
 async function handler(req:IncomingMessage,res:ServerResponse){
- let requestId:string|undefined,modelId:string|undefined;
+ let requestId:string|undefined,modelId:string|undefined;const started=Date.now();let measured:Record<string,unknown>|undefined;
  try{
   const auth=req.headers.authorization,token=auth?.startsWith('Bearer ')?auth.slice(7):'';
   const binding=bindings.get(token);if(!binding){res.writeHead(401);res.end();return;}
@@ -36,11 +39,16 @@ async function handler(req:IncomingMessage,res:ServerResponse){
   const body=Buffer.concat(chunks),parsed=JSON.parse(body.toString('utf8'));
   if(typeof parsed.model!=='string')throw Error('WIRE_MODEL_REQUIRED');
   const route=await reserveWireRequest(binding,parsed.model);requestId=route.requestId;modelId=route.modelId;
+  measured={requestId,purpose:route.purpose==='benchmark'?'worker_benchmark':'worker',provider:'openadapter',requestedModel:modelId,taskId:route.taskId,startedAt:new Date(started).toISOString(),usage:null,httpStatus:null};
+  await recordWireUsage({...measured,event:'request_started'});
   const credential=await openAdapterCredential();
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),config.go.requestTimeoutMs);
   res.on('close',()=>{if(!res.writableFinished)controller.abort();});
   try{
    const upstream=await fetch('https://api.openadapter.in/v1/chat/completions',{method:'POST',body,headers:{'Content-Type':'application/json',Authorization:`Bearer ${credential}`},redirect:'error',signal:controller.signal});
+   Object.assign(measured,{httpStatus:upstream.status,routeProvider:upstream.headers.get('x-route-provider'),routeModel:upstream.headers.get('x-route-model'),quota:Object.fromEntries(['x-quota-5h','x-quota-week','x-quota-month','retry-after'].map(k=>[k,upstream.headers.get(k)]).filter(([,v])=>v!==null))});
+   const observed=openAdapterQuota(upstream.headers);
+   if(observed)await mutateBalancer(store=>{store.state.observedQuotas??={};store.state.observedQuotas.openadapter=observed;});
    const retryAfter=upstream.headers.get('retry-after');
    if(!upstream.ok){
     let quotaExplicit=false;
@@ -59,12 +67,13 @@ async function handler(req:IncomingMessage,res:ServerResponse){
     res.end(JSON.stringify({error:{message:'OpenAdapter request rejected; preserved task and provider observation.',code:`provider_http_${upstream.status}`}}));return;
    }
    res.writeHead(upstream.status,{'Content-Type':upstream.headers.get('content-type')??'application/json'});
-   if(upstream.body)await pipeline(Readable.fromWeb(upstream.body as any),res);else res.end();
+   if(upstream.body)await pipeline(Readable.fromWeb(upstream.body as any),usageTap(upstream.headers.get('content-type')?.includes('text/event-stream')??false,usage=>{measured!.usage=usage;}),res);else res.end();
   }finally{clearTimeout(timer);}
  }catch(error){
+  if(measured)measured.error=(error as Error).name;
   if(modelId&&(error as Error).name==='AbortError')await mutateBalancer((store,c)=>observeFailure(store.state,'openadapter',modelId!,{kind:'timeout'},Date.now(),c));
   if(!res.headersSent){res.writeHead(503,{'Content-Type':'application/json'});res.end(JSON.stringify({error:{message:'Provider bridge stopped safely',code:'BALANCER_WIRE_STOP'}}));}else res.destroy();
- }finally{if(requestId)await mutateBalancer(store=>{delete store.state.wireRequests?.[requestId!];store.state.wireConcurrency=Object.keys(store.state.wireRequests??{}).length;});}
+ }finally{if(measured)await recordWireUsage({...measured,event:'request_finished',elapsedMs:Date.now()-started}).catch(()=>{});if(requestId)await mutateBalancer(store=>{delete store.state.wireRequests?.[requestId!];store.state.wireConcurrency=Object.keys(store.state.wireRequests??{}).length;});}
 }
 async function startProxy(){
  const server=createServer((req,res)=>{void handler(req,res).catch(()=>res.destroy());});

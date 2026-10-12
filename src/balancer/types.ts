@@ -4,6 +4,7 @@ export type GuardLevel = 'NORMAL' | 'CONSERVE' | 'RESTRICT' | 'CRITICAL';
 export type Certification = 'UNTESTED' | 'SHADOW' | 'CANARY' | 'LIMITED' | 'FULL' | 'DEMOTED';
 export type Confidence = 'observed' | 'estimated' | 'unattributable' | 'unknown';
 export interface Candidate {
+  admissionKind?: 'selected_incumbent' | 'comparative_certified';
   providerId: ProviderId; modelId: string; infrastructure: string | null; family: string;
   role: string; variant: string; availability: 'available' | 'unavailable' | 'unknown';
   certification: Certification; evidenceRefs: string[];
@@ -32,6 +33,7 @@ export interface GuardState {level: GuardLevel; remainingCredits: number | null;
 export interface QuotaObservation {client: 'codex' | 'antigravity'; remainingPct: number; observedAt: number; expiresAt: number; nextResetAt: number | null; confidence: 'observed' | 'manual'}
 export interface LaneLease {taskId: string; laneId: string; providerId: ProviderId; modelId: string; fencingToken: number; ownerId: string; active: boolean; decisionId: string; successorLaneId?:string}
 export interface RoutingState {
+  observedQuotas?:import('./quota.js').QuotaSnapshots;
   mode: Mode; strict: boolean; guard: GuardState; reserveGoActive: boolean;
   providers: Record<ProviderId, ProviderState>; models: Record<string, Circuit>;
   candidates: Candidate[]; lanes: Record<string, LaneLease>; goCallsByTask: Record<string, number>;

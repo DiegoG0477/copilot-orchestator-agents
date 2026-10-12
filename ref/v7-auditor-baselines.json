@@ -1,0 +1,61 @@
+{
+  "admission": "selected_incumbent",
+  "comparativeCertification": false,
+  "policy": "Routine Grok4.7; high-risk Sonnet5.5; operator explicitly selected; Go substitutions remain gated.",
+  "evidence": {
+    "reference": "ref/v7-benchmarks-20261011.json",
+    "cohort": "import-v4-copilot",
+    "summary": [
+      {
+        "model": "claude-sonnet-5.5",
+        "samples": 20,
+        "expectedSamples": 20,
+        "accepted": 20,
+        "defectsIdentified": 10,
+        "validDifferentialReproductions": 10,
+        "falsePositives": 0,
+        "formatNonconformances": 1,
+        "unparseableOrMissing": 0,
+        "p95Ms": 2778,
+        "workerAiCreditsObserved": 6.15825,
+        "usageEvents": 20,
+        "creditEvents": 20
+      },
+      {
+        "model": "gemini-3.8-flash",
+        "samples": 20,
+        "expectedSamples": 20,
+        "accepted": 20,
+        "defectsIdentified": 10,
+        "validDifferentialReproductions": 10,
+        "falsePositives": 0,
+        "formatNonconformances": 0,
+        "unparseableOrMissing": 0,
+        "p95Ms": 13812,
+        "workerAiCreditsObserved": 1.092825,
+        "usageEvents": 20,
+        "creditEvents": 20
+      },
+      {
+        "model": "grok-4.7",
+        "samples": 20,
+        "expectedSamples": 20,
+        "accepted": 20,
+        "defectsIdentified": 10,
+        "validDifferentialReproductions": 10,
+        "falsePositives": 0,
+        "formatNonconformances": 0,
+        "unparseableOrMissing": 0,
+        "p95Ms": 33112,
+        "workerAiCreditsObserved": 24.1236,
+        "usageEvents": 20,
+        "creditEvents": 20
+      }
+    ]
+  },
+  "limitations": [
+    "Finite synthetic corpus; no comparative or production reliability certification.",
+    "Earlier failures and interrupted cohorts are retained in notes.md and benchmark evidence.",
+    "Gemini remains an experimental routine-auditor candidate; default remains Grok4.7, highrisk Sonnet5.5."
+  ]
+}

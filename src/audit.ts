@@ -1,3 +1,4 @@
+import {highAuditRisk} from './audit-policy.js';
 import {createHash} from 'node:crypto';
 import * as z from 'zod/v4';
 import {listArtifacts,loadArtifact,saveArtifact} from './artifacts.js';
@@ -7,7 +8,7 @@ import {loadBalancerConfig} from './balancer/config.js';
 import {taskCapabilitySource,assertWriteAllowed} from './capabilities.js';
 import {captureWorktree} from './progress.js';
 export const auditFindingSchema=z.object({file:z.string().min(1),location:z.string().min(1),behavior:z.string().min(1),evidence:z.array(z.string()).min(1),reproduce:z.string().min(1),severity:z.enum(['minor','major','critical']),status:z.enum(['suspected','confirmed','dismissed'])}).strict();
-export const auditSemanticSchema=z.object({findings:z.array(auditFindingSchema),reviewedFiles:z.array(z.string()),limitations:z.array(z.string())}).strict();
+export const auditSemanticSchema=z.object({findings:z.array(auditFindingSchema),reviewedFiles:z.array(z.string()),limitations:z.array(z.string()).describe('Only material unresolved evidence gaps that prevent completion. Put ordinary read-only scope caveats and nonblocking observations in scopeNotes.'),scopeNotes:z.array(z.string()).optional()}).strict();
 export function auditFingerprint(candidate:any,requirementVersion:number){return createHash('sha256').update(JSON.stringify([candidate.artifactId,candidate.payload.fingerprint,requirementVersion,candidate.payload.changedFiles])).digest('hex');}
 export function evaluateAudit(input:{fingerprint:string;expectedFingerprint:string;criteria:number;pendingWorkers:number;validationReady:boolean;scopeViolations:string[];semanticRequired:boolean;semanticAvailable:boolean;findings:z.infer<typeof auditFindingSchema>[]}){
   const reasons:string[]=[];
@@ -41,7 +42,8 @@ export async function auditCandidate(workspace:string|undefined,taskId:string,ca
   // A role alone cannot prove a source edit mechanical. All code initially requires semantic evidence.
   const semanticRequired=!docsOnly;
   const fingerprint=auditFingerprint(candidate,version);
-  const semantic=(await listArtifacts(workspace,'AUDIT_SEMANTIC',taskId)).filter(a=>a.payload.audit_fingerprint===fingerprint&&a.payload.certification==='FULL'&&a.payload.independent===true).at(-1);
+  const critical=await highAuditRisk(workspace,task,implementation?.profile);
+  const semantic=(await listArtifacts(workspace,'AUDIT_SEMANTIC',taskId)).filter(a=>a.payload.audit_fingerprint===fingerprint&&a.payload.certification==='FULL'&&a.payload.independent===true&&(!critical||a.payload.riskClass==='critical')).at(-1);
   const rawFindings=semantic?.payload.report?.findings??[];
   // Model statements do not verify themselves. Confirmation needs separate deterministic evidence.
   const findings=rawFindings.map((f:any)=>auditFindingSchema.parse({...f,status:'suspected'}));

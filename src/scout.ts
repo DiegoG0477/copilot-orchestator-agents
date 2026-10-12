@@ -124,6 +124,10 @@ EVIDENCE_PACK
 8. Recommended next action
 9. Suggested compact handoff (<=1200 words)
 
+Before ROUTING_DECISION, emit exactly one ADVISOR_TRIGGER_JSON line. Use null for mechanical changes, clear bounded contracts, localized errors, and routine final validation. For a material technical choice WITH gathered source evidence inside current authority, use:
+ADVISOR_TRIGGER_JSON: {"reasonCode":"strategy_alternatives|unknown_contract|dependency_planning|component_contradiction|irreversible_architecture|critical_uncertainty","question":"specific unresolved technical question","evidence":["observed path:symbol and fact supporting the question"]}
+Use one actual reasonCode, not the pipe-separated list. Do not invent uncertainty. Unknown permission, scope, spending, destructive action or user requirements belong in SCOUT_OPEN_DECISIONS_JSON, never this technical trigger. The server consults Sonnet before implementation and requires the supervisor to accept/reject the report. A materially ambiguous technical implementation strategy inside an already authorized scope does not by itself require a user decision.
+
 Before ROUTING_DECISION, emit EXACTLY ONE minified decision/evidence fallback line:
 SCOUT_OPEN_DECISIONS_JSON: {"decisions":[{"key":"stable-key","category":"scope|workflow|architecture|validation|git|deployment|other","question":"material ambiguity still unresolved after applying source authority","options":["option A","option B"],"recommendation":"optional recommendation","reason":"why the user must decide"}],"externalEvidence":[{"key":"stable-key","question":"fact unavailable from current repo/readRoots","acceptableSources":["official docs","source code","bounded runtime experiment"],"reason":"why this evidence matters"}]}
 Rules:

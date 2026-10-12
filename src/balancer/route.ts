@@ -1,3 +1,4 @@
+import {effectiveQuota} from './quota.js';
 import {createHash} from 'node:crypto';
 import {modelFamily} from './family.js';
 import type {BalancerConfig} from './config.js';
@@ -44,6 +45,7 @@ export function route(request:RouteRequest,state:RoutingState,config:BalancerCon
     else if(provider.credentialDisabled)reason='CREDENTIAL_DISABLED';
     else if(provider.blockedUntil!==null&&provider.blockedUntil>now)reason='PROVIDER_BLOCKED_UNTIL';
     else if(provider.circuit.state!=='closed'||circuit&&circuit.state!=='closed')reason='CIRCUIT_OPEN';
+    else if(c.providerId==='openadapter'&&config.observedQuotas?.enabled&&(effectiveQuota(s.observedQuotas?.openadapter,now)?.remainingPct??100)<config.observedQuotas.minGoRemainingPct)reason='GO_OBSERVED_HEADROOM_RESERVE';
     else if(c.providerId==='openadapter'&&r.dataClass==='confidential'&&!r.confidentialGoOptIn)reason='DATA_CLASS_DENIED';
     else if(c.providerId==='openadapter'&&premium)reason='COPILOT_ONLY';
     else if(premium && !['claude-sonnet-5.5'].includes(c.modelId))reason='PREMIUM_MODEL_REQUIRED';

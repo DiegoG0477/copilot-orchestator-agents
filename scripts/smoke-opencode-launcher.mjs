@@ -6,12 +6,15 @@ const root=await mkdtemp('/tmp/v7-launcher-selection-'),state=path.join(root,'st
 for(const p of [state+'/opencode',balancer+'/secrets',bin])await mkdir(p,{recursive:true,mode:0o700});
 await writeFile(balancer+'/secrets/openadapter.key','synthetic-test-key',{mode:0o600});
 await writeFile(balancer+'/providers.json',JSON.stringify({openadapter:{catalog:[{modelId:'0G-Qwen3.7-max',usableOnPlan:true},{modelId:'0G-Qwen3.6',usableOnPlan:true},{modelId:'restricted',usableOnPlan:false}]}}));
-await writeFile(bin+'/opencode',`#!/usr/bin/env node\nrequire('fs').writeFileSync(process.env.TEST_CAPTURE,JSON.stringify({args:process.argv.slice(2),config:JSON.parse(process.env.OPENCODE_CONFIG_CONTENT)}));\n`);await chmod(bin+'/opencode',0o700);
-const env={...process.env,PATH:bin+':'+process.env.PATH,XDG_STATE_HOME:state,ORCHESTRATOR_BALANCER_DIR:balancer,TEST_CAPTURE:root+'/capture.json'};
+await writeFile(bin+'/opencode',`#!/usr/bin/env node\nrequire('fs').writeFileSync(process.env.TEST_CAPTURE,JSON.stringify({args:process.argv.slice(2),openrouterKeyPresent:!!process.env.OPENROUTER_API_KEY,config:JSON.parse(process.env.OPENCODE_CONFIG_CONTENT)}));\n`);await chmod(bin+'/opencode',0o700);
+const env={...process.env,OPENROUTER_API_KEY:'synthetic-do-not-forward',PATH:bin+':'+process.env.PATH,XDG_STATE_HOME:state,ORCHESTRATOR_BALANCER_DIR:balancer,TEST_CAPTURE:root+'/capture.json'};
 const run=args=>execFileSync(process.execPath,['bin/opencode-orchestrator.mjs',...args],{env,stdio:'pipe'});
 await writeFile(state+'/opencode/model.json',JSON.stringify({recent:[{providerID:'openadapter',modelID:'0G-Qwen3.6'}]}));
-run(['--version']);let result=JSON.parse(await readFile(env.TEST_CAPTURE));assert.equal(result.config.agents.build.model,undefined);assert.equal(result.config.providers.openadapter.models.restricted,undefined);
+run(['--version']);let result=JSON.parse(await readFile(env.TEST_CAPTURE));assert.equal(result.config.agents.build.model,undefined);assert.equal(result.openrouterKeyPresent,false);assert.deepEqual(result.config.experimental.policies,[{action:'provider.use',resource:'*',effect:'deny'},{action:'provider.use',resource:'openadapter',effect:'allow'}]);assert.equal(result.config.providers.openadapter.models.restricted,undefined);
 run(['0G-Qwen3.7-max','--version']);result=JSON.parse(await readFile(env.TEST_CAPTURE));assert.equal(result.config.agents.build.model,'openadapter/0G-Qwen3.7-max');
 await writeFile(state+'/opencode/model.json','{"recent":[]}');run(['--version']);result=JSON.parse(await readFile(env.TEST_CAPTURE));assert.equal(result.config.agents.build.model,'openadapter/0G-Qwen3.7-max');
 assert.throws(()=>run(['restricted','--version']));
+for(const command of ['api','acp','mini','serve','attach','models'])assert.throws(()=>run([command]),/GATEWAY_ONLY_COMMAND_UNSUPPORTED/);
+assert.throws(()=>run(['run','--server','http://localhost:4096']),/GATEWAY_ONLY_OWNED_SERVER_REQUIRED/);
+await writeFile(state+'/opencode/model.json',JSON.stringify({recent:[{providerID:'openrouter',modelID:'qwen/qwen3.7-max'}]}));assert.throws(()=>run(['--version']),/GATEWAY_ONLY_HISTORY_REQUIRED/);assert.throws(()=>run(['--model','openrouter/qwen3.7-max','--version']),/GATEWAY_ONLY_PROVIDER_REQUIRED/);
 console.log('PASS: remembered selection, explicit override, first-launch fallback, plan exclusion/rejection');

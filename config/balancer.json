@@ -1,5 +1,6 @@
 {
   "version": 1,
+  "observedQuotas": {"enabled": false, "refreshMinutes": 5, "ttlMinutes": 10, "minGoRemainingPct": 10},
   "mode": "HYBRID",
   "strict": false,
   "authorizedOverageUsd": 0,

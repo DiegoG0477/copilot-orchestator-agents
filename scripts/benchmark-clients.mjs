@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Live, retained benchmark fixtures. Only synthetic/local Git remotes are mutated.
-import {mkdtemp,mkdir,writeFile,readFile,readdir,appendFile} from 'node:fs/promises';
+import {mkdtemp,mkdir,writeFile,readFile,readdir,appendFile,unlink} from 'node:fs/promises';
 import {createWriteStream} from 'node:fs';
 import {spawn,spawnSync,execFileSync} from 'node:child_process';
 import {once} from 'node:events';
@@ -119,9 +119,11 @@ async function run(client,scenario){
  if(quotaRejected){console.log(JSON.stringify({event:'skipped',client,scenario,reason:'provider_quota_exhausted'}));return;}
  const prepared=await fixture(client,scenario);
  const {dir,repo,prompt,baseline,extra}=prepared;
+ try {
  const configFile=modelsConfig??path.join(os.homedir(),'.config/copilot-orchestrator/models.json');
  assertBenchmarkCheapVariant(JSON.parse(await readFile(configFile,'utf8')),extra?.requestedCheapVariant);
- const env=buildResourceEnvironment({...process.env,ORCHESTRATOR_SESSION_CWD:repo,ORCHESTRATOR_BENCHMARK_NEXT_BUILDS:'1',ORCHESTRATOR_BENCHMARK:'1'});
+ const env=buildResourceEnvironment({...process.env,...(extra?.balancerDirectory?{ORCHESTRATOR_BALANCER_DIR:extra.balancerDirectory}:{}),ORCHESTRATOR_SESSION_CWD:repo,ORCHESTRATOR_BENCHMARK_NEXT_BUILDS:'1',ORCHESTRATOR_BENCHMARK:'1'});
+ delete env.OPENROUTER_API_KEY;
  const {cli,argv,supervisor:requestedSupervisor}=benchmarkClientInvocation(client,repo,prompt,timeout);
  const resourceStart={loadAverage:os.loadavg(),freeMemoryBytes:os.freemem(),totalMemoryBytes:os.totalmem()};
  let startedAt=new Date().toISOString();const start=Date.now();console.log(JSON.stringify({event:'start',client,scenario,dir}));
@@ -164,6 +166,7 @@ if(scenario==='plan-draft')check=unchanged&&artifacts.some(a=>a.kind==='APP_PLAN
  const modelUsage={};for(const r of modelRuns){const k=r.model??'unknown',u=r.telemetry.usage??{},a=modelUsage[k]??={runs:0,modelCalls:0,inputTokens:0,outputTokens:0,aiCredits:0,creditsSamples:0,toolCalls:0};a.runs++;for(const key of ['modelCalls','inputTokens','outputTokens'])a[key]+=u[key]??0;a.toolCalls+=r.telemetry.tools?.total??0;if(u.creditsObserved!==false&&typeof u.aiCredits==='number'){a.aiCredits+=u.aiCredits;a.creditsSamples++;}}
  const report={client,requestedSupervisor,scenario,variant,runtimeRoot,modelsConfig,resourceStart,repo,workspace,workspaces,startedAt,finishedAt:new Date().toISOString(),durationMs:Date.now()-start,clientDurationMs,exitCode,signal,timedOut,abortReason,deterministicCheck:check,ok:exitCode===0&&!timedOut&&check,tasks:tasks.map(t=>({id:t.id,status:t.status})),facadeCalls:runs.filter(r=>r.kind==='supervisor.facade.call').length,failures:runs.filter(r=>r.kind==='supervisor.facade.call'&&r.success===false).map(r=>({tool:r.tool,action:r.action,error:r.error})),modelUsage,workerToolFailures:modelRuns.reduce((n,r)=>n+(r.telemetry.tools?.failures??0),0),workerAiCredits:observations.length?observations.reduce((a,r)=>a+r.telemetry.usage.aiCredits,0):modelRuns.length?null:0,workerRuns:modelRuns.length,supervisorUsage:'unobserved unless client JSON includes usage; raw transcript retained',limits:['One sample per client/scenario; no statistical reliability claim','Requested supervisor identity is configured explicitly; runtime observation is separate','Review/rootcause semantic findings require human inspection beyond automatic check','Installed configuration may enable unrelated native/client tools; inspect transcript for bypass']};
  await writeFile(path.join(dir,'report.json'),JSON.stringify(report,null,2));reports.push(report);await writeFile(path.join(root,'results.json'),JSON.stringify(reports,null,2));console.log(JSON.stringify({event:'done',client,scenario,ok:report.ok,durationMs:report.durationMs,credits:report.workerRuns>0?report.workerAiCredits:null,creditsScope:'workers',workerCreditsObserved:report.workerRuns>0,supervisorCreditsObserved:false,facadeFailures:report.failures.length,workerToolFailures:report.workerToolFailures,dir}));
+ } finally {if(extra?.balancerDirectory)await unlink(path.join(extra.balancerDirectory,'secrets/openadapter.key')).catch(error=>{if(error.code!=='ENOENT')throw error;});}
 }
 if(args.includes('--prepare-only')){for(const scenario of scenarios)for(const client of clients)await fixture(client,scenario);console.log(JSON.stringify({root,preparedOnly:true}));process.exit(0);}
 for(const scenario of scenarios){if(args.includes('--serial-clients')){for(const client of clients)await run(client,scenario);}else await Promise.all(clients.map(client=>run(client,scenario)));}

@@ -1026,3 +1026,12 @@ El riesgo mayor no es que Qwen, GLM o MiniMax tengan menos capacidad que Sonnet,
 | Política CHEAP de tu MCP | https://github.com/DiegoG0477/copilot-orchestrator-agents/blob/master/src/cheap-routing.ts |
 
 Los benchmarks de fabricantes sirven para priorizar candidatos, no para asignar tiempos esperados a la infraestructura 0G.
+
+
+## Adenda observada — 11 de octubre de 2026
+
+Las instrucciones posteriores del usuario y las pruebas actualizan la premisa histórica de cuota no observable: Codex account/rateLimits/read, Agy /usage con grupo de /model y headers autenticados Go sí aportaron porcentajes verificables. Se conservan TTL, procedencia, resets desconocidos y límites independientes. No se estiman saldos desde tokens o contadores de requests. Reserva para siguiente supervisor requiere ambos supervisores bajos y headroom Go fresco; detalles y evidencia en openadapter-v7-implementacion.md y v7-benchmarks-20261011.json.
+
+Auditor predeterminado rutinario Grok4.7; riesgo alto Sonnet5.5Copilot sin reemplazo Go. Candidatos rutinarios Go, en orden: DeepSeekV4Pro,MiniMaxM3,DeepSeekV4Flash,GLM5.1/5; GLM5.2 se reevalúa con240s. No Qwen-VL/0GM35B para este rol; DSv3 solo línea base. Gemini3.8Flash es candidato experimental Copilot:20/20en corpus acotado no constituye certificación productiva. La comparación ejecuta aserciones sobre imports reales y exige fallo en candidato defectuoso y éxito en corregido, separando cumplimiento de formato de detección.
+
+Grok/Sonnet seleccionados expresamente usan admisión selected_incumbent con evidencia y límites explícitos, separada de comparative_certified. La cuota Go llegó al100%y respondió429; quedaron cohortes pendientes, sin promoción por agotamiento de tiempo o cuota. OpenRouter del usuario está solo en OpenCode y no está autorizado para estos flujos; launcher propio Gateway-only, sin proveedor externo ni gasto sobre saldo.

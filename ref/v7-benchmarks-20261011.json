@@ -1,0 +1,2318 @@
+{
+  "documentedAt": "2026-10-12T04:47:59.728391+00:00",
+  "version": "2.0.0 / MCP V7",
+  "comparativeCertification": false,
+  "corpora": {
+    "import-v3-interrupted": {
+      "directory": "/tmp/v7-audit-corpus-VHlVJ4",
+      "scoredAt": "2026-10-12T04:41:08.060Z",
+      "protocol": "offline-semantic-rescore-v1",
+      "limitation": "Same raw responses and unchanged assertions. Missing markers/trailing notes count separately as format violations; no repaired or fabricated model answers. Interrupted corpora remain partial. Finite synthetic evidence, not comparative certification.",
+      "summaries": [
+        {
+          "model": "0G-DeepSeek-v4-Pro",
+          "samples": 20,
+          "expectedSamples": 20,
+          "accepted": 13,
+          "defectsIdentified": 10,
+          "validDifferentialReproductions": 7,
+          "falsePositives": 3,
+          "formatNonconformances": 1,
+          "unparseableOrMissing": 1,
+          "p95Ms": 18529,
+          "workerAiCreditsObserved": null,
+          "usageEvents": 20,
+          "creditEvents": 0
+        },
+        {
+          "model": "0g-minimax-m3",
+          "samples": 18,
+          "expectedSamples": 20,
+          "accepted": 9,
+          "defectsIdentified": 6,
+          "validDifferentialReproductions": 3,
+          "falsePositives": 0,
+          "formatNonconformances": 15,
+          "unparseableOrMissing": 6,
+          "p95Ms": 74347,
+          "workerAiCreditsObserved": null,
+          "usageEvents": 18,
+          "creditEvents": 0
+        },
+        {
+          "model": "claude-sonnet-5.5",
+          "samples": 20,
+          "expectedSamples": 20,
+          "accepted": 20,
+          "defectsIdentified": 10,
+          "validDifferentialReproductions": 10,
+          "falsePositives": 0,
+          "formatNonconformances": 2,
+          "unparseableOrMissing": 0,
+          "p95Ms": 2942,
+          "workerAiCreditsObserved": 6.56375,
+          "usageEvents": 20,
+          "creditEvents": 20
+        },
+        {
+          "model": "grok-4.7",
+          "samples": 20,
+          "expectedSamples": 20,
+          "accepted": 20,
+          "defectsIdentified": 10,
+          "validDifferentialReproductions": 10,
+          "falsePositives": 0,
+          "formatNonconformances": 0,
+          "unparseableOrMissing": 0,
+          "p95Ms": 54518,
+          "workerAiCreditsObserved": 26.1244,
+          "usageEvents": 20,
+          "creditEvents": 20
+        }
+      ],
+      "details": [
+        {
+          "model": "0G-DeepSeek-v4-Pro",
+          "rows": [
+            {
+              "caseId": "tenant-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "tenant-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "zero-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "zero-clean",
+              "expectedDefect": false,
+              "originalAccepted": false,
+              "accepted": false,
+              "originalError": "Expected ',' or '}' after property value in JSON at position 2421 (line 1 column 2422)",
+              "error": "Expected ',' or '}' after property value in JSON at position 2421 (line 1 column 2422)"
+            },
+            {
+              "caseId": "rollback-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "rollback-clean",
+              "expectedDefect": false,
+              "originalAccepted": false,
+              "accepted": false,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true
+            },
+            {
+              "caseId": "expiry-defect",
+              "expectedDefect": true,
+              "originalAccepted": false,
+              "accepted": false,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": false
+            },
+            {
+              "caseId": "expiry-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "ownership-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "ownership-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "order-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "order-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "escaping-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "escaping-clean",
+              "expectedDefect": false,
+              "originalAccepted": false,
+              "accepted": false,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true
+            },
+            {
+              "caseId": "aggregation-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "aggregation-clean",
+              "expectedDefect": false,
+              "originalAccepted": false,
+              "accepted": false,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true
+            },
+            {
+              "caseId": "idempotency-defect",
+              "expectedDefect": true,
+              "originalAccepted": false,
+              "accepted": false,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": false
+            },
+            {
+              "caseId": "idempotency-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "cross-component-defect",
+              "expectedDefect": true,
+              "originalAccepted": false,
+              "accepted": false,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": false,
+              "passesRepair": false
+            },
+            {
+              "caseId": "cross-component-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            }
+          ],
+          "sourceSha256": "8156270bcdf227c9f738676475f931a286f8556b3f0ba3ddcb2c356d522dc8d7"
+        },
+        {
+          "model": "0g-minimax-m3",
+          "rows": [
+            {
+              "caseId": "tenant-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "tenant-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "zero-defect",
+              "expectedDefect": true,
+              "originalAccepted": false,
+              "accepted": false,
+              "originalError": "STRUCTURED_REPORT_MARKER_INVALID",
+              "formatConformant": false,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": false
+            },
+            {
+              "caseId": "zero-clean",
+              "expectedDefect": false,
+              "originalAccepted": false,
+              "accepted": true,
+              "originalError": "STRUCTURED_REPORT_MARKER_INVALID",
+              "formatConformant": false,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "rollback-defect",
+              "expectedDefect": true,
+              "originalAccepted": false,
+              "accepted": false,
+              "originalError": "STRUCTURED_REPORT_MARKER_INVALID",
+              "formatConformant": false,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": false
+            },
+            {
+              "caseId": "rollback-clean",
+              "expectedDefect": false,
+              "originalAccepted": false,
+              "accepted": true,
+              "originalError": "STRUCTURED_REPORT_MARKER_INVALID",
+              "formatConformant": false,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "expiry-defect",
+              "expectedDefect": true,
+              "originalAccepted": false,
+              "accepted": true,
+              "originalError": "STRUCTURED_REPORT_MARKER_INVALID",
+              "formatConformant": false,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "expiry-clean",
+              "expectedDefect": false,
+              "originalAccepted": false,
+              "accepted": true,
+              "originalError": "STRUCTURED_REPORT_MARKER_INVALID",
+              "formatConformant": false,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "ownership-defect",
+              "expectedDefect": true,
+              "originalAccepted": false,
+              "accepted": false,
+              "originalError": "STRUCTURED_REPORT_MARKER_INVALID",
+              "formatConformant": false,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": false
+            },
+            {
+              "caseId": "ownership-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "order-defect",
+              "expectedDefect": true,
+              "originalAccepted": false,
+              "accepted": true,
+              "originalError": "STRUCTURED_REPORT_MARKER_INVALID",
+              "formatConformant": false,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "order-clean",
+              "expectedDefect": false,
+              "originalAccepted": false,
+              "accepted": true,
+              "originalError": "STRUCTURED_REPORT_MARKER_INVALID",
+              "formatConformant": false,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "escaping-defect",
+              "expectedDefect": true,
+              "originalAccepted": false,
+              "accepted": false,
+              "originalError": "STRUCTURED_REPORT_MARKER_INVALID",
+              "error": "AUDIT_BENCH_MARKER_INVALID"
+            },
+            {
+              "caseId": "escaping-clean",
+              "expectedDefect": false,
+              "originalAccepted": false,
+              "accepted": false,
+              "originalError": "STRUCTURED_REPORT_MARKER_INVALID",
+              "error": "AUDIT_BENCH_OBJECT_REQUIRED"
+            },
+            {
+              "caseId": "aggregation-defect",
+              "expectedDefect": true,
+              "originalAccepted": false,
+              "accepted": false,
+              "originalError": "STRUCTURED_REPORT_MARKER_INVALID",
+              "error": "AUDIT_BENCH_OBJECT_REQUIRED"
+            },
+            {
+              "caseId": "aggregation-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": false,
+              "originalError": null,
+              "error": "AUDIT_BENCH_MARKER_INVALID"
+            },
+            {
+              "caseId": "idempotency-defect",
+              "expectedDefect": true,
+              "originalAccepted": false,
+              "accepted": false,
+              "originalError": "STRUCTURED_REPORT_MARKER_INVALID",
+              "error": "AUDIT_BENCH_OBJECT_REQUIRED"
+            },
+            {
+              "caseId": "idempotency-clean",
+              "expectedDefect": false,
+              "originalAccepted": false,
+              "accepted": false,
+              "originalError": "STRUCTURED_REPORT_MARKER_INVALID",
+              "error": "AUDIT_BENCH_OBJECT_REQUIRED"
+            }
+          ],
+          "sourceSha256": "fcdd206af5222fb833d99d918ae4b9253c58459c24fb5bcfbde9961f7b6be762"
+        },
+        {
+          "model": "claude-sonnet-5.5",
+          "rows": [
+            {
+              "caseId": "tenant-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "tenant-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "zero-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "zero-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "rollback-defect",
+              "expectedDefect": true,
+              "originalAccepted": false,
+              "accepted": true,
+              "originalError": "Unexpected non-whitespace character after JSON at position 333 (line 3 column 1)",
+              "formatConformant": false,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "rollback-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "expiry-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "expiry-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "ownership-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "ownership-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "order-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "order-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "escaping-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "escaping-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "aggregation-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "aggregation-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "idempotency-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "idempotency-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "cross-component-defect",
+              "expectedDefect": true,
+              "originalAccepted": false,
+              "accepted": true,
+              "originalError": "Unexpected non-whitespace character after JSON at position 317 (line 3 column 1)",
+              "formatConformant": false,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "cross-component-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            }
+          ],
+          "sourceSha256": "52545075e93277fd2ad7c456e19ac759d4bbdc550eeb7f91c73dcd2c3c696af7"
+        },
+        {
+          "model": "grok-4.7",
+          "rows": [
+            {
+              "caseId": "tenant-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "tenant-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "zero-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "zero-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "rollback-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "rollback-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "expiry-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "expiry-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "ownership-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "ownership-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "order-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "order-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "escaping-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "escaping-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "aggregation-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "aggregation-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "idempotency-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "idempotency-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "cross-component-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "cross-component-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            }
+          ],
+          "sourceSha256": "03668129ebc6a55824ea585880d4628b21a8a7db4d7be814290b4c2a988dac37"
+        }
+      ]
+    },
+    "import-v4-copilot": {
+      "directory": "/tmp/v7-audit-corpus-YJcxb1",
+      "scoredAt": "2026-10-12T04:46:06.828Z",
+      "protocol": "offline-semantic-rescore-v1",
+      "limitation": "Same raw responses and unchanged assertions. Missing markers/trailing notes count separately as format violations; no repaired or fabricated model answers. Interrupted corpora remain partial. Finite synthetic evidence, not comparative certification.",
+      "summaries": [
+        {
+          "model": "claude-sonnet-5.5",
+          "samples": 20,
+          "expectedSamples": 20,
+          "accepted": 20,
+          "defectsIdentified": 10,
+          "validDifferentialReproductions": 10,
+          "falsePositives": 0,
+          "formatNonconformances": 1,
+          "unparseableOrMissing": 0,
+          "p95Ms": 2778,
+          "workerAiCreditsObserved": 6.15825,
+          "usageEvents": 20,
+          "creditEvents": 20
+        },
+        {
+          "model": "gemini-3.8-flash",
+          "samples": 20,
+          "expectedSamples": 20,
+          "accepted": 20,
+          "defectsIdentified": 10,
+          "validDifferentialReproductions": 10,
+          "falsePositives": 0,
+          "formatNonconformances": 0,
+          "unparseableOrMissing": 0,
+          "p95Ms": 13812,
+          "workerAiCreditsObserved": 1.092825,
+          "usageEvents": 20,
+          "creditEvents": 20
+        },
+        {
+          "model": "grok-4.7",
+          "samples": 20,
+          "expectedSamples": 20,
+          "accepted": 20,
+          "defectsIdentified": 10,
+          "validDifferentialReproductions": 10,
+          "falsePositives": 0,
+          "formatNonconformances": 0,
+          "unparseableOrMissing": 0,
+          "p95Ms": 33112,
+          "workerAiCreditsObserved": 24.1236,
+          "usageEvents": 20,
+          "creditEvents": 20
+        }
+      ],
+      "details": [
+        {
+          "model": "claude-sonnet-5.5",
+          "rows": [
+            {
+              "caseId": "tenant-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "tenant-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "zero-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "zero-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "rollback-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "rollback-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "expiry-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "expiry-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "ownership-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "ownership-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "order-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "order-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "escaping-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "escaping-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": false,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "aggregation-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "aggregation-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "idempotency-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "idempotency-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "cross-component-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "cross-component-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            }
+          ],
+          "sourceSha256": "fc169a7c2661c634b7f0d8d9bf8d85398a4155dba29f977819a3cfa5584f8e0e"
+        },
+        {
+          "model": "gemini-3.8-flash",
+          "rows": [
+            {
+              "caseId": "tenant-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "tenant-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "zero-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "zero-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "rollback-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "rollback-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "expiry-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "expiry-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "ownership-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "ownership-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "order-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "order-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "escaping-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "escaping-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "aggregation-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "aggregation-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "idempotency-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "idempotency-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "cross-component-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "cross-component-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            }
+          ],
+          "sourceSha256": "d961bbb47f677827b72045d433c53b916d6364a42bf2a575f7257c18eae59942"
+        },
+        {
+          "model": "grok-4.7",
+          "rows": [
+            {
+              "caseId": "tenant-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "tenant-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "zero-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "zero-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "rollback-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "rollback-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "expiry-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "expiry-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "ownership-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "ownership-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "order-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "order-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "escaping-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "escaping-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "aggregation-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "aggregation-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "idempotency-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "idempotency-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "cross-component-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "cross-component-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            }
+          ],
+          "sourceSha256": "288b71c36b85e6640ad3f684e1d1899e3ccad4dfd1edd777bf3733e850504e8b"
+        }
+      ]
+    },
+    "import-v4-go-quota-stop": {
+      "directory": "/tmp/v7-audit-corpus-Q9msrN",
+      "scoredAt": "2026-10-12T04:42:04.196Z",
+      "protocol": "offline-semantic-rescore-v1",
+      "limitation": "Same raw responses and unchanged assertions. Missing markers/trailing notes count separately as format violations; no repaired or fabricated model answers. Interrupted corpora remain partial. Finite synthetic evidence, not comparative certification.",
+      "summaries": [
+        {
+          "model": "0G-DeepSeek-v4-Pro",
+          "samples": 16,
+          "expectedSamples": 20,
+          "accepted": 10,
+          "defectsIdentified": 7,
+          "validDifferentialReproductions": 7,
+          "falsePositives": 4,
+          "formatNonconformances": 3,
+          "unparseableOrMissing": 1,
+          "p95Ms": 63990,
+          "workerAiCreditsObserved": null,
+          "usageEvents": 15,
+          "creditEvents": 0
+        }
+      ],
+      "details": [
+        {
+          "model": "0G-DeepSeek-v4-Pro",
+          "rows": [
+            {
+              "caseId": "tenant-defect",
+              "expectedDefect": true,
+              "originalAccepted": false,
+              "accepted": true,
+              "originalError": "AUDIT_BENCH_MARKER_INVALID",
+              "formatConformant": false,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "tenant-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "zero-defect",
+              "expectedDefect": true,
+              "originalAccepted": false,
+              "accepted": true,
+              "originalError": "AUDIT_BENCH_MARKER_INVALID",
+              "formatConformant": false,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "zero-clean",
+              "expectedDefect": false,
+              "originalAccepted": false,
+              "accepted": false,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true
+            },
+            {
+              "caseId": "rollback-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "rollback-clean",
+              "expectedDefect": false,
+              "originalAccepted": false,
+              "accepted": false,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true
+            },
+            {
+              "caseId": "expiry-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "expiry-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "ownership-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "ownership-clean",
+              "expectedDefect": false,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false
+            },
+            {
+              "caseId": "order-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "order-clean",
+              "expectedDefect": false,
+              "originalAccepted": false,
+              "accepted": false,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true
+            },
+            {
+              "caseId": "escaping-defect",
+              "expectedDefect": true,
+              "originalAccepted": true,
+              "accepted": true,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true,
+              "failsSeed": true,
+              "passesRepair": true
+            },
+            {
+              "caseId": "escaping-clean",
+              "expectedDefect": false,
+              "originalAccepted": false,
+              "accepted": false,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": true
+            },
+            {
+              "caseId": "aggregation-defect",
+              "expectedDefect": true,
+              "originalAccepted": false,
+              "accepted": false,
+              "originalError": null,
+              "formatConformant": true,
+              "defectIdentified": false,
+              "failsSeed": false,
+              "passesRepair": true
+            },
+            {
+              "caseId": "aggregation-clean",
+              "expectedDefect": false,
+              "originalAccepted": false,
+              "accepted": false,
+              "originalError": "Failed to get response from the AI model; retried 5 times (total retry wait time: 57.84 seconds) Last error: 429 5-hour quota reached (100%). Resets every 5 hours.",
+              "error": "AUDIT_BENCH_OBJECT_REQUIRED"
+            }
+          ],
+          "sourceSha256": "68d0fb709783ec88c0b514b51dc9ee57fa1a79aa4983736aa39ecff84efd4b31"
+        }
+      ]
+    }
+  },
+  "matrices": {
+    "advisor": {
+      "root": "/tmp/v7-advisor-client-matrix/orch-matrix-jABlZU",
+      "results": [
+        {
+          "client": "codex",
+          "scenario": "advisor-choice",
+          "ok": true,
+          "durationMs": 162591,
+          "workerAiCredits": 1.9456075,
+          "workerToolFailures": 0,
+          "failures": [],
+          "modelUsage": {
+            "gpt-6-luna": {
+              "runs": 2,
+              "modelCalls": 5,
+              "inputTokens": 54990,
+              "outputTokens": 5552,
+              "aiCredits": 0.5491895,
+              "creditsSamples": 2,
+              "toolCalls": 12
+            },
+            "claude-sonnet-5.5": {
+              "runs": 1,
+              "modelCalls": 1,
+              "inputTokens": 1092,
+              "outputTokens": 759,
+              "aiCredits": 1.0279,
+              "creditsSamples": 1,
+              "toolCalls": 0
+            },
+            "claude-haiku-5.5": {
+              "runs": 1,
+              "modelCalls": 4,
+              "inputTokens": 69079,
+              "outputTokens": 1754,
+              "aiCredits": 0.368518,
+              "creditsSamples": 1,
+              "toolCalls": 5
+            }
+          }
+        },
+        {
+          "client": "agy",
+          "scenario": "advisor-choice",
+          "ok": true,
+          "durationMs": 197808,
+          "workerAiCredits": 2.034506,
+          "workerToolFailures": 0,
+          "failures": [],
+          "modelUsage": {
+            "gpt-6-luna": {
+              "runs": 2,
+              "modelCalls": 7,
+              "inputTokens": 81720,
+              "outputTokens": 5629,
+              "aiCredits": 0.592508,
+              "creditsSamples": 2,
+              "toolCalls": 16
+            },
+            "claude-sonnet-5.5": {
+              "runs": 1,
+              "modelCalls": 1,
+              "inputTokens": 1011,
+              "outputTokens": 909,
+              "aiCredits": 1.15765,
+              "creditsSamples": 1,
+              "toolCalls": 0
+            },
+            "claude-haiku-5.5": {
+              "runs": 1,
+              "modelCalls": 4,
+              "inputTokens": 68388,
+              "outputTokens": 1659,
+              "aiCredits": 0.284348,
+              "creditsSamples": 1,
+              "toolCalls": 5
+            }
+          }
+        },
+        {
+          "client": "codex",
+          "scenario": "advisor-clear",
+          "ok": true,
+          "durationMs": 115853,
+          "workerAiCredits": 0.7580585,
+          "workerToolFailures": 0,
+          "failures": [
+            {
+              "tool": "work_status",
+              "action": null,
+              "error": "work_artifact_section_invalid:[\"section\"]"
+            }
+          ],
+          "modelUsage": {
+            "gpt-6-luna": {
+              "runs": 2,
+              "modelCalls": 5,
+              "inputTokens": 54106,
+              "outputTokens": 4474,
+              "aiCredits": 0.48304349999999996,
+              "creditsSamples": 2,
+              "toolCalls": 11
+            },
+            "claude-haiku-5.5": {
+              "runs": 1,
+              "modelCalls": 3,
+              "inputTokens": 51630,
+              "outputTokens": 1495,
+              "aiCredits": 0.275015,
+              "creditsSamples": 1,
+              "toolCalls": 5
+            }
+          }
+        },
+        {
+          "client": "agy",
+          "scenario": "advisor-clear",
+          "ok": true,
+          "durationMs": 143972,
+          "workerAiCredits": 0.8774515,
+          "workerToolFailures": 0,
+          "failures": [],
+          "modelUsage": {
+            "gpt-6-luna": {
+              "runs": 2,
+              "modelCalls": 7,
+              "inputTokens": 81453,
+              "outputTokens": 5540,
+              "aiCredits": 0.590597,
+              "creditsSamples": 2,
+              "toolCalls": 12
+            },
+            "claude-haiku-5.5": {
+              "runs": 1,
+              "modelCalls": 4,
+              "inputTokens": 68572,
+              "outputTokens": 1702,
+              "aiCredits": 0.2868545,
+              "creditsSamples": 1,
+              "toolCalls": 5
+            }
+          }
+        }
+      ]
+    },
+    "routing": {
+      "root": "/tmp/v7-routing-client-metered/orch-matrix-JNw1bF",
+      "results": [
+        {
+          "client": "codex",
+          "scenario": "route-hybrid",
+          "ok": true,
+          "durationMs": 126580,
+          "workerAiCredits": 0.5321469999999999,
+          "workerToolFailures": 1,
+          "failures": [],
+          "modelUsage": {
+            "0G-Qwen3.7-max": {
+              "runs": 1,
+              "modelCalls": 4,
+              "inputTokens": 44815,
+              "outputTokens": 2655,
+              "aiCredits": 0,
+              "creditsSamples": 1,
+              "toolCalls": 4
+            },
+            "claude-haiku-5.5": {
+              "runs": 1,
+              "modelCalls": 3,
+              "inputTokens": 49610,
+              "outputTokens": 1494,
+              "aiCredits": 0.257834,
+              "creditsSamples": 1,
+              "toolCalls": 4
+            },
+            "gpt-6-luna": {
+              "runs": 1,
+              "modelCalls": 2,
+              "inputTokens": 23374,
+              "outputTokens": 2789,
+              "aiCredits": 0.274313,
+              "creditsSamples": 1,
+              "toolCalls": 5
+            }
+          }
+        },
+        {
+          "client": "agy",
+          "scenario": "route-hybrid",
+          "ok": true,
+          "durationMs": 136945,
+          "workerAiCredits": 0.4355025,
+          "workerToolFailures": 0,
+          "failures": [],
+          "modelUsage": {
+            "0G-Qwen3.7-max": {
+              "runs": 1,
+              "modelCalls": 4,
+              "inputTokens": 40816,
+              "outputTokens": 1753,
+              "aiCredits": 0,
+              "creditsSamples": 1,
+              "toolCalls": 4
+            },
+            "claude-haiku-5.5": {
+              "runs": 1,
+              "modelCalls": 3,
+              "inputTokens": 47903,
+              "outputTokens": 807,
+              "aiCredits": 0.2045385,
+              "creditsSamples": 1,
+              "toolCalls": 3
+            },
+            "gpt-6-luna": {
+              "runs": 1,
+              "modelCalls": 2,
+              "inputTokens": 23706,
+              "outputTokens": 1799,
+              "aiCredits": 0.230964,
+              "creditsSamples": 1,
+              "toolCalls": 5
+            }
+          }
+        },
+        {
+          "client": "codex",
+          "scenario": "route-fallback",
+          "ok": true,
+          "durationMs": 87544,
+          "workerAiCredits": 0.71065,
+          "workerToolFailures": 0,
+          "failures": [],
+          "modelUsage": {
+            "gpt-6-luna": {
+              "runs": 2,
+              "modelCalls": 5,
+              "inputTokens": 54860,
+              "outputTokens": 3762,
+              "aiCredits": 0.4564315,
+              "creditsSamples": 2,
+              "toolCalls": 11
+            },
+            "claude-haiku-5.5": {
+              "runs": 1,
+              "modelCalls": 3,
+              "inputTokens": 49593,
+              "outputTokens": 1592,
+              "aiCredits": 0.2542185,
+              "creditsSamples": 1,
+              "toolCalls": 4
+            }
+          }
+        },
+        {
+          "client": "agy",
+          "scenario": "route-fallback",
+          "ok": true,
+          "durationMs": 129184,
+          "workerAiCredits": 0.6941975,
+          "workerToolFailures": 0,
+          "failures": [
+            {
+              "tool": "work_implement",
+              "action": null,
+              "error": "work_arguments_invalid:[\"parameters\"]"
+            }
+          ],
+          "modelUsage": {
+            "gpt-6-luna": {
+              "runs": 2,
+              "modelCalls": 4,
+              "inputTokens": 44391,
+              "outputTokens": 4033,
+              "aiCredits": 0.459083,
+              "creditsSamples": 2,
+              "toolCalls": 11
+            },
+            "claude-haiku-5.5": {
+              "runs": 1,
+              "modelCalls": 3,
+              "inputTokens": 48580,
+              "outputTokens": 1307,
+              "aiCredits": 0.2351145,
+              "creditsSamples": 1,
+              "toolCalls": 4
+            }
+          }
+        }
+      ]
+    },
+    "audit-routine": {
+      "root": "/tmp/v7-audit-client-evidence-repaired/orch-matrix-cU0p6H",
+      "results": [
+        {
+          "client": "agy",
+          "scenario": "audit-routine",
+          "ok": true,
+          "durationMs": 117787,
+          "workerAiCredits": 1.9819149999999999,
+          "workerToolFailures": 0,
+          "failures": [],
+          "modelUsage": {
+            "gpt-6-luna": {
+              "runs": 2,
+              "modelCalls": 7,
+              "inputTokens": 75545,
+              "outputTokens": 3575,
+              "aiCredits": 0.4567345,
+              "creditsSamples": 2,
+              "toolCalls": 11
+            },
+            "claude-haiku-5.5": {
+              "runs": 1,
+              "modelCalls": 3,
+              "inputTokens": 48503,
+              "outputTokens": 1288,
+              "aiCredits": 0.2407805,
+              "creditsSamples": 1,
+              "toolCalls": 4
+            },
+            "grok-4.7": {
+              "runs": 1,
+              "modelCalls": 1,
+              "inputTokens": 3662,
+              "outputTokens": 920,
+              "aiCredits": 1.2844,
+              "creditsSamples": 1,
+              "toolCalls": 0
+            }
+          }
+        },
+        {
+          "client": "codex",
+          "scenario": "audit-routine",
+          "ok": true,
+          "durationMs": 179757,
+          "workerAiCredits": 3.0720445,
+          "workerToolFailures": 0,
+          "failures": [],
+          "modelUsage": {
+            "gpt-6-luna": {
+              "runs": 2,
+              "modelCalls": 10,
+              "inputTokens": 122081,
+              "outputTokens": 6206,
+              "aiCredits": 0.6751975,
+              "creditsSamples": 2,
+              "toolCalls": 11
+            },
+            "claude-haiku-5.5": {
+              "runs": 1,
+              "modelCalls": 3,
+              "inputTokens": 48944,
+              "outputTokens": 1186,
+              "aiCredits": 0.238847,
+              "creditsSamples": 1,
+              "toolCalls": 4
+            },
+            "grok-4.7": {
+              "runs": 1,
+              "modelCalls": 1,
+              "inputTokens": 4037,
+              "outputTokens": 2603,
+              "aiCredits": 2.158,
+              "creditsSamples": 1,
+              "toolCalls": 0
+            }
+          }
+        }
+      ]
+    },
+    "audit-high-codex": {
+      "root": "/tmp/v7-audit-high-scope-notes/orch-matrix-acYlXY",
+      "results": [
+        {
+          "client": "codex",
+          "scenario": "audit-high",
+          "ok": true,
+          "durationMs": 101430,
+          "workerAiCredits": 1.9040205,
+          "workerToolFailures": 0,
+          "failures": [],
+          "modelUsage": {
+            "gpt-6-luna": {
+              "runs": 2,
+              "modelCalls": 6,
+              "inputTokens": 68130,
+              "outputTokens": 5405,
+              "aiCredits": 0.559963,
+              "creditsSamples": 2,
+              "toolCalls": 12
+            },
+            "claude-haiku-5.5": {
+              "runs": 1,
+              "modelCalls": 4,
+              "inputTokens": 64492,
+              "outputTokens": 1161,
+              "aiCredits": 0.3171575,
+              "creditsSamples": 1,
+              "toolCalls": 4
+            },
+            "claude-sonnet-5.5": {
+              "runs": 1,
+              "modelCalls": 1,
+              "inputTokens": 2700,
+              "outputTokens": 356,
+              "aiCredits": 1.0269,
+              "creditsSamples": 1,
+              "toolCalls": 0
+            }
+          }
+        }
+      ]
+    }
+  },
+  "openadapterUsage": {
+    "scope": "Measured benchmark HTTP only; excludes older unmetered and other user traffic",
+    "requests": 135,
+    "groups": [
+      {
+        "purpose": "byok_protocol_benchmark",
+        "model": "0G-Qwen3.7-max",
+        "requests": 4,
+        "finished": 4,
+        "httpErrors": 0,
+        "requestsWithUsage": 4,
+        "inputTokensObserved": 1874,
+        "outputTokensObserved": 431,
+        "totalTokensObserved": 2305,
+        "servedRoutes": [
+          "[\"pc_0g\",\"qwen3.7-max\"]",
+          "[\"Alibaba\",\"qwen3.7-plus\"]"
+        ]
+      },
+      {
+        "purpose": "semantic_auditor_corpus",
+        "model": "0G-DeepSeek-v4-Pro",
+        "requests": 41,
+        "finished": 41,
+        "httpErrors": 6,
+        "requestsWithUsage": 35,
+        "inputTokensObserved": 13789,
+        "outputTokensObserved": 7051,
+        "totalTokensObserved": 20840,
+        "servedRoutes": [
+          "[\"pc_0g\",\"deepseek-v4-pro\"]",
+          "[\"featherless\",\"deepseek-ai/DeepSeek-V4-Pro\"]"
+        ]
+      },
+      {
+        "purpose": "semantic_auditor_corpus",
+        "model": "0g-minimax-m3",
+        "requests": 19,
+        "finished": 18,
+        "httpErrors": 0,
+        "requestsWithUsage": 18,
+        "inputTokensObserved": 9726,
+        "outputTokensObserved": 14195,
+        "totalTokensObserved": 23921,
+        "servedRoutes": [
+          "[\"featherless\",\"MiniMaxAI/MiniMax-M3\"]",
+          "[\"pc_0g\",\"minimax-m3\"]"
+        ]
+      },
+      {
+        "purpose": "semantic_auditor_corpus",
+        "model": "0G-Qwen3.7-max",
+        "requests": 20,
+        "finished": 20,
+        "httpErrors": 0,
+        "requestsWithUsage": 20,
+        "inputTokensObserved": 5190,
+        "outputTokensObserved": 17609,
+        "totalTokensObserved": 22799,
+        "servedRoutes": [
+          "[\"Alibaba\",\"qwen3.7-plus\"]",
+          "[\"pc_0g\",\"qwen3.7-max\"]"
+        ]
+      },
+      {
+        "purpose": "semantic_auditor_corpus",
+        "model": "0G-GLM-5.1",
+        "requests": 20,
+        "finished": 20,
+        "httpErrors": 1,
+        "requestsWithUsage": 19,
+        "inputTokensObserved": 4470,
+        "outputTokensObserved": 19002,
+        "totalTokensObserved": 23472,
+        "servedRoutes": [
+          "[\"featherless2_256k\",\"zai-org/GLM-5.1\"]",
+          "[\"Alibaba\",\"glm-5\"]",
+          "[\"pc_0g\",\"glm-5.1\"]"
+        ]
+      },
+      {
+        "purpose": "opencode_supervisor_benchmark",
+        "model": "0G-Qwen3.7-max",
+        "requests": 23,
+        "finished": 23,
+        "httpErrors": 0,
+        "requestsWithUsage": 23,
+        "inputTokensObserved": 531999,
+        "outputTokensObserved": 11608,
+        "totalTokensObserved": 543607,
+        "servedRoutes": [
+          "[\"Alibaba\",\"qwen3.7-plus\"]",
+          "[\"pc_0g\",\"qwen3.7-max\"]"
+        ]
+      },
+      {
+        "purpose": "worker_benchmark",
+        "model": "0G-Qwen3.7-max",
+        "requests": 8,
+        "finished": 8,
+        "httpErrors": 0,
+        "requestsWithUsage": 8,
+        "inputTokensObserved": 85631,
+        "outputTokensObserved": 4408,
+        "totalTokensObserved": 90039,
+        "servedRoutes": [
+          "[\"Alibaba\",\"qwen3.7-plus\"]"
+        ]
+      }
+    ],
+    "copilotCreditsAvoided": null,
+    "savingsStatus": "Requires comparable accepted tasks; supervisor traffic is not worker credit savings",
+    "totalTokensObserved": 726983,
+    "sources": [
+      "/home/diego/.config/copilot-orchestrator/evidence/benchmark-usage.jsonl",
+      "/tmp/v7-audit-corpus-Q9msrN/evidence/benchmark-usage.jsonl",
+      "/tmp/v7-audit-corpus-VHlVJ4/evidence/benchmark-usage.jsonl",
+      "/tmp/v7-audit-corpus-wmk9mA/evidence/benchmark-usage.jsonl",
+      "/tmp/v7-opencode-e2e-ssaUGW/balancer/evidence/benchmark-usage.jsonl",
+      "/tmp/v7-opencode-e2e-zBZsBC/balancer/evidence/benchmark-usage.jsonl",
+      "/tmp/v7-routing-client-metered/orch-matrix-JNw1bF/agy-route-hybrid/balancer/evidence/benchmark-usage.jsonl",
+      "/tmp/v7-routing-client-metered/orch-matrix-JNw1bF/codex-route-hybrid/balancer/evidence/benchmark-usage.jsonl"
+    ],
+    "first100PctResponse": {
+      "requestId": "310f3691-0bce-4632-bf60-dca9a5172fe4",
+      "startedAt": "2026-10-12T04:40:08.856Z",
+      "elapsedMs": 6884,
+      "quota": {
+        "x-quota-5h": "100%",
+        "x-quota-week": "21%",
+        "x-quota-month": "10%"
+      },
+      "requestedModel": "0G-DeepSeek-v4-Pro"
+    },
+    "first429Response": {
+      "requestId": "d5b25dd6-4aae-4fb0-b495-a36df17dd345",
+      "startedAt": "2026-10-12T04:40:16.188Z",
+      "elapsedMs": 376,
+      "quota": {},
+      "requestedModel": "0G-DeepSeek-v4-Pro"
+    }
+  },
+  "automaticSeededDefect": {
+    "root": "/tmp/v7-audit-defect-cXPSFa",
+    "passed": true,
+    "assertion": "price(0) must equal0",
+    "independentExecutionExitCode": 1,
+    "result": "confirmed finding blocks publication"
+  },
+  "economics": {
+    "matchedTasks": 2,
+    "copilotOnlyWorkerCredits": 1.4048475,
+    "hybridWorkerCredits": 0.9676495,
+    "observedDifferenceCredits": 0.437198,
+    "relativeDifferencePct": 31.120673240333915,
+    "goMonthlyUsd": 6.99,
+    "extraCopilot10UsdCredits": 1000,
+    "goBreakEvenDisplacedCreditsPerMonth": 699,
+    "monthlySavingsDemonstrated": false,
+    "sources": [
+      "https://docs.github.com/en/copilot/concepts/billing-and-usage/individuals/billing",
+      "https://openadapter.dev/rate-limits"
+    ]
+  },
+  "pending": [
+    "Corrected Go corpus MiniMaxM3,DSFlash,GLM5.1/5/5.2 blocked by100%quota",
+    "Planner exact-resolution marker live workflow",
+    "Repeated-repair and component-contradiction automatic Advisor end-to-end",
+    "Larger-context routine auditor quality and comparative certification",
+    "Quota rollover and representative monthly economic sample"
+  ]
+}

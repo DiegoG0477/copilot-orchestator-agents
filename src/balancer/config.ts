@@ -14,9 +14,12 @@ export async function loadBalancerConfig() {
   validate(result);
   const positive=[result.go.maxConcurrency,result.go.growEvery,result.go.taskCallCap,result.go.pressuredTaskCallCap,result.go.maxRequestBytes,result.go.requestTimeoutMs,result.guard.burnHalfLifeDays,result.breakers.window,result.breakers.consecutiveFailures,result.certification.minAcceptances,result.certification.demotionWindow,...Object.values(result.go.concurrency)];
   if(result.version!==1||positive.some(n=>!Number.isFinite(n)||n<=0)||result.go.maxConcurrency>4||Object.values(result.go.concurrency).some(n=>!Number.isInteger(n)||n>result.go.maxConcurrency)||result.guard.critical>=result.guard.restrict||result.guard.restrict>=result.guard.conserve||result.guard.conserve>1||typeof result.audit.enforce!=='boolean'||result.breakers.probeBackoffMinutes.length===0||result.canary.pct>100)throw Error('BALANCER_CONFIG_INVALID');
+  const q=result.observedQuotas;
+  if(q&&(typeof q.enabled!=='boolean'||!Number.isFinite(q.refreshMinutes)||q.refreshMinutes<1||!Number.isFinite(q.ttlMinutes)||q.ttlMinutes<q.refreshMinutes||q.ttlMinutes>1440||!Number.isFinite(q.minGoRemainingPct)||q.minGoRemainingPct>100))throw Error('BALANCER_QUOTA_CONFIG_INVALID');
   return result;
 }
 export interface BalancerConfig {
+  observedQuotas?:{enabled:boolean;refreshMinutes:number;ttlMinutes:number;minGoRemainingPct:number};
   version:number; mode:'HYBRID'|'PRIMARY'|'FALLBACK'; strict:boolean; authorizedOverageUsd:number;
   guard:{conserve:number;restrict:number;critical:number;minLaunchCredits:number;hysteresisHours:number;minElapsedPct:number;minProdDays:number;runwayNormal:number;runwayConserve:number;runwayRestrict:number;reliefDays:number;reliefRemainingPct:number;burnHalfLifeDays:number;conserveCostCeiling:number};
   reserve:Record<'codex'|'antigravity',{enterPct:number;exitPct:number;ttlMinutes:number;minResetMinutes:number}>;

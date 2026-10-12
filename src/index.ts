@@ -3536,6 +3536,7 @@ COST TARGET: ${writerTargetAiCredits}; SDK cap: ${resolvedMaxAiCredits}.`;
           },
           evidence: evidencePack ? {
             id: evidencePack.id,
+            advisorTriggerLine: String(evidencePack.content||'').split(/\r?\n/).find(line=>line.startsWith('ADVISOR_TRIGGER_JSON:'))??null,
             recommendedAction: evidencePack.recommendedAction || null,
             coordinationRisk: evidencePack.coordinationRisk || null,
             excerpt: clip(evidencePack.content || "", 2500),

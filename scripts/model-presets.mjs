@@ -14,7 +14,7 @@ export const EXPERIMENTAL_CANDIDATES = Object.freeze({
   bounded: ['claude-haiku-5.5','mai-code-1.1-flash','gemini-3.8-flash'],
   coupled: ['claude-haiku-5.5','gemini-3.8-flash'],
   coding_strong: ['gpt-5.3-codex','grok-4.7'],
-  auditor: ['grok-4.7','claude-sonnet-5.5'],
+  auditor: ['grok-4.7','claude-sonnet-5.5','gemini-3.8-flash'],
 });
 // v7 premium roles use Sonnet 5.5 in every strategy.
 const appPlanner = sonnet;

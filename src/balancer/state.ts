@@ -5,11 +5,11 @@ import {withStateLock} from '../state-lock.js';
 import {balancerDirectory,loadBalancerConfig,type BalancerConfig} from './config.js';
 import {closedCircuit} from './breakers.js';
 import {route} from './route.js';
-import {supervisorReserve} from './guard.js';
+import {currentSupervisorReserve} from './quota.js';
 import {recoveryPlan} from './recovery.js';
 import {expectedCredits} from './route.js';
 import type {AttemptRecord,QuotaObservation,RouteRequest,RoutingDecision,RoutingState} from './types.js';
-export interface BalancerStore {version:1;state:RoutingState;decisions:RoutingDecision[];attempts:AttemptRecord[];supervisor:QuotaObservation|null}
+export interface BalancerStore {quotaRefreshAfter?:number;quotaRefreshStatus?:{at:number;codex:string;antigravity:string};version:1;state:RoutingState;decisions:RoutingDecision[];attempts:AttemptRecord[];supervisor:QuotaObservation|null}
 export function initialStore(c:BalancerConfig):BalancerStore {
   const provider=(concurrencyLimit:number)=>({circuit:closedCircuit(),blockedUntil:null,credentialDisabled:false,concurrencyLimit,activeConcurrency:0,successes:0});
   return {version:1,state:{mode:c.mode,strict:c.strict,guard:{level:'NORMAL',remainingCredits:null,remainingPct:null,runwayRatio:null,periodStart:null},reserveGoActive:false,providers:{github:provider(4),openadapter:provider(c.go.concurrency[c.mode])},models:{},candidates:[],lanes:{},goCallsByTask:{},reservedCredits:0,canariesToday:0,nextFencingToken:1},decisions:[],attempts:[],supervisor:null};
@@ -29,7 +29,7 @@ export async function mutateBalancer<T>(operation:(store:BalancerStore,config:Ba
 }
 export async function reserveRoute(request:RouteRequest,ownerId:string,now=Date.now()){
   return mutateBalancer((store,config)=>{
-    store.state.reserveGoActive=supervisorReserve(store.supervisor,store.state.reserveGoActive,now,0,config);
+    store.state.reserveGoActive=currentSupervisorReserve(store,now,config);
     const day=Math.floor(now/86400000);
     if(store.state.canaryDay!==day){store.state.canaryDay=day;store.state.canariesToday=0;}
     const decision=route(request,store.state,config,now);store.decisions.push(decision);
@@ -47,6 +47,7 @@ export async function reserveRoute(request:RouteRequest,ownerId:string,now=Date.
 /** Atomically retire the source at a frozen checkpoint and reserve its successor. */
 export async function reserveRollover(request:RouteRequest,sourceLaneId:string,checkpointId:string,ownerId:string,now=Date.now()){
   return mutateBalancer((store,config)=>{
+    store.state.reserveGoActive=currentSupervisorReserve(store,now,config);
     const s=store.state,source=s.lanes[sourceLaneId];
     if(!source||source.taskId!==request.taskId||source.active||source.successorLaneId||s.lanes[request.laneId])throw Error('ROLLOVER_SOURCE_NOT_EXCLUSIVE');
     const prior=store.decisions.find(d=>d.id===source.decisionId);if(!prior?.selected)throw Error('ROLLOVER_SOURCE_DECISION_REQUIRED');

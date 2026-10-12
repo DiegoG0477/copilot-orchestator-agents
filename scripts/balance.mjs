@@ -39,7 +39,7 @@ try {
         const rows=store.state.candidates.filter(c=>c.providerId===evidence.providerId&&c.modelId===evidence.modelId&&c.infrastructure===evidence.infrastructure&&c.role===evidence.role&&c.variant===evidence.variant);
         if(!rows.length)throw Error('REGISTER_DISCOVERED_CANDIDATE_FIRST');
         if(rows.some(row=>row.availability!=='available'||row.certification==='UNTESTED'))throw Error('VERIFIED_SMOKE_REQUIRED');
-        for(const row of rows){row.certification=stage;row.certifiedFirstPass=evidence.firstPass;row.acceptanceP50Ms=evidence.acceptanceP50Ms;if(Number.isFinite(evidence.costPerAcceptance)&&evidence.costPerAcceptance>=0)row.costPerAcceptance=evidence.costPerAcceptance;row.evidenceRefs=[...new Set([...row.evidenceRefs,...evidence.evidenceRefs])];}
+        for(const row of rows){row.certification=stage;row.admissionKind='comparative_certified';row.certifiedFirstPass=evidence.firstPass;row.acceptanceP50Ms=evidence.acceptanceP50Ms;if(Number.isFinite(evidence.costPerAcceptance)&&evidence.costPerAcceptance>=0)row.costPerAcceptance=evidence.costPerAcceptance;row.evidenceRefs=[...new Set([...row.evidenceRefs,...evidence.evidenceRefs])];}
       });
     }
     console.log(JSON.stringify({...result,stage,approved:flags.includes('--approve')},null,2));

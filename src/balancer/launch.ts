@@ -1,3 +1,4 @@
+import {refreshObservedQuotas} from './quota-refresh.js';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
@@ -25,6 +26,7 @@ export async function refreshCopilotCatalog(catalog:any[]){
 export async function selectSessionLaunch(sessionId:string|undefined,model:string|undefined,toolsRequired:boolean,catalog:any[]=[],creditCeiling?:number){
   if(!sessionId||!model)return null;
   const context=launchContext.getStore();if(!context)return null;
+  await refreshObservedQuotas();
   const store=await readBalancerStore();
   const existing=store.state.lanes[sessionId];
   if(existing){if(existing.successorLaneId||existing.active&&existing.ownerId!==runtimeRouteOwner)throw Error('LANE_OWNED_OR_RETIRED');return existing;}

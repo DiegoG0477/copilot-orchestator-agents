@@ -40,7 +40,7 @@ assert.ok(heredoc, "Codex profile heredoc not found");
 const envSection = heredoc[1].split("[mcp_servers.copilot-workers.env]")[1] || "";
 const tomlKeys = [...envSection.matchAll(/^([A-Z0-9_]+)\s*=/gm)].map((m) => m[1]);
 assert.equal(new Set(tomlKeys).size, tomlKeys.length, "duplicate Codex TOML env key");
-assert.match(heredoc[1], /env_vars = \["ORCHESTRATOR_SESSION_CWD", "ORCHESTRATOR_FAULT_INJECTION", "ORCHESTRATOR_PLAN_DRAFT_FAULT"\]/);
+assert.match(heredoc[1], /env_vars = \["ORCHESTRATOR_SESSION_CWD", "ORCHESTRATOR_FAULT_INJECTION", "ORCHESTRATOR_PLAN_DRAFT_FAULT", "ORCHESTRATOR_BALANCER_DIR", "ORCHESTRATOR_BENCHMARK", "ORCHESTRATOR_BENCHMARK_NEXT_BUILDS"\]/);
 assert.match(heredoc[1], /ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_CALLS = "3"/);
 assert.match(heredoc[1], /ORCHESTRATOR_EXPENSIVE_NO_EDIT_ABORT_CALLS = "5"/);
 assert.doesNotMatch(heredoc[1], /ORCHESTRATOR_EXPENSIVE_NO_EDIT_WARN_CALLS = "4"/);

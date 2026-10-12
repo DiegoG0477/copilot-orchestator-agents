@@ -77,7 +77,9 @@ Las pruebas locales no prueban calidad de un modelo ni completan por sí solas l
 
 Fuentes técnicas consultadas: [SDK BYOK](https://docs.github.com/en/copilot/how-tos/copilot-sdk/auth/byok), [OpenAdapter burst](https://docs.openadapter.dev/docs/guides/burst), [skills OpenCode](https://opencode.ai/docs/skills/). Los datos observados de la cuenta prevalecen sobre capacidades comerciales anunciadas.
 
-## Resultados en vivo — 11 de octubre de 2026 (UTC-6)
+## Primeras tandas — 11 de octubre de 2026 (UTC-6)
+
+Histórico: los pendientes de esta sección se actualizan en el cierre de tandas siguiente.
 
 - Haiku preferido en bounded hasta 85K estimados; por encima, MAI primero como margen preventivo antes del salto de tarifa de 100K. Coupled: Haiku → Gemini; mechanical: MAI → Haiku. Pins explícitos se conservan; cambios de sesión en rollover seguro. Matriz Agy/Codex small con runtime modificado: 2/2 PASS, implementación Haiku confirmada. Créditos totales de workers: Codex 0.527737; Agy 0.5870775. No son ahorros medidos frente a Go.
 - BYOK Qwen3.7-max, Qwen3.6, DeepSeek-v4-Flash y GLM5.1: tools/stream/resume/rollover PASS tras corregir el contrato del smoke; fallos previos conservados en notes.md.
@@ -96,3 +98,38 @@ El ahorro de créditos Copilot requiere comparar trabajo equivalente aceptado; e
 Resumen de medición: `node scripts/summarize-openadapter-benchmarks.mjs [rutas-a-ledgers.jsonl...]`. Deduplica por requestId y separa peticiones sin usage. La última prueba de Qwen mezcló rutas autenticadas pc_0g/qwen3.7-max y Alibaba/qwen3.7-plus dentro de las cuatro peticiones; el alias solicitado no asegura backend constante.
 
 Última tanda medida: OpenCode supervisor14requests/348680tokens, cuota header5h28%→36%; sumando el smoke son18requests/350985tokens. El segundo E2E también quedó sin publicar: referencia FINAL no resoluble, repetición del bloqueo y detención por el root. Oráculo de código PASS no equivale a publicación. La batería completa npm test finalizó exit0 tras estas correcciones; tests locales de launcher y medidor HTTP también PASS.
+
+
+## Cierre de tandas del 11 de octubre: evidencia funcional y límites
+
+Resultados conservados en `ref/v7-benchmarks-20261011.json`; incidentes en `ref/notes.md`. No equivale a V7 íntegramente certificada.
+
+- Advisor automático: Agy y Codex publicaron los casos con elección técnica y el control sin consulta,4/4. Consulta Sonnet, decisión del supervisor, sin ampliar autoridad. Se añadió al Planner un marcador de resolución de la pregunta exacta ligada al EVID; su workflow vivo aún está pendiente, igual que los flujos completos de reparación repetida y contradicción.
+- Auditor automático: rutina Grok en Agy/Codex2/2; alto riesgo Sonnet en ambos, con repetición Codex tras separar scopeNotes de carencias materiales. La primera tanda bloqueó correctamente por evidencia insuficiente: el brief ahora incorpora salidas ejecutadas y fuentes ligadas al candidato. `work_publish` invoca internamente el auditor cuando falta PASS. Un defecto real sembrado pasó sintaxis, Grok lo detectó y una reproducción independiente confirmó el bloqueo. Riesgo alto se declara con `work_audit(action="run",risk="high")`; también lo exigen ejecución deep y triggers críticos. Nunca usa Go.
+- Grok/Sonnet son incumbentes seleccionados expresamente: `admissionKind=selected_incumbent`, no certificación comparativa. No se rehabilitan candidatos DEMOTED ni se promueven SHADOW existentes por catálogo. Go y Gemini siguen sujetos a evaluación separada.
+- OpenCode: publicación completa comprobada en `/tmp/v7-opencode-e2e-zBZsBC`,9HTTP/194927tokens. Launcher interactivo o `run`, selección nativa recordada exclusivamente Gateway, Qwen3.7-Max inicial. Política V2 del servidor propio verificada antes del turno, OpenRouter excluido, variable retirada, sin daemon externo. Otros subcomandos se rechazan porque pueden adjuntarse a daemons con otra política. `--gateway-check` verifica conexión y catálogo sin generación. Los alias Gateway no prueban backend constante.
+- Workers HYBRID/FALLBACK Agy+Codex4/4 publicados. Scout Go y continuidad Copilot por tope real de requests.8HTTP/90039tokens Go. Se observaron0.9676495créditos HYBRID frente a1.4048475Copilot, diferencia0.437198(31.12%). Solo dos tareas pequeñas: no ahorro mensual demostrado ni créditos del supervisor incluidos.
+
+### Auditor: corpus con importación del código real
+
+Veinte casos,10defectuosos y10correctos. Cada reproducción importa el mismo símbolo del candidato; las mismas aserciones deben fallar en el defectuoso y pasar en el reparado. El parser de benchmark separa formato de detección; nunca repara las aserciones del modelo. El parser productivo sigue estricto.
+
+| Modelo Copilot | Casos aceptados | Falsos positivos | Créditos observados totales | p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Grok4.7 |20/20|0|24.1236|33.112s|
+| Sonnet5.5 |20/20|0|6.15825|2.778s|
+| Gemini3.8Flash |20/20|0|1.092825|13.812s|
+
+Gemini es prometedor para rutina, sin promoción automática. Sonnet tuvo una no conformidad de formato en el análisis separado, sin fallo semántico. Son muestras pequeñas sin herramientas ni contexto grande; no extrapolar latencia/coste a auditorías de repositorio.
+
+Go DeepSeekV4Pro, cohorte corregida detenida por cuota:15respuestas y1fallo de cuota,10casos aceptados,7reproducciones diferenciales válidas,4falsos positivos. MiniMax tiene una cohorte anterior parcial con defectos del arnés; no sirve para una comparación final. MiniMax, Flash y GLM5.1/5/5.2 quedan pendientes en el protocolo corregido. Ningún auditor Go fue promovido.
+
+### Cuotas reales y economía
+
+Codex `account/rateLimits/read` y Agy `/usage` + `/model` exponen cuota sin turno de modelo. El balanceador conserva ventana, grupo activo, fuente y caducidad; no asume que primary es5h. Go expone porcentajes consumidos en respuestas autenticadas; `/v1/models` no aportó cuota. No se gastan prompts para sondear saldo. Reserva Go exige ambos supervisores bajos y al menos10%Go fresco; datos ausentes, futuros, vencidos o con reset pasado son desconocidos. Activación personal: `observedQuotas.enabled=true`, actualización5min/TTL10min. DEFAULT/DEEP/Planner/Advisor permanecen Sonnet Copilot.
+
+Se observó100%Go a las22:40del11octUTC-6 y un429 inmediato; el header semanal marcó21%,mensual10%. El SDK hizo5reintentos adicionales,6HTTP429 en total: el medidor ahora bloquea localmente todos los reintentos tras el primer rechazo. Sin Retry-After no se inventa un reset; el circuito compartido queda abierto y requiere una sonda explícita posterior para recuperarse. `opencode-orchestrator` cierra su acceso al Gateway tras una denegación durante esa ejecución.
+
+Contabilidad deduplicada:135requests HTTP/726983tokens observados,127con usage,1interrumpido sin final,6rechazos429 y1timeout. Incluye los18requests/350985tokens previos: **no sumarlos otra vez**. Es actividad instrumentada, no todo el tráfico de la cuenta;26%ya estaba consumido a las21:19. Llegar a100%unos81min después con benchmarks intensivos no significa que Go solo dure81min de trabajo normal.
+
+A precios verificados, Go6.99USD debe desplazar699créditos Copilot/mes para compensar su precio exclusivamente con ahorro;10USD extra de Copilot compran1000créditos. Recomendación provisional: extraCopilot para capacidad premium predecible; Go tiene valor adicional como tercer supervisor. El31.12%de dos tareas no demuestra viabilidad mensual. Fuentes: [GitHub](https://docs.github.com/en/copilot/concepts/billing-and-usage/individuals/billing), [OpenAdapter](https://openadapter.dev/rate-limits).

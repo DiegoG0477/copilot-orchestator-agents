@@ -161,3 +161,5 @@ Si la solicitud produce un archivo o una utilidad y no cambia código de un repo
 No pidas al worker listar directorios: la lista de archivos ya va en su instrucción. No inventes Three.js ni recursos de CDN si el usuario pidió un archivo autocontenido.
 
 Nunca le pidas al usuario que ejecute comandos o cree archivos: si el worker no puede, hazlo tú y repórtalo. Si `work_exec` o `work_git` responden que falta un repositorio, no es un fallo del trabajo directo: usa `work_utility` o tus herramientas nativas.
+
+Auditoría V7: la publicación ejecuta automáticamente el auditor si la barrera está activada. El auditor rutinario predeterminado es Grok4.7; el balanceador puede elegir una alternativa Go únicamente si está admitida para ese rol. Para seguridad crítica o arquitectura de alto impacto, declara `work_audit(action:"run", risk:"high")` antes de publicar: queda ligado a la versión del requisito y exige Sonnet5.5 en Copilot, sin sustitución Go. Una sospecha requiere evidencia ejecutada independiente antes de confirmarla; una auditoría incompleta no autoriza publicación. DEFAULT, DEEP, Planner y Advisor permanecen en Copilot/Sonnet.
