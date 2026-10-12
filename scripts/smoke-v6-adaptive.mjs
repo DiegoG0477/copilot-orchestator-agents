@@ -49,6 +49,19 @@ try{
  assert.ok(!routeCapabilities({intent:'refactor order service',role:'implementation',capabilities:[karpathy],capabilityMode:'off'}).overlays.includes(karpathy));
  for(const intent of ['refactor order service','implement service endpoint with tests','review order service'])for(const role of ['implementation','reviewer'])assert.ok(!routeCapabilities({intent,role}).overlays.includes(karpathy),`${karpathy} must stay explicit (${intent}/${role})`);
  assert.ok(vendorStatus().find(s=>s.id===karpathy)?.status==='verified');
+ const f2=[
+   {id:'tracer-slices',selected:[['planner','refactor order service']],rejected:[['implementation','refactor order service']]},
+   {id:'smell-baseline',selected:[['reviewer','review order service'],['validator','validate order service']],rejected:[['implementation','review order service']]},
+   {id:'codebase-design',selected:[['planner','design deep module interface'],['scout','map order service module'],['reviewer','review order module interface']],rejected:[['implementation','design deep module interface']]},
+ ];
+ for(const cap of f2){
+   for(const [role,intent] of cap.selected)assert.ok(routeCapabilities({intent,role,capabilities:[cap.id]}).overlays.includes(cap.id),`${cap.id} must select for ${role}`);
+   for(const [role,intent] of cap.rejected)assert.ok(!routeCapabilities({intent,role,capabilities:[cap.id]}).overlays.includes(cap.id),`${cap.id} must not select for ${role}`);
+   assert.ok(!routeCapabilities({intent:cap.selected[0][1],role:cap.selected[0][0],capabilityMode:'off',capabilities:[cap.id]}).overlays.includes(cap.id),`${cap.id} off mode`);
+   for(const [role,intent] of cap.selected)assert.ok(!routeCapabilities({intent,role}).overlays.includes(cap.id),`${cap.id} must stay explicit in auto (${role})`);
+ }
+ assert.ok(vendorStatus().find(s=>s.id==='codebase-design')?.status==='verified');
+ assert.equal(capabilityRegistry().find(c=>c.id==='tdd')?.version,'1.1.0');
  assert.equal(searchEngine('who calls id'),'graph');assert.equal(searchEngine('empty catch'),'ast');assert.equal(searchEngine('id'),'text');
  const text=await codeSearch(repo,workspace,codeSearchSchema.parse({query:'found'}));assert.equal(text.engine,'text');assert.equal(text.returned,25);assert.ok(text.truncated&&text.artifactId);assert.ok(JSON.stringify(text).length<4000);
  const ast=await codeSearch(repo,workspace,codeSearchSchema.parse({query:'empty catch'}));assert.equal(ast.engine,'ast');assert.equal(ast.matches.length,1);assert.equal(ast.matches[0].path,'example.ts');

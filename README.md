@@ -2263,6 +2263,16 @@ solid
 repo-style
 ```
 
+Explicit-only capabilities added in 2.0.1 (never auto-applied; select them with `capabilities`):
+
+```text
+karpathy-guidelines   implementation, reviewer   vendored, MIT (no root LICENSE upstream; see third_party/karpathy-guidelines/PATCHES.md)
+codebase-design       planner, scout, reviewer   vendored, MIT
+tracer-slices         planner                    own text, inspired by mattpocock/skills (MIT)
+smell-baseline        reviewer, validator        own text, inspired by mattpocock/skills (MIT)
+tdd                   implementation             version 1.1.0, extended
+```
+
 List them locally with:
 
 ```text

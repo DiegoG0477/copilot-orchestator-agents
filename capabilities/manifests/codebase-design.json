@@ -1,0 +1,23 @@
+{
+  "id": "codebase-design",
+  "kind": "overlay",
+  "version": "1.0.0",
+  "description": "Deep-module vocabulary and seam principles (vendored, MIT)",
+  "roles": ["planner", "scout", "reviewer"],
+  "phases": ["planning", "discovery", "validation"],
+  "body": "third_party/codebase-design/UPSTREAM.md",
+  "priority": 40,
+  "contextCost": "medium",
+  "autoApply": "explicit",
+  "conflicts": [],
+  "requires": [],
+  "triggers": { "intents": ["deep module", "module interface"] },
+  "source": {
+    "repository": "https://github.com/mattpocock/skills",
+    "path": "skills/engineering/codebase-design/SKILL.md",
+    "commit": "49dd158d1076134a641b33efb035946536778336",
+    "license": "MIT",
+    "sha256": "2c20617f87ec8af6a434859f381b2f061a69b530444e74eb39e78bb016a6d1e2",
+    "importedAt": "2026-10-12T22:37:56.346558+00:00"
+  }
+}

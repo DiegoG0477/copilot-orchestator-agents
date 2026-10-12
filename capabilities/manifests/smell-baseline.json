@@ -1,0 +1,15 @@
+{
+  "id": "smell-baseline",
+  "kind": "overlay",
+  "version": "1.0.0",
+  "description": "Code smell baseline for review and validation, separating Standards and Spec (own text, inspired by mattpocock/skills, MIT)",
+  "roles": ["reviewer", "validator"],
+  "phases": ["validation"],
+  "body": "capabilities/overlays/smell-baseline/PLUGIN.md",
+  "priority": 30,
+  "contextCost": "small",
+  "autoApply": "explicit",
+  "conflicts": [],
+  "requires": [],
+  "triggers": { "intents": ["smell review", "code smells"] }
+}

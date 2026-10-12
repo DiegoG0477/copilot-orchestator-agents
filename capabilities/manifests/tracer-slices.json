@@ -1,0 +1,15 @@
+{
+  "id": "tracer-slices",
+  "kind": "overlay",
+  "version": "1.0.0",
+  "description": "Vertical slice, dependency and expand-contract rules for planning (own text, inspired by mattpocock/skills, MIT)",
+  "roles": ["planner"],
+  "phases": ["planning"],
+  "body": "capabilities/overlays/tracer-slices/PLUGIN.md",
+  "priority": 30,
+  "contextCost": "small",
+  "autoApply": "explicit",
+  "conflicts": [],
+  "requires": [],
+  "triggers": { "intents": ["tracer bullet", "vertical slice"] }
+}
