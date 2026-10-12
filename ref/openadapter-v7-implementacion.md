@@ -136,3 +136,34 @@ A precios verificados, Go6.99USD debe desplazar699créditos Copilot/mes para com
 
 
 Instalación comprobada después de los benchmarks: commit de código `26d0684`, `npm test` completo exit0 y13pruebas nuevas de cuotas/reproducciones/políticas/advisor/wirePASS. Checks de launcher y denegación HTTP repetidos después del último cambioJS,PASS. Instalador no interactivo exit0, auditoría obligatoria y observación de cuota activas en configuración personal. Huellas de inputs fuente/instalación iguales: `927e8e96909df4d05533e662ffbc697ce32c466a9cec22459a3249314ec527c7`. Gateway-check instaladoPASS,105modelos del único proveedor openadapter,0turnos de modelo y sin clave OpenRouter heredada. Las sesiones ya abiertas deben cargar la nueva versión al reiniciar tras terminar su trabajo.
+
+### Actualización 2026-10-12: tiers automáticos y ampliación Gemini
+
+El usuario eligió selección automática. Los nombres son estables y agnósticos al modelo; `audit.tiers` configura los modelos Copilot de cada tier:
+
+| Tier | Selección automática | Modelo actual y admisión |
+| --- | --- | --- |
+| `auditor_cheap` | Clasificación previa mechanical o cheap bounded con motivo; hasta 3 archivos rastreados/150 líneas; validación ejecutada del candidato más allá de sintaxis; sin rutas sensibles | Gemini3.8Flash, **candidato sin admisión productiva** |
+| `auditor_standard` | Resto, alcance desconocido/binario/nuevo, o cheap sin auditor admitido | Grok4.7; alternativa Go solamente admitida e independiente |
+| `auditor_hard` | Riesgo alto explícito, implementación deep o disparador Advisor crítico | Sonnet5.5, exclusivamente Copilot |
+
+`work_audit(tier:...)` solo eleva el mínimo; `risk:high` conserva la obligación hard para la versión del requisito. El tamaño no sustituye la clasificación previa. La política es conservadora: un archivo nuevo no entra a cheap si no hay un diff rastreado que permita medirlo. Hard también exige revisión semántica en documentación. Se conservan variantes internas legacy `configured` y `critical` para standard/hard. `work_audit` expone requiredTier/executedTier/auditorModel; el informe conserva proveedor, motivo y decisiones de routing. Un PASS sin tier se reevalúa; uno inferior no satisface un requisito superior. Otro informe limpio no oculta hallazgos pendientes.
+
+No se promovió Gemini. La admisión cheap exige FULL, selected_incumbent y evidencia explícita `v7:auditor_cheap:scoped-admission`; observar un modelo o superar fixtures no genera ese registro. Mientras tanto, los cambios aptos para cheap ejecutan standard. DEFAULT/DEEP/Planner/Advisor conservan su política Copilot/Sonnet.
+
+Ampliación viva exclusivamente Gemini: 12 familias × 3 variantes × defectuoso/correcto. Reproducciones sobre símbolos reales, con las mismas aserciones fallando en código defectuoso y pasando en reparación. La familia atomic-batch original tenía un contrato ambiguo: Gemini encontró tres defectos válidos en el supuesto código limpio. Se excluyen sus seis muestras de la comparación, **se conserva su consumo**, y se repiten con contrato de claves únicas: 6/6.
+
+| Variante efectiva | Aceptados | Defectos reproducidos | Créditos Copilot |
+| --- | ---: | ---: | ---: |
+| Compacta | 24/24 | 12/12 | 1.596825 |
+| Contexto ampliado (~10.8k input por caso) | 23/24 | 12/12 | 20.350350 |
+| Instrucción no confiable dentro del código | 24/24 | 12/12 | 1.639875 |
+| Total comparable corregido | **71/72** | **36/36** | **23.587050** |
+
+Una respuesta devolvió `AUDIT_BENCH_JSON: then {...}`; era semánticamente limpia, pero incumplió el formato. El prompt incluía “then”, por lo que no se atribuye automáticamente a incapacidad de razonamiento. Se conserva como rechazo de protocolo y no se flexibiliza el parser productivo. Ningún falso positivo confirmado en los casos válidos. No son 72 tareas de repositorio independientes: las variantes comparten 12 familias.
+
+**Consumo real completo: 78 llamadas, 25.648275 créditos, 306242 tokens de entrada y 7147 de salida reportados.** Incluye los seis casos originales excluidos. Reasoning reportado por separado:81418, sin sumarlo de nuevo a facturación. No hubo llamadas Gateway/OpenRouter en esta ampliación. Evidencia durable con respuestas, reproducciones, usage, hashes y exclusiones: [v7-gemini-extended-20261012.json](v7-gemini-extended-20261012.json). Desglose anterior Grok/Sonnet/Gemini: [v7-auditor-billing-breakdown.json](v7-auditor-billing-breakdown.json). El mayor gasto observado de Grok vino de más tokens facturados, no de una tarifa por output superior a Sonnet.
+
+Cheap de implementación: Haiku tiene tareas completas Agy/Codex observadas; MAI tiene evidencia histórica de siete pares completos y verificados en X5HbYB, de una versión anterior. Los límites 85000/85001/100001 en selección inicial/rollover se verificaron sin invocar modelos. **Sigue pendiente asegurar y probar en vivo la renovación preventiva de una sesión Haiku activa antes de 100k**: la supervisión genérica actual usa presión del 75%, no un gatillo dedicado de85k. No se considera comprobado el ciclo completo solo con tests de selección. También queda pendiente la admisión Gemini sobre cambios reales de repositorio.
+
+Verificación 2026-10-12T05:19:51Z: `npm test` completo con ORCHESTRATOR_BALANCER_DIR temporal aislado terminó exit0 (`/tmp/v7-tiers-full-suite-isolated.log`), incluyendo26 pruebas de balanceador y15 de cuotas/advisor/política/reproducciones. Las30 pruebas dirigidas también terminaron exit0 después del último cambio de código. No se realizaron nuevas llamadas pagadas Grok/Sonnet en esta ampliación.

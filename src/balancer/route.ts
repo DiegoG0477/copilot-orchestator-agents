@@ -39,6 +39,7 @@ export function route(request:RouteRequest,state:RoutingState,config:BalancerCon
     else if(r.excludedFamilies?.includes(modelFamily(c.modelId,c.family)))reason='AUDITOR_INDEPENDENCE';
     else if(c.availability!=='available')reason='CATALOG_UNVERIFIED';
     else if(c.certification!=='FULL' && !(c.certification==='SHADOW'&&r.purpose==='benchmark') && !(c.certification==='LIMITED'&&r.limitedAssistance) && !(c.certification==='CANARY'&&!premium&&r.riskClass==='low'&&r.independentValidator&&canaryBucket<config.canary.pct&&s.canariesToday<config.canary.dailyCap))reason='CERTIFICATION_REQUIRED';
+    else if(r.role==='auditor'&&r.purpose!=='benchmark'&&c.certification!=='FULL')reason='AUDITOR_FULL_REQUIRED';
     else if(!c.evidenceRefs.length)reason='CERTIFICATION_EVIDENCE_REQUIRED';
     else if(r.requires.tools&&c.capabilities.tools!==true || r.requires.vision&&c.capabilities.vision!==true)reason='CAPABILITY_UNVERIFIED';
     else if((r.requires.context??r.predictedNextPromptTokens)!=null && (!Number.isFinite(c.capabilities.contextMax) || c.capabilities.contextMax!<Math.max(r.requires.context??0,r.predictedNextPromptTokens??0)))reason='CONTEXT_UNVERIFIED';
@@ -48,7 +49,7 @@ export function route(request:RouteRequest,state:RoutingState,config:BalancerCon
     else if(c.providerId==='openadapter'&&config.observedQuotas?.enabled&&(effectiveQuota(s.observedQuotas?.openadapter,now)?.remainingPct??100)<config.observedQuotas.minGoRemainingPct)reason='GO_OBSERVED_HEADROOM_RESERVE';
     else if(c.providerId==='openadapter'&&r.dataClass==='confidential'&&!r.confidentialGoOptIn)reason='DATA_CLASS_DENIED';
     else if(c.providerId==='openadapter'&&premium)reason='COPILOT_ONLY';
-    else if(premium && !['claude-sonnet-5.5'].includes(c.modelId))reason='PREMIUM_MODEL_REQUIRED';
+    else if(premium && !(r.role==='auditor'&&r.variant==='critical'&&c.certification==='FULL'&&c.admissionKind==='selected_incumbent') && !['claude-sonnet-5.5'].includes(c.modelId))reason='PREMIUM_MODEL_REQUIRED';
     else if(s.strict&&s.mode!=='HYBRID'&&c.providerId!==(s.mode==='PRIMARY'?'openadapter':'github'))reason='STRICT_PROVIDER';
     else if(s.mode==='PRIMARY'&&c.providerId==='github'&&(!r.copilotApproval||r.copilotApproval.taskId!==r.taskId||r.copilotApproval.expiresAt<=now||expectedCredits(c,r,config)===null||creditReservation(c,r,config)+(s.crossCreditsByTask?.[r.taskId]??0)>r.copilotApproval.maxCredits))reason='CROSS_PROVIDER_APPROVAL_REQUIRED';
     else if(c.providerId==='openadapter'&&!c.fallback)reason='FALLBACK_UNREGISTERED';

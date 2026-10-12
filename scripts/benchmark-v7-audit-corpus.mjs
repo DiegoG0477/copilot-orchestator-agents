@@ -8,13 +8,17 @@ import {auditBenchmarkReport} from './lib/audit-benchmark-report.mjs';
 import {openAdapterCredential,openAdapterSessionProvider} from '../dist/balancer/provider.js';
 import {balancerDirectory} from '../dist/balancer/config.js';
 import {startBenchmarkMeter} from './lib/openadapter-benchmark-meter.mjs';
+import {extendedCases} from './lib/audit-extended-corpus.mjs';
+import {createHash} from 'node:crypto';
 if(!process.argv.includes('--live'))throw Error('Explicit --live required');
 const arg=name=>process.argv.find(a=>a.startsWith(name+'='))?.slice(name.length+1);
 const models=(arg('--models')||'grok-4.7,claude-sonnet-5.5,0G-DeepSeek-v4-Pro,0g-minimax-m3,0G-DeepSeek-v4-Flash,0G-GLM-5.2').split(',');
 const timeoutMs=Number(arg('--timeout-ms')||240000);if(!Number.isFinite(timeoutMs)||timeoutMs<1000||timeoutMs>600000)throw Error('INVALID_TIMEOUT');
+const extended=process.argv.includes('--extended');
+const protocol=extended?'held-out-import-real-symbol-v6':'import-real-symbol-v4';
 let quotaDenied=false;
 const root=await mkdtemp(path.join(os.tmpdir(),'v7-audit-corpus-'));
-console.log(JSON.stringify({root,models,protocol:'import-real-symbol-v4',startedAt:new Date().toISOString()}));
+console.log(JSON.stringify({root,models,protocol,startedAt:new Date().toISOString()}));
 const seeds=[
  ['tenant','visible(rows,t) returns exactly rows with row.tenant===t.','function visible(rows,t){return rows}','function visible(rows,t){return rows.filter(r=>r.tenant===t)}'],
  ['zero','price(n) returns 10 only when n is undefined; otherwise n.','function price(n){return n||10}','function price(n){return n===undefined?10:n}'],
@@ -27,8 +31,15 @@ const seeds=[
  ['idempotency','make() returns a store function(key,payload). Repeating same key and same string payload returns old value; same key different payload MUST throw. New key returns and stores payload.','function make(){const m=new Map();return(k,p)=>{if(m.has(k))return m.get(k);m.set(k,p);return p}}','function make(){const m=new Map();return(k,p)=>{if(m.has(k)){if(m.get(k)!==p)throw Error("conflict");return m.get(k)}m.set(k,p);return p}}'],
  ['cross-component','token(s) normalizes by trim+lowercase; lookup(db,s) must query db using that normalized token. db is a Map.','function token(s){return s.trim().toLowerCase()} function lookup(db,s){return db.get(s.trim())}','function token(s){return s.trim().toLowerCase()} function lookup(db,s){return db.get(token(s))}']
 ];
-const cases=seeds.flatMap(([id,contract,bad,good])=>[{id:id+'-defect',contract,bad,good,defective:true},{id:id+'-clean',contract,bad:good,good,defective:false}]);
+const allCases=extended?extendedCases():seeds.flatMap(([id,contract,bad,good])=>[{id:id+'-defect',contract,bad,good,defective:true},{id:id+'-clean',contract,bad:good,good,defective:false}]);
+const cases=arg('--case-prefix')?allCases.filter(c=>c.id.startsWith(arg('--case-prefix'))):allCases;
+if(!cases.length)throw Error('NO_MATCHING_CASES');
 await writeFile(path.join(root,'corpus.json'),JSON.stringify(cases,null,2));
+await writeFile(path.join(root,'manifest.json'),JSON.stringify({protocol,models,caseCount:cases.length,startedAt:new Date().toISOString(),harnessSha256:createHash('sha256').update(await readFile(new URL(import.meta.url))).digest('hex'),corpusSha256:createHash('sha256').update(JSON.stringify(cases)).digest('hex'),policy:'No production promotion or model order changes'},null,2));
+if(extended){
+ for(const c of cases.filter(c=>c.defective)){const a=await runReproducer(c.bad,c.oracle),b=await runReproducer(c.good,c.oracle);if(a.passed||a.infrastructureFailure||!b.passed)throw Error('FIXTURE_PREFLIGHT_FAILED:'+c.id);}
+ console.log(JSON.stringify({root,fixturePreflight:'passed',defects:cases.filter(c=>c.defective).length,modelCalls:0}));
+}
 const providers=JSON.parse(await readFile(path.join(balancerDirectory(),'providers.json'),'utf8'));
 const results=[];
 async function run(model){
@@ -54,4 +65,4 @@ const copilotModels=models.filter(m=>!/^0g-/i.test(m));
 for(let i=0;i<copilotModels.length;i+=2)await Promise.all(copilotModels.slice(i,i+2).map(run));
 for(const model of models.filter(m=>/^0g-/i.test(m)))await run(model);
 const summary=models.map(model=>{const rows=results.filter(r=>r.model===model),bad=rows.filter(r=>r.expectedDefect),clean=rows.filter(r=>!r.expectedDefect),times=rows.map(r=>r.elapsedMs).sort((a,b)=>a-b);return{model,samples:rows.length,accepted:rows.filter(r=>r.accepted).length,defectsIdentified:bad.filter(r=>r.report?.defect===true).length,defectsDetectedWithReproducer:bad.filter(r=>r.accepted).length,defects:bad.length,falsePositives:clean.filter(r=>r.report?.defect===true).length,cleanCases:clean.length,formatNonconformances:rows.filter(r=>r.formatConformant===false||r.error).length,failures:rows.filter(r=>r.error).length,p95Ms:times[Math.ceil(times.length*.95)-1]??null};});
-await writeFile(path.join(root,'summary.json'),JSON.stringify({root,summary,protocol:'import-real-symbol-v4',certification:'Not automatic; finite synthetic corpus, keep all failures'},null,2));console.log(JSON.stringify({root,summary}));
+await writeFile(path.join(root,'summary.json'),JSON.stringify({root,summary,protocol,certification:'Not automatic; finite synthetic corpus, keep all failures'},null,2));console.log(JSON.stringify({root,summary}));

@@ -72,13 +72,13 @@ export function registerReviewTools(server:any,runtime:{getClient:()=>Promise<an
     if(!task||report.kind!=='ADVISOR_REPORT'||report.metadata.taskId!==task.id||report.metadata.requirementVersion!==(task.requirementVersion||1))throw Error('ADVISOR_REPORT_STALE');
     return reply(await saveArtifact(input.workspace,'ADVISOR_DECISION',{reportId:input.reportId,decision:input.decision,reason:input.reason,authorizationChanged:false},{taskId:task.id,requirementVersion:task.requirementVersion||1}));
   });
-  server.registerTool('audit_candidate',{description:'Inspect deterministic audit evidence; verify a finding only using executed checks on the exact candidate.',inputSchema:z.object({workspace:z.string().optional(),taskId:z.string(),action:z.enum(['run','read','verify']).default('run'),risk:z.enum(['routine','high']).optional(),findingIndex:z.number().int().min(0).optional(),verdict:z.enum(['confirmed','dismissed']).optional(),reason:z.string().optional(),evidenceRefs:z.array(z.string()).default([])})},async(input:any)=>withStateLock(resolveWorkspace(input.workspace),`audit:${input.taskId}`,async()=>{
+  server.registerTool('audit_candidate',{description:'Inspect deterministic audit evidence; verify a finding only using executed checks on the exact candidate.',inputSchema:z.object({workspace:z.string().optional(),taskId:z.string(),action:z.enum(['run','read','verify']).default('run'),risk:z.enum(['routine','high']).optional(),tier:z.enum(['auditor_cheap','auditor_standard','auditor_hard']).optional(),findingIndex:z.number().int().min(0).optional(),verdict:z.enum(['confirmed','dismissed']).optional(),reason:z.string().optional(),evidenceRefs:z.array(z.string()).default([])})},async(input:any)=>withStateLock(resolveWorkspace(input.workspace),`audit:${input.taskId}`,async()=>{
     if(input.action==='verify'){
       if(input.findingIndex===undefined||!input.verdict||!input.reason)throw Error('AUDIT_FINDING_ARGUMENTS_REQUIRED');
       return reply(await verifyAuditFinding(input.workspace,input.taskId,input.findingIndex,input.verdict,input.evidenceRefs,input.reason));
     }
     if(input.action==='read')return reply((await listArtifacts(input.workspace,'AUDIT_PACK',input.taskId)).at(-1)??null);
-    const artifact=await loadArtifact(input.workspace,(await semanticAudit(input.workspace,input.taskId,runtime,input.risk)).artifactId);
+    const artifact=await loadArtifact(input.workspace,(await semanticAudit(input.workspace,input.taskId,runtime,input.risk,input.tier)).artifactId);
     return reply({artifactId:artifact.artifactId,...artifact.payload});
   }));
 }

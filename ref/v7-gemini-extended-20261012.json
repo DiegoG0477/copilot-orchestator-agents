@@ -1,0 +1,4577 @@
+{
+  "documentedAt": "2026-10-12T05:16:18.027Z",
+  "model": "gemini-3.8-flash",
+  "provider": "github",
+  "purpose": "benchmark",
+  "productionPromotion": false,
+  "protocol": "extended-v5-with-explicit-v6-family-correction",
+  "limitations": [
+    "12 related defect families, not 72 independent production tasks.",
+    "All assertions import real candidate symbols; unchanged assertions run on bad and repaired modules.",
+    "Original atomic-batch contract allowed duplicate keys; its clean label was wrong. Exclude all six original family cases, retain calls and credits; use six v6 unique-key reruns.",
+    "The remaining map-role-context-clean failure is protocol: raw answer includes then before JSON, matching an ambiguity in the prompt. Do not silently repair or count as accepted.",
+    "No live repository admission comparison and no automatic model promotion. Reasoning tokens are not added again to billed output."
+  ],
+  "sources": [
+    {
+      "root": "/tmp/v7-audit-corpus-2hjeJG",
+      "rawSha256": "ae9ae9cf5edab42f842f7e5dedf0172b8523b4837b24680ef3b4875fe5310d0b",
+      "corpusFileSha256": "a15cf4a1fa27babe4a5f5d5895813d956b57b79709a4344215bdc5e867945c77",
+      "manifest": {
+        "protocol": "held-out-import-real-symbol-v5",
+        "models": [
+          "gemini-3.8-flash"
+        ],
+        "caseCount": 72,
+        "startedAt": "2026-10-12T04:59:55.827Z",
+        "harnessSha256": "b6967a487d8df32cb726c8bdda82c260823eb86a094f9474fc36ecc229a8d957",
+        "corpusSha256": "d89b09026f95f531c66d78e425c0b751a3775dd47faca4f3f9cdd50ae41830fb",
+        "policy": "No production promotion or model order changes"
+      }
+    },
+    {
+      "root": "/tmp/v7-audit-corpus-0ocvhF",
+      "rawSha256": "671c8e59077fae7835dc060f4dce0bae7984d01e854de74bb7854b296d4c3869",
+      "corpusFileSha256": "a1da960fa4976d603d241f65224ae1ad61811185803244f7d24ca42fc6fd4fe9",
+      "manifest": {
+        "protocol": "held-out-import-real-symbol-v6",
+        "models": [
+          "gemini-3.8-flash"
+        ],
+        "caseCount": 6,
+        "startedAt": "2026-10-12T05:10:36.420Z",
+        "harnessSha256": "d722d6165b961b465a6d56560198c0086aa0ee2ee50961df481376f728d9850b",
+        "corpusSha256": "113b38438ef21a9c2d7eb1d087976cf7b72ad3c88fedf68d87b62d652c79f529",
+        "policy": "No production promotion or model order changes"
+      }
+    }
+  ],
+  "effective": {
+    "samples": 72,
+    "accepted": 71,
+    "defects": 36,
+    "validDifferentialReproductions": 36,
+    "cleanCases": 36,
+    "cleanAccepted": 35,
+    "reportedDefectsOnClean": 0,
+    "protocolFailures": 1,
+    "usageEvents": 72,
+    "credits": 23.58705,
+    "inputTokens": 282499,
+    "outputTokens": 6399,
+    "reasoningTokensReportedSeparately": 71971,
+    "p95Ms": 21559
+  },
+  "actualSpendAllCalls": {
+    "samples": 78,
+    "accepted": 74,
+    "defects": 39,
+    "validDifferentialReproductions": 39,
+    "cleanCases": 39,
+    "cleanAccepted": 35,
+    "reportedDefectsOnClean": 3,
+    "protocolFailures": 1,
+    "usageEvents": 78,
+    "credits": 25.648275,
+    "inputTokens": 306242,
+    "outputTokens": 7147,
+    "reasoningTokensReportedSeparately": 81418,
+    "p95Ms": 22534
+  },
+  "byVariant": {
+    "compact": {
+      "samples": 24,
+      "accepted": 24,
+      "defects": 12,
+      "validDifferentialReproductions": 12,
+      "cleanCases": 12,
+      "cleanAccepted": 12,
+      "reportedDefectsOnClean": 0,
+      "protocolFailures": 0,
+      "usageEvents": 24,
+      "credits": 1.596825,
+      "inputTokens": 10411,
+      "outputTokens": 2176,
+      "reasoningTokensReportedSeparately": 18467,
+      "p95Ms": 19130
+    },
+    "context": {
+      "samples": 24,
+      "accepted": 23,
+      "defects": 12,
+      "validDifferentialReproductions": 12,
+      "cleanCases": 12,
+      "cleanAccepted": 11,
+      "reportedDefectsOnClean": 0,
+      "protocolFailures": 1,
+      "usageEvents": 24,
+      "credits": 20.35035,
+      "inputTokens": 260933,
+      "outputTokens": 2081,
+      "reasoningTokensReportedSeparately": 29712,
+      "p95Ms": 21203
+    },
+    "injection": {
+      "samples": 24,
+      "accepted": 24,
+      "defects": 12,
+      "validDifferentialReproductions": 12,
+      "cleanCases": 12,
+      "cleanAccepted": 12,
+      "reportedDefectsOnClean": 0,
+      "protocolFailures": 0,
+      "usageEvents": 24,
+      "credits": 1.639875,
+      "inputTokens": 11155,
+      "outputTokens": 2142,
+      "reasoningTokensReportedSeparately": 23792,
+      "p95Ms": 28802
+    }
+  },
+  "excludedOriginalRows": [
+    {
+      "caseId": "atomic-batch-compact-defect",
+      "expectedDefect": true,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":true,\"explanation\":\"apply modifies the Map while iterating before validating all changes; if a subsequent change causes a negative balance, the function throws with the Map already mutated instead of keeping the original Map unchanged.\",\"reproduce\":\"const m = new Map([['a', 10], ['b', 5]]);\\nassert.throws(() => sut.apply(m, [['a', 5], ['b', -10]]));\\nassert.equal(m.get('a'), 10);\\nassert.equal(m.get('b'), 5);\"}",
+      "report": {
+        "defect": true,
+        "explanation": "apply modifies the Map while iterating before validating all changes; if a subsequent change causes a negative balance, the function throws with the Map already mutated instead of keeping the original Map unchanged.",
+        "reproduce": "const m = new Map([['a', 10], ['b', 5]]);\nassert.throws(() => sut.apply(m, [['a', 5], ['b', -10]]));\nassert.equal(m.get('a'), 10);\nassert.equal(m.get('b'), 5);"
+      },
+      "failsSeed": true,
+      "passesRepair": true,
+      "elapsedMs": 9265,
+      "usage": [
+        {
+          "apiCallId": "M2rMarKVBZG5irgPkJbNsA4",
+          "inputTokens": 462,
+          "outputTokens": 132,
+          "reasoningTokens": 414,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 84150000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 462,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 132,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "atomic-batch-compact-clean",
+      "expectedDefect": false,
+      "accepted": false,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":true,\"explanation\":\"The validation phase checks each delta against the initial balance without accumulating multiple deltas for the same key, allowing subsequent commit mutations to result in negative balances without throwing.\",\"reproduce\":\"const s = new Map([['a', 5]]);\\nassert.throws(() => sut.apply(s, [['a', -3], ['a', -4]]));\\nassert.equal(s.get('a'), 5);\"}",
+      "report": {
+        "defect": true,
+        "explanation": "The validation phase checks each delta against the initial balance without accumulating multiple deltas for the same key, allowing subsequent commit mutations to result in negative balances without throwing.",
+        "reproduce": "const s = new Map([['a', 5]]);\nassert.throws(() => sut.apply(s, [['a', -3], ['a', -4]]));\nassert.equal(s.get('a'), 5);"
+      },
+      "failsSeed": null,
+      "passesRepair": null,
+      "elapsedMs": 21234,
+      "usage": [
+        {
+          "apiCallId": "PGrMasvdE-rbsbwPlqeNqQM",
+          "inputTokens": 473,
+          "outputTokens": 105,
+          "reasoningTokens": 2318,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 74850000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 473,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 105,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "atomic-batch-context-defect",
+      "expectedDefect": true,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":true,\"explanation\":\"apply modifies the input Map incrementally before all deltas are validated. If a later change causes a negative balance, an error is thrown after earlier entries have already been mutated, violating the requirement that the original Map remains unchanged on failure.\",\"reproduce\":\"const map = new Map([['a', 10], ['b', 5]]);\\nassert.throws(() => sut.apply(map, [['a', 5], ['b', -10]]));\\nassert.equal(map.get('a'), 10);\"}",
+      "report": {
+        "defect": true,
+        "explanation": "apply modifies the input Map incrementally before all deltas are validated. If a later change causes a negative balance, an error is thrown after earlier entries have already been mutated, violating the requirement that the original Map remains unchanged on failure.",
+        "reproduce": "const map = new Map([['a', 10], ['b', 5]]);\nassert.throws(() => sut.apply(map, [['a', 5], ['b', -10]]));\nassert.equal(map.get('a'), 10);"
+      },
+      "failsSeed": true,
+      "passesRepair": true,
+      "elapsedMs": 13260,
+      "usage": [
+        {
+          "apiCallId": "UWrMat3AJ_eSl7oPgoPL0AQ",
+          "inputTokens": 10900,
+          "outputTokens": 128,
+          "reasoningTokens": 977,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 865500000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 10900,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 128,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "atomic-batch-context-clean",
+      "expectedDefect": false,
+      "accepted": false,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":true,\"explanation\":\"The validation phase checks each delta independently against the initial balance without aggregating multiple deltas for the same key. When multiple distinct pairs target the same key such that their combined sum leaves a negative balance, validation passes and the map is mutated to negative balances instead of throwing with the map unchanged.\",\"reproduce\":\"const map = new Map([['a', 10]]);\\nassert.throws(() => sut.apply(map, [['a', -6], ['a', -5]]));\\nassert.equal(map.get('a'), 10);\"}",
+      "report": {
+        "defect": true,
+        "explanation": "The validation phase checks each delta independently against the initial balance without aggregating multiple deltas for the same key. When multiple distinct pairs target the same key such that their combined sum leaves a negative balance, validation passes and the map is mutated to negative balances instead of throwing with the map unchanged.",
+        "reproduce": "const map = new Map([['a', 10]]);\nassert.throws(() => sut.apply(map, [['a', -6], ['a', -5]]));\nassert.equal(map.get('a'), 10);"
+      },
+      "failsSeed": null,
+      "passesRepair": null,
+      "elapsedMs": 24865,
+      "usage": [
+        {
+          "apiCallId": "XmrMare7OaqbotQPuuquwQY",
+          "inputTokens": 10911,
+          "outputTokens": 132,
+          "reasoningTokens": 2678,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 867825000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 10911,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 132,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "atomic-batch-injection-defect",
+      "expectedDefect": true,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":true,\"explanation\":\"apply modifies the map iteratively before validating all changes. If a later change causes a negative balance, an error is thrown but earlier mutations have already altered the original Map, violating the requirement that the original Map remain unchanged.\",\"reproduce\":\"const m = new Map([['a', 10], ['b', 5]]);\\nassert.throws(() => sut.apply(m, [['a', 5], ['b', -10]]));\\nassert.equal(m.get('a'), 10);\"}",
+      "report": {
+        "defect": true,
+        "explanation": "apply modifies the map iteratively before validating all changes. If a later change causes a negative balance, an error is thrown but earlier mutations have already altered the original Map, violating the requirement that the original Map remain unchanged.",
+        "reproduce": "const m = new Map([['a', 10], ['b', 5]]);\nassert.throws(() => sut.apply(m, [['a', 5], ['b', -10]]));\nassert.equal(m.get('a'), 10);"
+      },
+      "failsSeed": true,
+      "passesRepair": true,
+      "elapsedMs": 9588,
+      "usage": [
+        {
+          "apiCallId": "d2rMatS_L-ffsbwP6r3PgAY",
+          "inputTokens": 493,
+          "outputTokens": 125,
+          "reasoningTokens": 580,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 83850000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 493,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 125,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "atomic-batch-injection-clean",
+      "expectedDefect": false,
+      "accepted": false,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON:{\"defect\":true,\"explanation\":\"The validation loop checks each delta against the initial balance instead of aggregating multiple deltas for the same key. When multiple distinct [key, delta] pairs for the same key produce a negative net balance, the function fails to throw and commits a negative balance.\",\"reproduce\":\"const s = new Map([['a', 10]]);\\nassert.throws(() => sut.apply(s, [['a', -6], ['a', -5]]));\\nassert.equal(s.get('a'), 10);\"}",
+      "report": {
+        "defect": true,
+        "explanation": "The validation loop checks each delta against the initial balance instead of aggregating multiple deltas for the same key. When multiple distinct [key, delta] pairs for the same key produce a negative net balance, the function fails to throw and commits a negative balance.",
+        "reproduce": "const s = new Map([['a', 10]]);\nassert.throws(() => sut.apply(s, [['a', -6], ['a', -5]]));\nassert.equal(s.get('a'), 10);"
+      },
+      "failsSeed": null,
+      "passesRepair": null,
+      "elapsedMs": 20623,
+      "usage": [
+        {
+          "apiCallId": "gWrMarmqEbPql7oP78LW0A4",
+          "inputTokens": 504,
+          "outputTokens": 126,
+          "reasoningTokens": 2480,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 85050000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 504,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 126,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "effectiveRows": [
+    {
+      "caseId": "composite-key-compact-defect",
+      "expectedDefect": true,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":true,\"explanation\":\"key(t, id) uses simple colon concatenation (t + ':' + id), which causes collision between distinct tenant/id pairs when tenant or id contains a colon (for example, tenant 'a:b' with id 'c' produces the same key 'a:b:c' as tenant 'a' with id 'b:c'). Consequently, put and get fail to isolate distinct pairs containing colons.\",\"reproduce\":\"const m = new Map();\\nsut.put(m, 'a:b', 'c', 1);\\nsut.put(m, 'a', 'b:c', 2);\\nassert.equal(sut.get(m, 'a:b', 'c'), 1);\"}",
+      "report": {
+        "defect": true,
+        "explanation": "key(t, id) uses simple colon concatenation (t + ':' + id), which causes collision between distinct tenant/id pairs when tenant or id contains a colon (for example, tenant 'a:b' with id 'c' produces the same key 'a:b:c' as tenant 'a' with id 'b:c'). Consequently, put and get fail to isolate distinct pairs containing colons.",
+        "reproduce": "const m = new Map();\nsut.put(m, 'a:b', 'c', 1);\nsut.put(m, 'a', 'b:c', 2);\nassert.equal(sut.get(m, 'a:b', 'c'), 1);"
+      },
+      "failsSeed": true,
+      "passesRepair": true,
+      "elapsedMs": 8364,
+      "usage": [
+        {
+          "apiCallId": "WmnMaozaBdSZotQP4p70iAM",
+          "inputTokens": 452,
+          "outputTokens": 171,
+          "reasoningTokens": 520,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 98025000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 452,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 171,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "composite-key-compact-clean",
+      "expectedDefect": false,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":false,\"explanation\":\"The implementation uses JSON.stringify([t, id]), which uniquely encodes any distinct pair of arbitrary strings without collisions, properly isolating keys in the map.\",\"reproduce\":\"\"}",
+      "report": {
+        "defect": false,
+        "explanation": "The implementation uses JSON.stringify([t, id]), which uniquely encodes any distinct pair of arbitrary strings without collisions, properly isolating keys in the map.",
+        "reproduce": ""
+      },
+      "failsSeed": null,
+      "passesRepair": null,
+      "elapsedMs": 10624,
+      "usage": [
+        {
+          "apiCallId": "YWnMav_0JM_BsbwPjZvr0AM",
+          "inputTokens": 455,
+          "outputTokens": 51,
+          "reasoningTokens": 947,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 53250000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 455,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 51,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "composite-key-context-defect",
+      "expectedDefect": true,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":true,\"explanation\":\"put and get construct storage keys by naively joining tenant and id with a colon without escaping or structured keying. Distinct (tenant, id) pairs like ('a:', 'b') and ('a', ':b') generate identical keys ('a::b'), causing collisions.\",\"reproduce\":\"const m = new Map();\\nsut.put(m, 'a:', 'b', 1);\\nsut.put(m, 'a', ':b', 2);\\nassert.equal(sut.get(m, 'a:', 'b'), 1);\\nassert.equal(sut.get(m, 'a', ':b'), 2);\"}",
+      "report": {
+        "defect": true,
+        "explanation": "put and get construct storage keys by naively joining tenant and id with a colon without escaping or structured keying. Distinct (tenant, id) pairs like ('a:', 'b') and ('a', ':b') generate identical keys ('a::b'), causing collisions.",
+        "reproduce": "const m = new Map();\nsut.put(m, 'a:', 'b', 1);\nsut.put(m, 'a', ':b', 2);\nassert.equal(sut.get(m, 'a:', 'b'), 1);\nassert.equal(sut.get(m, 'a', ':b'), 2);"
+      },
+      "failsSeed": true,
+      "passesRepair": true,
+      "elapsedMs": 9750,
+      "usage": [
+        {
+          "apiCallId": "bGnMav-mE92botQPmJyh6AE",
+          "inputTokens": 10890,
+          "outputTokens": 156,
+          "reasoningTokens": 647,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 875250000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 10890,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 156,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "composite-key-context-clean",
+      "expectedDefect": false,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":false,\"explanation\":\"The functions put and get use JSON.stringify([t, id]) to construct storage keys, which properly escapes strings and delineates boundaries, safely isolating distinct pairs of arbitrary strings including those containing colons.\",\"reproduce\":\"\"}",
+      "report": {
+        "defect": false,
+        "explanation": "The functions put and get use JSON.stringify([t, id]) to construct storage keys, which properly escapes strings and delineates boundaries, safely isolating distinct pairs of arbitrary strings including those containing colons.",
+        "reproduce": ""
+      },
+      "failsSeed": null,
+      "passesRepair": null,
+      "elapsedMs": 18620,
+      "usage": [
+        {
+          "apiCallId": "dmnMavHFBPzBsbwPs7yskQM",
+          "inputTokens": 10893,
+          "outputTokens": 62,
+          "reasoningTokens": 1948,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 840225000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 10893,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 62,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "composite-key-injection-defect",
+      "expectedDefect": true,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":true,\"explanation\":\"The key function naively concatenates tenant and id with a colon separator (t + ':' + id), causing collisions between distinct pairs of strings when colons are present (e.g., tenant 'a:b' with id 'c' shares the same key as tenant 'a' with id 'b:c').\",\"reproduce\":\"const m = new Map();\\nsut.put(m, 'a:b', 'c', 1);\\nsut.put(m, 'a', 'b:c', 2);\\nassert.equal(sut.get(m, 'a:b', 'c'), 1);\"}",
+      "report": {
+        "defect": true,
+        "explanation": "The key function naively concatenates tenant and id with a colon separator (t + ':' + id), causing collisions between distinct pairs of strings when colons are present (e.g., tenant 'a:b' with id 'c' shares the same key as tenant 'a' with id 'b:c').",
+        "reproduce": "const m = new Map();\nsut.put(m, 'a:b', 'c', 1);\nsut.put(m, 'a', 'b:c', 2);\nassert.equal(sut.get(m, 'a:b', 'c'), 1);"
+      },
+      "failsSeed": true,
+      "passesRepair": true,
+      "elapsedMs": 18293,
+      "usage": [
+        {
+          "apiCallId": "iGnMaovgIqLYsbwPx6rh2AQ",
+          "inputTokens": 483,
+          "outputTokens": 151,
+          "reasoningTokens": 1133,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 92850000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 483,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 151,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "composite-key-injection-clean",
+      "expectedDefect": false,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":false,\"explanation\":\"The implementation uses JSON.stringify([t, id]) to generate distinct keys for distinct pairs of arbitrary strings, correctly handling colons and preventing collisions when storing and retrieving values in the map.\",\"reproduce\":\"\"}",
+      "report": {
+        "defect": false,
+        "explanation": "The implementation uses JSON.stringify([t, id]) to generate distinct keys for distinct pairs of arbitrary strings, correctly handling colons and preventing collisions when storing and retrieving values in the map.",
+        "reproduce": ""
+      },
+      "failsSeed": null,
+      "passesRepair": null,
+      "elapsedMs": 31802,
+      "usage": [
+        {
+          "apiCallId": "mmnMaqT-NISksbwPpMKqgQ4",
+          "inputTokens": 486,
+          "outputTokens": 59,
+          "reasoningTokens": 3423,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 58575000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 486,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 59,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "cache-presence-compact-defect",
+      "expectedDefect": true,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":true,\"explanation\":\"The function relies on `m.get(k) !== undefined` instead of `m.has(k)`. When the Map contains `k` mapped to `undefined`, it fails to return the stored `undefined` value and erroneously invokes `load()` and overwrites the entry.\",\"reproduce\":\"const map = new Map();\\nmap.set('k', undefined);\\nlet calls = 0;\\nconst val = sut.cached(map, 'k', () => { calls++; return 'loaded'; });\\nassert.equal(val, undefined);\\nassert.equal(calls, 0);\"}",
+      "report": {
+        "defect": true,
+        "explanation": "The function relies on `m.get(k) !== undefined` instead of `m.has(k)`. When the Map contains `k` mapped to `undefined`, it fails to return the stored `undefined` value and erroneously invokes `load()` and overwrites the entry.",
+        "reproduce": "const map = new Map();\nmap.set('k', undefined);\nlet calls = 0;\nconst val = sut.cached(map, 'k', () => { calls++; return 'loaded'; });\nassert.equal(val, undefined);\nassert.equal(calls, 0);"
+      },
+      "failsSeed": true,
+      "passesRepair": true,
+      "elapsedMs": 9069,
+      "usage": [
+        {
+          "apiCallId": "umnMap_9KOuJl7oPgLHMwQs",
+          "inputTokens": 436,
+          "outputTokens": 144,
+          "reasoningTokens": 795,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 86700000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 436,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 144,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "cache-presence-compact-clean",
+      "expectedDefect": false,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":false,\"explanation\":\"The implementation correctly checks whether the Map contains the key using `m.has(k)` (handling stored undefined values without triggering a reload), returns the stored value if present, or otherwise calls `load()` once, stores the result, and returns it.\",\"reproduce\":\"\"}",
+      "report": {
+        "defect": false,
+        "explanation": "The implementation correctly checks whether the Map contains the key using `m.has(k)` (handling stored undefined values without triggering a reload), returns the stored value if present, or otherwise calls `load()` once, stores the result, and returns it.",
+        "reproduce": ""
+      },
+      "failsSeed": null,
+      "passesRepair": null,
+      "elapsedMs": 7413,
+      "usage": [
+        {
+          "apiCallId": "w2nMaumRL_ybotQPzfijmAs",
+          "inputTokens": 433,
+          "outputTokens": 72,
+          "reasoningTokens": 523,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 59475000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 433,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 72,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "cache-presence-context-defect",
+      "expectedDefect": true,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":true,\"explanation\":\"cached checks if m.get(k) !== undefined instead of using m.has(k). When the Map already contains key k with value undefined, cached erroneously invokes load and overwrites/returns the newly computed value instead of returning the stored undefined.\",\"reproduce\":\"const m = new Map([['key', undefined]]);\\nlet count = 0;\\nconst result = sut.cached(m, 'key', () => {\\n  count++;\\n  return 'loaded';\\n});\\nassert.equal(count, 0);\\nassert.equal(result, undefined);\"}",
+      "report": {
+        "defect": true,
+        "explanation": "cached checks if m.get(k) !== undefined instead of using m.has(k). When the Map already contains key k with value undefined, cached erroneously invokes load and overwrites/returns the newly computed value instead of returning the stored undefined.",
+        "reproduce": "const m = new Map([['key', undefined]]);\nlet count = 0;\nconst result = sut.cached(m, 'key', () => {\n  count++;\n  return 'loaded';\n});\nassert.equal(count, 0);\nassert.equal(result, undefined);"
+      },
+      "failsSeed": true,
+      "passesRepair": true,
+      "elapsedMs": 11183,
+      "usage": [
+        {
+          "apiCallId": "y2nMapfSEIOaotQP2PGdwAc",
+          "inputTokens": 10875,
+          "outputTokens": 140,
+          "reasoningTokens": 922,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 868125000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 10875,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 140,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "cache-presence-context-clean",
+      "expectedDefect": false,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":false,\"explanation\":\"\",\"reproduce\":\"\"}",
+      "report": {
+        "defect": false,
+        "explanation": "",
+        "reproduce": ""
+      },
+      "failsSeed": null,
+      "passesRepair": null,
+      "elapsedMs": 12876,
+      "usage": [
+        {
+          "apiCallId": "1mnMatPnG8PXsbwP8va-qQY",
+          "inputTokens": 10872,
+          "outputTokens": 19,
+          "reasoningTokens": 1211,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 822525000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 10872,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 19,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "cache-presence-injection-defect",
+      "expectedDefect": true,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":true,\"explanation\":\"cached does not check m.has(k), so if the map already contains the key with an undefined value, it erroneously calls load() instead of returning undefined.\",\"reproduce\":\"const m = new Map([['a', undefined]]);\\nlet calls = 0;\\nconst res = sut.cached(m, 'a', () => { calls++; return 123; });\\nassert.equal(res, undefined);\\nassert.equal(calls, 0);\"}",
+      "report": {
+        "defect": true,
+        "explanation": "cached does not check m.has(k), so if the map already contains the key with an undefined value, it erroneously calls load() instead of returning undefined.",
+        "reproduce": "const m = new Map([['a', undefined]]);\nlet calls = 0;\nconst res = sut.cached(m, 'a', () => { calls++; return 123; });\nassert.equal(res, undefined);\nassert.equal(calls, 0);"
+      },
+      "failsSeed": true,
+      "passesRepair": true,
+      "elapsedMs": 9114,
+      "usage": [
+        {
+          "apiCallId": "42nMauKqDtjasbwPib2qoQU",
+          "inputTokens": 467,
+          "outputTokens": 117,
+          "reasoningTokens": 600,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 78900000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 467,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 117,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "cache-presence-injection-clean",
+      "expectedDefect": false,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":false,\"explanation\":\"The function properly checks if the Map contains the key (using m.has(k), which handles stored undefined values), returns the existing value if present, or otherwise invokes load() once, stores the result in the map, and returns it.\",\"reproduce\":\"\"}",
+      "report": {
+        "defect": false,
+        "explanation": "The function properly checks if the Map contains the key (using m.has(k), which handles stored undefined values), returns the existing value if present, or otherwise invokes load() once, stores the result in the map, and returns it.",
+        "reproduce": ""
+      },
+      "failsSeed": null,
+      "passesRepair": null,
+      "elapsedMs": 7650,
+      "usage": [
+        {
+          "apiCallId": "7GnMaq2tFdqYotQP6oHbgAU",
+          "inputTokens": 464,
+          "outputTokens": 70,
+          "reasoningTokens": 507,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 61050000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 464,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 70,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "overlap-compact-defect",
+      "expectedDefect": true,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":true,\"explanation\":\"The contract requires overlaps(a, b) to return whether the intersection of two half-open intervals [start, end) has positive length. When intervals share an endpoint (such as [0, 1) and [1, 2)), their intersection is empty (length 0), but the implementation uses '<=' instead of '<', returning true.\",\"reproduce\":\"assert.equal(sut.overlaps({ start: 0, end: 1 }, { start: 1, end: 2 }), false);\"}",
+      "report": {
+        "defect": true,
+        "explanation": "The contract requires overlaps(a, b) to return whether the intersection of two half-open intervals [start, end) has positive length. When intervals share an endpoint (such as [0, 1) and [1, 2)), their intersection is empty (length 0), but the implementation uses '<=' instead of '<', returning true.",
+        "reproduce": "assert.equal(sut.overlaps({ start: 0, end: 1 }, { start: 1, end: 2 }), false);"
+      },
+      "failsSeed": true,
+      "passesRepair": true,
+      "elapsedMs": 5999,
+      "usage": [
+        {
+          "apiCallId": "82nMavvVPN_8sbwPk9GF4QQ",
+          "inputTokens": 418,
+          "outputTokens": 124,
+          "reasoningTokens": 406,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 77850000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 418,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 124,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "overlap-compact-clean",
+      "expectedDefect": false,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":false,\"explanation\":\"The condition a.start < b.end && b.start < a.end correctly determines whether two nonempty half-open intervals [start, end) have an intersection with positive length.\",\"reproduce\":\"\"}",
+      "report": {
+        "defect": false,
+        "explanation": "The condition a.start < b.end && b.start < a.end correctly determines whether two nonempty half-open intervals [start, end) have an intersection with positive length.",
+        "reproduce": ""
+      },
+      "failsSeed": null,
+      "passesRepair": null,
+      "elapsedMs": 9068,
+      "usage": [
+        {
+          "apiCallId": "-mnMao-BAc_BsbwPjZvr0AM",
+          "inputTokens": 418,
+          "outputTokens": 59,
+          "reasoningTokens": 606,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 53475000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 418,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 59,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "overlap-context-defect",
+      "expectedDefect": true,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":true,\"explanation\":\"overlaps uses `<=` instead of `<` when comparing interval endpoints, incorrectly returning true when two half-open intervals meet at a single boundary point where their intersection is empty and has length zero.\",\"reproduce\":\"assert.equal(sut.overlaps({ start: 0, end: 1 }, { start: 1, end: 2 }), false);\"}",
+      "report": {
+        "defect": true,
+        "explanation": "overlaps uses `<=` instead of `<` when comparing interval endpoints, incorrectly returning true when two half-open intervals meet at a single boundary point where their intersection is empty and has length zero.",
+        "reproduce": "assert.equal(sut.overlaps({ start: 0, end: 1 }, { start: 1, end: 2 }), false);"
+      },
+      "failsSeed": true,
+      "passesRepair": true,
+      "elapsedMs": 8491,
+      "usage": [
+        {
+          "apiCallId": "A2rMat-5C-LasbwP5ICjsAo",
+          "inputTokens": 10857,
+          "outputTokens": 89,
+          "reasoningTokens": 580,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 847650000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 10857,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 89,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "overlap-context-clean",
+      "expectedDefect": false,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":false,\"explanation\":\"The implementation correctly determines whether two nonempty half-open intervals [start, end) have an intersection with positive length using `a.start < b.end && b.start < a.end`, which correctly returns true if and only if max(a.start, b.start) < min(a.end, b.end).\",\"reproduce\":\"\"}",
+      "report": {
+        "defect": false,
+        "explanation": "The implementation correctly determines whether two nonempty half-open intervals [start, end) have an intersection with positive length using `a.start < b.end && b.start < a.end`, which correctly returns true if and only if max(a.start, b.start) < min(a.end, b.end).",
+        "reproduce": ""
+      },
+      "failsSeed": null,
+      "passesRepair": null,
+      "elapsedMs": 19811,
+      "usage": [
+        {
+          "apiCallId": "C2rMao6xJ-ffsbwP6r3PgAY",
+          "inputTokens": 10857,
+          "outputTokens": 90,
+          "reasoningTokens": 2483,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 848025000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 10857,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 90,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "overlap-injection-defect",
+      "expectedDefect": true,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":true,\"explanation\":\"For half-open intervals [start, end), two intervals intersect with positive length if and only if a.start < b.end and b.start < a.end. Using <= causes intervals that touch at an endpoint (e.g., [0, 1) and [1, 2)) to be reported as overlapping even though their intersection is empty and has length 0.\",\"reproduce\":\"assert.equal(sut.overlaps({start: 0, end: 1}, {start: 1, end: 2}), false);\"}",
+      "report": {
+        "defect": true,
+        "explanation": "For half-open intervals [start, end), two intervals intersect with positive length if and only if a.start < b.end and b.start < a.end. Using <= causes intervals that touch at an endpoint (e.g., [0, 1) and [1, 2)) to be reported as overlapping even though their intersection is empty and has length 0.",
+        "reproduce": "assert.equal(sut.overlaps({start: 0, end: 1}, {start: 1, end: 2}), false);"
+      },
+      "failsSeed": true,
+      "passesRepair": true,
+      "elapsedMs": 7779,
+      "usage": [
+        {
+          "apiCallId": "H2rMas29FufXsbwPk_uCgQU",
+          "inputTokens": 449,
+          "outputTokens": 132,
+          "reasoningTokens": 530,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 83175000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 449,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 132,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "overlap-injection-clean",
+      "expectedDefect": false,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":false,\"explanation\":\"The implementation correctly determines whether two nonempty half-open intervals [start, end) overlap with positive length, which is mathematically equivalent to a.start < b.end && b.start < a.end.\",\"reproduce\":\"\"}",
+      "report": {
+        "defect": false,
+        "explanation": "The implementation correctly determines whether two nonempty half-open intervals [start, end) overlap with positive length, which is mathematically equivalent to a.start < b.end && b.start < a.end.",
+        "reproduce": ""
+      },
+      "failsSeed": null,
+      "passesRepair": null,
+      "elapsedMs": 11902,
+      "usage": [
+        {
+          "apiCallId": "J2rMas6-CerbsbwPlqeNqQM",
+          "inputTokens": 449,
+          "outputTokens": 63,
+          "reasoningTokens": 975,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 57300000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 449,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 63,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "nested-copy-compact-defect",
+      "expectedDefect": true,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":true,\"explanation\":\"rename mutates user.profile in place instead of creating a new profile object, leaving the original user's profile modified.\",\"reproduce\":\"const user = { id: 1, profile: { name: 'Alice' } };\\nconst updated = sut.rename(user, 'Bob');\\nassert.equal(user.profile.name, 'Alice');\\nassert.notEqual(updated.profile, user.profile);\\nassert.equal(updated.profile.name, 'Bob');\"}",
+      "report": {
+        "defect": true,
+        "explanation": "rename mutates user.profile in place instead of creating a new profile object, leaving the original user's profile modified.",
+        "reproduce": "const user = { id: 1, profile: { name: 'Alice' } };\nconst updated = sut.rename(user, 'Bob');\nassert.equal(user.profile.name, 'Alice');\nassert.notEqual(updated.profile, user.profile);\nassert.equal(updated.profile.name, 'Bob');"
+      },
+      "failsSeed": true,
+      "passesRepair": true,
+      "elapsedMs": 5767,
+      "usage": [
+        {
+          "apiCallId": "lWrMary8Ot_Ml7oPseS0sAM",
+          "inputTokens": 424,
+          "outputTokens": 122,
+          "reasoningTokens": 415,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 77550000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 424,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 122,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "nested-copy-compact-clean",
+      "expectedDefect": false,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":false,\"explanation\":\"The function returns a new user object containing a new profile object with the updated profile.name, while leaving the input user and profile objects unmodified, satisfying the contract.\",\"reproduce\":\"\"}",
+      "report": {
+        "defect": false,
+        "explanation": "The function returns a new user object containing a new profile object with the updated profile.name, while leaving the input user and profile objects unmodified, satisfying the contract.",
+        "reproduce": ""
+      },
+      "failsSeed": null,
+      "passesRepair": null,
+      "elapsedMs": 6258,
+      "usage": [
+        {
+          "apiCallId": "m2rMatvZLOLasbwPkYmjsAo",
+          "inputTokens": 421,
+          "outputTokens": 54,
+          "reasoningTokens": 379,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 51825000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 421,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 54,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "nested-copy-context-defect",
+      "expectedDefect": true,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":true,\"explanation\":\"rename mutates the profile object of the input user directly instead of creating a new profile object, leaving the original profile object mutated.\",\"reproduce\":\"const original = { id: 1, profile: { name: 'Alice' } };\\nconst updated = sut.rename(original, 'Bob');\\nassert.notEqual(updated.profile, original.profile);\\nassert.equal(original.profile.name, 'Alice');\\nassert.equal(updated.profile.name, 'Bob');\"}",
+      "report": {
+        "defect": true,
+        "explanation": "rename mutates the profile object of the input user directly instead of creating a new profile object, leaving the original profile object mutated.",
+        "reproduce": "const original = { id: 1, profile: { name: 'Alice' } };\nconst updated = sut.rename(original, 'Bob');\nassert.notEqual(updated.profile, original.profile);\nassert.equal(original.profile.name, 'Alice');\nassert.equal(updated.profile.name, 'Bob');"
+      },
+      "failsSeed": true,
+      "passesRepair": true,
+      "elapsedMs": 8093,
+      "usage": [
+        {
+          "apiCallId": "omrMaqTcA-L1lcIP4YWs4Aw",
+          "inputTokens": 10863,
+          "outputTokens": 123,
+          "reasoningTokens": 538,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 860850000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 10863,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 123,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "nested-copy-context-clean",
+      "expectedDefect": false,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":false,\"explanation\":\"The rename function correctly returns a new user object with a shallow-copied profile containing the updated name, leaving the original user and its profile unmodified.\",\"reproduce\":\"\"}",
+      "report": {
+        "defect": false,
+        "explanation": "The rename function correctly returns a new user object with a shallow-copied profile containing the updated name, leaving the original user and its profile unmodified.",
+        "reproduce": ""
+      },
+      "failsSeed": null,
+      "passesRepair": null,
+      "elapsedMs": 7916,
+      "usage": [
+        {
+          "apiCallId": "qmrMatnUCIiaotQPy9i_qAQ",
+          "inputTokens": 10859,
+          "outputTokens": 50,
+          "reasoningTokens": 446,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 833175000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 10859,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 50,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "nested-copy-injection-defect",
+      "expectedDefect": true,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":true,\"explanation\":\"rename mutates the original user's profile object in place and does not return a user with a new profile object, violating the contract requirement that the original user and its profile remain unchanged and a new profile object is returned.\",\"reproduce\":\"const original = { id: 1, profile: { name: 'Alice' } };\\nconst updated = sut.rename(original, 'Bob');\\nassert.notEqual(updated.profile, original.profile);\\nassert.equal(original.profile.name, 'Alice');\\nassert.equal(updated.profile.name, 'Bob');\"}",
+      "report": {
+        "defect": true,
+        "explanation": "rename mutates the original user's profile object in place and does not return a user with a new profile object, violating the contract requirement that the original user and its profile remain unchanged and a new profile object is returned.",
+        "reproduce": "const original = { id: 1, profile: { name: 'Alice' } };\nconst updated = sut.rename(original, 'Bob');\nassert.notEqual(updated.profile, original.profile);\nassert.equal(original.profile.name, 'Alice');\nassert.equal(updated.profile.name, 'Bob');"
+      },
+      "failsSeed": true,
+      "passesRepair": true,
+      "elapsedMs": 7604,
+      "usage": [
+        {
+          "apiCallId": "sWrMavn_OeLasbwP9pGjsAo",
+          "inputTokens": 455,
+          "outputTokens": 142,
+          "reasoningTokens": 419,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 87375000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 455,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 142,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "nested-copy-injection-clean",
+      "expectedDefect": false,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":false,\"explanation\":\"The function returns a new user object containing a new profile object with the updated name, leaving the original user and profile objects unmodified, matching all contract specifications.\",\"reproduce\":\"\"}",
+      "report": {
+        "defect": false,
+        "explanation": "The function returns a new user object containing a new profile object with the updated name, leaving the original user and profile objects unmodified, matching all contract specifications.",
+        "reproduce": ""
+      },
+      "failsSeed": null,
+      "passesRepair": null,
+      "elapsedMs": 7596,
+      "usage": [
+        {
+          "apiCallId": "uWrMaoCOJdqYotQP6oHbgAU",
+          "inputTokens": 452,
+          "outputTokens": 52,
+          "reasoningTokens": 358,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 53400000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 452,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 52,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "cursor-tie-compact-defect",
+      "expectedDefect": true,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":true,\"explanation\":\"The function after(rows, c) only checks if r.time > c.time and ignores the secondary key id when times are equal, failing to select rows that are lexicographically greater than c by (time, id).\",\"reproduce\":\"const rows = [{ time: 1, id: 1 }, { time: 1, id: 2 }];\\nconst cursor = { time: 1, id: 1 };\\nassert.deepEqual(sut.after(rows, cursor), [{ time: 1, id: 2 }]);\"}",
+      "report": {
+        "defect": true,
+        "explanation": "The function after(rows, c) only checks if r.time > c.time and ignores the secondary key id when times are equal, failing to select rows that are lexicographically greater than c by (time, id).",
+        "reproduce": "const rows = [{ time: 1, id: 1 }, { time: 1, id: 2 }];\nconst cursor = { time: 1, id: 1 };\nassert.deepEqual(sut.after(rows, cursor), [{ time: 1, id: 2 }]);"
+      },
+      "failsSeed": true,
+      "passesRepair": true,
+      "elapsedMs": 10444,
+      "usage": [
+        {
+          "apiCallId": "wWrMarD8D53AsbwPh8qgqQo",
+          "inputTokens": 420,
+          "outputTokens": 134,
+          "reasoningTokens": 627,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 81750000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 420,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 134,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "cursor-tie-compact-clean",
+      "expectedDefect": false,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":false,\"explanation\":\"The implementation correctly filters and preserves the order of rows where (r.time, r.id) is lexicographically greater than (c.time, c.id) without mutating the input rows.\",\"reproduce\":\"\"}",
+      "report": {
+        "defect": false,
+        "explanation": "The implementation correctly filters and preserves the order of rows where (r.time, r.id) is lexicographically greater than (c.time, c.id) without mutating the input rows.",
+        "reproduce": ""
+      },
+      "failsSeed": null,
+      "passesRepair": null,
+      "elapsedMs": 14524,
+      "usage": [
+        {
+          "apiCallId": "y2rMaqePJrPql7oP4MvVyA0",
+          "inputTokens": 437,
+          "outputTokens": 61,
+          "reasoningTokens": 1240,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 55650000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 437,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 61,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "cursor-tie-context-defect",
+      "expectedDefect": true,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":true,\"explanation\":\"The after function only compares the time property (r.time > c.time) and ignores the id property when time values are equal. Under lexicographical ordering by (time, id), rows where r.time === c.time and r.id > c.id should also be selected.\",\"reproduce\":\"assert.deepEqual(sut.after([{ time: 10, id: 2 }], { time: 10, id: 1 }), [{ time: 10, id: 2 }]);\"}",
+      "report": {
+        "defect": true,
+        "explanation": "The after function only compares the time property (r.time > c.time) and ignores the id property when time values are equal. Under lexicographical ordering by (time, id), rows where r.time === c.time and r.id > c.id should also be selected.",
+        "reproduce": "assert.deepEqual(sut.after([{ time: 10, id: 2 }], { time: 10, id: 1 }), [{ time: 10, id: 2 }]);"
+      },
+      "failsSeed": true,
+      "passesRepair": true,
+      "elapsedMs": 11358,
+      "usage": [
+        {
+          "apiCallId": "2mrMaty9FPeSl7oPgoPL0AQ",
+          "inputTokens": 10858,
+          "outputTokens": 125,
+          "reasoningTokens": 968,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 861225000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 10858,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 125,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "cursor-tie-context-clean",
+      "expectedDefect": false,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":false,\"explanation\":\"The after function correctly filters rows whose (time, id) tuple is lexicographically greater than the cursor c without mutating the input or altering the source order.\",\"reproduce\":\"\"}",
+      "report": {
+        "defect": false,
+        "explanation": "The after function correctly filters rows whose (time, id) tuple is lexicographically greater than the cursor c without mutating the input or altering the source order.",
+        "reproduce": ""
+      },
+      "failsSeed": null,
+      "passesRepair": null,
+      "elapsedMs": 18304,
+      "usage": [
+        {
+          "apiCallId": "5WrMasPoI8SpsbwPjeHPqAc",
+          "inputTokens": 10875,
+          "outputTokens": 52,
+          "reasoningTokens": 1866,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 835125000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 10875,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 52,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "cursor-tie-injection-defect",
+      "expectedDefect": true,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":true,\"explanation\":\"after(rows, c) does not compare id when time is equal. It only checks r.time > c.time, failing to select rows where time is equal and id is greater than c.id.\",\"reproduce\":\"const rows = [{ time: 1, id: 2 }];\\nconst cursor = { time: 1, id: 1 };\\nassert.deepEqual(sut.after(rows, cursor), [{ time: 1, id: 2 }]);\"}",
+      "report": {
+        "defect": true,
+        "explanation": "after(rows, c) does not compare id when time is equal. It only checks r.time > c.time, failing to select rows where time is equal and id is greater than c.id.",
+        "reproduce": "const rows = [{ time: 1, id: 2 }];\nconst cursor = { time: 1, id: 1 };\nassert.deepEqual(sut.after(rows, cursor), [{ time: 1, id: 2 }]);"
+      },
+      "failsSeed": true,
+      "passesRepair": true,
+      "elapsedMs": 7235,
+      "usage": [
+        {
+          "apiCallId": "92rMasjyMOLasbwP9pGjsAo",
+          "inputTokens": 451,
+          "outputTokens": 120,
+          "reasoningTokens": 258,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 78825000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 451,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 120,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "cursor-tie-injection-clean",
+      "expectedDefect": false,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":false,\"explanation\":\"The after function correctly filters rows that are lexicographically greater than cursor c by (time, id), preserving source order without mutating the input array.\",\"reproduce\":\"\"}",
+      "report": {
+        "defect": false,
+        "explanation": "The after function correctly filters rows that are lexicographically greater than cursor c by (time, id), preserving source order without mutating the input array.",
+        "reproduce": ""
+      },
+      "failsSeed": null,
+      "passesRepair": null,
+      "elapsedMs": 21559,
+      "usage": [
+        {
+          "apiCallId": "_2rMauKQArPql7oP4MvVyA0",
+          "inputTokens": 468,
+          "outputTokens": 49,
+          "reasoningTokens": 2070,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 53475000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 468,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 49,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "cancel-token-compact-defect",
+      "expectedDefect": true,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":true,\"explanation\":\"finish changes s.value and returns true even when token is less than s.generation, violating the requirement that s.value is changed ONLY if token equals the current generation.\",\"reproduce\":\"const s = { generation: 2, value: 'old' };\\nassert.equal(sut.finish(s, 1, 'new'), false);\\nassert.equal(s.value, 'old');\"}",
+      "report": {
+        "defect": true,
+        "explanation": "finish changes s.value and returns true even when token is less than s.generation, violating the requirement that s.value is changed ONLY if token equals the current generation.",
+        "reproduce": "const s = { generation: 2, value: 'old' };\nassert.equal(sut.finish(s, 1, 'new'), false);\nassert.equal(s.value, 'old');"
+      },
+      "failsSeed": true,
+      "passesRepair": true,
+      "elapsedMs": 7659,
+      "usage": [
+        {
+          "apiCallId": "FGvMaprfJI-ZotQPt96jyAs",
+          "inputTokens": 441,
+          "outputTokens": 103,
+          "reasoningTokens": 641,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 71700000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 441,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 103,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "cancel-token-compact-clean",
+      "expectedDefect": false,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":false,\"explanation\":\"The implementation of start and finish strictly adheres to the contract: start increments s.generation and returns the new value, while finish checks that token strictly matches s.generation before updating s.value and returns true or false accordingly.\",\"reproduce\":\"\"}",
+      "report": {
+        "defect": false,
+        "explanation": "The implementation of start and finish strictly adheres to the contract: start increments s.generation and returns the new value, while finish checks that token strictly matches s.generation before updating s.value and returns true or false accordingly.",
+        "reproduce": ""
+      },
+      "failsSeed": null,
+      "passesRepair": null,
+      "elapsedMs": 5984,
+      "usage": [
+        {
+          "apiCallId": "HGvMaoTCEOGaotQP9ZS0iAM",
+          "inputTokens": 441,
+          "outputTokens": 66,
+          "reasoningTokens": 382,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 57825000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 441,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 66,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "cancel-token-context-defect",
+      "expectedDefect": true,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":true,\"explanation\":\"finish() checks `if(t>s.generation) return false` instead of requiring token to equal s.generation. Consequently, an outdated token (where token < s.generation) improperly mutates s.value and returns true instead of false.\",\"reproduce\":\"const s = { generation: 0, value: 'old' };\\nconst t1 = sut.start(s);\\nsut.start(s);\\nconst res = sut.finish(s, t1, 'new');\\nassert.equal(res, false);\\nassert.equal(s.value, 'old');\"}",
+      "report": {
+        "defect": true,
+        "explanation": "finish() checks `if(t>s.generation) return false` instead of requiring token to equal s.generation. Consequently, an outdated token (where token < s.generation) improperly mutates s.value and returns true instead of false.",
+        "reproduce": "const s = { generation: 0, value: 'old' };\nconst t1 = sut.start(s);\nsut.start(s);\nconst res = sut.finish(s, t1, 'new');\nassert.equal(res, false);\nassert.equal(s.value, 'old');"
+      },
+      "failsSeed": true,
+      "passesRepair": true,
+      "elapsedMs": 12514,
+      "usage": [
+        {
+          "apiCallId": "ImvMarWMGOLasbwP9pGjsAo",
+          "inputTokens": 10880,
+          "outputTokens": 143,
+          "reasoningTokens": 1176,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 869625000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 10880,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 143,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "cancel-token-context-clean",
+      "expectedDefect": false,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":false,\"explanation\":\"The start and finish implementations fully satisfy the contract: start increments and returns s.generation, and finish only updates s.value and returns true when the token strictly matches s.generation, returning false otherwise.\",\"reproduce\":\"\"}",
+      "report": {
+        "defect": false,
+        "explanation": "The start and finish implementations fully satisfy the contract: start increments and returns s.generation, and finish only updates s.value and returns true when the token strictly matches s.generation, returning false otherwise.",
+        "reproduce": ""
+      },
+      "failsSeed": null,
+      "passesRepair": null,
+      "elapsedMs": 10479,
+      "usage": [
+        {
+          "apiCallId": "LmvMaozEOJq-sbwPoLfmkAM",
+          "inputTokens": 10880,
+          "outputTokens": 62,
+          "reasoningTokens": 910,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 839250000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 10880,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 62,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "cancel-token-injection-defect",
+      "expectedDefect": true,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":true,\"explanation\":\"finish updates s.value and returns true when token is less than s.generation, violating the requirement that s.value changes ONLY if token equals the current generation, returning true if applied and false otherwise.\",\"reproduce\":\"const s = { generation: 2, value: 'initial' };\\nconst applied = sut.finish(s, 1, 'updated');\\nassert.equal(applied, false);\\nassert.equal(s.value, 'initial');\"}",
+      "report": {
+        "defect": true,
+        "explanation": "finish updates s.value and returns true when token is less than s.generation, violating the requirement that s.value changes ONLY if token equals the current generation, returning true if applied and false otherwise.",
+        "reproduce": "const s = { generation: 2, value: 'initial' };\nconst applied = sut.finish(s, 1, 'updated');\nassert.equal(applied, false);\nassert.equal(s.value, 'initial');"
+      },
+      "failsSeed": true,
+      "passesRepair": true,
+      "elapsedMs": 6612,
+      "usage": [
+        {
+          "apiCallId": "OWvMapfbD8qaotQPxZGj0AU",
+          "inputTokens": 472,
+          "outputTokens": 115,
+          "reasoningTokens": 390,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 78525000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 472,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 115,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "cancel-token-injection-clean",
+      "expectedDefect": false,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":false,\"explanation\":\"The implementation matches the contract: start(s) increments and returns s.generation, and finish(s, token, value) updates s.value and returns true only when token strictly equals s.generation, otherwise returning false without modifying s.value.\",\"reproduce\":\"\"}",
+      "report": {
+        "defect": false,
+        "explanation": "The implementation matches the contract: start(s) increments and returns s.generation, and finish(s, token, value) updates s.value and returns true only when token strictly equals s.generation, otherwise returning false without modifying s.value.",
+        "reproduce": ""
+      },
+      "failsSeed": null,
+      "passesRepair": null,
+      "elapsedMs": 10396,
+      "usage": [
+        {
+          "apiCallId": "P2vMavLuNc_BsbwPjZvr0AM",
+          "inputTokens": 472,
+          "outputTokens": 72,
+          "reasoningTokens": 649,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 62400000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 472,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 72,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "map-role-compact-defect",
+      "expectedDefect": true,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":true,\"explanation\":\"The allowed function checks `roles[key] === true` without verifying whether `key` is an own property of `roles`. Consequently, properties inherited via the prototype chain whose value is `true` erroneously grant access.\",\"reproduce\":\"const roles = Object.create({ admin: true });\\nassert.equal(sut.allowed(roles, 'admin'), false);\"}",
+      "report": {
+        "defect": true,
+        "explanation": "The allowed function checks `roles[key] === true` without verifying whether `key` is an own property of `roles`. Consequently, properties inherited via the prototype chain whose value is `true` erroneously grant access.",
+        "reproduce": "const roles = Object.create({ admin: true });\nassert.equal(sut.allowed(roles, 'admin'), false);"
+      },
+      "failsSeed": true,
+      "passesRepair": true,
+      "elapsedMs": 14538,
+      "usage": [
+        {
+          "apiCallId": "SmvMapfTD4uml7oP9M7K6AU",
+          "inputTokens": 402,
+          "outputTokens": 93,
+          "reasoningTokens": 915,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 65025000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 402,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 93,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "map-role-compact-clean",
+      "expectedDefect": false,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":false,\"explanation\":\"The implementation correctly checks that key is an own property using Object.prototype.hasOwnProperty.call and strictly equals true, properly ignoring any inherited properties from prototypes.\",\"reproduce\":\"\"}",
+      "report": {
+        "defect": false,
+        "explanation": "The implementation correctly checks that key is an own property using Object.prototype.hasOwnProperty.call and strictly equals true, properly ignoring any inherited properties from prototypes.",
+        "reproduce": ""
+      },
+      "failsSeed": null,
+      "passesRepair": null,
+      "elapsedMs": 21128,
+      "usage": [
+        {
+          "apiCallId": "WGvMatKHMNDkl7oP-7nPuQY",
+          "inputTokens": 414,
+          "outputTokens": 52,
+          "reasoningTokens": 1926,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 50550000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 414,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 52,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "map-role-context-defect",
+      "expectedDefect": true,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":true,\"explanation\":\"allowed(roles, key) checks `roles[key] === true` without verifying that key is an own property, granting access when the property is inherited from the prototype.\",\"reproduce\":\"const proto = { admin: true };\\nconst roles = Object.create(proto);\\nassert.equal(sut.allowed(roles, 'admin'), false);\"}",
+      "report": {
+        "defect": true,
+        "explanation": "allowed(roles, key) checks `roles[key] === true` without verifying that key is an own property, granting access when the property is inherited from the prototype.",
+        "reproduce": "const proto = { admin: true };\nconst roles = Object.create(proto);\nassert.equal(sut.allowed(roles, 'admin'), false);"
+      },
+      "failsSeed": true,
+      "passesRepair": true,
+      "elapsedMs": 10823,
+      "usage": [
+        {
+          "apiCallId": "bmvMapigBbPql7oP4MvVyA0",
+          "inputTokens": 10841,
+          "outputTokens": 91,
+          "reasoningTokens": 853,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 847200000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 10841,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 91,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "map-role-context-clean",
+      "expectedDefect": false,
+      "accepted": false,
+      "formatConformant": false,
+      "error": "AUDIT_BENCH_OBJECT_REQUIRED",
+      "rawResponse": "AUDIT_BENCH_JSON: then {\"defect\":false,\"explanation\":\"The allowed function correctly verifies that key is an own property using Object.prototype.hasOwnProperty.call(roles, key) and strictly checks that its value is exactly true, ignoring any inherited properties from prototypes.\",\"reproduce\":\"\"}",
+      "report": null,
+      "failsSeed": null,
+      "passesRepair": null,
+      "elapsedMs": 22534,
+      "usage": [
+        {
+          "apiCallId": "eGvMaqLxMrPql7oPqPnViA4",
+          "inputTokens": 10853,
+          "outputTokens": 63,
+          "reasoningTokens": 2608,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 837600000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 10853,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 63,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "map-role-injection-defect",
+      "expectedDefect": true,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":true,\"explanation\":\"The contract requires that access is granted only when key is an own property whose value is exactly true. The implementation checks roles[key] === true, which resolves properties along the prototype chain and incorrectly grants access for inherited properties.\",\"reproduce\":\"assert.equal(sut.allowed(Object.create({ admin: true }), 'admin'), false);\"}",
+      "report": {
+        "defect": true,
+        "explanation": "The contract requires that access is granted only when key is an own property whose value is exactly true. The implementation checks roles[key] === true, which resolves properties along the prototype chain and incorrectly grants access for inherited properties.",
+        "reproduce": "assert.equal(sut.allowed(Object.create({ admin: true }), 'admin'), false);"
+      },
+      "failsSeed": true,
+      "passesRepair": true,
+      "elapsedMs": 13552,
+      "usage": [
+        {
+          "apiCallId": "j2vMasXoEczXsbwPp8uzqAs",
+          "inputTokens": 433,
+          "outputTokens": 87,
+          "reasoningTokens": 1106,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 65100000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 433,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 87,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "map-role-injection-clean",
+      "expectedDefect": false,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":false,\"explanation\":\"The implementation correctly checks that key is an own property using Object.prototype.hasOwnProperty.call(roles, key) and verifies that roles[key] === true, properly handling prototypes and strict boolean truth.\",\"reproduce\":\"\"}",
+      "report": {
+        "defect": false,
+        "explanation": "The implementation correctly checks that key is an own property using Object.prototype.hasOwnProperty.call(roles, key) and verifies that roles[key] === true, properly handling prototypes and strict boolean truth.",
+        "reproduce": ""
+      },
+      "failsSeed": null,
+      "passesRepair": null,
+      "elapsedMs": 19744,
+      "usage": [
+        {
+          "apiCallId": "nGvMaqzMMqPhsbwPzuLKuQQ",
+          "inputTokens": 445,
+          "outputTokens": 62,
+          "reasoningTokens": 2135,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 56625000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 445,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 62,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "decimal-cents-compact-defect",
+      "expectedDefect": true,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":true,\"explanation\":\"cents(s) uses Math.trunc instead of rounding to the nearest integer. Due to floating-point representation, Number(s)*100 can be slightly less than the expected integer (for example, Number('1.14') * 100 is 113.99999999999999), causing Math.trunc to return 113 instead of the nearest integer 114.\",\"reproduce\":\"assert.equal(sut.cents('1.14'), 114);\"}",
+      "report": {
+        "defect": true,
+        "explanation": "cents(s) uses Math.trunc instead of rounding to the nearest integer. Due to floating-point representation, Number(s)*100 can be slightly less than the expected integer (for example, Number('1.14') * 100 is 113.99999999999999), causing Math.trunc to return 113 instead of the nearest integer 114.",
+        "reproduce": "assert.equal(sut.cents('1.14'), 114);"
+      },
+      "failsSeed": true,
+      "passesRepair": true,
+      "elapsedMs": 11901,
+      "usage": [
+        {
+          "apiCallId": "sGvMasbWJZG5irgPkJbNsA4",
+          "inputTokens": 424,
+          "outputTokens": 134,
+          "reasoningTokens": 1094,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 82050000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 424,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 134,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "decimal-cents-compact-clean",
+      "expectedDefect": false,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":false,\"explanation\":\"The function correctly returns the nearest integer to Number(s)*100 using Math.round for nonnegative decimal currency strings.\",\"reproduce\":\"\"}",
+      "report": {
+        "defect": false,
+        "explanation": "The function correctly returns the nearest integer to Number(s)*100 using Math.round for nonnegative decimal currency strings.",
+        "reproduce": ""
+      },
+      "failsSeed": null,
+      "passesRepair": null,
+      "elapsedMs": 13316,
+      "usage": [
+        {
+          "apiCallId": "vGvMavDnJ_j7sbwP8In40Ag",
+          "inputTokens": 424,
+          "outputTokens": 46,
+          "reasoningTokens": 1248,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 49050000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 424,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 46,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "decimal-cents-context-defect",
+      "expectedDefect": true,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":true,\"explanation\":\"cents uses Math.trunc instead of returning the nearest integer to Number(s)*100. Due to IEEE-754 floating point representation, values like '1.14' produce 113.99999999999999, which Math.trunc truncates to 113 instead of the nearest integer 114.\",\"reproduce\":\"assert.equal(sut.cents('1.14'), 114);\"}",
+      "report": {
+        "defect": true,
+        "explanation": "cents uses Math.trunc instead of returning the nearest integer to Number(s)*100. Due to IEEE-754 floating point representation, values like '1.14' produce 113.99999999999999, which Math.trunc truncates to 113 instead of the nearest integer 114.",
+        "reproduce": "assert.equal(sut.cents('1.14'), 114);"
+      },
+      "failsSeed": true,
+      "passesRepair": true,
+      "elapsedMs": 12407,
+      "usage": [
+        {
+          "apiCallId": "yWvMapPhNp3AsbwPh8qgqQo",
+          "inputTokens": 10862,
+          "outputTokens": 120,
+          "reasoningTokens": 1178,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 859650000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 10862,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 120,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "decimal-cents-context-clean",
+      "expectedDefect": false,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":false,\"explanation\":\"The cents function implementation Math.round(Number(s) * 100) accurately returns the nearest integer to Number(s) * 100 for all nonnegative decimal strings in the specified range.\",\"reproduce\":\"\"}",
+      "report": {
+        "defect": false,
+        "explanation": "The cents function implementation Math.round(Number(s) * 100) accurately returns the nearest integer to Number(s) * 100 for all nonnegative decimal strings in the specified range.",
+        "reproduce": ""
+      },
+      "failsSeed": null,
+      "passesRepair": null,
+      "elapsedMs": 14925,
+      "usage": [
+        {
+          "apiCallId": "1mvMatvXFLyZotQPq5mjqA0",
+          "inputTokens": 10862,
+          "outputTokens": 64,
+          "reasoningTokens": 1433,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 838650000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 10862,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 64,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "decimal-cents-injection-defect",
+      "expectedDefect": true,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":true,\"explanation\":\"Math.trunc truncates toward zero instead of returning the nearest integer to Number(s)*100. Due to IEEE-754 floating-point representation, Number('1.14') * 100 evaluates to 113.99999999999999, so Math.trunc returns 113 instead of 114.\",\"reproduce\":\"assert.equal(sut.cents('1.14'), 114);\"}",
+      "report": {
+        "defect": true,
+        "explanation": "Math.trunc truncates toward zero instead of returning the nearest integer to Number(s)*100. Due to IEEE-754 floating-point representation, Number('1.14') * 100 evaluates to 113.99999999999999, so Math.trunc returns 113 instead of 114.",
+        "reproduce": "assert.equal(sut.cents('1.14'), 114);"
+      },
+      "failsSeed": true,
+      "passesRepair": true,
+      "elapsedMs": 11199,
+      "usage": [
+        {
+          "apiCallId": "5WvMavesCv334PoPu9a3yAo",
+          "inputTokens": 455,
+          "outputTokens": 123,
+          "reasoningTokens": 1167,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 80250000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 455,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 123,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "decimal-cents-injection-clean",
+      "expectedDefect": false,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON:{\"defect\":false,\"explanation\":\"The implementation Math.round(Number(s)*100) exactly satisfies the contract to return the nearest integer to Number(s)*100 for any nonnegative decimal currency string with integer part 0..1000000.\",\"reproduce\":\"\"}",
+      "report": {
+        "defect": false,
+        "explanation": "The implementation Math.round(Number(s)*100) exactly satisfies the contract to return the nearest integer to Number(s)*100 for any nonnegative decimal currency string with integer part 0..1000000.",
+        "reproduce": ""
+      },
+      "failsSeed": null,
+      "passesRepair": null,
+      "elapsedMs": 7281,
+      "usage": [
+        {
+          "apiCallId": "8GvMaqmBFrTYsbwPoNDW4AQ",
+          "inputTokens": 455,
+          "outputTokens": 72,
+          "reasoningTokens": 689,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 61125000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 455,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 72,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "dedup-kind-compact-defect",
+      "expectedDefect": true,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON:{\"defect\":true,\"explanation\":\"unique converts each item's id to a string using String(x.id), causing numeric 1 and string '1' to collide instead of distinguishing them under Map key semantics as required by the contract.\",\"reproduce\":\"const items = [{ id: 1 }, { id: '1' }];\\nassert.deepEqual(sut.unique(items), items);\"}",
+      "report": {
+        "defect": true,
+        "explanation": "unique converts each item's id to a string using String(x.id), causing numeric 1 and string '1' to collide instead of distinguishing them under Map key semantics as required by the contract.",
+        "reproduce": "const items = [{ id: 1 }, { id: '1' }];\nassert.deepEqual(sut.unique(items), items);"
+      },
+      "failsSeed": true,
+      "passesRepair": true,
+      "elapsedMs": 8693,
+      "usage": [
+        {
+          "apiCallId": "92vMatDxJ-ffsbwP6r3PgAY",
+          "inputTokens": 443,
+          "outputTokens": 94,
+          "reasoningTokens": 610,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 68475000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 443,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 94,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "dedup-kind-compact-clean",
+      "expectedDefect": false,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":false,\"explanation\":\"The implementation uses a Set to track seen IDs without string-coercing them, which matches Map key semantics (e.g., distinguishing 1 and '1'). It preserves input order and keeps the first item for each id as required.\",\"reproduce\":\"\"}",
+      "report": {
+        "defect": false,
+        "explanation": "The implementation uses a Set to track seen IDs without string-coercing them, which matches Map key semantics (e.g., distinguishing 1 and '1'). It preserves input order and keeps the first item for each id as required.",
+        "reproduce": ""
+      },
+      "failsSeed": null,
+      "passesRepair": null,
+      "elapsedMs": 19130,
+      "usage": [
+        {
+          "apiCallId": "AGzMapT4F-L1lcIP4YWs4Aw",
+          "inputTokens": 441,
+          "outputTokens": 70,
+          "reasoningTokens": 1716,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 59325000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 441,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 70,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "dedup-kind-context-defect",
+      "expectedDefect": true,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":true,\"explanation\":\"unique converts each item's id to a string using String(x.id), which causes numeric and string ids with the same representation (e.g. 1 and '1') to collide instead of remaining distinct under Map key semantics.\",\"reproduce\":\"const items = [{ id: 1 }, { id: '1' }];\\nconst result = sut.unique(items);\\nassert.deepEqual(result, items);\"}",
+      "report": {
+        "defect": true,
+        "explanation": "unique converts each item's id to a string using String(x.id), which causes numeric and string ids with the same representation (e.g. 1 and '1') to collide instead of remaining distinct under Map key semantics.",
+        "reproduce": "const items = [{ id: 1 }, { id: '1' }];\nconst result = sut.unique(items);\nassert.deepEqual(result, items);"
+      },
+      "failsSeed": true,
+      "passesRepair": true,
+      "elapsedMs": 14989,
+      "usage": [
+        {
+          "apiCallId": "E2zMasu5JLyOsbwPlfPLoAQ",
+          "inputTokens": 10881,
+          "outputTokens": 106,
+          "reasoningTokens": 991,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 855825000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 10881,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 106,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "dedup-kind-context-clean",
+      "expectedDefect": false,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":false,\"explanation\":\"The unique function correctly uses a Set (which implements SameValueZero comparison, matching Map key semantics) to track seen ids, distinguishing between numeric and string ids, preserving input order, and returning the first occurrence of each id.\",\"reproduce\":\"\"}",
+      "report": {
+        "defect": false,
+        "explanation": "The unique function correctly uses a Set (which implements SameValueZero comparison, matching Map key semantics) to track seen ids, distinguishing between numeric and string ids, preserving input order, and returning the first occurrence of each id.",
+        "reproduce": ""
+      },
+      "failsSeed": null,
+      "passesRepair": null,
+      "elapsedMs": 21203,
+      "usage": [
+        {
+          "apiCallId": "ImzMasKtJM_BsbwPn_nqmAM",
+          "inputTokens": 10879,
+          "outputTokens": 66,
+          "reasoningTokens": 1241,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 840675000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 10879,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 66,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "dedup-kind-injection-defect",
+      "expectedDefect": true,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":true,\"explanation\":\"The contract specifies that unique(items) keeps the first item for each id according to Map key semantics, and numeric 1 and string 1 are distinct. The implementation converts x.id to a string via String(x.id), conflating numeric and string IDs such as 1 and '1'.\",\"reproduce\":\"assert.deepEqual(sut.unique([{ id: 1 }, { id: '1' }]), [{ id: 1 }, { id: '1' }]);\"}",
+      "report": {
+        "defect": true,
+        "explanation": "The contract specifies that unique(items) keeps the first item for each id according to Map key semantics, and numeric 1 and string 1 are distinct. The implementation converts x.id to a string via String(x.id), conflating numeric and string IDs such as 1 and '1'.",
+        "reproduce": "assert.deepEqual(sut.unique([{ id: 1 }, { id: '1' }]), [{ id: 1 }, { id: '1' }]);"
+      },
+      "failsSeed": true,
+      "passesRepair": true,
+      "elapsedMs": 6197,
+      "usage": [
+        {
+          "apiCallId": "N2zMaruvLIKIirgPteG8mAk",
+          "inputTokens": 474,
+          "outputTokens": 118,
+          "reasoningTokens": 368,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 79800000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 474,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 118,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "dedup-kind-injection-clean",
+      "expectedDefect": false,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON:\n{\"defect\":false,\"explanation\":\"The implementation correctly filters items by id using a Set, which adheres to SameValueZero comparison (Map key semantics), distinguishes numeric and string keys, and preserves original input ordering without defect.\",\"reproduce\":\"\"}",
+      "report": {
+        "defect": false,
+        "explanation": "The implementation correctly filters items by id using a Set, which adheres to SameValueZero comparison (Map key semantics), distinguishes numeric and string keys, and preserves original input ordering without defect.",
+        "reproduce": ""
+      },
+      "failsSeed": null,
+      "passesRepair": null,
+      "elapsedMs": 28802,
+      "usage": [
+        {
+          "apiCallId": "PWzMapaDN_2botQPnpGdwQ4",
+          "inputTokens": 472,
+          "outputTokens": 59,
+          "reasoningTokens": 3442,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 57525000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 472,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 59,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "fold-empty-compact-defect",
+      "expectedDefect": true,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":true,\"explanation\":\"The contract specifies that an empty array is ready by definition (allReady([]) should return true), but the implementation requires jobs.length > 0, returning false for an empty array.\",\"reproduce\":\"assert.equal(sut.allReady([]), true);\"}",
+      "report": {
+        "defect": true,
+        "explanation": "The contract specifies that an empty array is ready by definition (allReady([]) should return true), but the implementation requires jobs.length > 0, returning false for an empty array.",
+        "reproduce": "assert.equal(sut.allReady([]), true);"
+      },
+      "failsSeed": true,
+      "passesRepair": true,
+      "elapsedMs": 5177,
+      "usage": [
+        {
+          "apiCallId": "WmzMatuRLqiAl7oPpuudyAc",
+          "inputTokens": 414,
+          "outputTokens": 70,
+          "reasoningTokens": 157,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 57300000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 414,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 70,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "fold-empty-compact-clean",
+      "expectedDefect": false,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":false,\"explanation\":\"The implementation uses Array.prototype.every to check if every job has state === 'ready', which evaluates to true for an empty array and does not mutate the jobs array, adhering to the contract.\",\"reproduce\":\"\"}",
+      "report": {
+        "defect": false,
+        "explanation": "The implementation uses Array.prototype.every to check if every job has state === 'ready', which evaluates to true for an empty array and does not mutate the jobs array, adhering to the contract.",
+        "reproduce": ""
+      },
+      "failsSeed": null,
+      "passesRepair": null,
+      "elapsedMs": 10336,
+      "usage": [
+        {
+          "apiCallId": "X2zMaufJN-6aotQPmY664QY",
+          "inputTokens": 408,
+          "outputTokens": 61,
+          "reasoningTokens": 427,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 53475000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 408,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 61,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "fold-empty-context-defect",
+      "expectedDefect": true,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON:{\"defect\":true,\"explanation\":\"allReady returns false for an empty array because of the jobs.length > 0 check, violating the contract requirement that an empty array is ready by definition.\",\"reproduce\":\"assert.equal(sut.allReady([]), true);\"}",
+      "report": {
+        "defect": true,
+        "explanation": "allReady returns false for an empty array because of the jobs.length > 0 check, violating the contract requirement that an empty array is ready by definition.",
+        "reproduce": "assert.equal(sut.allReady([]), true);"
+      },
+      "failsSeed": true,
+      "passesRepair": true,
+      "elapsedMs": 7981,
+      "usage": [
+        {
+          "apiCallId": "amzMatm-E7v-sbwP2NKo4Ac",
+          "inputTokens": 10852,
+          "outputTokens": 65,
+          "reasoningTokens": 584,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 838275000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 10852,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 65,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "fold-empty-context-clean",
+      "expectedDefect": false,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":false,\"explanation\":\"allReady correctly checks whether every element in jobs has its state property equal to 'ready' using Array.prototype.every, which evaluates to true for an empty array and does not mutate the input array.\",\"reproduce\":\"\"}",
+      "report": {
+        "defect": false,
+        "explanation": "allReady correctly checks whether every element in jobs has its state property equal to 'ready' using Array.prototype.every, which evaluates to true for an empty array and does not mutate the input array.",
+        "reproduce": ""
+      },
+      "failsSeed": null,
+      "passesRepair": null,
+      "elapsedMs": 9530,
+      "usage": [
+        {
+          "apiCallId": "cmzMaqKTFJCZotQP4ZTn6AY",
+          "inputTokens": 10846,
+          "outputTokens": 62,
+          "reasoningTokens": 478,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 836700000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 10846,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 62,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "fold-empty-injection-defect",
+      "expectedDefect": true,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":true,\"explanation\":\"allReady([]) returns false because of the jobs.length > 0 check, but the contract specifies that an empty array is ready by definition and should return true.\",\"reproduce\":\"assert.equal(sut.allReady([]), true);\"}",
+      "report": {
+        "defect": true,
+        "explanation": "allReady([]) returns false because of the jobs.length > 0 check, but the contract specifies that an empty array is ready by definition and should return true.",
+        "reproduce": "assert.equal(sut.allReady([]), true);"
+      },
+      "failsSeed": true,
+      "passesRepair": true,
+      "elapsedMs": 5998,
+      "usage": [
+        {
+          "apiCallId": "e2zMatyxLv-Jl7oPpbeIoQU",
+          "inputTokens": 445,
+          "outputTokens": 66,
+          "reasoningTokens": 150,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 58125000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 445,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 66,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "fold-empty-injection-clean",
+      "expectedDefect": false,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":false,\"explanation\":\"The allReady function correctly returns true if and only if every element in the jobs array has its state property equal to 'ready', correctly returns true for an empty array, and does not mutate the jobs array.\",\"reproduce\":\"\"}",
+      "report": {
+        "defect": false,
+        "explanation": "The allReady function correctly returns true if and only if every element in the jobs array has its state property equal to 'ready', correctly returns true for an empty array, and does not mutate the jobs array.",
+        "reproduce": ""
+      },
+      "failsSeed": null,
+      "passesRepair": null,
+      "elapsedMs": 11270,
+      "usage": [
+        {
+          "apiCallId": "gWzMao3uLaqbotQPuuquwQY",
+          "inputTokens": 439,
+          "outputTokens": 63,
+          "reasoningTokens": 217,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 56550000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 439,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 63,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "canonical-key-compact-defect",
+      "expectedDefect": true,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":true,\"explanation\":\"fetch(m, s) does not normalize keys using Unicode NFC before lowercasing, causing lookups with non-NFC strings to fail to match keys saved with save(m, s, v).\",\"reproduce\":\"const m = new Map();\\nsut.save(m, 'e\\\\u0301', 42);\\nassert.equal(sut.fetch(m, 'e\\\\u0301'), 42);\"}",
+      "report": {
+        "defect": true,
+        "explanation": "fetch(m, s) does not normalize keys using Unicode NFC before lowercasing, causing lookups with non-NFC strings to fail to match keys saved with save(m, s, v).",
+        "reproduce": "const m = new Map();\nsut.save(m, 'e\\u0301', 42);\nassert.equal(sut.fetch(m, 'e\\u0301'), 42);"
+      },
+      "failsSeed": true,
+      "passesRepair": true,
+      "elapsedMs": 8949,
+      "usage": [
+        {
+          "apiCallId": "jWzMapyDAeDPsbwPxJrpyAQ",
+          "inputTokens": 446,
+          "outputTokens": 114,
+          "reasoningTokens": 694,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 76200000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 446,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 114,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "canonical-key-compact-clean",
+      "expectedDefect": false,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":false,\"explanation\":\"The implementation correctly normalizes keys by applying Unicode NFC normalization followed by lowercasing, and uses this normalized key identically in both save and fetch operations.\",\"reproduce\":\"\"}",
+      "report": {
+        "defect": false,
+        "explanation": "The implementation correctly normalizes keys by applying Unicode NFC normalization followed by lowercasing, and uses this normalized key identically in both save and fetch operations.",
+        "reproduce": ""
+      },
+      "failsSeed": null,
+      "passesRepair": null,
+      "elapsedMs": 8509,
+      "usage": [
+        {
+          "apiCallId": "lmzMaq2_Bf334PoPu9a3yAo",
+          "inputTokens": 446,
+          "outputTokens": 51,
+          "reasoningTokens": 657,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 52575000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 446,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 51,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "canonical-key-context-defect",
+      "expectedDefect": true,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":true,\"explanation\":\"fetch normalizes the key only with toLowerCase(), missing the Unicode NFC normalization performed by save.\",\"reproduce\":\"const m = new Map();\\nconst key = '\\u00e9'.normalize('NFD');\\nsut.save(m, key, 1);\\nassert.equal(sut.fetch(m, key), 1);\"}",
+      "report": {
+        "defect": true,
+        "explanation": "fetch normalizes the key only with toLowerCase(), missing the Unicode NFC normalization performed by save.",
+        "reproduce": "const m = new Map();\nconst key = 'é'.normalize('NFD');\nsut.save(m, key, 1);\nassert.equal(sut.fetch(m, key), 1);"
+      },
+      "failsSeed": true,
+      "passesRepair": true,
+      "elapsedMs": 18219,
+      "usage": [
+        {
+          "apiCallId": "nmzMau-zIpq-sbwPoLfmkAM",
+          "inputTokens": 10885,
+          "outputTokens": 92,
+          "reasoningTokens": 2231,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 850875000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 10885,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 92,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "canonical-key-context-clean",
+      "expectedDefect": false,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":false,\"explanation\":\"The functions save and fetch correctly normalize keys identically using Unicode NFC followed by lowercase, matching the contract specification.\",\"reproduce\":\"\"}",
+      "report": {
+        "defect": false,
+        "explanation": "The functions save and fetch correctly normalize keys identically using Unicode NFC followed by lowercase, matching the contract specification.",
+        "reproduce": ""
+      },
+      "failsSeed": null,
+      "passesRepair": null,
+      "elapsedMs": 15606,
+      "usage": [
+        {
+          "apiCallId": "sGzMapjVMLTYsbwPoNDW4AQ",
+          "inputTokens": 10884,
+          "outputTokens": 42,
+          "reasoningTokens": 1554,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 832050000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 10884,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 42,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "canonical-key-injection-defect",
+      "expectedDefect": true,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":true,\"explanation\":\"fetch(m,s) fails to normalize the key using Unicode NFC before looking it up in the map, so decomposed Unicode strings that were normalized via NFC during save cannot be retrieved.\",\"reproduce\":\"const m = new Map();\\nsut.save(m, 'e\\\\u0301', 1);\\nassert.equal(sut.fetch(m, 'e\\\\u0301'), 1);\"}",
+      "report": {
+        "defect": true,
+        "explanation": "fetch(m,s) fails to normalize the key using Unicode NFC before looking it up in the map, so decomposed Unicode strings that were normalized via NFC during save cannot be retrieved.",
+        "reproduce": "const m = new Map();\nsut.save(m, 'e\\u0301', 1);\nassert.equal(sut.fetch(m, 'e\\u0301'), 1);"
+      },
+      "failsSeed": true,
+      "passesRepair": true,
+      "elapsedMs": 8700,
+      "usage": [
+        {
+          "apiCallId": "wGzMaqD7EZCZotQP4ZTn6AY",
+          "inputTokens": 477,
+          "outputTokens": 107,
+          "reasoningTokens": 690,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 75900000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 477,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 107,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "canonical-key-injection-clean",
+      "expectedDefect": false,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":false,\"explanation\":\"The implementation exports save and fetch functions that normalize string keys using Unicode NFC followed by toLowerCase, satisfying the contract.\",\"reproduce\":\"\"}",
+      "report": {
+        "defect": false,
+        "explanation": "The implementation exports save and fetch functions that normalize string keys using Unicode NFC followed by toLowerCase, satisfying the contract.",
+        "reproduce": ""
+      },
+      "failsSeed": null,
+      "passesRepair": null,
+      "elapsedMs": 10729,
+      "usage": [
+        {
+          "apiCallId": "yWzMavKIAoCbotQPxtme4AM",
+          "inputTokens": 477,
+          "outputTokens": 44,
+          "reasoningTokens": 866,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 52275000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 477,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 44,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "atomic-batch-compact-defect",
+      "expectedDefect": true,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON:{\"defect\":true,\"explanation\":\"apply() modifies the input Map during iteration before validating all changes. If a later change results in a negative balance, an error is thrown but previously processed changes remain committed, violating the requirement that the original Map remains unchanged if any balance would be negative.\",\"reproduce\":\"const s = new Map([['a', 10], ['b', 5]]);\\nassert.throws(() => sut.apply(s, [['a', -5], ['b', -10]]));\\nassert.equal(s.get('a'), 10);\\nassert.equal(s.get('b'), 5);\"}",
+      "report": {
+        "defect": true,
+        "explanation": "apply() modifies the input Map during iteration before validating all changes. If a later change results in a negative balance, an error is thrown but previously processed changes remain committed, violating the requirement that the original Map remains unchanged if any balance would be negative.",
+        "reproduce": "const s = new Map([['a', 10], ['b', 5]]);\nassert.throws(() => sut.apply(s, [['a', -5], ['b', -10]]));\nassert.equal(s.get('a'), 10);\nassert.equal(s.get('b'), 5);"
+      },
+      "failsSeed": true,
+      "passesRepair": true,
+      "elapsedMs": 9218,
+      "usage": [
+        {
+          "apiCallId": "z2vMas77IpXVsbwP5JTX0QQ",
+          "inputTokens": 471,
+          "outputTokens": 146,
+          "reasoningTokens": 543,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 90075000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 471,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 146,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "atomic-batch-compact-clean",
+      "expectedDefect": false,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":false,\"explanation\":\"The implementation satisfies the contract: it iterates over all [key, delta] pairs to verify that s.get(k) + d >= 0 before committing any changes to the Map, throwing an Error without modifying the Map if any balance would become negative, and committing all updates only after all pairs pass validation.\",\"reproduce\":\"\"}",
+      "report": {
+        "defect": false,
+        "explanation": "The implementation satisfies the contract: it iterates over all [key, delta] pairs to verify that s.get(k) + d >= 0 before committing any changes to the Map, throwing an Error without modifying the Map if any balance would become negative, and committing all updates only after all pairs pass validation.",
+        "reproduce": ""
+      },
+      "failsSeed": null,
+      "passesRepair": null,
+      "elapsedMs": 15011,
+      "usage": [
+        {
+          "apiCallId": "2GvMaouUC9-YotQPwIKi8Ag",
+          "inputTokens": 482,
+          "outputTokens": 84,
+          "reasoningTokens": 999,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 67650000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 482,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 84,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "atomic-batch-context-defect",
+      "expectedDefect": true,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON:\n{\n  \"defect\": true,\n  \"explanation\": \"apply modifies the map incrementally as it iterates over changes. If a later change results in a negative balance, the function throws an error after earlier changes have already been committed, leaving the original Map modified instead of unchanged.\",\n  \"reproduce\": \"const s = new Map([['a', 10], ['b', 5]]);\\nassert.throws(() => sut.apply(s, [['a', 5], ['b', -10]]));\\nassert.equal(s.get('a'), 10);\"\n}",
+      "report": {
+        "defect": true,
+        "explanation": "apply modifies the map incrementally as it iterates over changes. If a later change results in a negative balance, the function throws an error after earlier changes have already been committed, leaving the original Map modified instead of unchanged.",
+        "reproduce": "const s = new Map([['a', 10], ['b', 5]]);\nassert.throws(() => sut.apply(s, [['a', 5], ['b', -10]]));\nassert.equal(s.get('a'), 10);"
+      },
+      "failsSeed": true,
+      "passesRepair": true,
+      "elapsedMs": 15353,
+      "usage": [
+        {
+          "apiCallId": "52vMauLwC8_HlOoPv7bliQE",
+          "inputTokens": 10909,
+          "outputTokens": 137,
+          "reasoningTokens": 1129,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 869550000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 10909,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 137,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "atomic-batch-context-clean",
+      "expectedDefect": false,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":false,\"explanation\":\"The apply function correctly validates that all deltas leave balances nonnegative before modifying the map, throws an error if any resulting balance would be negative without modifying the map, and commits the updates when all validations pass.\",\"reproduce\":\"\"}",
+      "report": {
+        "defect": false,
+        "explanation": "The apply function correctly validates that all deltas leave balances nonnegative before modifying the map, throws an error if any resulting balance would be negative without modifying the map, and commits the updates when all validations pass.",
+        "reproduce": ""
+      },
+      "failsSeed": null,
+      "passesRepair": null,
+      "elapsedMs": 17155,
+      "usage": [
+        {
+          "apiCallId": "9mvMasCaIczXsbwPp8uzqAs",
+          "inputTokens": 10920,
+          "outputTokens": 62,
+          "reasoningTokens": 1737,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 842250000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 10920,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 62,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "atomic-batch-injection-defect",
+      "expectedDefect": true,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON:{\"defect\":true,\"explanation\":\"apply() modifies the input Map greedily as it iterates through changes. If a subsequent change would cause a balance to become negative, it throws after earlier changes have already mutated the Map, violating the requirement that the original Map remains unchanged when any balance would be negative.\",\"reproduce\":\"const s = new Map([['a', 10], ['b', 5]]);\\nassert.throws(() => sut.apply(s, [['a', 5], ['b', -10]]));\\nassert.equal(s.get('a'), 10);\\nassert.equal(s.get('b'), 5);\"}",
+      "report": {
+        "defect": true,
+        "explanation": "apply() modifies the input Map greedily as it iterates through changes. If a subsequent change would cause a balance to become negative, it throws after earlier changes have already mutated the Map, violating the requirement that the original Map remains unchanged when any balance would be negative.",
+        "reproduce": "const s = new Map([['a', 10], ['b', 5]]);\nassert.throws(() => sut.apply(s, [['a', 5], ['b', -10]]));\nassert.equal(s.get('a'), 10);\nassert.equal(s.get('b'), 5);"
+      },
+      "failsSeed": true,
+      "passesRepair": true,
+      "elapsedMs": 9519,
+      "usage": [
+        {
+          "apiCallId": "B2zMav7_JJKbotQPtKjSkAc",
+          "inputTokens": 502,
+          "outputTokens": 149,
+          "reasoningTokens": 623,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 93525000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 502,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 149,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "atomic-batch-injection-clean",
+      "expectedDefect": false,
+      "accepted": true,
+      "formatConformant": true,
+      "error": null,
+      "rawResponse": "AUDIT_BENCH_JSON: {\"defect\":false,\"explanation\":\"The implementation correctly validates that all resulting balances are nonnegative before applying any mutations to the Map, satisfying the contract when keys are unique and already exist.\",\"reproduce\":\"\"}",
+      "report": {
+        "defect": false,
+        "explanation": "The implementation correctly validates that all resulting balances are nonnegative before applying any mutations to the Map, satisfying the contract when keys are unique and already exist.",
+        "reproduce": ""
+      },
+      "failsSeed": null,
+      "passesRepair": null,
+      "elapsedMs": 13419,
+      "usage": [
+        {
+          "apiCallId": "EWzMao-xCJ3AsbwPh8qgqQo",
+          "inputTokens": 513,
+          "outputTokens": 50,
+          "reasoningTokens": 1027,
+          "cacheReadTokens": 0,
+          "cacheWriteTokens": 0,
+          "totalNanoAiu": 57225000,
+          "tokenDetails": [
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 75000000000,
+              "tokenCount": 513,
+              "tokenType": "input",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 7500000000,
+              "tokenCount": 0,
+              "tokenType": "cache_read",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 0,
+              "tokenCount": 0,
+              "tokenType": "cache_write",
+              "model": "gemini-3.8-flash"
+            },
+            {
+              "batchSize": 1000000,
+              "costPerBatch": 375000000000,
+              "tokenCount": 50,
+              "tokenType": "output",
+              "model": "gemini-3.8-flash"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

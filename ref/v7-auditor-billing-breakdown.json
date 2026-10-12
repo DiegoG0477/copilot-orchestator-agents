@@ -1,0 +1,129 @@
+{
+  "documentedAt": "2026-10-12T05:00:54.688348+00:00",
+  "scope": "Earlier20-case matched v4 corpus, not new model calls",
+  "models": [
+    {
+      "model": "grok-4.7",
+      "sessions": 20,
+      "accepted": 20,
+      "reportedTokens": {
+        "inputTokens": 38220,
+        "outputTokens": 34858,
+        "reasoningTokens": 33181,
+        "cacheReadTokens": 29568,
+        "cacheWriteTokens": 0
+      },
+      "billedTokens": {
+        "input": 8652,
+        "cache_read": 29568,
+        "output": 34858
+      },
+      "creditsByTokenType": {
+        "input": 1.7304,
+        "cache_read": 1.4784,
+        "output": 20.914799999999996
+      },
+      "creditsPerMillionTokensObserved": {
+        "input": [
+          200.0
+        ],
+        "cache_read": [
+          50.0
+        ],
+        "output": [
+          600.0
+        ]
+      },
+      "aiCreditsObserved": 24.123599999999996,
+      "computedMatchesReported": true,
+      "source": "/tmp/v7-audit-corpus-YJcxb1/grok-4.7.json",
+      "sourceSha256": "288b71c36b85e6640ad3f684e1d1899e3ccad4dfd1edd777bf3733e850504e8b"
+    },
+    {
+      "model": "claude-sonnet-5.5",
+      "sessions": 20,
+      "accepted": 20,
+      "reportedTokens": {
+        "inputTokens": 13137,
+        "outputTokens": 2956,
+        "reasoningTokens": 0,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 11497
+      },
+      "billedTokens": {
+        "input": 1640,
+        "cache_read": 0,
+        "cache_write": 11497,
+        "output": 2956
+      },
+      "creditsByTokenType": {
+        "input": 0.3280000000000001,
+        "cache_read": 0.0,
+        "cache_write": 2.87425,
+        "output": 2.956
+      },
+      "creditsPerMillionTokensObserved": {
+        "input": [
+          200.0
+        ],
+        "cache_read": [
+          10.0
+        ],
+        "cache_write": [
+          250.0
+        ],
+        "output": [
+          1000.0
+        ]
+      },
+      "aiCreditsObserved": 6.158250000000001,
+      "computedMatchesReported": true,
+      "source": "/tmp/v7-audit-corpus-YJcxb1/claude-sonnet-5.5.json",
+      "sourceSha256": "fc169a7c2661c634b7f0d8d9bf8d85398a4155dba29f977819a3cfa5584f8e0e"
+    },
+    {
+      "model": "gemini-3.8-flash",
+      "sessions": 20,
+      "accepted": 20,
+      "reportedTokens": {
+        "inputTokens": 7996,
+        "outputTokens": 1315,
+        "reasoningTokens": 9656,
+        "cacheReadTokens": 0,
+        "cacheWriteTokens": 0
+      },
+      "billedTokens": {
+        "input": 7996,
+        "cache_read": 0,
+        "cache_write": 0,
+        "output": 1315
+      },
+      "creditsByTokenType": {
+        "input": 0.5997000000000001,
+        "cache_read": 0.0,
+        "cache_write": 0.0,
+        "output": 0.49312500000000004
+      },
+      "creditsPerMillionTokensObserved": {
+        "input": [
+          75.0
+        ],
+        "cache_read": [
+          7.5
+        ],
+        "cache_write": [
+          0.0
+        ],
+        "output": [
+          375.0
+        ]
+      },
+      "aiCreditsObserved": 1.092825,
+      "computedMatchesReported": true,
+      "source": "/tmp/v7-audit-corpus-YJcxb1/gemini-3.8-flash.json",
+      "sourceSha256": "d961bbb47f677827b72045d433c53b916d6364a42bf2a575f7257c18eae59942"
+    }
+  ],
+  "interpretation": "Grok output tariff is lower than Sonnet output tariff, but billed34858 output tokens vs2956. Reasoning counters are reported separately and never added to billed tokenDetails. SDK counters differ by provider; do not infer unreported reasoning is absent or free. No model order change authorized.",
+  "officialPriceSource": "https://docs.github.com/en/copilot/reference/copilot-billing/models-and-pricing"
+}

@@ -1,4 +1,4 @@
-import {highAuditRisk} from './audit-policy.js';
+import {requiredAuditTier,auditTierSatisfies} from './audit-policy.js';
 import {createHash} from 'node:crypto';
 import * as z from 'zod/v4';
 import {listArtifacts,loadArtifact,saveArtifact} from './artifacts.js';
@@ -19,8 +19,8 @@ export function evaluateAudit(input:{fingerprint:string;expectedFingerprint:stri
   if(input.scopeViolations.length)reasons.push('SCOPE_VIOLATION');
   const blocking=input.findings.filter(f=>f.status==='confirmed'&&f.severity!=='minor');
   if(reasons.length||blocking.length)return {status:'BLOCKED' as const,reasons,findings:input.findings};
-  if(input.semanticRequired&&!input.semanticAvailable)return {status:'INCOMPLETE' as const,reasons:['SEMANTIC_AUDIT_REQUIRED'],findings:input.findings};
   if(input.findings.some(f=>f.status==='suspected'))return {status:'FINDINGS' as const,reasons:['FINDING_VERIFICATION_REQUIRED'],findings:input.findings};
+  if(input.semanticRequired&&!input.semanticAvailable)return {status:'INCOMPLETE' as const,reasons:['SEMANTIC_AUDIT_REQUIRED'],findings:input.findings};
   return {status:'PASS' as const,reasons,findings:input.findings};
 }
 export async function auditCandidate(workspace:string|undefined,taskId:string,candidateId?:string){
@@ -40,14 +40,24 @@ export async function auditCandidate(workspace:string|undefined,taskId:string,ca
   const changedFiles:string[]=p.changedFiles??[];
   const docsOnly=changedFiles.every(f=>/\.(md|txt|rst)$/i.test(f));
   // A role alone cannot prove a source edit mechanical. All code initially requires semantic evidence.
-  const semanticRequired=!docsOnly;
+  let semanticRequired=!docsOnly;
   const fingerprint=auditFingerprint(candidate,version);
-  const critical=await highAuditRisk(workspace,task,implementation?.profile);
-  const semantic=(await listArtifacts(workspace,'AUDIT_SEMANTIC',taskId)).filter(a=>a.payload.audit_fingerprint===fingerprint&&a.payload.certification==='FULL'&&a.payload.independent===true&&(!critical||a.payload.riskClass==='critical')).at(-1);
+  const checks=await Promise.all((proof?.payload.evidence??[]).map((id:string)=>loadArtifact(workspace,id)));
+  const targeted=validationReady&&checks.some(e=>e.kind==='PROCESS_RESULT'&&e.payload.result?.exitCode===0&&!['tsc','eslint'].includes(e.payload.program)&&!(e.payload.args??[]).includes('--check'));
+  const tier=await requiredAuditTier(workspace,task,implementation,candidate,shadow,targeted);
+  semanticRequired ||= tier.requiredTier==='auditor_hard';
+  const verifications=await listArtifacts(workspace,'AUDIT_FINDING_VERIFICATION',taskId);
+  const reports=(await listArtifacts(workspace,'AUDIT_SEMANTIC',taskId)).filter(a=>a.payload.audit_fingerprint===fingerprint&&a.payload.certification==='FULL'&&a.payload.independent===true);
+  // Raising the tier cannot hide an unresolved finding from an earlier review.
+  const unresolved=reports.filter(a=>(a.payload.report?.findings??[]).some((f:any)=>{
+    const hash=createHash('sha256').update(JSON.stringify(f)).digest('hex');
+    const verdict=verifications.filter(v=>v.payload.audit_fingerprint===fingerprint&&v.payload.findingHash===hash).at(-1)?.payload.verdict;
+    return verdict!=='dismissed'&&!(verdict==='confirmed'&&f.severity==='minor');
+  })).at(-1);
+  const semantic=unresolved??reports.filter(a=>auditTierSatisfies(a.payload,tier.requiredTier)).at(-1)??reports.at(-1);
   const rawFindings=semantic?.payload.report?.findings??[];
   // Model statements do not verify themselves. Confirmation needs separate deterministic evidence.
   const findings=rawFindings.map((f:any)=>auditFindingSchema.parse({...f,status:'suspected'}));
-  const verifications=await listArtifacts(workspace,'AUDIT_FINDING_VERIFICATION',taskId);
   for(let i=0;i<findings.length;i++){
     const findingHash=createHash('sha256').update(JSON.stringify(rawFindings[i])).digest('hex');
     const proof=verifications.filter(a=>a.payload.audit_fingerprint===fingerprint&&a.payload.findingHash===findingHash).at(-1);
@@ -55,9 +65,9 @@ export async function auditCandidate(workspace:string|undefined,taskId:string,ca
   }
   const caps=await taskCapabilitySource(workspace,taskId,shadow.role,[],shadow.sessionId)();
   const scopeViolations=changedFiles.filter(file=>{try{assertWriteAllowed(shadow.repo,file,caps,!p.baseline[file]?'create':!p.current[file]?'delete':'replace',true);return false;}catch{return true;}});
-  const semanticComplete=!!semantic&&changedFiles.every(f=>semantic.payload.report.reviewedFiles?.includes(f))&&!semantic.payload.report.limitations?.length;
+  const semanticComplete=!!semantic&&auditTierSatisfies(semantic.payload,tier.requiredTier)&&changedFiles.every(f=>semantic.payload.report.reviewedFiles?.includes(f))&&!semantic.payload.report.limitations?.length;
   const result=evaluateAudit({fingerprint:await shadowFingerprint(shadow.root),expectedFingerprint:p.fingerprint,criteria:task.acceptanceCriteria.length,pendingWorkers:workers.length,validationReady:validationReady&&candidate.metadata.requirementVersion===version,scopeViolations,semanticRequired,semanticAvailable:semanticComplete,findings});
-  return saveArtifact(workspace,'AUDIT_PACK',{...result,candidateId:candidate.artifactId,audit_fingerprint:fingerprint,requirementVersion:version,validationId:proof?.artifactId??null,semanticRequired,semanticArtifactId:semantic?.artifactId??null,implementerModel:implementation?.model??null,changedFiles},{taskId,requirementVersion:version});
+  return saveArtifact(workspace,'AUDIT_PACK',{...result,candidateId:candidate.artifactId,audit_fingerprint:fingerprint,requirementVersion:version,validationId:proof?.artifactId??null,semanticRequired,...tier,executedTier:semantic?.payload.executedTier??null,auditorModel:semantic?.payload.model??null,semanticArtifactId:semantic?.artifactId??null,implementerModel:implementation?.model??null,changedFiles},{taskId,requirementVersion:version});
 }
 export async function verifyAuditFinding(workspace:string|undefined,taskId:string,index:number,verdict:'confirmed'|'dismissed',evidenceRefs:string[],reason:string){
   const pack=(await listArtifacts(workspace,'AUDIT_PACK',taskId)).at(-1);

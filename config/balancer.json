@@ -22,6 +22,6 @@
   "canary": {"pct": 10, "dailyCap": 4},
   "context": {"haikuSafeZoneTokens": 85000, "toolOutputReserve": 12000, "expectedOutputRatio": 0.1},
   "advisor": {"autoConsultsPerTask": 2, "targetCredits": 3, "taskCredits": 6},
-  "audit": {"enforce": false, "targetCredits": 3, "maxEvidenceBytes": 200000},
+  "audit": {"enforce": false, "targetCredits": 3, "maxEvidenceBytes": 200000, "tiers": {"auditor_cheap": "gemini-3.8-flash", "auditor_standard": "grok-4.7", "auditor_hard": "claude-sonnet-5.5"}},
   "certification": {"minAcceptances": 20, "firstPassMargin": 0.05, "twoAttemptMargin": 0.02, "contractFailureMax": 0.02, "p95RatioMax": 1.5, "acceptanceP50RatioMax": 1.3, "demotionWindow": 30, "demotionFirstPassDrop": 0.1, "demotionContractRate": 0.05}
 }

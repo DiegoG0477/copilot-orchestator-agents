@@ -54,6 +54,13 @@ test('premium always Sonnet/Copilot and PRIMARY strict stops',()=>{
  assert.equal(route(r,s,config,now).selected.providerId,'github');s.mode='PRIMARY';s.strict=true;assert.equal(route(r,s,config,now).selected,null);
  s.mode='HYBRID';s.candidates[0].modelId='gpt-6-luna';assert.equal(route(r,s,config,now).selected,null);
 });
+test('Hard auditor model mapping is agnostic while other premium roles stay pinned',()=>{
+ const s=state();for(const c of s.candidates){c.role='auditor';c.variant='critical';c.admissionKind='selected_incumbent';}s.candidates[0].modelId='future-hard-model';
+ const r={...request,role:'auditor',variant:'critical',riskClass:'critical'};
+ assert.equal(route(r,s,config,now).selected.modelId,'future-hard-model');
+ s.candidates[0].certification='DEMOTED';assert.equal(route(r,s,config,now).selected,null);
+ s.candidates[0].certification='FULL';delete s.candidates[0].admissionKind;assert.equal(route(r,s,config,now).selected,null);
+});
 test('PRIMARY approval covers the hard SDK reservation, not only the expected cheap cost',async()=>{
  const s=state();s.mode='PRIMARY';s.candidates=s.candidates.filter(c=>c.providerId==='github');
  const r={...request,creditCeiling:30,copilotApproval:{taskId:'task',maxCredits:1,expiresAt:now+60000}};
@@ -221,7 +228,7 @@ test('real frozen-candidate audit rejects seeded stale source, scope drift and u
  await assert.rejects(publishShadow(workspace,candidate.artifactId,validation.artifactId,graph.artifactId,caps),/AUDIT_READINESS_REQUIRED/);
  const initial=await loadArtifact(workspace,(await auditCandidate(workspace,task.id)).artifactId);assert.equal(initial.payload.status,'INCOMPLETE');
  const finding={file:'source.js',location:'value',behavior:'claimed defect',evidence:['source.js'],reproduce:'assert value===2',severity:'major',status:'dismissed'};
- await saveArtifact(workspace,'AUDIT_SEMANTIC',{audit_fingerprint:auditFingerprint(candidate,1),certification:'FULL',independent:true,report:{findings:[finding],reviewedFiles:['source.js'],limitations:[]}},metadata);
+ await saveArtifact(workspace,'AUDIT_SEMANTIC',{requiredTier:'auditor_standard',executedTier:'auditor_standard',audit_fingerprint:auditFingerprint(candidate,1),certification:'FULL',independent:true,report:{findings:[finding],reviewedFiles:['source.js'],limitations:[]}},metadata);
  const suspected=await loadArtifact(workspace,(await auditCandidate(workspace,task.id)).artifactId);assert.equal(suspected.payload.status,'FINDINGS');
  await assert.rejects(publishShadow(workspace,candidate.artifactId,validation.artifactId,graph.artifactId,caps),/AUDIT_READINESS_REQUIRED/);
  await assert.rejects(verifyAuditFinding(workspace,task.id,0,'dismissed',[],'model says no defect'),/EVIDENCE_REQUIRED/);
@@ -299,4 +306,44 @@ test('Advisor and Auditor accept multiline JSON and reject ambiguous reports',()
   assert.throws(()=>parseTaggedReport(tag+' {}\n'+tag+' {}',tag),/MARKER/);
   assert.throws(()=>parseTaggedReport(tag+' {broken}',tag));
  }
+});
+test('Automatic audit executes standard when cheap is unadmitted and rechecks raised hard tier',async()=>{
+ const {semanticAudit}=await import('../dist/audit-semantic.js');
+ const root=path.join(temp,'tier-flow'),repo=path.join(root,'repo'),workspace=path.join(root,'control');
+ await mkdir(repo,{recursive:true});await mkdir(workspace);process.env.ORCHESTRATOR_CONTEXT_ROOT=root;
+ const git=args=>execFileSync('git',['-C',repo,...args],{stdio:'pipe'});
+ git(['init','-q']);await writeFile(path.join(repo,'value.js'),'export const value=1;\n');git(['add','.']);git(['-c','user.name=Test','-c','user.email=test@localhost','commit','-qm','baseline']);
+ await mutateBalancer(store=>Object.assign(store,initialStore(config)));
+ await ensureSprint({workspace,title:'tiers',projectKey:'tiers'});
+ const task=await createTask({workspace,repo,title:'Bounded value',goal:'value=2',acceptanceCriteria:['value is 2'],objectiveKey:'tiers'});
+ const shadow=await ensureShadow(workspace,repo,task.id,'tier-implementation','implementation',1);
+ await writeFile(path.join(shadow.root,'value.js'),'export const value=2;\n');
+ const candidate=await loadArtifact(workspace,(await stageShadow(workspace,shadow)).artifactId),metadata={taskId:task.id,requirementVersion:1};
+ const validator=await ensureShadow(workspace,repo,task.id,'tier-validator','validator',1,{root:shadow.root,artifactId:candidate.artifactId});
+ const args=['--input-type=module','-e',"const {value}=await import('./value.js');if(value!==2)process.exit(1)"];
+ execFileSync(process.execPath,args,{cwd:validator.root,stdio:'pipe'});
+ const proof=await saveArtifact(workspace,'PROCESS_RESULT',{program:'node',args,cwd:'.',sourceRoot:validator.root,candidateId:candidate.artifactId,sourceHash:candidate.payload.fingerprint,result:{exitCode:0,timedOut:false,outputIncomplete:false}},{...metadata,sessionId:validator.sessionId});
+ execFileSync(process.execPath,['--check','value.js'],{cwd:validator.root,stdio:'pipe'});
+ const syntax=await saveArtifact(workspace,'PROCESS_RESULT',{program:'node',args:['--check','value.js'],cwd:'.',sourceRoot:validator.root,candidateId:candidate.artifactId,sourceHash:candidate.payload.fingerprint,result:{exitCode:0,timedOut:false,outputIncomplete:false}},{...metadata,sessionId:validator.sessionId});
+ await certifyShadow(workspace,validator,candidate.artifactId,true,[proof.artifactId,syntax.artifactId]);
+ await upsertWorker(workspace,{sessionId:shadow.sessionId,taskId:task.id,repo,role:'implementation',profile:'mechanical',model:'mai-code-1.1-flash',status:'completed',createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()});
+ const models=[];
+ const client={rpc:{models:{list:async()=>({models:['grok-4.7','claude-sonnet-5.5','gemini-3.8-flash'].map(id=>({id,capabilities:{limits:{max_context_window_tokens:200000}}}))})}},createSession:async options=>{models.push(options.model);return {sessionId:options.sessionId,on(){},disconnect:async()=>{}};}};
+ const runtime={getClient:async()=>client,sendWorkerTurn:async()=>({data:{content:'AUDIT_JSON: '+JSON.stringify({findings:[],reviewedFiles:['value.js'],limitations:[]})}})};
+ await saveArtifact(workspace,'AUDIT_SEMANTIC',{audit_fingerprint:auditFingerprint(candidate,1),certification:'FULL',independent:true,report:{findings:[],reviewedFiles:['value.js'],limitations:[]}},metadata);
+ await mutateBalancer(store=>store.state.candidates.push({...candidateForTier(),certification:'SHADOW'}));
+ function candidateForTier(){return {...candidateModel(),role:'auditor',variant:'auditor_cheap',modelId:'gemini-3.8-flash',admissionKind:'selected_incumbent',evidenceRefs:['v7:auditor_cheap:scoped-admission']};}
+ function candidateModel(){return {providerId:'github',family:'gemini',infrastructure:'github',availability:'available',capabilities:{tools:false,vision:false,contextMax:200000},functionalRank:0,costPerAcceptance:null,acceptanceP50Ms:null};}
+ const first=await loadArtifact(workspace,(await semanticAudit(workspace,task.id,runtime)).artifactId);
+ assert.equal(first.payload.status,'PASS');assert.equal(first.payload.requiredTier,'auditor_cheap');assert.deepEqual(models,['grok-4.7']);
+ const report=await loadArtifact(workspace,first.payload.semanticArtifactId);assert.equal(report.payload.executedTier,'auditor_standard');
+ await semanticAudit(workspace,task.id,runtime);assert.equal(models.length,1);
+ const raised=await loadArtifact(workspace,(await semanticAudit(workspace,task.id,runtime,undefined,'auditor_hard')).artifactId);
+ assert.equal(raised.payload.status,'PASS');assert.equal(raised.payload.requiredTier,'auditor_hard');assert.deepEqual(models,['grok-4.7','claude-sonnet-5.5']);
+ await semanticAudit(workspace,task.id,runtime,undefined,'auditor_cheap');assert.equal(models.length,2);
+ // A new report cannot launder an older unresolved material finding.
+ const finding={file:'value.js',location:'1',behavior:'hypothesis',evidence:['value.js'],reproduce:'assert false',severity:'major',status:'suspected'};
+ await saveArtifact(workspace,'AUDIT_SEMANTIC',{...report.payload,report:{findings:[finding],reviewedFiles:['value.js'],limitations:[]}},metadata);
+ const held=await loadArtifact(workspace,(await semanticAudit(workspace,task.id,runtime)).artifactId);
+ assert.equal(held.payload.status,'FINDINGS');assert.equal(models.length,2);
 });
