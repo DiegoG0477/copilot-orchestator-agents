@@ -25,7 +25,7 @@ Cost discipline:
 
 Planning modes:
 - root: progressive first pass. Define only the hierarchy/DAG, blockers, requirement coverage and one placeholder slice per group. Placeholder slices MUST have empty allowedPaths/targetSymbols/doNotChange and implementationReady=false; do not spend reads discovering implementation detail yet. When a durable PLAN_CHECKPOINT already names group keys, preserve those keys as hierarchy group IDs so the runtime can promote checkpoint groups with auditable lineage.
-- group_expand: expand exactly TARGET PLAN GROUP from the prior PLAN. Preserve every other group and placeholder unchanged. Replace only the target group's placeholder slice(s) with executable paths/symbols/invariants/criteria. Set revisionOfPlanId to the prior PLAN.
+- group_expand: copy the entire prior plan.hierarchy JSON unchanged, including objective, implementationStrategy, every group field and all fixed sliceKeys. Expand the target placeholder in place without renaming its key. Expand exactly TARGET PLAN GROUP from the prior PLAN. Preserve every other group and placeholder unchanged. Replace only the target group's placeholder slice(s) with executable paths/symbols/invariants/criteria. Set revisionOfPlanId to the prior PLAN.
 - preimplementation: compatibility full-plan mode before the first implementation worker.
 - escalation: determine whether a broad remainder truly needs default/Sonnet or can return to cheap slices.
 - delta: revise an existing PLAN after a user requirement/architecture correction. Preserve unaffected slices and explicitly name invalidated ones; do not reread/replan everything.

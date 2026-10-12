@@ -1,3 +1,4 @@
+import {loadPlanHierarchy,materializeLegacyPlanView} from "./plan-hierarchy.js";
 import path from "node:path";
 import { existsSync, realpathSync, lstatSync } from "node:fs";
 import { loadTask, listWorkers, latestCurrentPackForTask, resolveWorkspace, type TaskExecutionPolicy, type WriteScope } from "./state.js";
@@ -54,7 +55,8 @@ export function taskCapabilitySource(workspace: string | undefined, taskId: stri
     const plan = await latestCurrentPackForTask(workspace, "PLAN", task);
     let scope = task.writeScope ?? null;
     if (worker?.planId && (!plan || worker.planId !== plan.id || task.planRevisionRequired)) throw new Error("CAPABILITY_DENIED: stale PLAN authority");
-    const slice = worker?.planSliceKey ? plan?.plan?.slices?.find((s: any) => s.key === worker.planSliceKey) : null;
+    const effectivePlan=plan?materializeLegacyPlanView(plan,await loadPlanHierarchy(workspace,task.id,plan.id,task.requirementVersion||1)):null;
+    const slice = worker?.planSliceKey ? effectivePlan?.slices?.find((s: any) => s.key === worker.planSliceKey) : null;
     const paths = slice?.allowedPaths ?? (worker?.planId ? plan?.plan?.defaultWork?.ownedPaths : null) ?? fallbackPaths;
     if (worker?.planSliceKey && !slice) throw new Error("CAPABILITY_DENIED: stale PLAN slice");
     if (paths?.length || worker?.planId || worker?.planSliceKey) {

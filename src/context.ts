@@ -1,3 +1,4 @@
+import {loadPlanHierarchy,materializeLegacyPlanView} from "./plan-hierarchy.js";
 import { latestCurrentPackForTask, decisionIsCurrent } from "./state.js";
 import { loadCodeProfile, loadSprint, loadTask } from "./state.js";
 import { failureHistory, repairGovernor, stopBlocks } from "./failures.js";
@@ -13,7 +14,8 @@ export async function compileTaskCapsule(workspace: string | undefined, taskId: 
   ]);
   const validation = persistedValidation && (persistedValidation.requirementVersion ?? 1) === (task.requirementVersion || 1) ? persistedValidation : null;
   const currentHistory = history.filter(f => (f.requirementVersion ?? 1) === (task.requirementVersion || 1));
-  const slice = plan?.plan?.slices?.find((s: any) => s.key === sliceKey) ?? null;
+  const effectivePlan=plan?materializeLegacyPlanView(plan,await loadPlanHierarchy(workspace,task.id,plan.id,task.requirementVersion||1)):null;
+  const slice = effectivePlan?.slices?.find((s: any) => s.key === sliceKey) ?? null;
   if (sliceKey && !slice) throw new Error(`Unknown PLAN slice ${sliceKey}`);
   const pointers = [evidence, persistedValidation, plan].filter(Boolean).map(p => ({ id: p!.id, kind: p!.id.split("-")[0] }));
   const latestResult = [implementationResult, writerResult].filter(Boolean).sort((a,b) => a.createdAt.localeCompare(b.createdAt)).at(-1);

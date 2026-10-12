@@ -794,7 +794,10 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     const candidateBefore=await facadeCandidateState(input.workspace,task!);
     const useFreshRebaseLane=conflictFixAuthorized||requiresRebasedImplementationLane(candidateBefore,latest);
     try{
-      const implementationResult=await invoke(useFreshRebaseLane||!latest?'spawn_worker':'continue_worker',input,extra,{...implementationParameters,...(!latest||useFreshRebaseLane?{task:input.instruction,currentUserRequestedImplementation:true,profile:selectedProfile,...(useFreshRebaseLane?{newLaneReason:'Bounded same-task rebase FIX_PACK repair on the current local repository; old implementation lane baseline is stale.'}:{})}:{sessionId:latest.sessionId,message:input.instruction}),objectiveKey:task!.objectiveKey});
+      let implementationResult=await invoke(useFreshRebaseLane||!latest?'spawn_worker':'continue_worker',input,extra,{...implementationParameters,...(!latest||useFreshRebaseLane?{task:input.instruction,currentUserRequestedImplementation:true,profile:selectedProfile,...(useFreshRebaseLane?{newLaneReason:'Bounded same-task rebase FIX_PACK repair on the current local repository; old implementation lane baseline is stale.'}:{})}:{sessionId:latest.sessionId,message:input.instruction}),objectiveKey:task!.objectiveKey});
+      const rolloverRequest=facadeAuthorizedRollover(implementationResult,latest,input.instruction);
+      if(rolloverRequest)implementationResult=await invoke('rollover_worker',input,extra,rolloverRequest);
+      const rolloverMetadata=rolloverRequest?{automaticRollover:true,rolloverFromSessionId:rolloverRequest.sourceSessionId}:{};
       const candidateAfter=await facadeCandidateState(input.workspace,task!);
       let localMaterialization:any=null;
       if(candidateAfter?.candidateId&&candidateAfter.candidateId!==candidateBefore?.candidateId){
@@ -803,14 +806,9 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
         localMaterialization=applied;
       }
       if(localMaterialization?.rebased){
-        return bounded({result:implementationResult,rebased:true,originalCandidateId:candidateAfter?.candidateId,activeCandidateId:localMaterialization.candidateId,localApplied:true,validationPending:true,next:{tool:'work_validate',parameters:{finalValidation:true}},guidance:'A fresh exact candidate was rebased and applied locally without overwriting other edits. Validate THIS NEW candidate; the previous candidate proof is stale. No commit or push occurred.'},input);
+        return bounded({...rolloverMetadata,result:implementationResult,rebased:true,originalCandidateId:candidateAfter?.candidateId,activeCandidateId:localMaterialization.candidateId,localApplied:true,validationPending:true,next:{tool:'work_validate',parameters:{finalValidation:true}},guidance:'A fresh exact candidate was rebased and applied locally without overwriting other edits. Validate THIS NEW candidate; the previous candidate proof is stale. No commit or push occurred.'},input);
       }
-      const rolloverRequest=facadeAuthorizedRollover(implementationResult,latest,input.instruction);
-      if(rolloverRequest){
-        const rollover=await invoke('rollover_worker',input,extra,rolloverRequest);
-        return bounded({taskId:input.taskId,automaticRollover:true,rolloverFromSessionId:rolloverRequest.sourceSessionId,result:rollover,guidance:'The facade consumed the already-authorized rollover internally. Continue with work_validate/work_implement/work_status only; never call rollover_worker directly.'},input);
-      }
-      return bounded({result:implementationResult,...(candidateAfter?{candidate:candidateAfter}:{}),...(localMaterialization?{localApplied:true,materialization:localMaterialization.materialization,activeCandidateId:localMaterialization.candidateId,rebased:localMaterialization.rebased,rebase:localMaterialization.rebase??null,validationPending:true}:{}),guidance:localMaterialization?'Implementation edits were applied to the LOCAL working tree with CAS/rollback. They are not committed/pushed and still require validation/finalization.':undefined},input);
+      return bounded({...rolloverMetadata,result:implementationResult,...(candidateAfter?{candidate:candidateAfter}:{}),...(localMaterialization?{localApplied:true,materialization:localMaterialization.materialization,activeCandidateId:localMaterialization.candidateId,rebased:localMaterialization.rebased,rebase:localMaterialization.rebase??null,validationPending:true}:{}),guidance:localMaterialization?'Implementation edits were applied to the LOCAL working tree with CAS/rollback. They are not committed/pushed and still require validation/finalization.':undefined},input);
     }catch(error){
       const message=error instanceof Error?error.message:String(error);
       const candidateAfter=await facadeCandidateState(input.workspace,task!);

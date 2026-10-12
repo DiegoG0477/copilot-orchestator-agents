@@ -3567,7 +3567,7 @@ COST TARGET: ${writerTargetAiCredits}; SDK cap: ${resolvedMaxAiCredits}.`;
 PLANNING MODE: ${mode}
 CURRENT SOURCE PACK ID: ${sourcePack.id}
 TARGET PLAN GROUP: ${targetGroupId ?? "(none)"}
-${mode==="root"?"ROOT-ONLY: emit decision=progressive_root. Define the complete group DAG and one non-executable placeholder slice per group; do not discover implementation paths/symbols yet.":mode==="group_expand"?`GROUP-EXPAND: revise PLAN ${priorPlanId}; detail ONLY group ${targetGroupId}. Preserve every non-target group and its slices byte-for-byte in meaning/content.`:""}
+${mode==="root"?"ROOT-ONLY: emit decision=progressive_root. Define the complete group DAG and one non-executable placeholder slice per group; do not discover implementation paths/symbols yet.":mode==="group_expand"?`GROUP-EXPAND: revise PLAN ${priorPlanId}; detail ONLY group ${targetGroupId}. Copy priorPlan.plan.hierarchy exactly unchanged, including its prose fields and the target group. Keep all fixed slice keys. Expand only the target slice objects; preserve every non-target slice unchanged.`:""}
 
 Call planner_checkpoint after completing a requirement group and before yielding. Reuse the checkpoint, do not repeat settled discovery. Checkpoints are partial self-reports, not valid PLAN coverage.
 COMPACT PLANNING PACKET
