@@ -1,0 +1,60 @@
+{
+  "schema_version": 3,
+  "status": "completed",
+  "outcome": "accepted",
+  "consultation_id": "08011c3b-52df-4d82-9810-504384bae0cc",
+  "selection": {
+    "tier": "standard",
+    "model": "gpt-6-sol",
+    "effort": "xhigh",
+    "source": "live-config",
+    "revision": "sha256:66ece2191085d6736ae05eb9912825885125e84c034c7db138f0b4918afca4c6",
+    "source_revision": "sha256:66ece2191085d6736ae05eb9912825885125e84c034c7db138f0b4918afca4c6",
+    "transport_contract_version": "1.4"
+  },
+  "attempts": [
+    {
+      "number": 1,
+      "outcome": "accepted",
+      "duration_ms": 23956,
+      "usage": {
+        "cached_input": 0,
+        "input": 18117,
+        "output": 1079,
+        "reasoning": 516
+      },
+      "availability": {
+        "cached_input": "available",
+        "input": "available",
+        "output": "available",
+        "reasoning": "available"
+      }
+    }
+  ],
+  "usage": {
+    "total_duration_ms": 24506,
+    "totals": {
+      "input": 18117,
+      "cached_input": 0,
+      "output": 1079,
+      "reasoning": 516
+    },
+    "availability": {
+      "input": "available",
+      "cached_input": "available",
+      "output": "available",
+      "reasoning": "available"
+    }
+  },
+  "runtime": {
+    "thread_id": "01a13174-3009-7693-b5e7-5be9ddfe4f59",
+    "parent_thread_id": "01a12d4a-7f97-7761-a9df-d0cccf2ceb42",
+    "agent_role": "advisor-tier-standard",
+    "transport": "codex-exec",
+    "model": "gpt-6-sol",
+    "effort": "xhigh",
+    "sandbox_policy_type": "read-only",
+    "permission_profile_type": "managed"
+  },
+  "response": "ADVISOR RESPONSE\nRECOMMENDATION: Choose option 2, with a bounded enrollment fix. For an explicitly configured, currently certified candidate on the same account, keep routing eligibility through catalog omission and label availability unknown. After idle time, attempt only an authorized audit task using the pinned exact model and its existing budget. An explicit provider denial should open the existing circuit and trigger the allowed fallback. For an omitted model that is not yet certified, require explicit opt-in live canary evidence of same-model usage and tool behavior before enrollment; keep benchmark thresholds unchanged.\nWHY: The five-minute success TTL creates a dead end: once the model becomes unknown, the router excludes it and cannot obtain another successful call. Catalog omission is also weak evidence here because the isolated exact-model inference succeeded while models.list caused a same-process rejection. Durable certification can govern quality admission while catalog omission remains an honestly labelled availability observation.\nSTRONGEST OBJECTION: A prior success does not prove current entitlement. The account could change, access could be revoked, or the pinned model could stop working; durable admission could then cause repeated failed or costly attempts.\nCHANGE MY MIND: Prefer a stricter gate if an isolated exact-model attempt fails on the current account, if usage identifies a different model, or if authorized audit attempts repeatedly incur material cost before failing. Evidence that catalog omission reliably predicts denial across isolated processes would also favor the fresh-canary policy.\nACCEPTANCE CHECKS: After more than five minutes idle, a certified, configured Gemini candidate remains eligible despite catalog omission; its availability is shown as unknown, never catalog available.; The first post-idle attempt is an authorized audit task with the exact model pin and existing spend limit; no automatic inference canary or other hidden paid probe runs.; Enrollment of an omitted model requires explicit opt-in and fresh same-model usage and tool-canary evidence from an isolated runtime; a historical probe alone cannot establish current discovery.; An explicit provider denial opens the existing circuit and uses only the permitted fallback; repeated routing does not hammer the denied model.; Changing account or credential scope cannot reuse an earlier account’s admission or success observation without renewed evidence.; A returned model identity mismatch fails admission, and unknown context limits use conservative task caps rather than invented capabilities.; Certification receipt, quality and latency thresholds, and premium-role fallback rules remain unchanged; tests cover stale success, omission, denial, account change, and identity mismatch.\nRISKS: The first legitimate task after idle may fail or consume its authorized budget if access has changed. Credential scoping and denial classification must be correct, and unknown context limits may restrict otherwise workable tasks.\nFOLLOW-UP AREAS: Implement the narrow eligibility and enrollment paths, distinguish certification from current availability in diagnostics, and verify the isolated metadata behavior plus denial handling before production promotion.\n"
+}

@@ -1,0 +1,34 @@
+{
+  "providerId": "github",
+  "modelId": "gemini-3.8-flash",
+  "infrastructure": "github",
+  "role": "auditor",
+  "variant": "auditor_cheap",
+  "evidenceRefs": [
+    "v7:auditor_cheap:scoped-admission",
+    "ref/v7-repository-auditors-20261012.json",
+    "ref/v7-gemini-extended-20261012.json",
+    "ref/v7-gemini-omitted-canary-20261012.json"
+  ],
+  "acceptances": 20,
+  "firstPass": 1.0,
+  "withinTwo": 1.0,
+  "contractFailureRate": 0,
+  "p95Ms": 18341,
+  "acceptanceP50Ms": 13055.5,
+  "incumbent": {
+    "firstPass": 0.95,
+    "withinTwo": 0.95,
+    "p95Ms": 76969,
+    "acceptanceP50Ms": 41099
+  },
+  "auditor": {
+    "recall": 1.0,
+    "falsePositiveRate": 0.0,
+    "incumbentRecall": 0.9,
+    "incumbentFalsePositiveRate": 0.0,
+    "seededDefects": 10
+  },
+  "costPerAcceptance": 0.19777125,
+  "scope": "Only bounded routinely audited changes selected by production cheap tier gates. Ten defect families in20 isolated Git fixtures; not20 organic production changes. Grok timeout retained with0 nanoAiu observed at SDKshutdown. No promotion of high risk; Sonnet hard and Grok standard unchanged."
+}

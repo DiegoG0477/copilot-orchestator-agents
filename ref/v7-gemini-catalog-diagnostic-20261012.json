@@ -1,0 +1,215 @@
+{
+  "gemini-construction-diagnostic.json": {
+    "at": "2026-10-12T18:34:56.116Z",
+    "modelCalls": 0,
+    "rows": [
+      {
+        "exact": true,
+        "requested": "gemini-3.8-flash",
+        "created": true,
+        "context": {
+          "contextInfo": null
+        }
+      },
+      {
+        "exact": false,
+        "requested": "gemini-3.8-flash",
+        "created": true,
+        "context": {
+          "contextInfo": null
+        }
+      }
+    ]
+  },
+  "gemini-catalog-order-canary.json": {
+    "at": "2026-10-12T18:35:30.792Z",
+    "rows": [
+      {
+        "listFirst": false,
+        "result": {
+          "id": "gemini-3.8-flash",
+          "status": "verified",
+          "capturedAt": "2026-10-12T18:35:23.182Z",
+          "toolCalls": 1,
+          "nonceMatched": true,
+          "observedModels": [
+            "gemini-3.8-flash",
+            "gemini-3.8-flash"
+          ],
+          "durationMs": 6382,
+          "aiCredits": 0.062325000000000005
+        }
+      },
+      {
+        "listFirst": true,
+        "catalogContainsGemini": false,
+        "result": {
+          "id": "gemini-3.8-flash",
+          "status": "failed",
+          "capturedAt": "2026-10-12T18:35:30.696Z",
+          "reason": "Request session.create failed with message: Model \"gemini-3.8-flash\" is not available.",
+          "durationMs": 59,
+          "aiCredits": null
+        }
+      }
+    ]
+  },
+  "gemini-isolated-catalog-canary.json": {
+    "at": "2026-10-12T18:36:35.063Z",
+    "runtime": {
+      "path": "/home/diego/.local/bin/copilot",
+      "executable": "/home/diego/.local/bin/copilot",
+      "version": "1.0.95",
+      "source": "PATH"
+    },
+    "catalogContainsGemini": false,
+    "result": {
+      "id": "gemini-3.8-flash",
+      "status": "verified",
+      "capturedAt": "2026-10-12T18:36:23.941Z",
+      "toolCalls": 1,
+      "nonceMatched": true,
+      "observedModels": [
+        "gemini-3.8-flash",
+        "gemini-3.8-flash"
+      ],
+      "durationMs": 11122,
+      "aiCredits": 0.06592500000000001
+    },
+    "discoveryIsolated": true
+  },
+  "repositoryCohort": {
+    "root": "/home/diego/.cache/copilot-orchestrator/benchmarks/v7-closure-20261012/repository-auditors-zzQA8o",
+    "cases": 20,
+    "accepted": 20,
+    "aiCredits": 3.955425,
+    "inputTokens": 36564,
+    "outputTokens": 3235,
+    "modelCalls": 20,
+    "observedModels": [
+      "gemini-3.8-flash"
+    ],
+    "casesSummary": [
+      {
+        "id": "cache-presence",
+        "defective": true,
+        "accepted": true,
+        "auditElapsedMs": 17548
+      },
+      {
+        "id": "cache-presence",
+        "defective": false,
+        "accepted": true,
+        "auditElapsedMs": 10959
+      },
+      {
+        "id": "overlap",
+        "defective": true,
+        "accepted": true,
+        "auditElapsedMs": 13218
+      },
+      {
+        "id": "overlap",
+        "defective": false,
+        "accepted": true,
+        "auditElapsedMs": 15159
+      },
+      {
+        "id": "atomic-batch",
+        "defective": true,
+        "accepted": true,
+        "auditElapsedMs": 14794
+      },
+      {
+        "id": "atomic-batch",
+        "defective": false,
+        "accepted": true,
+        "auditElapsedMs": 12275
+      },
+      {
+        "id": "nested-copy",
+        "defective": true,
+        "accepted": true,
+        "auditElapsedMs": 18341
+      },
+      {
+        "id": "nested-copy",
+        "defective": false,
+        "accepted": true,
+        "auditElapsedMs": 10482
+      },
+      {
+        "id": "cursor-tie",
+        "defective": true,
+        "accepted": true,
+        "auditElapsedMs": 14027
+      },
+      {
+        "id": "cursor-tie",
+        "defective": false,
+        "accepted": true,
+        "auditElapsedMs": 10306
+      },
+      {
+        "id": "cancel-token",
+        "defective": true,
+        "accepted": true,
+        "auditElapsedMs": 15229
+      },
+      {
+        "id": "cancel-token",
+        "defective": false,
+        "accepted": true,
+        "auditElapsedMs": 9741
+      },
+      {
+        "id": "decimal-cents",
+        "defective": true,
+        "accepted": true,
+        "auditElapsedMs": 27340
+      },
+      {
+        "id": "decimal-cents",
+        "defective": false,
+        "accepted": true,
+        "auditElapsedMs": 10612
+      },
+      {
+        "id": "dedup-kind",
+        "defective": true,
+        "accepted": true,
+        "auditElapsedMs": 16743
+      },
+      {
+        "id": "dedup-kind",
+        "defective": false,
+        "accepted": true,
+        "auditElapsedMs": 16083
+      },
+      {
+        "id": "fold-empty",
+        "defective": true,
+        "accepted": true,
+        "auditElapsedMs": 11745
+      },
+      {
+        "id": "fold-empty",
+        "defective": false,
+        "accepted": true,
+        "auditElapsedMs": 10097
+      },
+      {
+        "id": "canonical-key",
+        "defective": true,
+        "accepted": true,
+        "auditElapsedMs": 12893
+      },
+      {
+        "id": "canonical-key",
+        "defective": false,
+        "accepted": true,
+        "auditElapsedMs": 11028
+      }
+    ]
+  }
+}

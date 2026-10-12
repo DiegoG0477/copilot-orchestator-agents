@@ -1,0 +1,21 @@
+{
+  "provider": "github",
+  "modelId": "gemini-3.8-flash",
+  "passed": true,
+  "accountScope": "997f2c292d2c08762d836d811cb7c0f336bc5258ab771220ac93bbec0e15a36f",
+  "catalogContainsModel": false,
+  "probe": {
+    "id": "gemini-3.8-flash",
+    "status": "verified",
+    "capturedAt": "2026-10-12T18:54:42.420Z",
+    "contextLimit": 200000,
+    "toolCalls": 1,
+    "nonceMatched": true,
+    "observedModels": [
+      "gemini-3.8-flash",
+      "gemini-3.8-flash"
+    ],
+    "durationMs": 10992,
+    "aiCredits": 0.068625
+  }
+}

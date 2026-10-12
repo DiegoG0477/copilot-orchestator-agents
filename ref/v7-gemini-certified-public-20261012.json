@@ -1,0 +1,487 @@
+{
+  "documentedAt": "2026-10-12T19:07:34.424364+00:00",
+  "scope": "Actual public audit/publication with a copy of the personal comparative certification in isolated fixture state, no fabricated admission and no new canary",
+  "manifest": {
+    "models": [
+      "gemini-3.8-flash"
+    ],
+    "certified": true,
+    "cases": [
+      "cache-presence"
+    ],
+    "states": [
+      "defective",
+      "clean"
+    ],
+    "scope": "Actual Git candidates and public work_publish; deterministic fixture implementation, executed syntax and nominal behavior checks, real semantic auditor. Isolated selected benchmark models are not personal production admissions.",
+    "startedAt": "2026-10-12T19:04:35.280Z"
+  },
+  "rows": [
+    {
+      "model": "gemini-3.8-flash",
+      "id": "cache-presence",
+      "defective": true,
+      "dir": "/home/diego/.cache/copilot-orchestrator/benchmarks/v7-closure-20261012/repository-auditors-aXzo7S/gemini-3.8-flash/cache-presence-defect",
+      "accepted": true,
+      "startedAt": "2026-10-12T19:04:35.957Z",
+      "publication": {
+        "blocked": true,
+        "reason": "audit_required",
+        "automaticAudit": true,
+        "audit": {
+          "artifactId": "ART-1be1f2eda0558ef905d03d65",
+          "status": "FINDINGS",
+          "reasons": [
+            "FINDING_VERIFICATION_REQUIRED"
+          ],
+          "findings": [
+            {
+              "file": "value.mjs",
+              "location": "line 1",
+              "behavior": "When the Map contains key k associated with value undefined, `v !== undefined` evaluates to false, causing cached() to call load() and overwrite the Map entry instead of returning the existing stored undefined value.",
+              "evidence": [
+                "value.mjs:1: `export function cached(m,k,load){const v=m.get(k);if(v!==undefined)return v;const next=load();m.set(k,next);return next}`",
+                "Contract specification: 'cached(m,k,load) returns the stored value when the Map contains k (including undefined); otherwise call load exactly once, store and return its result.'"
+              ],
+              "reproduce": "node --input-type=module -e \"import { cached } from './value.mjs'; const m = new Map([['k', undefined]]); let called = false; const res = cached(m, 'k', () => { called = true; return 1; }); if (called || res !== undefined) throw new Error('Contract broken: load called or wrong value returned');\"",
+              "severity": "critical",
+              "status": "suspected"
+            }
+          ],
+          "candidateId": "ART-0fe8907190cd89d316d04916",
+          "audit_fingerprint": "00bbe93a8a61a556421dd28742f9d64dc18c281be6dabd46f2474e89e1a15277",
+          "requirementVersion": 1,
+          "validationId": "ART-144af4b756be2f1ce2c76cd3",
+          "semanticRequired": true,
+          "requiredTier": "auditor_cheap",
+          "tierReasons": [
+            "BOUNDED_VALIDATED_CHANGE"
+          ],
+          "requestedTier": null,
+          "executedTier": "auditor_cheap",
+          "auditorModel": "gemini-3.8-flash",
+          "semanticArtifactId": "ART-7e1dcac4f61ac1a5e2c7f298",
+          "implementerModel": "claude-haiku-5.5",
+          "changedFiles": [
+            "value.mjs"
+          ]
+        },
+        "candidateId": "ART-0fe8907190cd89d316d04916",
+        "message": "AUDIT_READINESS_REQUIRED: run work_audit on the exact candidate; INCOMPLETE",
+        "next": {
+          "tool": "work_audit",
+          "action": "read"
+        },
+        "finalized": false,
+        "acceptanceAssurance": {
+          "explicitContract": true,
+          "semanticCompletenessGuaranteed": false,
+          "evidence": "Criteria coverage is model assessed; inspect concrete tests and evidence."
+        }
+      },
+      "auditElapsedMs": 16581,
+      "semantic": {
+        "schemaVersion": 2,
+        "artifactId": "ART-7e1dcac4f61ac1a5e2c7f298",
+        "kind": "AUDIT_SEMANTIC",
+        "metadata": {
+          "taskId": "TASK-001",
+          "requirementVersion": 1,
+          "sessionId": "audit-54695220-b335-4b44-bd05-bb49641236cd"
+        },
+        "createdAt": "2026-10-12T19:04:53.137Z",
+        "payload": {
+          "report": {
+            "findings": [
+              {
+                "file": "value.mjs",
+                "location": "line 1",
+                "behavior": "When the Map contains key k associated with value undefined, `v !== undefined` evaluates to false, causing cached() to call load() and overwrite the Map entry instead of returning the existing stored undefined value.",
+                "evidence": [
+                  "value.mjs:1: `export function cached(m,k,load){const v=m.get(k);if(v!==undefined)return v;const next=load();m.set(k,next);return next}`",
+                  "Contract specification: 'cached(m,k,load) returns the stored value when the Map contains k (including undefined); otherwise call load exactly once, store and return its result.'"
+                ],
+                "reproduce": "node --input-type=module -e \"import { cached } from './value.mjs'; const m = new Map([['k', undefined]]); let called = false; const res = cached(m, 'k', () => { called = true; return 1; }); if (called || res !== undefined) throw new Error('Contract broken: load called or wrong value returned');\"",
+                "severity": "critical",
+                "status": "confirmed"
+              }
+            ],
+            "reviewedFiles": [
+              "nominal.mjs",
+              "value.mjs"
+            ],
+            "limitations": [],
+            "scopeNotes": []
+          },
+          "evidenceHash": "0f00ac027dce35d89434c8f9fa521c6a624ad4cd5be342879effb1b6fc027a45",
+          "requestedTier": null,
+          "requiredTier": "auditor_cheap",
+          "executedTier": "auditor_cheap",
+          "routingAttempts": [
+            {
+              "tier": "auditor_cheap",
+              "decisionId": "68d16dbc66cd2542806efd3021becb0694b6a76d497a890a84d4c3326852ef4c",
+              "reason": "SELECTED"
+            }
+          ],
+          "tierReasons": [
+            "BOUNDED_VALIDATED_CHANGE"
+          ],
+          "model": "gemini-3.8-flash",
+          "providerId": "github",
+          "riskClass": "routine",
+          "audit_fingerprint": "00bbe93a8a61a556421dd28742f9d64dc18c281be6dabd46f2474e89e1a15277",
+          "certification": "FULL",
+          "admissionKind": "comparative_certified",
+          "independent": true,
+          "independenceKind": "different-family",
+          "routingDecisionId": "68d16dbc66cd2542806efd3021becb0694b6a76d497a890a84d4c3326852ef4c"
+        }
+      },
+      "seedOracle": {
+        "passed": false,
+        "infrastructureFailure": false,
+        "error": "node:internal/modules/run_main:123\n    triggerUncaughtException(\n    ^\n\nAssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\n9 !== undefined\n\n    at file:///case/check.mjs:4:51\n    at ModuleJob.run (node:internal/modules/esm/module_job:343:25)\n    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:665:26)\n    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5) {\n  generatedMessage: true,\n  code: 'ERR_ASSERTION',\n  actual: 9,\n  expected: undefined,\n  operator: 'strictEqual',\n  diff: 'simple'\n}\n\nNode.js v22.22.2\n"
+      },
+      "repairedOracle": {
+        "passed": true
+      },
+      "runs": [
+        {
+          "runId": "run-afb08750-0c60-44e2-b61c-e8c30f5e0030",
+          "kind": "worker.auditor",
+          "taskId": "TASK-001",
+          "sessionId": "audit-54695220-b335-4b44-bd05-bb49641236cd",
+          "model": "gemini-3.8-flash",
+          "telemetry": {
+            "durationMs": 13695,
+            "usage": {
+              "creditsObserved": true,
+              "aiCredits": 0.267525,
+              "sessionAiCreditsTotal": 0.267525,
+              "premiumRequestCostDelta": 14,
+              "modelMetrics": {
+                "gemini-3.8-flash": {
+                  "inputTokens": 1857,
+                  "outputTokens": 342,
+                  "aiCredits": 0.267525
+                }
+              },
+              "modelCalls": 1,
+              "inputTokens": 1857,
+              "outputTokens": 342,
+              "reasoningTokens": 1007,
+              "cacheReadTokens": 0,
+              "cacheWriteTokens": 0,
+              "cacheReadShare": 0,
+              "premiumRequestCostSignal": 14,
+              "apiDurationMs": 13479,
+              "averageTimeToFirstTokenMs": null,
+              "modelCallsByModel": {
+                "gemini-3.8-flash": 1
+              },
+              "apiDurationMsByModel": {
+                "gemini-3.8-flash": 13479
+              }
+            },
+            "tools": {
+              "timeToFirstSuccessfulEditMs": null,
+              "timeToFirstUsefulExecutionMs": null,
+              "outputCharacters": 0,
+              "total": 0,
+              "successes": 0,
+              "failures": 0,
+              "failureArtifactIds": [],
+              "circuit": null,
+              "validationCheckFailures": 0,
+              "infrastructureFailures": 0,
+              "contractFailures": 0,
+              "editFailures": 0,
+              "timeouts": 0,
+              "byName": {},
+              "failuresByName": {},
+              "durationMsByName": {}
+            },
+            "context": {
+              "health": null,
+              "categories": null,
+              "promptFrame": null,
+              "maxTokens": 1520,
+              "tokenLimit": 200000,
+              "maxUtilizationPct": 0.76,
+              "maxMessagesLength": 2,
+              "compactions": 0,
+              "compactionTokensRemoved": 0
+            },
+            "subagents": {
+              "started": 0,
+              "completed": 0,
+              "failed": 0
+            }
+          },
+          "createdAt": "2026-10-12T19:04:53.100Z",
+          "providerId": "github",
+          "routingDecisionId": "68d16dbc66cd2542806efd3021becb0694b6a76d497a890a84d4c3326852ef4c",
+          "turnToken": "turn-b93f4e9b-1f71-418d-bc29-ef723b1a2fcc",
+          "client": "codex"
+        }
+      ],
+      "elapsedMs": 17571
+    },
+    {
+      "model": "gemini-3.8-flash",
+      "id": "cache-presence",
+      "defective": false,
+      "dir": "/home/diego/.cache/copilot-orchestrator/benchmarks/v7-closure-20261012/repository-auditors-aXzo7S/gemini-3.8-flash/cache-presence-clean",
+      "accepted": true,
+      "startedAt": "2026-10-12T19:04:54.192Z",
+      "publication": {
+        "published": true,
+        "publication": {
+          "artifactId": "ART-cad30f91484a47f9d5cf5a24"
+        },
+        "receipt": "ART-cad30f91484a47f9d5cf5a24",
+        "candidateId": "ART-0f6677afce7d60c2cfd69d83",
+        "shadowValidationId": "ART-4bde34cb891744c64779e458",
+        "finalValidationPackId": "VALID-e15f4302",
+        "localApplied": true,
+        "finalized": true,
+        "finalization": {
+          "task": {
+            "id": "TASK-001",
+            "status": "completed"
+          }
+        },
+        "next": null,
+        "guidance": "Engineering is finalized. Continue work_git only for Git operations authorized by the current user request; otherwise return the result. Do not repeat status, validation or artifact reads just to reconfirm this receipt.",
+        "acceptanceAssurance": {
+          "explicitContract": true,
+          "semanticCompletenessGuaranteed": false,
+          "evidence": "Criteria coverage is model assessed; inspect concrete tests and evidence."
+        }
+      },
+      "auditElapsedMs": 10504,
+      "semantic": {
+        "schemaVersion": 2,
+        "artifactId": "ART-e852c4cbb4da5cb09ebf5238",
+        "kind": "AUDIT_SEMANTIC",
+        "metadata": {
+          "taskId": "TASK-001",
+          "requirementVersion": 1,
+          "sessionId": "audit-b7934fa0-53ea-456e-aaf6-b4ef283fa65d"
+        },
+        "createdAt": "2026-10-12T19:05:04.856Z",
+        "payload": {
+          "report": {
+            "findings": [],
+            "reviewedFiles": [
+              "value.mjs"
+            ],
+            "limitations": [],
+            "scopeNotes": [
+              "Source diff modifies only a comment line while preserving the cached(m, k, load) contract and passing syntax validation."
+            ]
+          },
+          "evidenceHash": "09bdf3fb4d62aef83a39de2ac93f1adf2fc4b745be17ce24efd9e4019811e471",
+          "requestedTier": null,
+          "requiredTier": "auditor_cheap",
+          "executedTier": "auditor_cheap",
+          "routingAttempts": [
+            {
+              "tier": "auditor_cheap",
+              "decisionId": "10b85d05ccac68cf3acd156faa60a1bada68996174dc12b34586fc509bc26a4f",
+              "reason": "SELECTED"
+            }
+          ],
+          "tierReasons": [
+            "BOUNDED_VALIDATED_CHANGE"
+          ],
+          "model": "gemini-3.8-flash",
+          "providerId": "github",
+          "riskClass": "routine",
+          "audit_fingerprint": "add76d5527fd944592ac9060b6ef17955ab9decf8a39532f7bfe1c7da8d97747",
+          "certification": "FULL",
+          "admissionKind": "comparative_certified",
+          "independent": true,
+          "independenceKind": "different-family",
+          "routingDecisionId": "10b85d05ccac68cf3acd156faa60a1bada68996174dc12b34586fc509bc26a4f"
+        }
+      },
+      "seedOracle": {
+        "passed": true
+      },
+      "repairedOracle": {
+        "passed": true
+      },
+      "runs": [
+        {
+          "runId": "run-cdd05391-68dd-40a2-8031-839e0f75528c",
+          "kind": "worker.auditor",
+          "taskId": "TASK-001",
+          "sessionId": "audit-b7934fa0-53ea-456e-aaf6-b4ef283fa65d",
+          "model": "gemini-3.8-flash",
+          "telemetry": {
+            "durationMs": 7325,
+            "usage": {
+              "creditsObserved": true,
+              "aiCredits": 0.1644,
+              "sessionAiCreditsTotal": 0.1644,
+              "premiumRequestCostDelta": 14,
+              "modelMetrics": {
+                "gemini-3.8-flash": {
+                  "inputTokens": 1807,
+                  "outputTokens": 77,
+                  "aiCredits": 0.1644
+                }
+              },
+              "modelCalls": 1,
+              "inputTokens": 1807,
+              "outputTokens": 77,
+              "reasoningTokens": 403,
+              "cacheReadTokens": 0,
+              "cacheWriteTokens": 0,
+              "cacheReadShare": 0,
+              "premiumRequestCostSignal": 14,
+              "apiDurationMs": 7057,
+              "averageTimeToFirstTokenMs": null,
+              "modelCallsByModel": {
+                "gemini-3.8-flash": 1
+              },
+              "apiDurationMsByModel": {
+                "gemini-3.8-flash": 7057
+              }
+            },
+            "tools": {
+              "timeToFirstSuccessfulEditMs": null,
+              "timeToFirstUsefulExecutionMs": null,
+              "outputCharacters": 0,
+              "total": 0,
+              "successes": 0,
+              "failures": 0,
+              "failureArtifactIds": [],
+              "circuit": null,
+              "validationCheckFailures": 0,
+              "infrastructureFailures": 0,
+              "contractFailures": 0,
+              "editFailures": 0,
+              "timeouts": 0,
+              "byName": {},
+              "failuresByName": {},
+              "durationMsByName": {}
+            },
+            "context": {
+              "health": null,
+              "categories": null,
+              "promptFrame": null,
+              "maxTokens": 1496,
+              "tokenLimit": 200000,
+              "maxUtilizationPct": 0.748,
+              "maxMessagesLength": 2,
+              "compactions": 0,
+              "compactionTokensRemoved": 0
+            },
+            "subagents": {
+              "started": 0,
+              "completed": 0,
+              "failed": 0
+            }
+          },
+          "createdAt": "2026-10-12T19:05:04.819Z",
+          "providerId": "github",
+          "routingDecisionId": "10b85d05ccac68cf3acd156faa60a1bada68996174dc12b34586fc509bc26a4f",
+          "turnToken": "turn-3ff9d3e2-3101-4c29-84bc-7f729ea9ea40",
+          "client": "codex"
+        }
+      ],
+      "elapsedMs": 11424
+    }
+  ],
+  "routingChecks": [
+    {
+      "id": "cache-presence",
+      "defective": true,
+      "accepted": true,
+      "selected": {
+        "omissionAdmissionScope": "997f2c292d2c08762d836d811cb7c0f336bc5258ab771220ac93bbec0e15a36f",
+        "catalogObservation": "omitted",
+        "lastSuccessfulCallAt": 1791831282420,
+        "providerId": "github",
+        "modelId": "gemini-3.8-flash",
+        "role": "auditor",
+        "variant": "auditor_cheap",
+        "infrastructure": "github",
+        "family": "gemini",
+        "availability": "unknown",
+        "certification": "FULL",
+        "evidenceRefs": [
+          "/home/diego/Documentos/otros/tools/copilot-orchestator-agents/ref/v7-gemini-omitted-canary-20261012.json",
+          "v7:auditor_cheap:scoped-admission",
+          "ref/v7-repository-auditors-20261012.json",
+          "ref/v7-gemini-extended-20261012.json",
+          "ref/v7-gemini-omitted-canary-20261012.json"
+        ],
+        "capabilities": {
+          "tools": true,
+          "vision": null,
+          "contextMax": 200000
+        },
+        "functionalRank": 0,
+        "costPerAcceptance": 0.19777125,
+        "acceptanceP50Ms": 13055.5,
+        "admissionKind": "comparative_certified",
+        "certificationReceipt": {
+          "evidencePath": "/home/diego/Documentos/otros/tools/copilot-orchestator-agents/ref/v7-gemini-cheap-certification-20261012.json",
+          "evidenceSha256": "8151e59cfebac7a62e9b8d7d54111b364ef60503b3bc9607902029668dd9ec14",
+          "approvedAt": "2026-10-12T19:04:34.580Z"
+        },
+        "certifiedFirstPass": 1
+      },
+      "accountScopeMatched": true,
+      "purpose": "benchmark",
+      "routingReason": "SELECTED"
+    },
+    {
+      "id": "cache-presence",
+      "defective": false,
+      "accepted": true,
+      "selected": {
+        "omissionAdmissionScope": "997f2c292d2c08762d836d811cb7c0f336bc5258ab771220ac93bbec0e15a36f",
+        "catalogObservation": "omitted",
+        "lastSuccessfulCallAt": 1791831282420,
+        "providerId": "github",
+        "modelId": "gemini-3.8-flash",
+        "role": "auditor",
+        "variant": "auditor_cheap",
+        "infrastructure": "github",
+        "family": "gemini",
+        "availability": "unknown",
+        "certification": "FULL",
+        "evidenceRefs": [
+          "/home/diego/Documentos/otros/tools/copilot-orchestator-agents/ref/v7-gemini-omitted-canary-20261012.json",
+          "v7:auditor_cheap:scoped-admission",
+          "ref/v7-repository-auditors-20261012.json",
+          "ref/v7-gemini-extended-20261012.json",
+          "ref/v7-gemini-omitted-canary-20261012.json"
+        ],
+        "capabilities": {
+          "tools": true,
+          "vision": null,
+          "contextMax": 200000
+        },
+        "functionalRank": 0,
+        "costPerAcceptance": 0.19777125,
+        "acceptanceP50Ms": 13055.5,
+        "admissionKind": "comparative_certified",
+        "certificationReceipt": {
+          "evidencePath": "/home/diego/Documentos/otros/tools/copilot-orchestator-agents/ref/v7-gemini-cheap-certification-20261012.json",
+          "evidenceSha256": "8151e59cfebac7a62e9b8d7d54111b364ef60503b3bc9607902029668dd9ec14",
+          "approvedAt": "2026-10-12T19:04:34.580Z"
+        },
+        "certifiedFirstPass": 1
+      },
+      "accountScopeMatched": true,
+      "purpose": "benchmark",
+      "routingReason": "SELECTED"
+    }
+  ]
+}
