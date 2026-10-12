@@ -4,8 +4,8 @@ const legacyLuna = ['gpt-6-luna', 'gpt-5.6-luna', 'claude-haiku-4.5'];
 const standardLuna = ['gpt-6-luna', 'gpt-5.6-luna'];
 const sonnet = ['claude-sonnet-5.5'];
 const legacyFlash = ['gemini-3.8-flash', 'claude-haiku-4.5', 'gpt-6-luna'];
-const cheapVariants = {bounded:['mai-code-1.1-flash'],coupled:['gemini-3.8-flash','gemini-3.7-flash']};
-const standardCheap = ['gemini-3.8-flash', 'gemini-3.7-flash', 'mai-code-1.1-flash'];
+const cheapVariants = {bounded:['claude-haiku-5.5','mai-code-1.1-flash','gemini-3.8-flash'],coupled:['claude-haiku-5.5','gemini-3.8-flash','gemini-3.7-flash']};
+const standardCheap = ['claude-haiku-5.5', 'gemini-3.8-flash', 'gemini-3.7-flash', 'mai-code-1.1-flash'];
 const agentic = ['grok-4.7', 'claude-sonnet-5.5', 'gpt-5.3-codex'];
 const codingStrong = ['gpt-5.3-codex'];
 // Discovery preferences only. They do not override the incumbent before the

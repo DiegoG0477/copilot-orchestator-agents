@@ -31,12 +31,13 @@ export function route(request:RouteRequest,state:RoutingState,config:BalancerCon
   const canaryBucket=parseInt(createHash('sha256').update(r.taskId).digest('hex').slice(0,8),16)%100;
   let eligible=s.candidates.filter(c=>{
     if(c.role!==r.role||c.variant!==r.variant)return false;
+    if(r.allowedCandidates&&!r.allowedCandidates.includes(candidateKey(c))){rejected.push({providerId:c.providerId,modelId:c.modelId,reason:'PINNED_MODEL'});return false;}
     let reason:string|undefined;
     const provider=s.providers[c.providerId],circuit=s.models[candidateKey(c)];
     if(lane&&(lane.modelId!==c.modelId||lane.providerId!==c.providerId))reason='LANE_AFFINITY';
     else if(r.excludedFamilies?.includes(modelFamily(c.modelId,c.family)))reason='AUDITOR_INDEPENDENCE';
     else if(c.availability!=='available')reason='CATALOG_UNVERIFIED';
-    else if(c.certification!=='FULL' && !(c.certification==='LIMITED'&&r.limitedAssistance) && !(c.certification==='CANARY'&&!premium&&r.riskClass==='low'&&r.independentValidator&&canaryBucket<config.canary.pct&&s.canariesToday<config.canary.dailyCap))reason='CERTIFICATION_REQUIRED';
+    else if(c.certification!=='FULL' && !(c.certification==='SHADOW'&&r.purpose==='benchmark') && !(c.certification==='LIMITED'&&r.limitedAssistance) && !(c.certification==='CANARY'&&!premium&&r.riskClass==='low'&&r.independentValidator&&canaryBucket<config.canary.pct&&s.canariesToday<config.canary.dailyCap))reason='CERTIFICATION_REQUIRED';
     else if(!c.evidenceRefs.length)reason='CERTIFICATION_EVIDENCE_REQUIRED';
     else if(r.requires.tools&&c.capabilities.tools!==true || r.requires.vision&&c.capabilities.vision!==true)reason='CAPABILITY_UNVERIFIED';
     else if((r.requires.context??r.predictedNextPromptTokens)!=null && (!Number.isFinite(c.capabilities.contextMax) || c.capabilities.contextMax!<Math.max(r.requires.context??0,r.predictedNextPromptTokens??0)))reason='CONTEXT_UNVERIFIED';
@@ -64,7 +65,11 @@ export function route(request:RouteRequest,state:RoutingState,config:BalancerCon
   });
   const n=(x:number|null)=>x??Number.MAX_VALUE;
   const economicPreference=(c:Candidate)=>{
-    if(c.providerId!=='github'||r.role!=='cheap')return 0;
+    if(c.providerId!=='github')return 0;
+    const ranked=(ids:string[])=>{const i=ids.indexOf(c.modelId);return i<0?ids.length:i;};
+    if(r.role==='mechanical')return ranked(['mai-code-1.1-flash','claude-haiku-5.5']);
+    if(r.role!=='cheap')return 0;
+    if(r.variant==='coupled'||r.variant==='configured')return ranked(['claude-haiku-5.5','gemini-3.8-flash','gemini-3.7-flash']);
     if(r.variant==='bounded'){
       const ids=r.predictedNextPromptTokens!==null&&r.predictedNextPromptTokens<=config.context.haikuSafeZoneTokens?['claude-haiku-5.5','mai-code-1.1-flash','gemini-3.8-flash']:['mai-code-1.1-flash','claude-haiku-5.5','gemini-3.8-flash'];
       const index=ids.indexOf(c.modelId);return index<0?ids.length:index;

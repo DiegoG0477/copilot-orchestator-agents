@@ -38,13 +38,13 @@ test('standard cheap falls back 3.8 -> 3.7 -> MAI without Haiku',()=>{
  const no38=build('standard_pro',{}, {models:models.filter(m=>m.id!=='gemini-3.8-flash')});
  assert.equal(no38.profiles.cheap.model,'gemini-3.7-flash');
  assert.equal(no38.discovery.candidateDiagnostics.cheap[0].status,'not_returned_by_sdk');
- assert.equal(no38.discovery.candidateDiagnostics.cheap[1].status,'eligible');
+ assert.equal(no38.discovery.candidateDiagnostics.cheap.find(c=>c.id==='gemini-3.7-flash').status,'eligible');
 
  const noGemini=build('standard_pro',{}, {models:models.filter(m=>!['gemini-3.8-flash','gemini-3.7-flash'].includes(m.id))});
  assert.equal(noGemini.profiles.cheap.model,'mai-code-1.1-flash');
  assert.equal(noGemini.discovery.candidateDiagnostics.cheap[0].status,'not_returned_by_sdk');
  assert.equal(noGemini.discovery.candidateDiagnostics.cheap[1].status,'not_returned_by_sdk');
- assert.equal(noGemini.discovery.candidateDiagnostics.cheap[2].status,'eligible');
+ assert.equal(noGemini.discovery.candidateDiagnostics.cheap.find(c=>c.id==='mai-code-1.1-flash').status,'eligible');
  assert(!Object.values(noGemini.profiles).some(p=>p.model==='claude-haiku-4.5'));
 });
 
@@ -101,9 +101,9 @@ test('catalog diagnostics distinguish SDK absence, disabled and exclusion',()=>{
  const absent=build('standard_pro',{}, {models:models.filter(m=>m.id!=='gemini-3.8-flash')});
  assert.equal(absent.discovery.candidateDiagnostics.cheap[0].status,'not_returned_by_sdk');
  const disabled=build('standard_pro',{}, {models:models.map(m=>m.id==='gemini-3.8-flash'?{...m,available:false}:m)});
- assert.equal(disabled.discovery.candidateDiagnostics.cheap[0].status,'disabled_by_sdk');
+ assert.equal(disabled.discovery.candidateDiagnostics.cheap.find(c=>c.id==='gemini-3.8-flash').status,'disabled_by_sdk');
  const excluded=build('standard_pro',{excludedModels:['gemini-3.8-flash']});
- assert.equal(excluded.discovery.candidateDiagnostics.cheap[0].status,'excluded');
+ assert.equal(excluded.discovery.candidateDiagnostics.cheap.find(c=>c.id==='gemini-3.8-flash').status,'excluded');
 });
 
 test('pinned user configuration remains owned when policy permits it',()=>{
@@ -157,6 +157,17 @@ test('decks own provider-independent variant mappings; explicit mappings survive
  assert.throws(()=>build('standard_pro_plus',explicit),/explicit model unavailable/);
  assert.throws(()=>build('standard_pro_plus',{...c,cheapVariants:{mai:{model:'mai-code-1.1-flash'}}}),/use bounded\/coupled only/);
  assert.equal(build('standard_pro_plus',{...c,excludedModels:['gemini-3.8-flash']}).cheapVariants.coupled.model,'gemini-3.7-flash');
- assert(!build('standard_pro_plus',{...c,excludedModels:['mai-code-1.1-flash']}).cheapVariants.bounded);
+ assert.equal(build('standard_pro_plus',{...c,excludedModels:['mai-code-1.1-flash']}).cheapVariants.bounded.model,'gemini-3.8-flash');
  for(const malformed of [null,0,[],{model:' '},{model:'mai-code-1.1-flash',source:'unknown'}])assert.throws(()=>build('standard_pro_plus',{...c,cheapVariants:{bounded:malformed}}),/Invalid cheapVariants/);
+});
+
+test('v7 Haiku leads both cheap variants and migrates unpinned Gemini',()=>{
+ const old=build('standard_pro_plus');
+ const updated=build('standard_pro_plus',old,{models:[...models,{id:'claude-haiku-5.5'}]});
+ assert.equal(updated.profiles.cheap.model,'claude-haiku-5.5');
+ assert.equal(updated.cheapVariants.bounded.model,'claude-haiku-5.5');
+ assert.equal(updated.cheapVariants.coupled.model,'claude-haiku-5.5');
+ const denied=build('standard_pro_plus',updated,{models:[...models,{id:'claude-haiku-5.5',available:false}]});
+ assert.equal(denied.cheapVariants.bounded.model,'mai-code-1.1-flash');
+ assert.equal(denied.cheapVariants.coupled.model,'gemini-3.8-flash');
 });

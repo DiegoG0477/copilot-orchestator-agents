@@ -29,7 +29,7 @@ try{
   ])assert.equal(classifyExecution(request).executionMode,mode,request);
   assert.equal(classifyExecution('fix endpoint',{repoRequired:false}).executionMode,'ADHOC_UTILITY','explicit structured user constraint still wins');
   const pkg=JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8'));
-  assert.equal(PACKAGE_VERSION,pkg.version);assert.match(pkg.version,/^1\.\d+\.\d+$/);assert.ok(Number(pkg.version.split('.')[1])>=6);
+  assert.equal(PACKAGE_VERSION,pkg.version);assert.match(pkg.version,/^\d+\.\d+\.\d+$/);assert.ok(Number(pkg.version.split('.')[0])>=2);
   assert.match(execFileSync(process.execPath,['bin/orchestrator-cli.mjs','version'],{encoding:'utf8'}),new RegExp(pkg.version.replaceAll('.','\\.')));
   const install=await readFile(new URL('../install.sh',import.meta.url),'utf8');assert.match(install,/package\.json/);assert.doesNotMatch(install,/V5-alpha|VERSION="1\.5\.2"/);execFileSync('bash',['-n','install.sh']);
   const drivers=r=>[...r.overlays,...r.workflows].filter(id=>['frontend-quality','taste','gpt-taste'].includes(id));

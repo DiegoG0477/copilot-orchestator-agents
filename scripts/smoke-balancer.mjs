@@ -1,3 +1,4 @@
+import {parseTaggedReport} from '../dist/structured-report.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,readFile,rm,stat} from 'node:fs/promises';
@@ -271,4 +272,31 @@ test('installer retries invalid choices and supports existing credential actions
     assert.deepEqual(await promptOpenAdapterSetup({existing,question:async()=>{assert.ok(answers.length);return answers.shift();}}),expected);
     assert.equal(answers.length,0);
   }
+});
+
+test('v7 actual launches choose Haiku below margin, MAI above 100K, and Haiku for coupled',async()=>{
+ const workspace=path.join(temp,'haiku-launch');await ensureSprint({workspace,title:'haiku',projectKey:'haiku'});
+ const task=await createTask({workspace,title:'Haiku policy',goal:'Select context-aware cheap',objectiveKey:'haiku-launch',acceptanceCriteria:['Correct model at tariff boundary']});
+ const catalog=['claude-haiku-5.5','mai-code-1.1-flash','gemini-3.8-flash'].map(id=>({id,capabilities:{family:id,supports:{tool_calls:true},limits:{max_context_window_tokens:262144}},billing:{tokenPrices:{batchSize:1000000,inputPrice:10,outputPrice:50,contextMax:100000,longContext:{inputPrice:50,outputPrice:250}}}}));
+ for(const [variant,tokens,expected] of [['bounded',40000,'claude-haiku-5.5'],['bounded',85000,'claude-haiku-5.5'],['bounded',85001,'mai-code-1.1-flash'],['bounded',100001,'mai-code-1.1-flash'],['coupled',40000,'claude-haiku-5.5'],['coupled',120000,'claude-haiku-5.5']]){
+  await mutateBalancer(store=>{store.state=initialStore(config).state;store.state.mode='FALLBACK';});
+  const id=variant+tokens;
+  const lease=await launchContext.run({workspace,taskId:task.id,operation:'spawn_worker',profile:'cheap',variant,predictedNextPromptTokens:tokens},()=>selectSessionLaunch(id,'gemini-3.8-flash',true,catalog,30));
+  assert.equal(lease.modelId,expected);
+  await releaseRoute(id,lease.ownerId,lease.fencingToken,true);
+ }
+});
+test('catalog keeps plan admission separate from missing backend identity',()=>{
+ const entries=normalizeOpenAdapterCatalog({data:[{id:'yes',usable_on_plan:true},{id:'no',usable_on_plan:false},{id:'unknown'}]});
+ assert.deepEqual(entries.map(m=>m.usableOnPlan),[true,false,null]);
+ assert(entries.every(m=>m.infrastructure===null));
+});
+
+test('Advisor and Auditor accept multiline JSON and reject ambiguous reports',()=>{
+ for(const tag of ['ADVISOR_REPORT_JSON:','AUDIT_JSON:']){
+  assert.deepEqual(parseTaggedReport(tag+'\n{\n "ok": true\n}',tag),{ok:true});
+  assert.deepEqual(parseTaggedReport(tag+' {"ok":true}',tag),{ok:true});
+  assert.throws(()=>parseTaggedReport(tag+' {}\n'+tag+' {}',tag),/MARKER/);
+  assert.throws(()=>parseTaggedReport(tag+' {broken}',tag));
+ }
 });

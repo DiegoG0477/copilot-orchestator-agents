@@ -61,7 +61,7 @@ export function buildModelConfiguration({ models, probes = [], previous = {}, en
   if(!previousVariants||typeof previousVariants!=='object'||Array.isArray(previousVariants)||Object.keys(previousVariants).some(k=>!['bounded','coupled'].includes(k)))throw new Error('Invalid cheapVariants; use bounded/coupled only; configuration unchanged');
   for(const [name,old]of Object.entries(previousVariants)){
     if(!old||typeof old!=='object'||Array.isArray(old)||!['preset','user',undefined].includes(old.source)||typeof old.model!=='string'||!old.model.trim())throw new Error('Invalid cheapVariants.'+name+'; configuration unchanged');
-    const retained=old.source!=='preset'||MODEL_PRESETS[preset]?.cheapVariants?.[name]?.includes(old.model);
+    const retained=old.source!=='preset'||(MODEL_PRESETS[preset]?.cheapVariants?.[name]?.includes(old.model)&&!allowed('claude-haiku-5.5','cheap'));
     if(retained&&!rawCatalog.has(old.model)&&!available.has(old.model)&&!excluded.has(old.model))throw new Error('MODEL_CATALOG_OMISSION: cheapVariants.'+name+': explicit model unavailable from current catalog (omitted, not denied): '+old.model+'. Configuration unchanged; opt in to install --probe-models or configure-models --probe-missing to verify availability. Historical probes are not current admission.');
   }
   const profiles = {}, selections = {}, warnings = [];
@@ -73,7 +73,7 @@ export function buildModelConfiguration({ models, probes = [], previous = {}, en
     const key = `ORCHESTRATOR_${name.toUpperCase()}_MODEL`;
     const override = env[key]?.trim();
     const pinned = old.pinned === true ? old.model : null;
-    if(!switching&&!override&&candidates.includes(old.model)&&!rawCatalog.has(old.model)&&!available.has(old.model)&&!excluded.has(old.model))throw new Error('MODEL_CATALOG_OMISSION: '+name+': '+old.model+' omitted, not denied. Configuration unchanged; opt in to install --probe-models or configure-models --probe-missing to verify availability.');
+    if(!switching&&!override&&!(name==='cheap'&&old.pinned!==true&&candidates[0]==='claude-haiku-5.5'&&allowed('claude-haiku-5.5',name))&&candidates.includes(old.model)&&!rawCatalog.has(old.model)&&!available.has(old.model)&&!excluded.has(old.model))throw new Error('MODEL_CATALOG_OMISSION: '+name+': '+old.model+' omitted, not denied. Configuration unchanged; opt in to install --probe-models or configure-models --probe-missing to verify availability.');
     let model, selectedBy;
     if (override || pinned) {
       model = override || pinned;

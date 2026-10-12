@@ -12,6 +12,8 @@ export function normalizeOpenAdapterCatalog(payload,observedAt=new Date().toISOS
   if(!Array.isArray(payload?.data)||!payload.data.length)throw Error('OPENADAPTER_CATALOG_INVALID');
   return payload.data.filter(m=>typeof m?.id==='string'&&m.id.trim()).map(m=>({
     providerId:'openadapter',modelId:m.id,infrastructure:typeof m.infrastructure==='string'?m.infrastructure:null,
+    usableOnPlan:typeof m.usable_on_plan==='boolean'?m.usable_on_plan:null,
+    tier:typeof m.tier==='string'?m.tier:null,
     upstream:typeof m.owned_by==='string'?m.owned_by:null,servedVariant:typeof m.served_variant==='string'?m.served_variant:null,
     contextMax:Number.isFinite(m.context_length)?m.context_length:null,
     tools:typeof m.supports_tools==='boolean'?m.supports_tools:null,

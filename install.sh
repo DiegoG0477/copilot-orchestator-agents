@@ -332,6 +332,9 @@ PY
 cp "$INSTALL_DIR/integrations/codex/SKILL.md" "$CODEX_SKILL"
 cp "$INSTALL_DIR/integrations/codex/trace/SKILL.md" "$CODEX_TRACE_SKILL"
 cp "$INSTALL_DIR/integrations/codex/usage/SKILL.md" "$CODEX_USAGE_SKILL"
+mkdir -p "$HOME/.config/opencode/skills/orchestrate"
+backup "$HOME/.config/opencode/skills/orchestrate/SKILL.md"
+cp "$INSTALL_DIR/integrations/opencode/SKILL.md" "$HOME/.config/opencode/skills/orchestrate/SKILL.md"
 for feature in openadapter advisor; do
   feature_dir="$CODEX_HOME_DIR/skills/orch-$feature"
   mkdir -p "$feature_dir"

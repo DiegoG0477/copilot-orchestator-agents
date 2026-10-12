@@ -23,6 +23,7 @@ export interface RouteRequest {
   expectedOutputTokens?: number; essential?: boolean;
   creditCeiling?: number;
   excludedFamilies?: string[];
+  allowedCandidates?: string[];
   copilotApproval?: {taskId: string; maxCredits: number; expiresAt: number};
 }
 export interface Circuit {state: 'closed' | 'half_open' | 'open'; openedAt?: number; probeAt?: number; probeOwner?:string; probeAttempt?:number; failures: Array<{at: number; failed: boolean; modelId: string}>; consecutive: number}

@@ -1540,3 +1540,38 @@ Problemas que quedan (algunos del supervisor, no del servidor):
 - Las respuestas del facade no mostraron outputFileMissing, output_file_exists ni utility_worker_unhealthy en esta corrida.
 
 Estado: el flujo funciona de extremo a extremo; falta que el supervisor pida solo lo que el usuario pidio (un archivo, autocontenido) y no agregue operaciones extra.
+
+## Pruebas v7 en vivo y correcciones de política Haiku
+
+Documentado: 2026-10-12T03:03:08.425674+00:00. Versiones: orchestrator 2.0.0, SDK 1.0.19, Copilot CLI 1.0.95, Node 22.22.2, OpenCode 2.0.26, Codex 0.162.1, Agy 1.3.3.
+
+- Incidente observado en smoke 2026-10-12T02:54:14.256Z: Qwen pasó tools/stream/resume, falló rollover con diagnóstico insuficiente (`runtime_or_contract`). Causa desconocida. Segundo smoke 02:58:03.474Z pasó las cuatro condiciones; no elimina el fallo anterior. Evidencia privada: byok-dc329a7a-8d09-4d2c-b606-4c75beb6ddb5.json y byok-9ab24df9-6044-47d2-9bf6-5d8b50a5a83b.json bajo ~/.config/copilot-orchestrator/evidence.
+- Catálogo autenticado: usable_on_plan existe y era descartado; infraestructura sigue ausente. Se conserva admisión triestado y se permite SHADOW con infraestructura null, nunca FULL por identidad inventada.
+- Hora exacta desconocida: npm test falló por assertion de versión ^1.x en smoke-v601-patch, no por runtime. Corregida para 2.x; primera evidencia /tmp/openadapter-v7-live-local-suite.log. TypeScript detectó dos tipos nullable en el nuevo bucle de candidatos; corregidos. Una edición Python se lanzó por error desde /tmp y falló sin modificar archivos; se repitió desde el repositorio.
+- Política Haiku incompleta detectada por revisión y corrección del usuario: presets conservaban Gemini/MAI, el router solo ordenaba bounded, contexto siempre null y solo se admitía el incumbente. Se conecta política 6.4 a selección real, contexto estimado y prioridad Haiku/MAI/Gemini. Las fixtures antiguas de orden de catálogo se actualizan manteniendo comprobaciones de exclusión y pins.
+- Matrix instalada previa a las nuevas correcciones: Agy/Codex review y small 4/4 oráculos PASS; Agy small recuperó candidate_proof_required en work_validate y work_artifact_section_invalid en work_status. Evidencia: /tmp/openadapter-v7-clients/orch-matrix-3AFBMS (analysis.json por caso). No confundir con benchmark estadístico ni con el runtime modificado posterior. El harness no marcaba propósito benchmark en routing; corregido mediante entorno explícito.
+- OpenCode: smoke supervisor no vio copilot-workers. OPENCODE_CONFIG/CONTENT no bastaron en 2.0.26; XDG_CONFIG_HOME aislado permite descubrir el documento. Conexión MCP aún en investigación, no afirmar integración E2E por el mero arranque. Evidencia: /tmp/openadapter-v7-opencode-runtime*.jsonl y .err. Referencia primaria: https://github.com/anomalyco/opencode/issues/36990. Hora exacta de cada fallo: timestamps en esas trazas; no estimada.
+
+### 2026-10-12T03:25:55.818574+00:00 — Launcher OpenCode y medición Go
+
+Documentado: 2026-10-12T03:25:55.818574+00:00. Versiones: Orchestrator 2.0.0, OpenCode 2.0.26, Node 22.22.2.
+
+- Hora del incidente reportado por el usuario: desconocida. El launcher instalado exigía un ID posicional y mostraba Usage al arrancar sin argumentos. El launcher de desarrollo también imponía Qwen sobre el historial. Se elimina ese requisito, se respeta la selección nativa cuando existe historial y se mantiene Qwen como fallback inicial; override explícito sujeto al catálogo admitido. Actualizados launcher, dependencia de medición y skill en instalación local; esto no equivale a reinstalar todo el runtime modificado. Evidencia: /tmp/test-v7-launcher-selection.mjs, cuatro condiciones PASS sin llamadas a modelos.
+- El primer test local del launcher detectó que --version iniciaba un servidor MCP innecesario. Corregido; segundo test PASS.
+- Medición nueva por HTTP en scripts/lib/openadapter-benchmark-meter.mjs: inicio/fin de petición, modelo solicitado/servido, cuota, estado y usage cuando existe. Ledger privado evidence/benchmark-usage.jsonl. No se reconstruyen tokens o peticiones históricas faltantes. Prueba JSON y SSE: dos peticiones, 27 tokens sintéticos, sin credencial en ledger (/tmp/test-v7-meter.mjs).
+- Lectura manual 2026-10-11 21:19 UTC-6: cuota Go 26%, libera/reinicia en 4h14m según usuario; estimación 01:33 del 12 de octubre, no reloj confirmado por API. Tabla por modelo corresponde a 24h: 75 requests y ~740.4K tokens; no atribuir todo a esta ventana ni al agente. Datos en ref/openadapter-go-calibracion.jsonl. Lectura previa 22% con hora de observación desconocida.
+- Prueba E2E OpenCode /tmp/v7-opencode-e2e-vTAYSI: cambio y oráculo correctos, pero timeout 300s, salida130; NO constituye PASS de publicación completa. Advisor vivo PASS; auditor Grok SHADOW vivo PASS, sin permitir publicación (/tmp/v7-advisor-live-t75Wdx). Corpus auditor: Grok19/20 (un timeout), Sonnet20/20, sin certificación automática (/tmp/v7-auditor-benchmark-KqYBja).
+- Identidad observada en respuesta autenticada 2026-10-12T03:09:09.302Z: solicitado 0G-Qwen3.7-max, headers Alibaba/qwen3.7-plus; alias público conserva Max. No afirmar identidad Max verificada. Evidencia privada identity-9207437d-3323-41a2-b992-fb7f72ac72ac.json.
+
+- Diagnóstico posterior del timeout OpenCode: el supervisor añadió una condición de stdout PASS ajena al criterio solicitado; el test es una aserción silenciosa. Evidencia stdout.jsonl de /tmp/v7-opencode-e2e-vTAYSI. Se precisa el contrato y la skill para no añadir criterios; nueva corrida medida en curso. El harness permanente ahora exige recibo published=true/finalized=true y ausencia de herramientas nativas de ingeniería, además del oráculo.
+- Smoke medido Qwen: 4 peticiones, 1874 tokens de entrada, 431 de salida (2305 total), todas con usage, PASS. Headers mezclaron pc_0g/qwen3.7-max y Alibaba/qwen3.7-plus. No son resultados de una única infraestructura certificada.
+
+### 2026-10-12T03:36:21.173889+00:00 — Cierre de esta tanda medida
+
+Versiones: Orchestrator2.0.0, OpenCode2.0.26. npm test completo terminó exit0 (/tmp/openadapter-v7-suite-latest.log); smokes adicionales launcher y medidor HTTP PASS.
+
+OpenCode /tmp/v7-opencode-e2e-ssaUGW: oráculo del archivo PASS; publicación NO. Validator citó ART-6239c63e76e8a7a064f944c1 que COMPLETION_CLAIM_GUARD no pudo resolver. El supervisor repitió validación pese a noAutomaticRetry; el root detuvo su launcher después de repetirse el bloqueo (exit130, no timeout). Causa de la referencia no resoluble aún no determinada; no afirmar alucinación sin investigación. Evidencia stdout.jsonl y report.json del mismo directorio. La clave copiada por la fixture fue eliminada.
+
+Medición HTTP: supervisor14requests/348680tokens (342087 entrada,6593 salida); con smoke4requests/2305tokens son18requests/350985tokens. Headers x-quota-5h observados28%→36%, no 100%. Tráfico ajeno a estos ledgers puede contribuir a cuota. Ningún ahorro Copilot inferido. Datos estructurados en openadapter-go-calibracion.jsonl.
+
+Consulta de cierre advisor a7e28562-32b6-41d9-884e-f6436acacfea, gpt-6-sol/xhigh, readonly verificado: aceptar informe parcial verificado; no afirmar V7 completa. Permanecen publicación OpenCode satisfactoria, auditor certificado/enforcement, identidad servida estable, agotamiento real de cuota y comparación de créditos sobre tareas aceptadas equivalentes.

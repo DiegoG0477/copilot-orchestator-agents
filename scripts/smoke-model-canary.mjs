@@ -7,7 +7,7 @@ function client(mode='valid'){return {createSession:async config=>{let on;return
 for(const mode of ['valid','timeout','no-tool','no-usage','fallback','wrong-nonce'])test('model canary '+mode,async()=>{const p=await probeModel(client(mode),'gemini-3.8-flash');assert.equal(canaryVerified(p),mode==='valid');});
 test('verified absence is eligible, explicit catalog denial and exclusions win',async()=>{
  const probe=await probeModel(client(),'gemini-3.8-flash');
- const models=[...new Set(Object.values(MODEL_PRESETS.standard_pro.candidates).flat())].filter(x=>!x.startsWith('gemini-')).map(id=>({id}));
+ const models=[...new Set(Object.values(MODEL_PRESETS.standard_pro.candidates).flat())].filter(x=>!x.startsWith('gemini-')&&x!=='claude-haiku-5.5').map(id=>({id}));
  const base={models,env:{ORCHESTRATOR_MODEL_PRESET:'standard_pro'},probes:[probe]};
  assert.equal(buildModelConfiguration(base).profiles.cheap.model,probe.id);
  assert.equal(buildModelConfiguration({...base,models:[...models,{id:probe.id,available:false}]}).profiles.cheap.model,'mai-code-1.1-flash');
@@ -25,7 +25,7 @@ test('worker create/resume configurations exclude recursive MCP without losing s
 
 test('reinstall preserves configured Gemini on omission without promoting historical proofs to current availability',async()=>{
  const probe=await probeModel(client(),'gemini-3.8-flash');
- const models=[...new Set(Object.values(MODEL_PRESETS.standard_pro_plus.candidates).flat())].filter(id=>!id.startsWith('gemini-')).map(id=>({id}));
+ const models=[...new Set(Object.values(MODEL_PRESETS.standard_pro_plus.candidates).flat())].filter(id=>!id.startsWith('gemini-')&&id!=='claude-haiku-5.5').map(id=>({id}));
  const env={ORCHESTRATOR_MODEL_PRESET:'standard_pro_plus'},previous=buildModelConfiguration({models,env,probes:[probe]});
  const before=JSON.stringify(previous);
  assert.equal(previous.cheapVariants.coupled.model,probe.id);assert.equal(previous.profiles.deep.model,'claude-sonnet-5.5');

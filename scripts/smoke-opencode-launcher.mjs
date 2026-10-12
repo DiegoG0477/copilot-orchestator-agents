@@ -1,0 +1,17 @@
+import {mkdtemp,mkdir,writeFile,readFile,chmod} from 'node:fs/promises';
+import {execFileSync} from 'node:child_process';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+const root=await mkdtemp('/tmp/v7-launcher-selection-'),state=path.join(root,'state'),balancer=path.join(root,'balancer'),bin=path.join(root,'bin');
+for(const p of [state+'/opencode',balancer+'/secrets',bin])await mkdir(p,{recursive:true,mode:0o700});
+await writeFile(balancer+'/secrets/openadapter.key','synthetic-test-key',{mode:0o600});
+await writeFile(balancer+'/providers.json',JSON.stringify({openadapter:{catalog:[{modelId:'0G-Qwen3.7-max',usableOnPlan:true},{modelId:'0G-Qwen3.6',usableOnPlan:true},{modelId:'restricted',usableOnPlan:false}]}}));
+await writeFile(bin+'/opencode',`#!/usr/bin/env node\nrequire('fs').writeFileSync(process.env.TEST_CAPTURE,JSON.stringify({args:process.argv.slice(2),config:JSON.parse(process.env.OPENCODE_CONFIG_CONTENT)}));\n`);await chmod(bin+'/opencode',0o700);
+const env={...process.env,PATH:bin+':'+process.env.PATH,XDG_STATE_HOME:state,ORCHESTRATOR_BALANCER_DIR:balancer,TEST_CAPTURE:root+'/capture.json'};
+const run=args=>execFileSync(process.execPath,['bin/opencode-orchestrator.mjs',...args],{env,stdio:'pipe'});
+await writeFile(state+'/opencode/model.json',JSON.stringify({recent:[{providerID:'openadapter',modelID:'0G-Qwen3.6'}]}));
+run(['--version']);let result=JSON.parse(await readFile(env.TEST_CAPTURE));assert.equal(result.config.agents.build.model,undefined);assert.equal(result.config.providers.openadapter.models.restricted,undefined);
+run(['0G-Qwen3.7-max','--version']);result=JSON.parse(await readFile(env.TEST_CAPTURE));assert.equal(result.config.agents.build.model,'openadapter/0G-Qwen3.7-max');
+await writeFile(state+'/opencode/model.json','{"recent":[]}');run(['--version']);result=JSON.parse(await readFile(env.TEST_CAPTURE));assert.equal(result.config.agents.build.model,'openadapter/0G-Qwen3.7-max');
+assert.throws(()=>run(['restricted','--version']));
+console.log('PASS: remembered selection, explicit override, first-launch fallback, plan exclusion/rejection');

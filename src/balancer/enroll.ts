@@ -4,12 +4,13 @@ import path from 'node:path';
 import {balancerDirectory} from './config.js';
 import {mutateBalancer} from './state.js';
 import {modelFamily} from './family.js';
-const enrollmentSchema=z.object({modelId:z.string().min(1),role:z.string().min(1),variant:z.string().min(1),family:z.string().min(1),infrastructure:z.string().min(1),smokeEvidencePath:z.string().optional(),fallback:z.object({providerId:z.literal('github'),modelId:z.string().min(1),level:z.enum(['FULL','LIMITED','BLOCKED'])})}).strict();
+const enrollmentSchema=z.object({modelId:z.string().min(1),role:z.string().min(1),variant:z.string().min(1),family:z.string().min(1),infrastructure:z.string().min(1).nullable(),smokeEvidencePath:z.string().optional(),fallback:z.object({providerId:z.literal('github'),modelId:z.string().min(1),level:z.enum(['FULL','LIMITED','BLOCKED'])})}).strict();
 export async function enrollOpenAdapter(raw:unknown){
   const input=enrollmentSchema.parse(raw),providers=JSON.parse(await readFile(path.join(balancerDirectory(),'providers.json'),'utf8'));
   if(providers.openadapter?.planDeclared!=='go')throw Error('GO_PLAN_DECLARATION_REQUIRED');
   const model=providers.openadapter?.catalog?.find((m:any)=>m.modelId===input.modelId);
   if(!model)throw Error('MODEL_NOT_DISCOVERED');
+  if(model.usableOnPlan!==true)throw Error('PLAN_ACCESS_UNVERIFIED_OR_DENIED');
   // Infrastructure must have been observed, not deduced from the alias/family.
   if(model.infrastructure!==input.infrastructure)throw Error('INFRASTRUCTURE_UNVERIFIED');
   let smoke:any=null;

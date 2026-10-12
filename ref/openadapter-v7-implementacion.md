@@ -18,7 +18,7 @@ Referencia: `ref/guia_openadapter_advisor_auditor_v7.md`. La configuración dist
 
 ## Preparación y prueba en vivo, por el operador
 
-No se ejecutó OpenAdapter durante esta implementación. Estos comandos son para después de configurar tu cuenta; las pruebas en vivo consumen capacidad del proveedor.
+Ya se ejecutaron pruebas en vivo autorizadas con OpenAdapter y Copilot. El estado y las limitaciones se detallan al final; ejecutar un smoke no equivale a certificar un modelo. Estos comandos consumen capacidad del proveedor.
 
 ```sh
 npm run build
@@ -41,7 +41,7 @@ También se admite `public` o `internal`. Esta configuración pertenece al opera
 
 ## Registro, benchmarks y promoción
 
-`balance enroll MANIFEST.json` registra Go; `balance enroll-copilot MANIFEST.json` registra alternativas Copilot desde `models.json.discovery.catalog`. Un manifiesto Go contiene `modelId`, `role`, `variant`, `family`, `infrastructure`, `smokeEvidencePath` y `fallback:{providerId:"github",modelId,level:"FULL"|"LIMITED"|"BLOCKED"}`. La infraestructura debe coincidir con una observación real del catálogo. Si no está observada, el registro se detiene; no inferirla del nombre comercial. Un manifiesto Copilot contiene `modelId`, `role`, `variant`, `smokeEvidencePath` y opcionalmente fallback hacia OpenAdapter. El registro inicial sin smoke es UNTESTED; smoke válido lo lleva a SHADOW.
+`balance enroll MANIFEST.json` registra Go; `balance enroll-copilot MANIFEST.json` registra alternativas Copilot desde `models.json.discovery.catalog`. Un manifiesto Go contiene `modelId`, `role`, `variant`, `family`, `infrastructure`, `smokeEvidencePath` y `fallback:{providerId:"github",modelId,level:"FULL"|"LIMITED"|"BLOCKED"}`. La infraestructura debe coincidir con una observación real del catálogo. Si no está observada, se permite el registro SHADOW con infraestructura null; FULL requiere identidad observada. No inferirla del nombre comercial. Un manifiesto Copilot contiene `modelId`, `role`, `variant`, `smokeEvidencePath` y opcionalmente fallback hacia OpenAdapter. El registro inicial sin smoke es UNTESTED; smoke válido lo lleva a SHADOW.
 
 Usa las comparaciones 1–10 y el corpus fijo de la sección 9 de la guía, separando Codex y Antigravity. `scripts/summarize-balancer-benchmark.mjs INPUT.json` agrega resultados emparejados sin llamar modelos. El input contiene identidad, `client`, `rows` e `incumbent`; cada fila lleva `purpose:"benchmark"`, `caseId`, `repetition`, `promptHash`, `toolsHash`, `client`, `accepted`, `attempts`, `e2eMs`, `acceptanceMs`, `toolCalls`, `contractFailures` y `evidenceRefs` de comprobaciones independientes. Costes observados son opcionales (`copilotCreditsObserved` o `goRequests`), nunca inventados. Auditor añade `expectedDefects` y `confirmedFindings`. Las etiquetas de aceptación y hallazgo deben provenir de las comprobaciones del corpus, no de la respuesta del modelo.
 
@@ -51,7 +51,7 @@ node bin/orchestrator-cli.mjs balance certify evidencia.json
 node bin/orchestrator-cli.mjs balance certify evidencia.json --approve
 ```
 
-La primera llamada evalúa; la segunda es la aprobación explícita del operador. `--stage CANARY|LIMITED` permite una activación más restringida después de superar los umbrales. CANARY exige además riesgo bajo, Validator independiente, muestra determinista y tope diario: no es una excepción a esos controles. El registro canónico es `balancer-state.json`; no editarlo para saltarse certificación. Haiku 5.5 y coding_strong no se promueven por aparecer en el catálogo.
+La primera llamada evalúa; la segunda es la aprobación explícita del operador. `--stage CANARY|LIMITED` permite una activación más restringida después de superar los umbrales. CANARY exige además riesgo bajo, Validator independiente, muestra determinista y tope diario: no es una excepción a esos controles. El registro canónico es `balancer-state.json`; no editarlo para saltarse certificación. Haiku 5.5 es el cheap preferido por la política V7 autorizada y con disponibilidad comprobada en el catálogo Copilot; las alternativas coding_strong requieren su certificación correspondiente.
 
 ## Modo, recuperación y auditoría
 
@@ -73,6 +73,26 @@ Antes de activarla, `work_audit` genera informes pero la ausencia de uno no camb
 
 Verificación de esta entrega (2026-10-12 UTC): batería completa `npm test` con exit 0, compilación TypeScript y 18/18 pruebas de `smoke:balancer` aprobadas. También se verifican el presupuesto duro del cruce PRIMARY, el Validator crítico, la propiedad de la sesión antes de reanudar y que `assess` no invoque Advisor en PRIMARY estricto. Los pins premium antiguos incompatibles se rechazan: DEEP usa Sonnet 5.5 también en los presets Pro+.
 
-La certificación funcional de modelos, los límites reales de cuenta, las comparaciones económicas Haiku/MAI/Gemini y la eficacia de los auditores con IA permanecen pendientes de ejecución en vivo. Las fixtures locales no prueban calidad de un modelo ni dan por completadas las condiciones de avance de las fases 0, 2, 5, 7 y 8. El catálogo Copilot leído está en `v7-copilot-catalog-observed.json`; se observó Haiku 5.5 y el umbral de precio de 100K, pero no se ejecutó su benchmark.
+Las pruebas locales no prueban calidad de un modelo ni completan por sí solas las fases 0, 2, 5, 7 y 8. Los resultados en vivo siguientes tampoco constituyen una certificación económica o funcional general.
 
 Fuentes técnicas consultadas: [SDK BYOK](https://docs.github.com/en/copilot/how-tos/copilot-sdk/auth/byok), [OpenAdapter burst](https://docs.openadapter.dev/docs/guides/burst), [skills OpenCode](https://opencode.ai/docs/skills/). Los datos observados de la cuenta prevalecen sobre capacidades comerciales anunciadas.
+
+## Resultados en vivo — 11 de octubre de 2026 (UTC-6)
+
+- Haiku preferido en bounded hasta 85K estimados; por encima, MAI primero como margen preventivo antes del salto de tarifa de 100K. Coupled: Haiku → Gemini; mechanical: MAI → Haiku. Pins explícitos se conservan; cambios de sesión en rollover seguro. Matriz Agy/Codex small con runtime modificado: 2/2 PASS, implementación Haiku confirmada. Créditos totales de workers: Codex 0.527737; Agy 0.5870775. No son ahorros medidos frente a Go.
+- BYOK Qwen3.7-max, Qwen3.6, DeepSeek-v4-Flash y GLM5.1: tools/stream/resume/rollover PASS tras corregir el contrato del smoke; fallos previos conservados en notes.md.
+- Advisor assess/consult/read/deduplicación/decision PASS. Auditor Grok SHADOW: informe semántico y barrera contra publicación PASS. Corpus sintético: Grok19/20, Sonnet20/20; un timeout Grok. Auditoría obligatoria global sigue desactivada mientras no exista auditor FULL apto.
+- OpenCode 2.0.26: launcher instalado abre sin ID obligatorio, conserva selección nativa si hay historial y usa Qwen3.7-max como fallback inicial. Catálogo limitado a usableOnPlan=true. MCP se conecta antes del primer turno. Primer tool call PASS; tarea E2E produjo cambio correcto pero expiró a 300s: publicación completa pendiente, no PASS.
+- Identidad Qwen solicitada Max, headers autenticados Alibaba/qwen3.7-plus. No se certifica Max a partir del alias.
+
+## Calibración Go
+
+Observación manual 21:19 UTC-6: 26% de ventana 5h, liberación/reinicio indicado dentro de 4h14m (01:33 estimada). Tabla de **24h**: 75 peticiones y ~740.4K tokens; no atribuir íntegramente a la ventana 5h o a benchmarks del agente. Fuente estructurada: `openadapter-go-calibracion.jsonl`. Lectura anterior 22%, hora exacta desconocida.
+
+Los smokes BYOK y OpenCode con ORCHESTRATOR_BENCHMARK=1 registran solicitudes HTTP reales y usage observado en evidence/benchmark-usage.jsonl del directorio privado del balanceador. Separan `byok_protocol_benchmark` de `opencode_supervisor_benchmark`; valores ausentes quedan null. No guardan prompts, completions ni credenciales. Smoke Qwen medido: **4 requests, 2305 tokens, 4/4 respuestas con usage, PASS**. No añadir reasoning_tokens otra vez al total reportado.
+
+El ahorro de créditos Copilot requiere comparar trabajo equivalente aceptado; el consumo Go del supervisor OpenCode con workers Copilot no demuestra ese ahorro. Todavía no se ha observado el 100% de cuota ni medido un ahorro atribuible a workers Go.
+
+Resumen de medición: `node scripts/summarize-openadapter-benchmarks.mjs [rutas-a-ledgers.jsonl...]`. Deduplica por requestId y separa peticiones sin usage. La última prueba de Qwen mezcló rutas autenticadas pc_0g/qwen3.7-max y Alibaba/qwen3.7-plus dentro de las cuatro peticiones; el alias solicitado no asegura backend constante.
+
+Última tanda medida: OpenCode supervisor14requests/348680tokens, cuota header5h28%→36%; sumando el smoke son18requests/350985tokens. El segundo E2E también quedó sin publicar: referencia FINAL no resoluble, repetición del bloqueo y detención por el root. Oráculo de código PASS no equivale a publicación. La batería completa npm test finalizó exit0 tras estas correcciones; tests locales de launcher y medidor HTTP también PASS.

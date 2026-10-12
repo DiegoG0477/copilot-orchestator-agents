@@ -2,6 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {balancerDirectory} from './config.js';
+import {loadModelProfiles} from '../models.js';
 import {launchContext} from './launch-context.js';
 import {readBalancerStore,reserveRoute,reserveRollover,mutateBalancer} from './state.js';
 import {listWorkers,loadTask,upsertWorker,loadSprint} from '../state.js';
@@ -37,7 +38,14 @@ export async function selectSessionLaunch(sessionId:string|undefined,model:strin
   const variant=serviceRole?'configured':context.variant??worker?.cheapRouting?.requestedVariant??source?.cheapRouting?.requestedVariant??'configured';
   const critical=role.startsWith('deep')||['validator','auditor'].includes(role)&&workers.some(w=>w.taskId===taskId&&w.role==='implementation'&&w.profile?.startsWith('deep'));
   if(critical&&['validator','auditor'].includes(role))model='claude-sonnet-5.5';
-  const live=catalog.find(c=>c.id===model&&c.policy?.state!=='disabled');
+  const profiles=await loadModelProfiles();
+  const variantPolicy=profiles.cheapVariants?.[variant as 'bounded'|'coupled'];
+  const pinned=profiles.profiles[role]?.pinned===true||worker?.cheapRouting?.basis==='explicit_model_override'||variantPolicy&&variantPolicy.source!=='preset';
+  const policyModels=pinned?[model]:role==='cheap'&&['bounded','coupled','configured'].includes(variant)?[model,'claude-haiku-5.5',...(variant==='bounded'?['mai-code-1.1-flash']:[]),'gemini-3.8-flash','gemini-3.7-flash']:role==='mechanical'?[model,'mai-code-1.1-flash','claude-haiku-5.5']:[model];
+  let hasLive=false;
+  for(const model of [...new Set(policyModels)]){
+  const live=catalog.find(c=>c.id===model&&c.policy?.state!=='disabled'&&c.available!==false&&c.isAvailable!==false);
+  hasLive ||= Boolean(live);
   // Preserve the incumbent's existing profile admission. This is explicitly
   // provenance from the existing server policy, not a new benchmark claim.
   if(live){
@@ -50,11 +58,12 @@ export async function selectSessionLaunch(sessionId:string|undefined,model:strin
     });
   }
   else if(catalog.length)await mutateBalancer(s=>{for(const c of s.state.candidates)if(c.providerId==='github'&&c.modelId===model)c.availability='unavailable';});
-  if(!live&&!store.state.candidates.some(c=>c.role===role&&c.variant===variant))throw Error('CATALOG_UNVERIFIED: no eligible incumbent or certified alternative');
+  }
+  if(!hasLive&&!store.state.candidates.some(c=>c.role===role&&c.variant===variant))throw Error('CATALOG_UNVERIFIED: no eligible incumbent or certified alternative');
   const inherited=source&&!serviceRole?store.state.lanes[source.sessionId]:null;
   if(inherited?.active)throw Error('LANE_EXECUTOR_STILL_ALIVE: reconcile source before rollover');
   const lowRisk=role==='mechanical'&&task.acceptanceCriteria.length>0&&task.executionPolicy?.runTests!==false;
-  const request:RouteRequest={taskId,laneId:sessionId,role,variant,riskClass:critical?'critical':lowRisk?'low':'medium',independentValidator:lowRisk,dataClass:'confidential',predictedNextPromptTokens:null,creditCeiling,requires:{tools:toolsRequired,vision:role==='vision'},attempt:1,recoveryCount:0,modelChanges:0,providerChanges:0,purpose:'production'};
+  const request:RouteRequest={...(pinned?{allowedCandidates:[`github:${model}`]}:{}),taskId,laneId:sessionId,role,variant,riskClass:critical?'critical':lowRisk?'low':'medium',independentValidator:lowRisk,dataClass:'confidential',predictedNextPromptTokens:context.predictedNextPromptTokens??null,creditCeiling,requires:{tools:toolsRequired,vision:role==='vision'},attempt:1,recoveryCount:0,modelChanges:0,providerChanges:0,purpose:process.env.ORCHESTRATOR_BENCHMARK==='1'?'benchmark':'production'};
   if(role==='validator'){
     const canaries=workers.filter(w=>w.taskId===taskId&&w.role==='implementation'&&store.decisions.some(d=>d.request.laneId===w.sessionId&&d.selected?.certification==='CANARY'));
     request.excludedFamilies=canaries.map(w=>modelFamily(w.model,store.state.candidates.find(c=>c.modelId===w.model&&c.providerId===(w.providerId??'github'))?.family));

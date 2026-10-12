@@ -1,3 +1,5 @@
+import {readBalancerStore} from './balancer/state.js';
+import {loadBalancerConfig} from './balancer/config.js';
 import {launchContext} from './balancer/launch-context.js';
 import { evaluateFinalCoverageContract } from "./final-coverage.js";
 import { validatorControlFacts } from './validator-control.js';
@@ -3976,7 +3978,7 @@ BUDGET
       const mappedProfile = await resolveModelProfile(profile, { cheapVariant, cheapVariantReason, explicitModel: model });
       const modelMatchesProfile = !model || model === mappedProfile.model;
       const resolvedProfile = modelMatchesProfile ? mappedProfile : null;
-      const resolvedModel = model || mappedProfile.model;
+      let resolvedModel = model || mappedProfile.model;
       const profileCap = resolvedProfile?.maxAiCredits ?? 30;
       if (maxAiCredits !== undefined && maxAiCredits > profileCap) {
         throw new Error(`Cannot start a worker above profile cap ${profileCap} without first running at the normal cap. Budget increases are user decisions, not supervisor routing decisions.`);
@@ -4399,30 +4401,6 @@ BUDGET
       await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", allowedPaths:effectiveRepairOwnedPaths, profile: resolvedProfileName, model: resolvedModel, cheapRouting: mappedProfile.cheapRouting, maxAiCredits: resolvedMaxAiCredits, targetAiCredits: resolvedTargetAiCredits, plugins: pluginBundle.ids, readRoots: attachedReadRoots.map((r) => r.path), allowShell: resolvedAllowShell, planId: currentPremiumPlan?.id || null, planSliceKey: planSliceKey || null, escalationContract: verifiedEscalationContract, status: "running", createdAt, updatedAt: createdAt, lastCredits: 0, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
       await updateTask({ workspace, id: durableTask.id, workerSessionId: sessionId, status: "active" });
 
-      const {session} = await prepareWorkerSession({workspace, taskId: durableTask.id, sessionId, runId, kind: "worker.spawn"}, async () => {
-        const copilot = await getClient();
-        const capability = await workerSessionTools("implementation", resolvedRepo, effectiveRepairOwnedPaths, [], resolvedAllowShell, attachedReadRoots, workspace, durableTask.id, sessionId, durableTask.requirementVersion || 1);
-        const session = await copilot.createSession({
-          sessionId,
-          model: resolvedModel,
-          workingDirectory: capability.repo,
-          streaming: true,
-          tools: capability.tools,
-          availableTools: capability.availableTools,
-          sessionLimits: { maxAiCredits: resolvedMaxAiCredits },
-          hooks: capability.hooks,
-          onPermissionRequest: async () => ({ kind: "approve-once" }),
-        });
-        return {session};
-      });
-
-      const turnTelemetry = attachTurnTelemetry(session, { workspace, taskId: durableTask.id, requirementVersion: durableTask.requirementVersion || 1, sessionId });
-      const usageBefore = await safeUsageSnapshot(session);
-      const selectedPlanSlice = currentPremiumPlan && planSliceKey
-        ? (currentPremiumPlan.plan?.slices || []).find((item: any) => item.key === planSliceKey) || null
-        : null;
-
-      try {
         const implementationHandoff = await compileHandoff(workspace, durableTask.id, "implementation", planSliceKey, task);
         const conflictRepairPrompt=rebaseFixPack
           ? ['LOCAL REBASE CONFLICT REPAIR — EXACT SCOPE',
@@ -4449,6 +4427,31 @@ ${task}
 ${conflictRepairPrompt??''}
 ACCEPTANCE CRITERIA
 ${JSON.stringify(acceptanceCriteria)}`;
+      const {session} = await prepareWorkerSession({workspace, taskId: durableTask.id, sessionId, runId, kind: "worker.spawn"}, async () => {
+        const copilot = await getClient();
+        const capability = await workerSessionTools("implementation", resolvedRepo, effectiveRepairOwnedPaths, [], resolvedAllowShell, attachedReadRoots, workspace, durableTask.id, sessionId, durableTask.requirementVersion || 1);
+        const session = await launchContext.run({...launchContext.getStore()!, predictedNextPromptTokens:Math.ceil((prompt.length+JSON.stringify(capability.tools).length)/3)+(await loadBalancerConfig()).context.toolOutputReserve},()=>copilot.createSession({
+          sessionId,
+          model: resolvedModel,
+          workingDirectory: capability.repo,
+          streaming: true,
+          tools: capability.tools,
+          availableTools: capability.availableTools,
+          sessionLimits: { maxAiCredits: resolvedMaxAiCredits },
+          hooks: capability.hooks,
+          onPermissionRequest: async () => ({ kind: "approve-once" }),
+        }));
+        return {session};
+      });
+
+      resolvedModel=(await listWorkers(workspace)).find(w=>w.sessionId===sessionId)?.model??resolvedModel;
+      const turnTelemetry = attachTurnTelemetry(session, { workspace, taskId: durableTask.id, requirementVersion: durableTask.requirementVersion || 1, sessionId });
+      const usageBefore = await safeUsageSnapshot(session);
+      const selectedPlanSlice = currentPremiumPlan && planSliceKey
+        ? (currentPremiumPlan.plan?.slices || []).find((item: any) => item.key === planSliceKey) || null
+        : null;
+
+      try {
         const response = await sendWorkerTurn(session, prompt, {
           workspace,
           telemetry: turnTelemetry,
@@ -4705,9 +4708,24 @@ ${JSON.stringify(acceptanceCriteria)}`;
       const rolloverPlugins = await pluginContext(workspace, rolloverPluginIds);
 
       if(rolloverAuthorizationStatus?.automatic)await saveRun(workspace,{runId:`automatic-${randomUUID()}`,kind:"rollover.automatic_reserved",taskId,planId:prior.planId??null,planSliceKey:prior.planSliceKey??null,automaticRollover:true,sourceSessionId:prior.sessionId,createdAt:new Date().toISOString()});
+      const rolloverPolicy = workerRole === "scout" ? SCOUT_POLICY : workerRole === "validator" ? VALIDATOR_POLICY : workerRole === "writer" ? WRITER_POLICY : WORKER_POLICY;
+      const prompt = `${rolloverPolicy}
+FRESH CONTEXT: same durable task; do not repeat broad onboarding.
+TASK_CAPSULE
+${automaticPackContext}
+ENGINEERING PLUGINS
+${rolloverPlugins.text || "None"}
+SUPPORT ROOTS
+${describeReadRoots(attachedReadRoots)}
+ESCALATION CONTRACT
+${JSON.stringify(prior.escalationContract || null)}
+COST TARGET: ${resolvedTargetAiCredits}; SDK cap: ${resolvedMaxAiCredits}.
+ROLLOVER INSTRUCTION
+${message}`;
+
       const copilot = await getClient();
       const rolloverCapability = await workerSessionTools(workerRole, resolvedRepo, prior.allowedPaths || [], (prior.validatorCapabilities || []) as ValidatorCapability[], prior.allowShell ?? true, attachedReadRoots, workspace, taskId, newSessionId, task.requirementVersion || 1);
-      const session = await copilot.createSession({
+      const session = await launchContext.run({...launchContext.getStore()!,variant:prior.cheapRouting?.requestedVariant,sourceSessionId:previousSessionId,predictedNextPromptTokens:Math.ceil((prompt.length+JSON.stringify(rolloverCapability.tools).length)/3)+(await loadBalancerConfig()).context.toolOutputReserve},()=>copilot.createSession({
         sessionId: newSessionId,
         model: resolvedModel,
         workingDirectory: rolloverCapability.repo,
@@ -4717,7 +4735,8 @@ ${JSON.stringify(acceptanceCriteria)}`;
         sessionLimits: { maxAiCredits: resolvedMaxAiCredits },
         hooks: rolloverCapability.hooks,
         onPermissionRequest: async () => ({ kind: "approve-once" }),
-      });
+      }));
+      resolvedModel=(await readBalancerStore()).state.lanes[newSessionId]?.modelId??resolvedModel;
 
       await upsertWorker(workspace, {
         sessionId: newSessionId,
@@ -4751,20 +4770,6 @@ ${JSON.stringify(acceptanceCriteria)}`;
       const usageBefore = await safeUsageSnapshot(session);
       const telemetryCollector = attachTurnTelemetry(session, { workspace, taskId, requirementVersion: task.requirementVersion || 1, sessionId: newSessionId });
 
-      const rolloverPolicy = workerRole === "scout" ? SCOUT_POLICY : workerRole === "validator" ? VALIDATOR_POLICY : workerRole === "writer" ? WRITER_POLICY : WORKER_POLICY;
-      const prompt = `${rolloverPolicy}
-FRESH CONTEXT: same durable task; do not repeat broad onboarding.
-TASK_CAPSULE
-${automaticPackContext}
-ENGINEERING PLUGINS
-${rolloverPlugins.text || "None"}
-SUPPORT ROOTS
-${describeReadRoots(attachedReadRoots)}
-ESCALATION CONTRACT
-${JSON.stringify(prior.escalationContract || null)}
-COST TARGET: ${resolvedTargetAiCredits}; SDK cap: ${resolvedMaxAiCredits}.
-ROLLOVER INSTRUCTION
-${message}`;
 
       try {
         const response = await sendWorkerTurn(session, prompt, {

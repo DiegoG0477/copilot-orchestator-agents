@@ -121,7 +121,7 @@ async function run(client,scenario){
  const {dir,repo,prompt,baseline,extra}=prepared;
  const configFile=modelsConfig??path.join(os.homedir(),'.config/copilot-orchestrator/models.json');
  assertBenchmarkCheapVariant(JSON.parse(await readFile(configFile,'utf8')),extra?.requestedCheapVariant);
- const env=buildResourceEnvironment({...process.env,ORCHESTRATOR_SESSION_CWD:repo,ORCHESTRATOR_BENCHMARK_NEXT_BUILDS:'1'});
+ const env=buildResourceEnvironment({...process.env,ORCHESTRATOR_SESSION_CWD:repo,ORCHESTRATOR_BENCHMARK_NEXT_BUILDS:'1',ORCHESTRATOR_BENCHMARK:'1'});
  const {cli,argv,supervisor:requestedSupervisor}=benchmarkClientInvocation(client,repo,prompt,timeout);
  const resourceStart={loadAverage:os.loadavg(),freeMemoryBytes:os.freemem(),totalMemoryBytes:os.totalmem()};
  let startedAt=new Date().toISOString();const start=Date.now();console.log(JSON.stringify({event:'start',client,scenario,dir}));
