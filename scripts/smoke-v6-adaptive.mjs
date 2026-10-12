@@ -43,6 +43,12 @@ try{
  assert.deepEqual(routeCapabilities({intent:'create landing',role:'implementation',capabilityMode:'off'}).overlays,[]);
  assert.throws(()=>routeCapabilities({intent:'create conservative enterprise dashboard',role:'implementation',designDriver:'gpt-taste'}),/POLICY_DENIED/);
  assert.throws(()=>routeCapabilities({intent:'prototype',role:'implementation',capabilities:['tdd'],testsAllowed:false,hasTestHarness:true}),/POLICY_DENIED/);
+ const karpathy='karpathy-guidelines';
+ assert.ok(routeCapabilities({intent:'refactor order service',role:'implementation',capabilities:[karpathy]}).overlays.includes(karpathy));
+ assert.ok(routeCapabilities({intent:'review order service',role:'reviewer',capabilities:[karpathy]}).overlays.includes(karpathy));
+ assert.ok(!routeCapabilities({intent:'refactor order service',role:'implementation',capabilities:[karpathy],capabilityMode:'off'}).overlays.includes(karpathy));
+ for(const intent of ['refactor order service','implement service endpoint with tests','review order service'])for(const role of ['implementation','reviewer'])assert.ok(!routeCapabilities({intent,role}).overlays.includes(karpathy),`${karpathy} must stay explicit (${intent}/${role})`);
+ assert.ok(vendorStatus().find(s=>s.id===karpathy)?.status==='verified');
  assert.equal(searchEngine('who calls id'),'graph');assert.equal(searchEngine('empty catch'),'ast');assert.equal(searchEngine('id'),'text');
  const text=await codeSearch(repo,workspace,codeSearchSchema.parse({query:'found'}));assert.equal(text.engine,'text');assert.equal(text.returned,25);assert.ok(text.truncated&&text.artifactId);assert.ok(JSON.stringify(text).length<4000);
  const ast=await codeSearch(repo,workspace,codeSearchSchema.parse({query:'empty catch'}));assert.equal(ast.engine,'ast');assert.equal(ast.matches.length,1);assert.equal(ast.matches[0].path,'example.ts');
