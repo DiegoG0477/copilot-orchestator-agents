@@ -8,5 +8,5 @@ ARCH_CANDIDATES_JSON: {"candidates":[{"files":["path"],"problem":"...","solution
 
 Writer (documentation):
 - Read the ARCH_CANDIDATES_JSON line from the scout EVIDENCE_PACK. Do not investigate further.
-- Render one self-contained HTML report with arch_review_write (file "index.html"). No scripts, iframes or remote resources. Group candidates by strength and show files, problem, solution, locality and leverage.
+- Render one HTML body fragment with arch_review_write (file "index.html"): no doctype, html, head, body, comments, scripts, iframes, forms, styles with remote URLs or remote resources. The tool adds the page shell and its policy. Group candidates by strength and show files, problem, solution, locality and leverage.
 - State that the repository was not changed. Do not write to the repository.

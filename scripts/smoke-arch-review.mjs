@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import path from 'node:path';
 import os from 'node:os';
 import { mkdtemp, mkdir, readFile, rm, lstat } from 'node:fs/promises';
-import { parseArchCandidates, saveArchCandidates, makeArchReviewWriteTool, archReviewDir, withArchReviewCsp } from '../dist/arch-review.js';
+import { parseArchCandidates, saveArchCandidates, makeArchReviewWriteTool, archReviewDir, wrapArchReviewPage } from '../dist/arch-review.js';
 import { ensureSprint, createTask, updateTask } from '../dist/state.js';
 import { listArtifacts } from '../dist/artifacts.js';
 import { routeCapabilities } from '../dist/capability-router.js';
@@ -74,10 +74,15 @@ test('writer tool writes only under the sprint workspace, only when architecture
     '<form action="https://evil.example"><input></form>',
     '<style>@import url(https://evil.example/x.css);</style>',
     '<iframe srcdoc="<p>x</p>"></iframe>',
+    '<!-- hidden --><p>x</p>',
+    '<p title="<head>">x</p>',
+    '<html><body>x</body></html>',
+    '<!doctype html><p>x</p>',
+    '<p>&#106;avascript&colon;alert(1)</p><a href="&#106;avascript:alert(1)">x</a>',
   ]) {
     await assert.rejects(tool.handler({ file: 'index.html', content: `<p>ok</p>${vector}` }, {}), /ARCH_REVIEW_FORBIDDEN_MARKUP/, vector);
   }
-  const result = await tool.handler({ file: 'index.html', content: '<!doctype html><title>Review</title><p>No repository changes.</p>' }, {});
+  const result = await tool.handler({ file: 'index.html', content: '<h1>Review</h1><p>No repository changes.</p>' }, {});
   assert.equal(result.ok, true);
   assert.equal(result.path, path.join(archReviewDir(workspace, task.id), 'index.html'));
   const written = await readFile(result.path, 'utf8');
@@ -100,9 +105,10 @@ test('architecture-review is explicit for scout and writer only, and never auto-
   assert.ok(!routeCapabilities({ intent: 'architecture review', role: 'implementation' }).workflows.includes('architecture-review'));
 });
 
-test('inline style is allowed and every page gets an enforcing CSP even without a head', () => {
-  assert.match(withArchReviewCsp('<style>td{color:#222}</style><p>x</p>'), /^<meta http-equiv="Content-Security-Policy"/);
-  const headed = withArchReviewCsp('<!doctype html><html><head><title>T</title></head><body></body></html>');
-  assert.ok(headed.indexOf('Content-Security-Policy') < headed.indexOf('<title>'));
-  assert.equal(withArchReviewCsp(headed), headed, 'idempotent when CSP already present');
+test('the page shell carries the CSP in head and wraps only the body fragment', () => {
+  const page = wrapArchReviewPage('<style>td{color:#222}</style><p>x</p>');
+  assert.match(page, /^<!doctype html>/);
+  assert.ok(page.indexOf('<head>') < page.indexOf('Content-Security-Policy') && page.indexOf('Content-Security-Policy') < page.indexOf('</head>'));
+  assert.ok(page.indexOf('<body>') < page.indexOf('<style>td{color:#222}</style>'));
+  assert.equal(page.match(/Content-Security-Policy/g).length, 1);
 });

@@ -57,13 +57,26 @@ export async function saveArchCandidates(workspace: string | undefined, input: {
 const FILE_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}\.html$/;
 const TASK_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 // Blocklist of active or remote-loading markup. The CSP below is the enforcing layer; this only rejects early.
-const FORBIDDEN_HTML = /<\s*\/?\s*(script|iframe|frame|frameset|object|embed|applet|svg|math|base|link|meta|form|template|noscript|xml)\b|\bon[a-z]+\s*=|javascript\s*:|srcdoc\s*=|@import|data\s*:\s*text\/html|(src|href|action|formaction|poster|background)\s*=\s*["']?\s*(https?:|\/\/)/i;
+const FORBIDDEN_HTML = /<\s*\/?\s*(html|head|body|script|iframe|frame|frameset|object|embed|applet|svg|math|base|link|meta|form|template|noscript|xml)\b|<\s*[!?]|\bon[a-z]+\s*=|javascript\s*:|&#x?[0-9a-f]+;?|&(colon|tab|newline|lpar|rpar|sol);|srcdoc\s*=|@import|data\s*:\s*text\/html|(src|href|action|formaction|poster|background)\s*=\s*["']?\s*(https?:|\/\/)/i;
 // Applied to every written page: no scripts, no frames, no forms, no remote fetches; only inline styles and data images.
 const ARCH_REVIEW_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'";
-export function withArchReviewCsp(content: string) {
-  const meta = `<meta http-equiv="Content-Security-Policy" content="${ARCH_REVIEW_CSP}">`;
-  if (/<meta[^>]*Content-Security-Policy/i.test(content)) return content;
-  return /<head\b[^>]*>/i.test(content) ? content.replace(/<head\b[^>]*>/i, (head) => `${head}\n${meta}`) : `${meta}\n${content}`;
+/** Builds the whole page from a body fragment: the CSP lives in the shell this module writes, never inside model text. */
+export function wrapArchReviewPage(fragment: string) {
+  return [
+    "<!doctype html>",
+    '<html lang="en">',
+    "<head>",
+    '<meta charset="utf-8">',
+    `<meta http-equiv="Content-Security-Policy" content="${ARCH_REVIEW_CSP}">`,
+    '<meta name="viewport" content="width=device-width, initial-scale=1">',
+    "<title>Architecture review</title>",
+    "</head>",
+    "<body>",
+    fragment,
+    "</body>",
+    "</html>",
+    "",
+  ].join("\n");
 }
 
 /** Directory that receives architecture review HTML for one task. */
@@ -94,7 +107,7 @@ export function makeArchReviewWriteTool(workspace: string | undefined, taskId: s
       const dir = archReviewDir(workspace, taskId);
       await mkdir(dir, { recursive: true });
       const target = path.join(dir, file);
-      const page = withArchReviewCsp(content);
+      const page = wrapArchReviewPage(content);
       await writeFile(target, page, "utf8");
       return { ok: true, path: target, bytes: Buffer.byteLength(page, "utf8") };
     },
