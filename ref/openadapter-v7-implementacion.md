@@ -1,6 +1,6 @@
 # Implementación y activación de la guía v7
 
-Referencia: `ref/guia_openadapter_advisor_auditor_v7.md`. La configuración distribuida es de día 0: HYBRID, sin gasto extra autorizado, sin certificaciones nuevas y con auditoría semántica obligatoria todavía desactivada. Las credenciales y la configuración personal existentes no se cambian al compilar.
+Referencia: `ref/guia_openadapter_advisor_auditor_v7.md`. La configuración distribuida es de día 0: HYBRID, sin gasto extra autorizado, sin certificaciones nuevas y con auditoría semántica obligatoria todavía desactivada. Las credenciales y la configuración personal existentes no se cambian al compilar. Tras las tandas documentadas abajo, esta instalación personal tiene `audit.enforce=true` y `observedQuotas.enabled=true`; no modifica los defaults de otras instalaciones.
 
 ## Componentes
 
@@ -133,3 +133,6 @@ Se observó100%Go a las22:40del11octUTC-6 y un429 inmediato; el header semanal m
 Contabilidad deduplicada:135requests HTTP/726983tokens observados,127con usage,1interrumpido sin final,6rechazos429 y1timeout. Incluye los18requests/350985tokens previos: **no sumarlos otra vez**. Es actividad instrumentada, no todo el tráfico de la cuenta;26%ya estaba consumido a las21:19. Llegar a100%unos81min después con benchmarks intensivos no significa que Go solo dure81min de trabajo normal.
 
 A precios verificados, Go6.99USD debe desplazar699créditos Copilot/mes para compensar su precio exclusivamente con ahorro;10USD extra de Copilot compran1000créditos. Recomendación provisional: extraCopilot para capacidad premium predecible; Go tiene valor adicional como tercer supervisor. El31.12%de dos tareas no demuestra viabilidad mensual. Fuentes: [GitHub](https://docs.github.com/en/copilot/concepts/billing-and-usage/individuals/billing), [OpenAdapter](https://openadapter.dev/rate-limits).
+
+
+Instalación comprobada después de los benchmarks: commit de código `26d0684`, `npm test` completo exit0 y13pruebas nuevas de cuotas/reproducciones/políticas/advisor/wirePASS. Checks de launcher y denegación HTTP repetidos después del último cambioJS,PASS. Instalador no interactivo exit0, auditoría obligatoria y observación de cuota activas en configuración personal. Huellas de inputs fuente/instalación iguales: `927e8e96909df4d05533e662ffbc697ce32c466a9cec22459a3249314ec527c7`. Gateway-check instaladoPASS,105modelos del único proveedor openadapter,0turnos de modelo y sin clave OpenRouter heredada. Las sesiones ya abiertas deben cargar la nueva versión al reiniciar tras terminar su trabajo.

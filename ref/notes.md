@@ -1620,3 +1620,10 @@ Versiones: MCP V7/orchestrator2.0.0, SDK1.0.19,Copilot1.0.95,Node22.22.2. Incide
 Grok/Sonnet/Gemini20/20corpusimport-v4; créditos24.1236/6.15825/1.092825. Rescoreoffline preserva respuestas y solo separa formato:Sonnet1no conformidad,0fallossemánticos. DSPro15respuestas+1cuota,4falsospositivos; no sepromueve. La discrepancia de exportsv3 se conserva como limitación; evaluación v4 no la hereda.135HTTP/726983tokens agregados, incluyendo18anteriores, no todoelusodelacuenta. Evidencia durable ref/v7-benchmarks-20261011.json.
 
 Codex auditor alto riesgo repetido PASS1.9040205créditos,0fallostools. Consulta cierre95c0c28b-d1ea-4212-a560-cdbbe285c427 gpt-6-sol/xhigh,readonly verificado:aceptar activación personal audit/cuotas despuéschecks, mantener defaults distribuídos opt-in y declarar pendientesGo/Planner/reparación/contradicción y economía mensual.
+
+
+### 2026-10-12T04:52:09.670523+00:00 — Instalación y comprobación de cierre de tanda
+
+MCP V7/orchestrator2.0.0,commit26d0684. npm test completo exit0(/tmp/v7-full-suite-final.log),13tests nuevosPASS. Launcher/medidor de rechazo repetidos después del últimoJS,PASS. Instalador --non-interactive exit0(/tmp/v7-install-final.log). Advertencia de huella distinta: única diferencia bin/opencode-orchestrator.mjs.before-v7-launcher-fix,backup inactivo anterior. Se conservó moviéndolo a ~/.config/copilot-orchestrator/backups/v7-20261011; inputs coinciden SHA256927e8e96909df4d05533e662ffbc697ce32c466a9cec22459a3249314ec527c7. BUILD_INFO corregido a la huella medida, no inferida. Configuración personal verificada audit.enforce=true y observedQuotas.enabled=true; modoHYBRID. CircuitoGo abierto por429real, sin inventarreset. Gatewaycheck instaladoPASS105modelos/0llamadas,sinOpenRouter.
+
+El instalador también informó planCopilotunknown porque runtime no entrega metadata inequívoca de suscripción; no inferir Pro del catálogo o cuota. La comparación de precios usa documentación oficial, no un plan falsamente observado. Gemini queda experimental pese a20/20; quedan las cohortesGo truncadas porcuota y workflowsAdvisor explícitamente pendientes. No se declara V7 íntegramente validada.
