@@ -79,6 +79,10 @@ test('writer tool writes only under the sprint workspace, only when architecture
     '<html><body>x</body></html>',
     '<!doctype html><p>x</p>',
     '<p>&#106;avascript&colon;alert(1)</p><a href="&#106;avascript:alert(1)">x</a>',
+    '<a href="java\tscript:alert(1)">x</a>',
+    '<a href="java\nscript:alert(1)">x</a>',
+    '<a href="java\r\nscript:alert(1)">x</a>',
+    '<a href="vbscript:msgbox(1)">x</a>',
   ]) {
     await assert.rejects(tool.handler({ file: 'index.html', content: `<p>ok</p>${vector}` }, {}), /ARCH_REVIEW_FORBIDDEN_MARKUP/, vector);
   }

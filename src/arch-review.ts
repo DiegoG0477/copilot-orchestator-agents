@@ -58,6 +58,7 @@ const FILE_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}\.html$/;
 const TASK_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 // Blocklist of active or remote-loading markup. The CSP below is the enforcing layer; this only rejects early.
 const FORBIDDEN_HTML = /<\s*\/?\s*(html|head|body|script|iframe|frame|frameset|object|embed|applet|svg|math|base|link|meta|form|template|noscript|xml)\b|<\s*[!?]|\bon[a-z]+\s*=|javascript\s*:|&#x?[0-9a-f]+;?|&(colon|tab|newline|lpar|rpar|sol);|srcdoc\s*=|@import|data\s*:\s*text\/html|(src|href|action|formaction|poster|background)\s*=\s*["']?\s*(https?:|\/\/)/i;
+const ACTIVE_SCHEME = /(javascript|vbscript|livescript)\s*:|data\s*:\s*text\/html/i;
 // Applied to every written page: no scripts, no frames, no forms, no remote fetches; only inline styles and data images.
 const ARCH_REVIEW_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'";
 /** Builds the whole page from a body fragment: the CSP lives in the shell this module writes, never inside model text. */
@@ -103,6 +104,8 @@ export function makeArchReviewWriteTool(workspace: string | undefined, taskId: s
       }
       if (!FILE_PATTERN.test(file)) throw new Error(`ARCH_REVIEW_INVALID_FILE: ${file}`);
       if (content.length > ARCH_REVIEW_MAX_HTML_CHARS) throw new Error("ARCH_REVIEW_TOO_LARGE");
+      // Browsers drop ASCII whitespace and controls from URLs, so "java<TAB>script:" is javascript:. Check the compacted form too.
+      if (ACTIVE_SCHEME.test(content) || ACTIVE_SCHEME.test(content.replace(/[\u0000-\u0020\u007f]/g, ""))) throw new Error("ARCH_REVIEW_FORBIDDEN_MARKUP: active URL schemes are not allowed");
       if (FORBIDDEN_HTML.test(content)) throw new Error("ARCH_REVIEW_FORBIDDEN_MARKUP: active, remote or form markup is not allowed");
       const dir = archReviewDir(workspace, taskId);
       await mkdir(dir, { recursive: true });
