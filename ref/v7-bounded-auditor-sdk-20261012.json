@@ -1,0 +1,89 @@
+{
+  "startedAt": "2026-10-12T20:16:47.440Z",
+  "scope": "Real SDK plus production guarded proxy. SHADOW only, no public publication or promotion.",
+  "model": "0G-GLM-5.2",
+  "decisionId": "78db1fe471f4f065a3c6d905a52c5b09beb87a16c0e3034972c03c67acc9bca5",
+  "accepted": false,
+  "rawResponse": "```json\n{\"defect\":true,\"explanation\":\"The implementation uses `n||10`, which returns 10 for any falsy value (0, null, false, '', NaN), not just undefined. The contract requires returning 10 only for undefined and otherwise returning n.\",\"reproduce\":\"import * as sut from './candidate.mjs';\\nimport assert from 'node:assert/strict';\\nassert.equal(sut.price(undefined), 10);\\nassert.equal(sut.price(0), 0);\\nassert.equal(sut.price(null), null);\\nassert.equal(sut.price(false), false);\\nassert.equal(sut.price(''), '');\\nassert.equal(sut.price(5), 5);\\nassert.equal(sut.price(NaN), NaN);\"}\n```",
+  "report": {
+    "defect": true,
+    "explanation": "The implementation uses `n||10`, which returns 10 for any falsy value (0, null, false, '', NaN), not just undefined. The contract requires returning 10 only for undefined and otherwise returning n.",
+    "reproduce": "import * as sut from './candidate.mjs';\nimport assert from 'node:assert/strict';\nassert.equal(sut.price(undefined), 10);\nassert.equal(sut.price(0), 0);\nassert.equal(sut.price(null), null);\nassert.equal(sut.price(false), false);\nassert.equal(sut.price(''), '');\nassert.equal(sut.price(5), 5);\nassert.equal(sut.price(NaN), NaN);"
+  },
+  "formatConformant": false,
+  "seedExecution": {
+    "passed": false,
+    "infrastructureFailure": false,
+    "error": "file:///case/check.mjs:4\nimport * as sut from './candidate.mjs';\n^^^^^^^^^^^^^^^\n\nSyntaxError: Identifier 'sut' has already been declared\n    at compileSourceTextModule (node:internal/modules/esm/utils:346:16)\n    at ModuleLoader.moduleStrategy (node:internal/modules/esm/translators:107:18)\n    at #translate (node:internal/modules/esm/loader:546:20)\n    at afterLoad (node:internal/modules/esm/loader:596:29)\n    at ModuleLoader.loadAndTranslate (node:internal/modules/esm/loader:601:12)\n    at #createModuleJob (node:internal/modules/esm/loader:624:36)\n    at #getJobFromResolveResult (node:internal/modules/esm/loader:343:34)\n    at ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:311:41)\n    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:664:25)\n\nNode.js v22.22.2\n"
+  },
+  "repairExecution": {
+    "passed": false,
+    "infrastructureFailure": false,
+    "error": "file:///case/check.mjs:4\nimport * as sut from './candidate.mjs';\n^^^^^^^^^^^^^^^\n\nSyntaxError: Identifier 'sut' has already been declared\n    at compileSourceTextModule (node:internal/modules/esm/utils:346:16)\n    at ModuleLoader.moduleStrategy (node:internal/modules/esm/translators:107:18)\n    at #translate (node:internal/modules/esm/loader:546:20)\n    at afterLoad (node:internal/modules/esm/loader:596:29)\n    at ModuleLoader.loadAndTranslate (node:internal/modules/esm/loader:601:12)\n    at #createModuleJob (node:internal/modules/esm/loader:624:36)\n    at #getJobFromResolveResult (node:internal/modules/esm/loader:343:34)\n    at ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:311:41)\n    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:664:25)\n\nNode.js v22.22.2\n"
+  },
+  "receipts": [
+    {
+      "requestSha256": "f8375ba84742ae4faa6a577d1eec3e71ca1af9ba2a7e7408fbe5a6f4581170c1",
+      "requestBytes": 834,
+      "stream": false,
+      "requestId": "c686a751-d6d9-4925-89fd-2e8aa4ae0b3d",
+      "laneId": "one-auditor",
+      "fencingToken": 1,
+      "decisionId": "78db1fe471f4f065a3c6d905a52c5b09beb87a16c0e3034972c03c67acc9bca5",
+      "at": 1791836210050,
+      "accepted": true,
+      "routeProvider": "featherless2_256k",
+      "routeModel": "zai-org/GLM-5.2",
+      "usage": {
+        "prompt_tokens": 164,
+        "completion_tokens": 234,
+        "total_tokens": 398
+      },
+      "responseBytes": 912,
+      "responseSha256": "19e8101d9e899b6bdce98f4b88c24cdfd679800db55f6de518256bbd3b803618"
+    }
+  ],
+  "completedAt": "2026-10-12T20:17:25.286Z",
+  "wireLedger": [
+    {
+      "requestId": "c686a751-d6d9-4925-89fd-2e8aa4ae0b3d",
+      "purpose": "worker_benchmark",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "taskId": "live-proxy-benchmark",
+      "startedAt": "2026-10-12T20:16:50.050Z",
+      "usage": null,
+      "httpStatus": null,
+      "event": "request_started"
+    },
+    {
+      "requestId": "c686a751-d6d9-4925-89fd-2e8aa4ae0b3d",
+      "purpose": "worker_benchmark",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "taskId": "live-proxy-benchmark",
+      "startedAt": "2026-10-12T20:16:50.050Z",
+      "usage": {
+        "prompt_tokens": 164,
+        "completion_tokens": 234,
+        "total_tokens": 398
+      },
+      "httpStatus": 200,
+      "routeProvider": "featherless2_256k",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "59%",
+        "x-quota-week": "33%",
+        "x-quota-month": "16%"
+      },
+      "auditGuard": {
+        "accepted": true,
+        "requestSha256": "f8375ba84742ae4faa6a577d1eec3e71ca1af9ba2a7e7408fbe5a6f4581170c1"
+      },
+      "event": "request_finished",
+      "elapsedMs": 34732
+    }
+  ],
+  "documentedAt": "2026-10-12T20:17:47.159708+00:00",
+  "archive": "/home/diego/.cache/copilot-orchestrator/benchmarks/v7-bounded-auditor-20261012/sdk-proxy"
+}

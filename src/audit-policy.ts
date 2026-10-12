@@ -8,9 +8,11 @@ import {modelFamily} from './balancer/family.js';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {evaluateCertification} from './balancer/certify.js';
+import {admittedBoundedAuditor} from './balancer/audit-admission.js';
 import type {Candidate} from './balancer/types.js';
 import type {BalancerConfig} from './balancer/config.js';
 export async function admittedCheapAuditor(candidate:Candidate,config:BalancerConfig,accountScope?:string){
+ if(candidate.providerId==='openadapter')return candidate.variant==='auditor_cheap'&&admittedBoundedAuditor(candidate,config);
  if(candidate.role!=='auditor'||candidate.variant!=='auditor_cheap'||candidate.certification!=='FULL'||!candidateAvailabilityAdmitted(candidate,accountScope)||!candidate.evidenceRefs.includes('v7:auditor_cheap:scoped-admission')||(candidate.providerId==='github'&&candidate.modelId!==config.audit.tiers?.auditor_cheap))return false;
  if(candidate.admissionKind==='selected_incumbent')return true;
  if(candidate.admissionKind!=='comparative_certified'||!candidate.certificationReceipt)return false;

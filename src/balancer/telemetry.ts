@@ -4,6 +4,7 @@ import {productionBurn,computeGuard} from './guard.js';
 import {observeSuccess,observeFailure} from './breakers.js';
 import type {AttemptRecord} from './types.js';
 import {shouldDemote} from './certify.js';
+import {auditInfrastructure} from './audit-envelope.js';
 export async function recordTaskAcceptance(taskId:string,sessionId:string,evidenceId:string){
   if(!(await readBalancerStore()).state.lanes[sessionId])return;
   await mutateBalancer((store,config)=>{
@@ -22,6 +23,13 @@ export async function recordBalancedRun(value:Record<string,any>){
     if(store.attempts.some(a=>a.runId===value.runId))return;
     const r=decision.request,t=value.telemetry,u=t.usage??{};
     const attempt:AttemptRecord={runId:value.runId,taskId:r.taskId,laneId:r.laneId,attempt:r.attempt,purpose:value.purpose==='benchmark'?'benchmark':r.purpose,provider:lane.providerId,modelId:lane.modelId,infrastructure:decision.selected?.infrastructure??null,servedVariant:null,role:r.role,variant:r.variant,riskClass:r.riskClass,dataClass:r.dataClass,mode:decision.snapshot.mode,strict:decision.snapshot.strict,guardLevel:decision.snapshot.guard.level,reserveGoActive:decision.snapshot.reserveGoActive,tokensIn:observedNumber(u.inputTokens),tokensOut:observedNumber(u.outputTokens),tokensCacheRead:observedNumber(u.cacheReadTokens),tokensCacheWrite:observedNumber(u.cacheWriteTokens),copilotCreditsObserved:lane.providerId==='github'&&u.creditsObserved?observedNumber(u.aiCredits):null,goRequests:lane.providerId==='openadapter'?store.state.wireCallsByLease?.[String(lane.fencingToken)]??null:null,confidence:lane.providerId==='github'&&!u.creditsObserved?'unknown':'observed',ttftMs:observedNumber(u.averageTimeToFirstTokenMs),e2eMs:observedNumber(t.durationMs)??0,toolCalls:t.tools?.total??0,toolFailures:t.tools?.failures??0,contractFailures:t.tools?.contractFailures??0,outcome:value.error?'failed':'deferred',routingDecisionId:decision.id,at:Date.now()};
+    if(lane.providerId==='openadapter'&&r.role==='auditor'){
+      const receipt=store.state.auditWireReceipts?.find(x=>x.laneId===lane.laneId&&x.fencingToken===lane.fencingToken);
+      attempt.infrastructure=receipt?.routeProvider&&receipt.routeModel?auditInfrastructure({routeProvider:receipt.routeProvider,routeModel:receipt.routeModel}):null;
+      attempt.servedVariant=receipt?.routeModel??null;
+      attempt.tokensIn=observedNumber(receipt?.usage?.prompt_tokens);attempt.tokensOut=observedNumber(receipt?.usage?.completion_tokens);
+      attempt.confidence=receipt?.usage?'observed':'unknown';
+    }
     // A completed model call is not acceptance. Validator owns acceptance evidence.
     if(!value.error){observeSuccess(store.state,lane.providerId,lane.modelId,attempt.at,config);delete store.state.laneFailures?.[lane.laneId];}
     store.attempts.push(attempt);

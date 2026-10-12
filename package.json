@@ -76,7 +76,7 @@
     "smoke:balancer": "node --test scripts/smoke-balancer.mjs",
     "balance": "node scripts/balance.mjs",
     "configure-openadapter": "node scripts/configure-openadapter.mjs",
-    "test:observed-quotas": "node --test scripts/test-observed-quotas.mjs scripts/test-advisor-auto.mjs scripts/test-wire-usage.mjs scripts/test-audit-policy.mjs scripts/test-audit-reproducer.mjs scripts/test-context-boundary.mjs scripts/test-catalog-isolation.mjs scripts/test-plan-expanded-scope.mjs scripts/test-model-availability.mjs"
+    "test:observed-quotas": "node --test scripts/test-observed-quotas.mjs scripts/test-advisor-auto.mjs scripts/test-wire-usage.mjs scripts/test-audit-policy.mjs scripts/test-audit-reproducer.mjs scripts/test-context-boundary.mjs scripts/test-catalog-isolation.mjs scripts/test-plan-expanded-scope.mjs scripts/test-model-availability.mjs scripts/test-audit-envelope.mjs scripts/test-audit-public-guard.mjs"
   },
   "dependencies": {
     "@ast-grep/lang-java": "0.0.7",

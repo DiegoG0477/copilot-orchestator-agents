@@ -1,0 +1,1209 @@
+{
+  "documentedAt": "2026-10-12T20:18:09.778313+00:00",
+  "scope": "This route-control validation batch only, not lifetime Go consumption. Shared quota observations do not establish causal credit or USD savings.",
+  "requests": 44,
+  "reportedTokens": 64905,
+  "unknownUsageRequests": 1,
+  "firstQuota": {
+    "x-quota-5h": "34%",
+    "x-quota-week": "28%",
+    "x-quota-month": "13%"
+  },
+  "lastQuota": {
+    "x-quota-5h": "59%",
+    "x-quota-week": "33%",
+    "x-quota-month": "16%"
+  },
+  "grokCredits": 30.636,
+  "gatewayOnly": true,
+  "openrouterCredentialUsed": false,
+  "productionPromotion": false,
+  "publicControlledTests": {
+    "scope": "Real MCP public stdio and Git validation, simulated SDK/Gateway responses and synthetic certificates; not live model publications.",
+    "cases": [
+      {
+        "scenario": "accepted",
+        "finalized": true,
+        "provider": [
+          "openadapter"
+        ],
+        "guardAccepted": 1
+      },
+      {
+        "scenario": "mismatch",
+        "finalized": true,
+        "provider": [
+          "github"
+        ],
+        "guardAccepted": 0
+      },
+      {
+        "scenario": "oversize-request",
+        "finalized": true,
+        "provider": [
+          "github"
+        ],
+        "guardAccepted": 0
+      },
+      {
+        "scenario": "oversize-response",
+        "finalized": true,
+        "provider": [
+          "github"
+        ],
+        "guardAccepted": 0
+      },
+      {
+        "scenario": "strict",
+        "finalized": false,
+        "provider": [],
+        "guardAccepted": 0
+      },
+      {
+        "scenario": "hard",
+        "finalized": true,
+        "provider": [
+          "github"
+        ],
+        "guardAccepted": 0
+      }
+    ]
+  },
+  "archive": "/home/diego/.cache/copilot-orchestrator/benchmarks/v7-bounded-auditor-20261012",
+  "wireLedger": [
+    {
+      "runId": "b523e34f-d9df-420e-a92a-6b1eb6b368a1",
+      "requestId": "f4529b29-b235-410e-a58b-66c2940dabf9",
+      "purpose": "semantic_auditor_corpus",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T19:56:44.618Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 355,
+        "completion_tokens": 156,
+        "total_tokens": 511,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "34%",
+        "x-quota-week": "28%",
+        "x-quota-month": "13%"
+      },
+      "elapsedMs": 24109,
+      "event": "request_finished"
+    },
+    {
+      "runId": "b523e34f-d9df-420e-a92a-6b1eb6b368a1",
+      "requestId": "efbe33ab-04ff-4ebb-a7ad-a5da4fa9052e",
+      "purpose": "semantic_auditor_corpus",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T19:57:09.186Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 363,
+        "completion_tokens": 88,
+        "total_tokens": 451,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "34%",
+        "x-quota-week": "28%",
+        "x-quota-month": "13%"
+      },
+      "elapsedMs": 7206,
+      "event": "request_finished"
+    },
+    {
+      "runId": "b523e34f-d9df-420e-a92a-6b1eb6b368a1",
+      "requestId": "ce929929-41ec-4fcb-b3a7-0844b0338db5",
+      "purpose": "semantic_auditor_corpus",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T19:57:16.536Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 357,
+        "completion_tokens": 254,
+        "total_tokens": 611,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "35%",
+        "x-quota-week": "28%",
+        "x-quota-month": "14%"
+      },
+      "elapsedMs": 20743,
+      "event": "request_finished"
+    },
+    {
+      "runId": "b523e34f-d9df-420e-a92a-6b1eb6b368a1",
+      "requestId": "835f2740-e5d6-4c4e-a221-96eaa547e17a",
+      "purpose": "semantic_auditor_corpus",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T19:57:37.686Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 360,
+        "completion_tokens": 135,
+        "total_tokens": 495,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "35%",
+        "x-quota-week": "28%",
+        "x-quota-month": "14%"
+      },
+      "elapsedMs": 13828,
+      "event": "request_finished"
+    },
+    {
+      "runId": "b523e34f-d9df-420e-a92a-6b1eb6b368a1",
+      "requestId": "a41c0640-1bdb-482f-9ca6-2149cc668f5b",
+      "purpose": "semantic_auditor_corpus",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T19:57:51.651Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 380,
+        "completion_tokens": 262,
+        "total_tokens": 642,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless2_256k",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "36%",
+        "x-quota-week": "28%",
+        "x-quota-month": "14%"
+      },
+      "elapsedMs": 12080,
+      "event": "request_finished"
+    },
+    {
+      "runId": "b523e34f-d9df-420e-a92a-6b1eb6b368a1",
+      "requestId": "ab4d2175-2c36-4be1-8a63-e6fca607e6df",
+      "purpose": "semantic_auditor_corpus",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T19:58:04.158Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 378,
+        "completion_tokens": 365,
+        "total_tokens": 743,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless2_256k",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "37%",
+        "x-quota-week": "29%",
+        "x-quota-month": "14%"
+      },
+      "elapsedMs": 37937,
+      "event": "request_finished"
+    },
+    {
+      "runId": "b523e34f-d9df-420e-a92a-6b1eb6b368a1",
+      "requestId": "952db2fd-93e3-43aa-9783-7d61a4a7c3d3",
+      "purpose": "semantic_auditor_corpus",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T19:58:42.252Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 367,
+        "completion_tokens": 127,
+        "total_tokens": 494,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless2_256k",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "37%",
+        "x-quota-week": "29%",
+        "x-quota-month": "14%"
+      },
+      "elapsedMs": 6221,
+      "event": "request_finished"
+    },
+    {
+      "runId": "b523e34f-d9df-420e-a92a-6b1eb6b368a1",
+      "requestId": "4d0129e2-4a68-40f1-bab5-05909db512e2",
+      "purpose": "semantic_auditor_corpus",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T19:58:48.913Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 366,
+        "completion_tokens": 261,
+        "total_tokens": 627,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless2_256k",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "38%",
+        "x-quota-week": "29%",
+        "x-quota-month": "14%"
+      },
+      "elapsedMs": 24017,
+      "event": "request_finished"
+    },
+    {
+      "runId": "b523e34f-d9df-420e-a92a-6b1eb6b368a1",
+      "requestId": "c580f84b-9167-4e5d-ad50-13003c466111",
+      "purpose": "semantic_auditor_corpus",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T19:59:13.088Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 358,
+        "completion_tokens": 697,
+        "total_tokens": 1055,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless2_256k",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "38%",
+        "x-quota-week": "29%",
+        "x-quota-month": "14%"
+      },
+      "elapsedMs": 50935,
+      "event": "request_finished"
+    },
+    {
+      "runId": "b523e34f-d9df-420e-a92a-6b1eb6b368a1",
+      "requestId": "0b1d48bf-838d-4b7d-a968-215f98834982",
+      "purpose": "semantic_auditor_corpus",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T20:00:04.490Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 361,
+        "completion_tokens": 138,
+        "total_tokens": 499,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless2_256k",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "39%",
+        "x-quota-week": "29%",
+        "x-quota-month": "14%"
+      },
+      "elapsedMs": 8235,
+      "event": "request_finished"
+    },
+    {
+      "runId": "b523e34f-d9df-420e-a92a-6b1eb6b368a1",
+      "requestId": "4c77dc0b-2e05-4a38-a032-9128846bf84d",
+      "purpose": "semantic_auditor_corpus",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T20:00:12.842Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 375,
+        "completion_tokens": 317,
+        "total_tokens": 692,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless2_256k",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "40%",
+        "x-quota-week": "29%",
+        "x-quota-month": "14%"
+      },
+      "elapsedMs": 27561,
+      "event": "request_finished"
+    },
+    {
+      "runId": "b523e34f-d9df-420e-a92a-6b1eb6b368a1",
+      "requestId": "3ff88081-09f7-4327-a2a3-b3371eb03b4b",
+      "purpose": "semantic_auditor_corpus",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T20:00:40.819Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 377,
+        "completion_tokens": 180,
+        "total_tokens": 557,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless2_256k",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "40%",
+        "x-quota-week": "29%",
+        "x-quota-month": "14%"
+      },
+      "elapsedMs": 11282,
+      "event": "request_finished"
+    },
+    {
+      "runId": "b523e34f-d9df-420e-a92a-6b1eb6b368a1",
+      "requestId": "c5c12f8a-036b-4e16-b4a6-fa5abc6f835d",
+      "purpose": "semantic_auditor_corpus",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T20:00:52.229Z",
+      "httpStatus": null,
+      "usage": null,
+      "routeProvider": null,
+      "routeModel": null,
+      "error": "TypeError",
+      "elapsedMs": 60643,
+      "event": "request_finished"
+    },
+    {
+      "runId": "b523e34f-d9df-420e-a92a-6b1eb6b368a1",
+      "requestId": "5b464ef7-d3b2-4fc5-adc2-d2694725f2ea",
+      "purpose": "semantic_auditor_corpus",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T20:01:53.329Z",
+      "httpStatus": 200,
+      "usage": {
+        "completion_tokens": 676,
+        "completion_tokens_details": {
+          "reasoning_tokens": 462
+        },
+        "prompt_tokens": 387,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "total_tokens": 1063,
+        "cost": 0
+      },
+      "routeProvider": "Z.AI",
+      "routeModel": "glm-5.2",
+      "quota": {
+        "x-quota-5h": "41%",
+        "x-quota-week": "29%",
+        "x-quota-month": "14%"
+      },
+      "elapsedMs": 12150,
+      "event": "request_finished"
+    },
+    {
+      "runId": "b523e34f-d9df-420e-a92a-6b1eb6b368a1",
+      "requestId": "9fbc94b6-2fb1-4355-a6a3-71ce5194742e",
+      "purpose": "semantic_auditor_corpus",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T20:02:05.906Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 387,
+        "completion_tokens": 506,
+        "total_tokens": 893,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless2_256k",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "42%",
+        "x-quota-week": "30%",
+        "x-quota-month": "14%"
+      },
+      "elapsedMs": 34480,
+      "event": "request_finished"
+    },
+    {
+      "runId": "b523e34f-d9df-420e-a92a-6b1eb6b368a1",
+      "requestId": "07a10633-f5d7-4b15-8237-05248b72a733",
+      "purpose": "semantic_auditor_corpus",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T20:02:40.540Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 387,
+        "completion_tokens": 256,
+        "total_tokens": 643,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless2_256k",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "43%",
+        "x-quota-week": "30%",
+        "x-quota-month": "14%"
+      },
+      "elapsedMs": 10524,
+      "event": "request_finished"
+    },
+    {
+      "runId": "b523e34f-d9df-420e-a92a-6b1eb6b368a1",
+      "requestId": "f5989247-6384-4352-8e2e-bdfec0f71483",
+      "purpose": "semantic_auditor_corpus",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T20:02:51.472Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 390,
+        "completion_tokens": 393,
+        "total_tokens": 783,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless2_256k",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "43%",
+        "x-quota-week": "30%",
+        "x-quota-month": "14%"
+      },
+      "elapsedMs": 34446,
+      "event": "request_finished"
+    },
+    {
+      "runId": "b523e34f-d9df-420e-a92a-6b1eb6b368a1",
+      "requestId": "4d650f53-797a-4e2e-aaaa-f1d99f94dbf8",
+      "purpose": "semantic_auditor_corpus",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T20:03:26.081Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 401,
+        "completion_tokens": 177,
+        "total_tokens": 578,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless2_256k",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "44%",
+        "x-quota-week": "30%",
+        "x-quota-month": "14%"
+      },
+      "elapsedMs": 9286,
+      "event": "request_finished"
+    },
+    {
+      "runId": "b523e34f-d9df-420e-a92a-6b1eb6b368a1",
+      "requestId": "4abda0b8-f176-44b9-a904-2bf6f4ef01fa",
+      "purpose": "semantic_auditor_corpus",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T20:03:35.758Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 415,
+        "completion_tokens": 262,
+        "total_tokens": 677,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless2_256k",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "44%",
+        "x-quota-week": "30%",
+        "x-quota-month": "14%"
+      },
+      "elapsedMs": 11276,
+      "event": "request_finished"
+    },
+    {
+      "runId": "b523e34f-d9df-420e-a92a-6b1eb6b368a1",
+      "requestId": "357688d4-b085-417f-a68f-e2c3685f16a9",
+      "purpose": "semantic_auditor_corpus",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T20:03:47.155Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 384,
+        "completion_tokens": 131,
+        "total_tokens": 515,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless2_256k",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "45%",
+        "x-quota-week": "30%",
+        "x-quota-month": "15%"
+      },
+      "elapsedMs": 8802,
+      "event": "request_finished"
+    },
+    {
+      "runId": "b523e34f-d9df-420e-a92a-6b1eb6b368a1",
+      "requestId": "1f900a62-b23a-4b78-9b3d-962875c190cd",
+      "purpose": "semantic_auditor_corpus",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T20:03:56.440Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 385,
+        "completion_tokens": 97,
+        "total_tokens": 482,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless2_256k",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "46%",
+        "x-quota-week": "30%",
+        "x-quota-month": "15%"
+      },
+      "elapsedMs": 5865,
+      "event": "request_finished"
+    },
+    {
+      "runId": "b523e34f-d9df-420e-a92a-6b1eb6b368a1",
+      "requestId": "5e9866f5-b77b-4ee0-a5ca-33eb01c1f1c8",
+      "purpose": "semantic_auditor_corpus",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T20:04:02.430Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 355,
+        "completion_tokens": 167,
+        "total_tokens": 522,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless2_256k",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "46%",
+        "x-quota-week": "31%",
+        "x-quota-month": "15%"
+      },
+      "elapsedMs": 8273,
+      "event": "request_finished"
+    },
+    {
+      "runId": "b523e34f-d9df-420e-a92a-6b1eb6b368a1",
+      "requestId": "d1622a8a-3ae5-44ca-b7fc-49498408b378",
+      "purpose": "semantic_auditor_corpus",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T20:04:11.117Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 362,
+        "completion_tokens": 210,
+        "total_tokens": 572,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless2_256k",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "47%",
+        "x-quota-week": "31%",
+        "x-quota-month": "15%"
+      },
+      "elapsedMs": 18837,
+      "event": "request_finished"
+    },
+    {
+      "runId": "b523e34f-d9df-420e-a92a-6b1eb6b368a1",
+      "requestId": "dafaf4c4-b506-44cd-b963-5478dbbff0ff",
+      "purpose": "semantic_auditor_corpus",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T20:04:30.105Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 357,
+        "completion_tokens": 200,
+        "total_tokens": 557,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless2_256k",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "47%",
+        "x-quota-week": "31%",
+        "x-quota-month": "15%"
+      },
+      "elapsedMs": 26474,
+      "event": "request_finished"
+    },
+    {
+      "runId": "b523e34f-d9df-420e-a92a-6b1eb6b368a1",
+      "requestId": "a2780efe-1531-4378-86d1-3998f74035d2",
+      "purpose": "semantic_auditor_corpus",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T20:04:56.715Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 360,
+        "completion_tokens": 224,
+        "total_tokens": 584,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless2_256k",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "48%",
+        "x-quota-week": "31%",
+        "x-quota-month": "15%"
+      },
+      "elapsedMs": 23729,
+      "event": "request_finished"
+    },
+    {
+      "runId": "b523e34f-d9df-420e-a92a-6b1eb6b368a1",
+      "requestId": "72cf16b2-7ffc-4613-b15c-0c67fb440cf7",
+      "purpose": "semantic_auditor_corpus",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T20:05:20.621Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 380,
+        "completion_tokens": 378,
+        "total_tokens": 758,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless2_256k",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "49%",
+        "x-quota-week": "31%",
+        "x-quota-month": "15%"
+      },
+      "elapsedMs": 40162,
+      "event": "request_finished"
+    },
+    {
+      "runId": "b523e34f-d9df-420e-a92a-6b1eb6b368a1",
+      "requestId": "b5d6f98b-7010-404a-8af0-d6769308c49b",
+      "purpose": "semantic_auditor_corpus",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T20:06:01.251Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 378,
+        "completion_tokens": 478,
+        "total_tokens": 856,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "49%",
+        "x-quota-week": "31%",
+        "x-quota-month": "15%"
+      },
+      "elapsedMs": 32373,
+      "event": "request_finished"
+    },
+    {
+      "runId": "b523e34f-d9df-420e-a92a-6b1eb6b368a1",
+      "requestId": "1e211d7e-2f3b-4a38-b522-55e2ee89ff5e",
+      "purpose": "semantic_auditor_corpus",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T20:06:33.762Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 366,
+        "completion_tokens": 136,
+        "total_tokens": 502,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless2_256k",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "50%",
+        "x-quota-week": "31%",
+        "x-quota-month": "15%"
+      },
+      "elapsedMs": 8801,
+      "event": "request_finished"
+    },
+    {
+      "runId": "b523e34f-d9df-420e-a92a-6b1eb6b368a1",
+      "requestId": "2bc6c11e-b6db-47c5-a3f3-702dfd9b7b56",
+      "purpose": "semantic_auditor_corpus",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T20:06:42.982Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 366,
+        "completion_tokens": 139,
+        "total_tokens": 505,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless2_256k",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "50%",
+        "x-quota-week": "31%",
+        "x-quota-month": "15%"
+      },
+      "elapsedMs": 28970,
+      "event": "request_finished"
+    },
+    {
+      "runId": "b523e34f-d9df-420e-a92a-6b1eb6b368a1",
+      "requestId": "f14b0769-507a-48e9-a136-f96305a702aa",
+      "purpose": "semantic_auditor_corpus",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T20:07:12.141Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 358,
+        "completion_tokens": 302,
+        "total_tokens": 660,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless2_256k",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "51%",
+        "x-quota-week": "32%",
+        "x-quota-month": "15%"
+      },
+      "elapsedMs": 11791,
+      "event": "request_finished"
+    },
+    {
+      "runId": "b523e34f-d9df-420e-a92a-6b1eb6b368a1",
+      "requestId": "0a9c24db-b077-47cc-b894-75a98c3b20c9",
+      "purpose": "semantic_auditor_corpus",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T20:07:24.423Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 362,
+        "completion_tokens": 157,
+        "total_tokens": 519,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless2_256k",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "52%",
+        "x-quota-week": "32%",
+        "x-quota-month": "15%"
+      },
+      "elapsedMs": 22415,
+      "event": "request_finished"
+    },
+    {
+      "runId": "b523e34f-d9df-420e-a92a-6b1eb6b368a1",
+      "requestId": "5bbb6f1f-de1a-4e72-a3d6-606426db79b3",
+      "purpose": "semantic_auditor_corpus",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T20:07:47.038Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 376,
+        "completion_tokens": 108,
+        "total_tokens": 484,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless2_256k",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "52%",
+        "x-quota-week": "32%",
+        "x-quota-month": "15%"
+      },
+      "elapsedMs": 6355,
+      "event": "request_finished"
+    },
+    {
+      "runId": "b523e34f-d9df-420e-a92a-6b1eb6b368a1",
+      "requestId": "87ca274b-3806-497a-8782-8559c26883a2",
+      "purpose": "semantic_auditor_corpus",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T20:07:53.837Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 378,
+        "completion_tokens": 182,
+        "total_tokens": 560,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless2_256k",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "53%",
+        "x-quota-week": "32%",
+        "x-quota-month": "15%"
+      },
+      "elapsedMs": 8136,
+      "event": "request_finished"
+    },
+    {
+      "runId": "b523e34f-d9df-420e-a92a-6b1eb6b368a1",
+      "requestId": "41eff4f9-7b4f-4d08-a5a3-4cbaa9f3e465",
+      "purpose": "semantic_auditor_corpus",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T20:08:02.085Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 387,
+        "completion_tokens": 296,
+        "total_tokens": 683,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless2_256k",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "53%",
+        "x-quota-week": "32%",
+        "x-quota-month": "15%"
+      },
+      "elapsedMs": 25473,
+      "event": "request_finished"
+    },
+    {
+      "runId": "b523e34f-d9df-420e-a92a-6b1eb6b368a1",
+      "requestId": "8117bbc5-0f05-4c00-81bc-5e9ebbae2427",
+      "purpose": "semantic_auditor_corpus",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T20:08:27.999Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 387,
+        "completion_tokens": 234,
+        "total_tokens": 621,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless2_256k",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "54%",
+        "x-quota-week": "32%",
+        "x-quota-month": "15%"
+      },
+      "elapsedMs": 25767,
+      "event": "request_finished"
+    },
+    {
+      "runId": "b523e34f-d9df-420e-a92a-6b1eb6b368a1",
+      "requestId": "5d9e900a-30ac-4b77-a00b-6b26450c1347",
+      "purpose": "semantic_auditor_corpus",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T20:08:53.878Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 386,
+        "completion_tokens": 277,
+        "total_tokens": 663,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless2_256k",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "55%",
+        "x-quota-week": "32%",
+        "x-quota-month": "16%"
+      },
+      "elapsedMs": 17882,
+      "event": "request_finished"
+    },
+    {
+      "runId": "b523e34f-d9df-420e-a92a-6b1eb6b368a1",
+      "requestId": "ed3b53e5-fda8-4c38-ac3e-3b1ab2f244a5",
+      "purpose": "semantic_auditor_corpus",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T20:09:12.208Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 389,
+        "completion_tokens": 169,
+        "total_tokens": 558,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless2_256k",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "55%",
+        "x-quota-week": "32%",
+        "x-quota-month": "16%"
+      },
+      "elapsedMs": 17369,
+      "event": "request_finished"
+    },
+    {
+      "runId": "b523e34f-d9df-420e-a92a-6b1eb6b368a1",
+      "requestId": "b491c0b1-3be9-4688-9ee5-8ff8ed19a935",
+      "purpose": "semantic_auditor_corpus",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T20:09:29.699Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 400,
+        "completion_tokens": 473,
+        "total_tokens": 873,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless2_256k",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "56%",
+        "x-quota-week": "33%",
+        "x-quota-month": "16%"
+      },
+      "elapsedMs": 36084,
+      "event": "request_finished"
+    },
+    {
+      "runId": "b523e34f-d9df-420e-a92a-6b1eb6b368a1",
+      "requestId": "c7c3720d-65e0-4e33-b8e8-1e0c7994d0f2",
+      "purpose": "semantic_auditor_corpus",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T20:10:06.194Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 413,
+        "completion_tokens": 224,
+        "total_tokens": 637,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless2_256k",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "56%",
+        "x-quota-week": "33%",
+        "x-quota-month": "16%"
+      },
+      "elapsedMs": 13456,
+      "event": "request_finished"
+    },
+    {
+      "runId": "b523e34f-d9df-420e-a92a-6b1eb6b368a1",
+      "requestId": "fb0acfd0-f945-40a6-ac1c-4a67e836a9d2",
+      "purpose": "semantic_auditor_corpus",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T20:10:19.785Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 384,
+        "completion_tokens": 155,
+        "total_tokens": 539,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless2_256k",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "57%",
+        "x-quota-week": "33%",
+        "x-quota-month": "16%"
+      },
+      "elapsedMs": 24033,
+      "event": "request_finished"
+    },
+    {
+      "runId": "b523e34f-d9df-420e-a92a-6b1eb6b368a1",
+      "requestId": "2f4f62e4-942f-44d4-a81d-4702b894402e",
+      "purpose": "semantic_auditor_corpus",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T20:10:44.261Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 384,
+        "completion_tokens": 252,
+        "total_tokens": 636,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless2_256k",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "58%",
+        "x-quota-week": "33%",
+        "x-quota-month": "16%"
+      },
+      "elapsedMs": 15839,
+      "event": "request_finished"
+    },
+    {
+      "runId": "afaaa66c-bcc9-421f-8fe7-46dca86c1e35",
+      "requestId": "1a9a7a17-403b-4e97-ae68-e2f80432e5ce",
+      "purpose": "routine_auditor_context_envelope",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T20:11:34.428Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 19131,
+        "completion_tokens": 383,
+        "total_tokens": 19514,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless2_256k",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "58%",
+        "x-quota-week": "33%",
+        "x-quota-month": "16%"
+      },
+      "elapsedMs": 26193,
+      "event": "request_finished"
+    },
+    {
+      "runId": "afaaa66c-bcc9-421f-8fe7-46dca86c1e35",
+      "requestId": "a29ed2c6-1d35-4e57-9364-b1cb02124422",
+      "purpose": "routine_auditor_context_envelope",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T20:12:00.927Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 19134,
+        "completion_tokens": 559,
+        "total_tokens": 19693,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless2_256k",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "59%",
+        "x-quota-week": "33%",
+        "x-quota-month": "16%"
+      },
+      "elapsedMs": 42966,
+      "event": "request_finished"
+    },
+    {
+      "requestId": "c686a751-d6d9-4925-89fd-2e8aa4ae0b3d",
+      "purpose": "worker_benchmark",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "taskId": "live-proxy-benchmark",
+      "startedAt": "2026-10-12T20:16:50.050Z",
+      "usage": {
+        "prompt_tokens": 164,
+        "completion_tokens": 234,
+        "total_tokens": 398
+      },
+      "httpStatus": 200,
+      "routeProvider": "featherless2_256k",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "59%",
+        "x-quota-week": "33%",
+        "x-quota-month": "16%"
+      },
+      "auditGuard": {
+        "accepted": true,
+        "requestSha256": "f8375ba84742ae4faa6a577d1eec3e71ca1af9ba2a7e7408fbe5a6f4581170c1"
+      },
+      "event": "request_finished",
+      "elapsedMs": 34732
+    }
+  ],
+  "verification": {
+    "documentedAt": "2026-10-12T20:20:53.173130+00:00",
+    "fullSuite": "npm test exit0; last block39/39, zero failures",
+    "targetedTests": 12,
+    "targetedFailures": 0,
+    "logs": [
+      {
+        "path": "/home/diego/.cache/copilot-orchestrator/benchmarks/v7-bounded-auditor-20261012/v7-bounded-final-suite.log",
+        "sha256": "0c0c9c798af29c5a3c8cdbd736c8a87db4cd315739e6c2a48f5efc4b07898ff2"
+      },
+      {
+        "path": "/home/diego/.cache/copilot-orchestrator/benchmarks/v7-bounded-auditor-20261012/v7-bounded-final-targeted2.log",
+        "sha256": "c523565792ef39d9d74c2c525dd8913ec97892a4b3074f054df88a3630475741"
+      },
+      {
+        "path": "/home/diego/.cache/copilot-orchestrator/benchmarks/v7-bounded-auditor-20261012/v7-bounded-build-final.log",
+        "sha256": "475d71eda2bf747429138f39ac08dd830754121874bae18c4a24e6ccb1ca95de"
+      },
+      {
+        "path": "/home/diego/.cache/copilot-orchestrator/benchmarks/v7-bounded-auditor-20261012/v7-bounded-grok.log",
+        "sha256": "dfec30ac940564ea6884df0f338c95af246008874b62a266f272eebc3d7afa61"
+      },
+      {
+        "path": "/home/diego/.cache/copilot-orchestrator/benchmarks/v7-bounded-auditor-20261012/v7-bounded-glm.log",
+        "sha256": "976bcf7f7a2875a7ae93b6a787300cf494fb629711dcd58fde74c14b21a38c59"
+      },
+      {
+        "path": "/home/diego/.cache/copilot-orchestrator/benchmarks/v7-bounded-auditor-20261012/v7-bounded-context.log",
+        "sha256": "ffec353847ae1bf99daa2e14195e9865c0b0ecb77180f4a5a50a15c9633e8f20"
+      },
+      {
+        "path": "/home/diego/.cache/copilot-orchestrator/benchmarks/v7-bounded-auditor-20261012/v7-bounded-sdk.log",
+        "sha256": "8548f703acf587146ed0945d2997581f1d24f78503f180c7c18e76b541604a1b"
+      }
+    ],
+    "completionAdvisor": "d3fbf659-b1bc-4969-9297-428781fd348f"
+  }
+}

@@ -1,4 +1,6 @@
 import {requiredAuditTier,auditTierSatisfies} from './audit-policy.js';
+import {readBalancerStore} from './balancer/state.js';
+import {validAuditReceipt} from './balancer/audit-envelope.js';
 import {createHash} from 'node:crypto';
 import * as z from 'zod/v4';
 import {listArtifacts,loadArtifact,saveArtifact} from './artifacts.js';
@@ -47,7 +49,15 @@ export async function auditCandidate(workspace:string|undefined,taskId:string,ca
   const tier=await requiredAuditTier(workspace,task,implementation,candidate,shadow,targeted);
   semanticRequired ||= tier.requiredTier==='auditor_hard';
   const verifications=await listArtifacts(workspace,'AUDIT_FINDING_VERIFICATION',taskId);
-  const reports=(await listArtifacts(workspace,'AUDIT_SEMANTIC',taskId)).filter(a=>a.payload.audit_fingerprint===fingerprint&&a.payload.certification==='FULL'&&a.payload.independent===true);
+  const routing=await readBalancerStore();
+  const reports=(await listArtifacts(workspace,'AUDIT_SEMANTIC',taskId)).filter(a=>{
+    if(a.payload.audit_fingerprint!==fingerprint||a.payload.certification!=='FULL'||a.payload.independent!==true)return false;
+    if(a.payload.providerId!=='openadapter')return true;
+    const g=a.payload.auditGuard,decision=routing.decisions.find(d=>d.id===a.payload.routingDecisionId);
+    if(!g||decision?.request.taskId!==taskId||decision.selected?.modelId!==a.payload.model||decision.selected?.providerId!=='openadapter'||g.decisionId!==decision.id)return false;
+    const saved=validAuditReceipt(routing.state.auditWireReceipts??[],g.laneId,g.fencingToken,g.decisionId);
+    return !!saved&&JSON.stringify(saved)===JSON.stringify(g);
+  });
   // Raising the tier cannot hide an unresolved finding from an earlier review.
   const unresolved=reports.filter(a=>(a.payload.report?.findings??[]).some((f:any)=>{
     const hash=createHash('sha256').update(JSON.stringify(f)).digest('hex');

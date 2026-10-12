@@ -1,0 +1,60 @@
+{
+  "schema_version": 3,
+  "status": "completed",
+  "outcome": "accepted",
+  "consultation_id": "d3fbf659-b1bc-4969-9297-428781fd348f",
+  "selection": {
+    "tier": "standard",
+    "model": "gpt-6-sol",
+    "effort": "xhigh",
+    "source": "live-config",
+    "revision": "sha256:66ece2191085d6736ae05eb9912825885125e84c034c7db138f0b4918afca4c6",
+    "source_revision": "sha256:66ece2191085d6736ae05eb9912825885125e84c034c7db138f0b4918afca4c6",
+    "transport_contract_version": "1.4"
+  },
+  "attempts": [
+    {
+      "number": 1,
+      "outcome": "accepted",
+      "duration_ms": 16845,
+      "usage": {
+        "cached_input": 0,
+        "input": 18451,
+        "output": 776,
+        "reasoning": 238
+      },
+      "availability": {
+        "cached_input": "available",
+        "input": "available",
+        "output": "available",
+        "reasoning": "available"
+      }
+    }
+  ],
+  "usage": {
+    "total_duration_ms": 17413,
+    "totals": {
+      "input": 18451,
+      "cached_input": 0,
+      "output": 776,
+      "reasoning": 238
+    },
+    "availability": {
+      "input": "available",
+      "cached_input": "available",
+      "output": "available",
+      "reasoning": "available"
+    }
+  },
+  "runtime": {
+    "thread_id": "01a131c6-4204-7ac0-8130-bdbef4f6e071",
+    "parent_thread_id": "01a12d4a-7f97-7761-a9df-d0cccf2ceb42",
+    "agent_role": "advisor-tier-standard",
+    "transport": "codex-exec",
+    "model": "gpt-6-sol",
+    "effort": "xhigh",
+    "sandbox_policy_type": "read-only",
+    "permission_profile_type": "managed"
+  },
+  "response": "ADVISOR RESPONSE\nRECOMMENDATION: Install the guarded infrastructure after the root confirms the full test suite and installation fingerprint. Record certification as negative and keep GLM-5.2 unpromoted.\nWHY: The stated control is to admit only bounded, certified Go audit routes, while preserving existing routing when none qualifies. The packet supports that behavior through strict admission, receipt-bound publication, bounded proxy responses, and directed tests. GLM-5.2 fails the format threshold and lacks complete per-route coverage; the live SDK reproducer also failed semantically. Installation therefore must not imply model approval.\nSTRONGEST OBJECTION: The controls have no eligible Go route, and most end-to-end evidence uses simulated Gateway behavior. Installing them adds production routing complexity before a successful live Go audit, with possible regressions in existing Copilot paths.\nCHANGE MY MIND: Defer installation if the full tests fail, the installed fingerprint differs from the tested build, an uncertified Go route can be selected, a nonconforming response can reach the SDK, publication can occur without the matching accepted receipt, or existing approval and fallback rules regress. Reconsider GLM-5.2 promotion only after a fresh complete comparison satisfies every stated threshold per route, with the output-cap confounder addressed and no inference of contextMax.\nACCEPTANCE CHECKS: Confirm the full npm test run passes on the exact build selected for installation.; Verify the installed artifact fingerprint matches that build and its configuration keeps all Go routes ineligible.; Verify admission rejects oversized or unsupported requests before any Gateway call and requires a matching FULL certificate and envelope.; Verify wrong-route, malformed, oversized, late, or multi-choice responses produce no forwarded content and cannot publish without a matching accepted receipt.; Verify rejected Go work defers Go routes, re-evaluates ordinary routing once, and preserves PRIMARY, strict, hard Sonnet, and existing personal-route rules.; Record the negative GLM-5.2 result without pooling prior successes, claiming savings, assigning contextMax, or enrolling a personal Go route.\nRISKS: Simulated tests do not establish live provider reliability. Certificates are operator-approved local evidence rather than provider attestation. Receipt eviction may require reaudit, and the explicit 4096-token cap limits direct comparison with the Grok SDK default.\nFOLLOW-UP AREAS: Root-owned final test and fingerprint verification; monitoring existing-route regressions after installation; a separately designed per-route certification run if Go promotion is reconsidered.\n"
+}

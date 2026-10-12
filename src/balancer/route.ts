@@ -1,4 +1,5 @@
 import {routeAvailabilityAdmitted} from './availability.js';
+import {boundedAuditEligible,auditCandidateKey} from './audit-envelope.js';
 import {effectiveQuota} from './quota.js';
 import {createHash} from 'node:crypto';
 import {modelFamily} from './family.js';
@@ -43,7 +44,10 @@ export function route(request:RouteRequest,state:RoutingState,config:BalancerCon
     else if(r.role==='auditor'&&r.purpose!=='benchmark'&&c.certification!=='FULL')reason='AUDITOR_FULL_REQUIRED';
     else if(!c.evidenceRefs.length)reason='CERTIFICATION_EVIDENCE_REQUIRED';
     else if(r.requires.tools&&c.capabilities.tools!==true || r.requires.vision&&c.capabilities.vision!==true)reason='CAPABILITY_UNVERIFIED';
-    else if((r.requires.context??r.predictedNextPromptTokens)!=null && (!Number.isFinite(c.capabilities.contextMax) || c.capabilities.contextMax!<Math.max(r.requires.context??0,r.predictedNextPromptTokens??0)))reason='CONTEXT_UNVERIFIED';
+    else if(c.providerId==='openadapter'&&r.role==='auditor'&&r.auditEvidenceHash&&s.auditGoDeferrals?.[r.taskId]?.evidenceHash===r.auditEvidenceHash)reason='AUDIT_GO_DEFERRED_FOR_EVIDENCE';
+    else if(c.providerId==='openadapter'&&r.role==='auditor'&&!r.allowedAuditCandidates?.includes(auditCandidateKey(c)))reason='AUDIT_ROUTE_CERTIFICATE_REQUIRED';
+    else if(c.providerId==='openadapter'&&r.role==='auditor'&&!boundedAuditEligible(c,r))reason='AUDIT_ENVELOPE_REQUIRED';
+    else if(!boundedAuditEligible(c,r)&&(r.requires.context??r.predictedNextPromptTokens)!=null && (!Number.isFinite(c.capabilities.contextMax) || c.capabilities.contextMax!<Math.max(r.requires.context??0,r.predictedNextPromptTokens??0)))reason='CONTEXT_UNVERIFIED';
     else if(provider.credentialDisabled)reason='CREDENTIAL_DISABLED';
     else if(provider.blockedUntil!==null&&provider.blockedUntil>now)reason='PROVIDER_BLOCKED_UNTIL';
     else if(provider.circuit.state!=='closed'||circuit&&circuit.state!=='closed')reason='CIRCUIT_OPEN';

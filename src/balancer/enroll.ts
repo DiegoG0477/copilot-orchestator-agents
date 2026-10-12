@@ -5,6 +5,21 @@ import path from 'node:path';
 import {balancerDirectory} from './config.js';
 import {mutateBalancer} from './state.js';
 import {modelFamily} from './family.js';
+import {verifyAuditProbe} from './audit-admission.js';
+import {evaluateCertification,type BenchmarkEvidence} from './certify.js';
+import {loadBalancerConfig} from './config.js';
+export async function enrollBoundedAuditor(e:BenchmarkEvidence){
+ if(e.providerId!=='openadapter'||e.role!=='auditor'||!evaluateCertification(e,await loadBalancerConfig()).eligible)throw Error('AUDIT_CERTIFICATION_EVIDENCE_REQUIRED');
+ const envelope=await verifyAuditProbe(e);
+ const providers=JSON.parse(await readFile(path.join(balancerDirectory(),'providers.json'),'utf8'));
+ if(providers.openadapter?.planDeclared!=='go'||providers.openadapter?.catalog?.find((m:any)=>m.modelId===e.modelId)?.usableOnPlan!==true)throw Error('PLAN_ACCESS_UNVERIFIED_OR_DENIED');
+ return mutateBalancer(store=>{
+  const old=store.state.candidates.find(c=>c.providerId==='openadapter'&&c.modelId===e.modelId&&c.infrastructure===e.infrastructure&&c.role===e.role&&c.variant===e.variant);
+  if(old)throw Error('AUDIT_CANDIDATE_ALREADY_REGISTERED');
+  const candidate={providerId:'openadapter' as const,modelId:e.modelId,infrastructure:e.infrastructure,role:e.role,variant:e.variant,family:modelFamily(e.modelId),availability:'available' as const,certification:'SHADOW' as const,evidenceRefs:e.evidenceRefs,capabilities:{tools:null,vision:null,contextMax:null},auditEnvelope:envelope,functionalRank:0,costPerAcceptance:null,acceptanceP50Ms:null,fallback:{providerId:'github' as const,modelId:'grok-4.7',level:'FULL' as const}};
+  store.state.candidates.push(candidate);return candidate;
+ });
+}
 const enrollmentSchema=z.object({modelId:z.string().min(1),role:z.string().min(1),variant:z.string().min(1),family:z.string().min(1),infrastructure:z.string().min(1).nullable(),smokeEvidencePath:z.string().optional(),fallback:z.object({providerId:z.literal('github'),modelId:z.string().min(1),level:z.enum(['FULL','LIMITED','BLOCKED'])})}).strict();
 export async function enrollOpenAdapter(raw:unknown){
   const input=enrollmentSchema.parse(raw),providers=JSON.parse(await readFile(path.join(balancerDirectory(),'providers.json'),'utf8'));

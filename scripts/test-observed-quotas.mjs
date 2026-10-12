@@ -12,6 +12,7 @@ test('Freshness and hysteresis do not confuse remaining with consumed',()=>{cons
 
 test('Every nonpremium role follows provider policy; premium roles never cross on provider failure',async()=>{
  const {route}=await import('../dist/balancer/route.js');const {initialStore}=await import('../dist/balancer/state.js');
+ const {auditInfrastructure,auditCandidateKey}=await import('../dist/balancer/audit-envelope.js');
  const cfg=structuredClone(config);cfg.observedQuotas={enabled:true,refreshMinutes:5,ttlMinutes:10,minGoRemainingPct:10};
  for(const role of ['cheap','scout','mechanical','writer','critic','validator','auditor','agentic','coding_strong','default','deep','planner','app_planner','advisor','advisor_deep']){
   const premium=['default','deep','planner','app_planner','advisor','advisor_deep'].includes(role);
@@ -20,6 +21,11 @@ test('Every nonpremium role follows provider policy; premium roles never cross o
    s.candidates=['github','openadapter'].map(providerId=>({providerId,modelId:providerId==='github'?(premium?'claude-sonnet-5.5':'grok-4.7'):'0G-Qwen3.7-max',infrastructure:providerId,family:providerId,role,variant:'configured',availability:'available',certification:'FULL',evidenceRefs:['synthetic-policy-fixture'],capabilities:{tools:true,vision:false,contextMax:262144},functionalRank:0,costPerAcceptance:1,acceptanceP50Ms:1000,fallback:{providerId:'github',modelId:'grok-4.7',level:'FULL'}}));
    if(pressure==='github_down')s.providers.github.blockedUntil=now+60000;
    const req={taskId:'policy',laneId:'policy',role,variant:'configured',riskClass:'medium',dataClass:'public',predictedNextPromptTokens:1000,requires:{tools:false},attempt:1,recoveryCount:0,modelChanges:0,providerChanges:0,purpose:'benchmark',essential:true,copilotApproval:{taskId:'policy',maxCredits:30,expiresAt:now+60000}};
+   if(role==='auditor'){
+    const c=s.candidates.find(c=>c.providerId==='openadapter');
+    c.auditEnvelope={version:1,routeProvider:'fixture',routeModel:'fixture',maxRequestBytes:4096,maxResponseBytes:8192,maxOutputTokens:4096,responseTimeoutMs:10000,probe:{requestBytes:8192,inputTokens:4000,outputTokens:100,passed:true,tailMarkerVerified:true,reference:'synthetic-policy-fixture',sha256:'a'.repeat(64)}};
+    c.infrastructure=auditInfrastructure(c.auditEnvelope);c.capabilities.contextMax=null;req.allowedAuditCandidates=[auditCandidateKey(c)];
+   }
    const result=route(req,s,cfg,now);
    const expected=premium?(pressure==='github_down'?null:'github'):pressure==='github_down'?'openadapter':pressure==='go_low'||mode==='FALLBACK'?'github':'openadapter';
    assert.equal(result.selected?.providerId??null,expected,JSON.stringify({role,mode,pressure,reason:result.reason}));

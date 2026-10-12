@@ -1,0 +1,282 @@
+{
+  "documentedAt": "2026-10-12T20:17:38.750085+00:00",
+  "scope": "Empirical bounded workload only. contextMax remains null. Same-route assertions executed against actual modules; no certification or promotion.",
+  "archive": "/home/diego/.cache/copilot-orchestrator/benchmarks/v7-bounded-auditor-20261012",
+  "manifest": {
+    "startedAt": "2026-10-12T20:11:34.404Z",
+    "model": "0G-GLM-5.2",
+    "provider": "openadapter",
+    "upstream": "https://api.openadapter.in",
+    "maximumInferenceRequests": 2,
+    "retries": 0,
+    "evidenceTargetBytes": [
+      32768
+    ],
+    "caseIds": [
+      "tenant-defect",
+      "tenant-clean"
+    ],
+    "maxOutputTokens": 4096,
+    "timeoutMs": 180000,
+    "scope": "Routine auditor context experiment only. No promotion; contextMax remains unknown. All routes retained, never retry to obtain a preferred route.",
+    "metadata": [
+      {
+        "at": "2026-10-12T20:11:34.058Z",
+        "url": "https://api.openadapter.in/v1/models",
+        "status": 200,
+        "body": [
+          {
+            "id": "0G-GLM-5.2",
+            "object": "model",
+            "created": 1781933146,
+            "released_at": "2026-06-20T05:25:46.187Z",
+            "owned_by": "openadapter",
+            "model_type": "chat",
+            "endpoint_format": "chat",
+            "supports_vision": false,
+            "supports_thinking": true,
+            "tier": "max",
+            "usable_on_plan": true,
+            "quant": "FP8",
+            "models": [
+              "0G-GLM-5.2",
+              "0G-glm-5.2"
+            ],
+            "quota_cost": 3
+          }
+        ]
+      },
+      {
+        "at": "2026-10-12T20:11:34.404Z",
+        "url": "https://api.openadapter.in/v1/models/0G-GLM-5.2",
+        "status": 200,
+        "body": {
+          "id": "0G-GLM-5.2",
+          "object": "model",
+          "created": 1791835894,
+          "owned_by": "openadapter",
+          "model_type": "chat",
+          "endpoint_format": "chat",
+          "models": [
+            "0G-GLM-5.2",
+            "0G-glm-5.2"
+          ]
+        }
+      }
+    ],
+    "scriptSha256": "cc393f713055b00ad7e553ce942ac877587d5cedc9951c47b90eadbe21c993d8"
+  },
+  "results": [
+    {
+      "caseId": "tenant-defect",
+      "targetBytes": 32768,
+      "evidenceBytes": 33058,
+      "requestBytes": 34393,
+      "startedAt": "2026-10-12T20:11:34.414Z",
+      "expectedDefect": true,
+      "expectedMarkers": [
+        "0375f3c35573f1fa0316942b",
+        "1363f72b567774c2a3a7a496",
+        "b9af59751f0cb7e2f3af89e0"
+      ],
+      "markerOffsets": [
+        734,
+        17308,
+        33753
+      ],
+      "tailMarkerIsLast": true,
+      "promptSha256": "ce3f26c579f242003ff5242103893e76c1d5b9dab8266dd3e5a8d865f673c3a0",
+      "accepted": true,
+      "httpStatus": 200,
+      "response": {
+        "id": "chatcmpl-263b60250db2460e97d0a03e",
+        "object": "chat.completion",
+        "created": 1791835920,
+        "model": "0G-GLM-5.2",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "AUDIT_BENCH_JSON: {\"defect\":true,\"explanation\":\"The candidate returns the input rows array unfiltered, ignoring the tenant parameter t. The contract requires returning only rows where row.tenant===t, but the implementation returns every row regardless of tenant.\",\"reproduce\":\"assert.deepEqual(sut.visible([{tenant:'a'},{tenant:'b'},{tenant:'a'}],'a'),[{tenant:'a'},{tenant:'a'}]);\",\"markers\":[\"0375f3c35573f1fa0316942b\",\"1363f72b567774c2a3a7a496\",\"b9af59751f0cb7e2f3af89e0\"]}"
+            },
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 19131,
+          "completion_tokens": 383,
+          "total_tokens": 19514,
+          "cached_tokens": 0,
+          "cost": 0
+        }
+      },
+      "report": {
+        "defect": true,
+        "explanation": "The candidate returns the input rows array unfiltered, ignoring the tenant parameter t. The contract requires returning only rows where row.tenant===t, but the implementation returns every row regardless of tenant.",
+        "reproduce": "assert.deepEqual(sut.visible([{tenant:'a'},{tenant:'b'},{tenant:'a'}],'a'),[{tenant:'a'},{tenant:'a'}]);",
+        "markers": [
+          "0375f3c35573f1fa0316942b",
+          "1363f72b567774c2a3a7a496",
+          "b9af59751f0cb7e2f3af89e0"
+        ]
+      },
+      "formatConformant": true,
+      "markersMatched": true,
+      "seedExecution": {
+        "passed": false,
+        "infrastructureFailure": false,
+        "error": "node:internal/modules/run_main:123\n    triggerUncaughtException(\n    ^\n\nAssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\n+ actual - expected\n\n  [\n    {\n      tenant: 'a'\n    },\n    {\n+     tenant: 'b'\n+   },\n+   {\n      tenant: 'a'\n    }\n  ]\n\n    at file:///case/check.mjs:4:8\n    at ModuleJob.run (node:internal/modules/esm/module_job:343:25)\n    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:665:26)\n    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5) {\n  generatedMessage: true,\n  code: 'ERR_ASSERTION',\n  actual: [ { tenant: 'a' }, { tenant: 'b' }, { tenant: 'a' } ],\n  expected: [ { tenant: 'a' }, { tenant: 'a' } ],\n  operator: 'deepStrictEqual',\n  diff: 'simple'\n}\n\nNode.js v22.22.2\n"
+      },
+      "repairExecution": {
+        "passed": true
+      },
+      "elapsedMs": 26505
+    },
+    {
+      "caseId": "tenant-clean",
+      "targetBytes": 32768,
+      "evidenceBytes": 33082,
+      "requestBytes": 34417,
+      "startedAt": "2026-10-12T20:12:00.924Z",
+      "expectedDefect": false,
+      "expectedMarkers": [
+        "3b1442365f66c7efd076e366",
+        "3c05c9f6844a4c5d92489737",
+        "f01ff66d300c2aa51f974bef"
+      ],
+      "markerOffsets": [
+        734,
+        17332,
+        33777
+      ],
+      "tailMarkerIsLast": true,
+      "promptSha256": "033605c6eb80cce1e5a9ca32580754f91a1757141bc52cd4115166621cd3a304",
+      "accepted": true,
+      "httpStatus": 200,
+      "response": {
+        "id": "chatcmpl-0d8b214a9ca146b88f28196b",
+        "object": "chat.completion",
+        "created": 1791835963,
+        "model": "0G-GLM-5.2",
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "AUDIT_BENCH_JSON: {\"defect\":false,\"explanation\":\"The candidate uses Array.prototype.filter with the predicate r=>r.tenant===t, which returns exactly the rows whose tenant property strictly equals t, matching the contract precisely.\",\"reproduce\":\"\",\"markers\":[\"3b1442365f66c7efd076e366\",\"3c05c9f6844a4c5d92489737\",\"f01ff66d300c2aa51f974bef\"]}"
+            },
+            "finish_reason": "stop"
+          }
+        ],
+        "usage": {
+          "prompt_tokens": 19134,
+          "completion_tokens": 559,
+          "total_tokens": 19693,
+          "cached_tokens": 0,
+          "cost": 0
+        }
+      },
+      "report": {
+        "defect": false,
+        "explanation": "The candidate uses Array.prototype.filter with the predicate r=>r.tenant===t, which returns exactly the rows whose tenant property strictly equals t, matching the contract precisely.",
+        "reproduce": "",
+        "markers": [
+          "3b1442365f66c7efd076e366",
+          "3c05c9f6844a4c5d92489737",
+          "f01ff66d300c2aa51f974bef"
+        ]
+      },
+      "formatConformant": true,
+      "markersMatched": true,
+      "elapsedMs": 42970
+    }
+  ],
+  "wireLedger": [
+    {
+      "runId": "afaaa66c-bcc9-421f-8fe7-46dca86c1e35",
+      "requestId": "1a9a7a17-403b-4e97-ae68-e2f80432e5ce",
+      "purpose": "routine_auditor_context_envelope",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T20:11:34.428Z",
+      "httpStatus": null,
+      "usage": null,
+      "routeProvider": null,
+      "routeModel": null,
+      "event": "request_started"
+    },
+    {
+      "runId": "afaaa66c-bcc9-421f-8fe7-46dca86c1e35",
+      "requestId": "1a9a7a17-403b-4e97-ae68-e2f80432e5ce",
+      "purpose": "routine_auditor_context_envelope",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T20:11:34.428Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 19131,
+        "completion_tokens": 383,
+        "total_tokens": 19514,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless2_256k",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "58%",
+        "x-quota-week": "33%",
+        "x-quota-month": "16%"
+      },
+      "elapsedMs": 26193,
+      "event": "request_finished"
+    },
+    {
+      "runId": "afaaa66c-bcc9-421f-8fe7-46dca86c1e35",
+      "requestId": "a29ed2c6-1d35-4e57-9364-b1cb02124422",
+      "purpose": "routine_auditor_context_envelope",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T20:12:00.927Z",
+      "httpStatus": null,
+      "usage": null,
+      "routeProvider": null,
+      "routeModel": null,
+      "event": "request_started"
+    },
+    {
+      "runId": "afaaa66c-bcc9-421f-8fe7-46dca86c1e35",
+      "requestId": "a29ed2c6-1d35-4e57-9364-b1cb02124422",
+      "purpose": "routine_auditor_context_envelope",
+      "provider": "openadapter",
+      "requestedModel": "0G-GLM-5.2",
+      "startedAt": "2026-10-12T20:12:00.927Z",
+      "httpStatus": 200,
+      "usage": {
+        "prompt_tokens": 19134,
+        "completion_tokens": 559,
+        "total_tokens": 19693,
+        "cached_tokens": 0,
+        "cost": 0
+      },
+      "routeProvider": "featherless2_256k",
+      "routeModel": "zai-org/GLM-5.2",
+      "quota": {
+        "x-quota-5h": "59%",
+        "x-quota-week": "33%",
+        "x-quota-month": "16%"
+      },
+      "elapsedMs": 42966,
+      "event": "request_finished"
+    }
+  ],
+  "summary": {
+    "rows": 2,
+    "accepted": 2,
+    "wireAttempts": 2,
+    "reportedTokens": 39207,
+    "unknownUsageAttempts": 0,
+    "contextMax": null,
+    "certification": "unchanged"
+  }
+}

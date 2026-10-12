@@ -1,0 +1,60 @@
+{
+  "schema_version": 3,
+  "status": "completed",
+  "outcome": "accepted",
+  "consultation_id": "a662672e-dd0b-4fca-82de-d58e0834c03b",
+  "selection": {
+    "tier": "standard",
+    "model": "gpt-6-sol",
+    "effort": "xhigh",
+    "source": "live-config",
+    "revision": "sha256:66ece2191085d6736ae05eb9912825885125e84c034c7db138f0b4918afca4c6",
+    "source_revision": "sha256:66ece2191085d6736ae05eb9912825885125e84c034c7db138f0b4918afca4c6",
+    "transport_contract_version": "1.4"
+  },
+  "attempts": [
+    {
+      "number": 1,
+      "outcome": "accepted",
+      "duration_ms": 29679,
+      "usage": {
+        "cached_input": 0,
+        "input": 18050,
+        "output": 1657,
+        "reasoning": 1034
+      },
+      "availability": {
+        "cached_input": "available",
+        "input": "available",
+        "output": "available",
+        "reasoning": "available"
+      }
+    }
+  ],
+  "usage": {
+    "total_duration_ms": 30247,
+    "totals": {
+      "input": 18050,
+      "cached_input": 0,
+      "output": 1657,
+      "reasoning": 1034
+    },
+    "availability": {
+      "input": "available",
+      "cached_input": "available",
+      "output": "available",
+      "reasoning": "available"
+    }
+  },
+  "runtime": {
+    "thread_id": "01a131ab-0b2a-72a2-8e31-5b2787ffe62f",
+    "parent_thread_id": "01a12d4a-7f97-7761-a9df-d0cccf2ceb42",
+    "agent_role": "advisor-tier-standard",
+    "transport": "codex-exec",
+    "model": "gpt-6-sol",
+    "effort": "xhigh",
+    "sandbox_policy_type": "read-only",
+    "permission_profile_type": "managed"
+  },
+  "response": "ADVISOR RESPONSE\nRECOMMENDATION: Implement a shadow-first, fail-closed policy. Admit Go only for explicitly enabled, cheap routine audits with no tools or vision and a fixed request and response envelope. Keep contextMax unknown. Bind each attempt to one expected observed route and require a complete guard receipt for that route before content reaches the caller or the attempt counts as accepted. Promote routes separately only after each meets the fixed 20-case quality, latency, and route-specific probe criteria.\nWHY: Gateway route headers provide observed infrastructure identity without inventing catalog metadata. A single-route lease makes evidence attributable: if Gateway chooses another route, that attempt is guarded and cannot certify or serve as the selected candidate. The bounded policy limits spend and exposure while preserving the existing route and high-risk behavior.\nSTRONGEST OBJECTION: Without a reliable route pin, Gateway may select a different route often enough that a certified candidate is rarely usable. The guard protects correctness but cannot guarantee availability.\nCHANGE MY MIND: A Gateway-supported, verifiable route pin would simplify admission. Alternatively, a finite set of independently certified routes could be admitted if every route has its own limits, probe, metrics, and receipt checks.\nACCEPTANCE CHECKS: Measure the exact serialized request bytes immediately before dispatch; reject excess bytes, tools, vision, or an excessive output setting before any upstream call.; Buffer the complete bounded response. Missing or mismatched route identity, excessive response bytes, unsuccessful status, invalid body, unacceptable finish reason, or missing required usage yields no forwarded content and no accepted audit.; Bind one receipt to the lease, fence, session, dispatch, request hash, observed route, response outcome, and usage. A guard failure cannot retry upstream on that lease.; Record every attempted call, including rejected and truncated responses. Record reported usage when available; otherwise mark cost unknown and retain the spend reservation. Never count an oversize response as accepted.; For each route, retain all fixed-corpus attempts and require 20 accepted matched cases, equal quality, p50 at most 1.3 times and p95 at most 1.5 times the incumbent, plus a probe on that same route. Stop at 60 Go attempts or the defined headroom limit; incomplete routes remain SHADOW.; A controlled test shows that route mismatch and oversize request or response cannot publish PASS; any Copilot fallback obeys the current mode and budget.\nRISKS: Streaming before final validation would leak unaccepted content. Header identity alone may be ambiguous if aliases change, so compare canonical observed identities. Output token settings do not bound response bytes or prove context capacity. A bounded drain may end before usage arrives, leaving real spend uncertain.\nFOLLOW-UP AREAS: Specify the exact response byte and drain-time limits, canonical route identity format, receipt storage and deduplication, acceptable finish reasons, and the fixed quality rubric before running the fresh matched corpus.\n"
+}

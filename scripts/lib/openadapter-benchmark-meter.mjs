@@ -5,15 +5,16 @@ import path from 'node:path';
 
 // Local, authenticated measurement of actual HTTP calls, including SDK retries.
 // Never persist prompts, completions, credentials or authorization headers.
-export async function startBenchmarkMeter({key,directory,purpose,upstream='https://api.openadapter.in',requestTimeoutMs=180000,onHeaders,stopOnDenial=false}){
+export async function startBenchmarkMeter({key,directory,purpose,upstream='https://api.openadapter.in',requestTimeoutMs=180000,onHeaders,stopOnDenial=false,maxRequests=Infinity,stopQuotaUsedPct=100}){
  const runId=randomUUID(),token=randomUUID(),ledger=path.join(directory,'evidence','benchmark-usage.jsonl');
  await mkdir(path.dirname(ledger),{recursive:true,mode:0o700});
- const rows=[];let pending=Promise.resolve(),deniedStatus=null;
+ const rows=[];let pending=Promise.resolve(),deniedStatus=null,startedRequests=0;
  const record=row=>{pending=pending.then(()=>appendFile(ledger,JSON.stringify(row)+'\n',{mode:0o600}));return pending;};
  const server=createServer(async(req,res)=>{
   if(req.headers.authorization!==`Bearer ${token}`){res.writeHead(401).end();return;}
   if(req.method!=='POST'||req.url!=='/v1/chat/completions'){res.writeHead(404).end();return;}
-  if(deniedStatus){req.resume();res.writeHead(deniedStatus,{'Content-Type':'application/json'}).end(JSON.stringify({error:{code:'benchmark_provider_stopped',message:'Upstream already denied this benchmark; no further Gateway request was sent.'}}));return;}
+  if(deniedStatus||startedRequests>=maxRequests){req.resume();res.writeHead(deniedStatus??429,{'Content-Type':'application/json'}).end(JSON.stringify({error:{code:'benchmark_provider_stopped',message:'Benchmark budget or provider stop; no further Gateway request was sent.'}}));return;}
+  startedRequests++;
   const start=Date.now(),requestId=randomUUID();let row;
   const controller=new AbortController();res.on('close',()=>{if(!res.writableFinished)controller.abort();});
   try{
@@ -26,6 +27,7 @@ export async function startBenchmarkMeter({key,directory,purpose,upstream='https
    row.httpStatus=response.status;row.routeProvider=response.headers.get('x-route-provider');row.routeModel=response.headers.get('x-route-model');
    if(stopOnDenial&&[401,403,429].includes(response.status))deniedStatus=response.status;
    row.quota=Object.fromEntries(['x-quota-5h','x-quota-week','x-quota-month','retry-after'].map(h=>[h,response.headers.get(h)]).filter(([,v])=>v!==null));
+   if(['x-quota-5h','x-quota-week','x-quota-month'].some(h=>{const value=row.quota[h];return typeof value==='string'&&/^\d+(?:\.\d+)?%$/.test(value)&&Number(value.slice(0,-1))>=stopQuotaUsedPct;}))deniedStatus=429;
    res.writeHead(response.status,{'Content-Type':response.headers.get('content-type')||'application/json',...(response.headers.has('retry-after')?{'Retry-After':response.headers.get('retry-after')}:{})});
    const sse=response.headers.get('content-type')?.includes('text/event-stream');let buffer='',decoder=new TextDecoder();
    const inspect=text=>{try{const value=JSON.parse(text);if(value.usage)row.usage=value.usage;}catch{}};
@@ -39,5 +41,5 @@ export async function startBenchmarkMeter({key,directory,purpose,upstream='https
   finally{if(row){row.elapsedMs=Date.now()-start;rows.push(row);await record({...row,event:'request_finished'});}}
  });
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
- return {baseUrl:`http://127.0.0.1:${server.address().port}/v1`,token,ledger,runId,rows,async close(){server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await pending;}};
+ return {baseUrl:`http://127.0.0.1:${server.address().port}/v1`,token,ledger,runId,rows,get stopped(){return !!deniedStatus||startedRequests>=maxRequests;},async close(){server.closeAllConnections();await new Promise(resolve=>server.close(resolve));await pending;}};
 }
