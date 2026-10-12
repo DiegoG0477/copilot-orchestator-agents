@@ -1205,5 +1205,37 @@
       }
     ],
     "completionAdvisor": "d3fbf659-b1bc-4969-9297-428781fd348f"
+  },
+  "installation": {
+    "verifiedAt": "2026-10-12T20:22:48.675503+00:00",
+    "commit": "57bedef0e909140f9fa3499193373c4d6c455d25",
+    "cleanAtInstall": true,
+    "exitCode": 0,
+    "buildFingerprint": "7a8f88b12410de181329e57524d86914981608a732d0037a450616d6faa8fe78",
+    "sourceAndInstalledMatch": true,
+    "fullGoAuditors": 0,
+    "geminiCheap": {
+      "certification": "FULL",
+      "admissionKind": "comparative_certified",
+      "accountBound": true,
+      "evidenceHashMatches": true
+    },
+    "auditEnforced": true,
+    "observedQuotasEnabled": true,
+    "tiers": {
+      "cheap": "gemini-3.8-flash",
+      "standard": "grok-4.7",
+      "hard": "claude-sonnet-5.5"
+    },
+    "gatewayCheck": {
+      "gatewayOnly": true,
+      "providers": [
+        "openadapter"
+      ],
+      "models": 105,
+      "modelCalls": 0,
+      "openrouterCredentialForwarded": false
+    },
+    "installLogSha256": "54f6cf0dde56e5302f5cf9545cb0e509ab6d08c961f5add6968355b245cab39f"
   }
 }
