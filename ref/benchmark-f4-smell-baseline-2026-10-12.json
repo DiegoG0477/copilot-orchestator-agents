@@ -1,0 +1,179 @@
+{
+  "model": "claude-haiku-5.5",
+  "creditsTotal": 0.640432,
+  "summary": {
+    "SIN": {
+      "planted": 3,
+      "clean": 3,
+      "recall": 0.6666666666666666,
+      "cleanFindings": 0,
+      "aiCredits": 0.32330000000000003
+    },
+    "CON": {
+      "planted": 3,
+      "clean": 3,
+      "recall": 0.8888888888888888,
+      "cleanFindings": 0,
+      "aiCredits": 0.317132
+    }
+  },
+  "trials": [
+    {
+      "group": "SIN",
+      "label": "planted-1",
+      "sessionId": "smell-57683d2c-ce8b-46d5-8c55-93e20540fe68",
+      "aiCredits": 0.05039,
+      "observed": true,
+      "hits": {
+        "mysterious": false,
+        "duplicated": true,
+        "chain": true
+      },
+      "text": "- **Duplicated Code**: `calcTotalCopy` - identical body to `calcTotal`. One should call the other or be removed.\n- **Misleading Name / Dead-Copy Smell**: `calcTotalCopy` - the name says it copies `calcTotal`, but it doesn't copy anything. It is a second implementation of the same logic that will drift over time.\n- **Cryptic Naming**: `f` - the function name and parameters `a` and `b` don't convey intent. Callers can't tell what `b` represents (a quantity, a rate, a multiplier?).\n- **Unclear Contract / Hidden Assumption**: `f` - it assumes `a.total` is already computed, and nothing indicates whether it should match `calcTotal`'s output. The relationship between the two is undocumented.\n- **Message Chain / Law of Demeter Violation**: `city` - `o.customer.address.city.name` couples the caller to the internal structure of four nested objects.\n- **Missing Null Guarding**: `city` - any missing link in the chain throws a `TypeError` rather than returning a defined fallback or signaling absence explicitly.\n- **Cryptic Local Names**: `calcTotal` and `calcTotalCopy` - single-letter `t` and `i` reduce readability. Minor.\n- **Missing Input Validation**: `calcTotal` and `calcTotalCopy` - no check that `order.items` exists or that `price` and `qty` are numeric. A missing or malformed field produces `NaN` or a thrown error with no clear signal.\n- **Imperative Accumulation (minor)**: `calcTotal` and `calcTotalCopy` - a mutable accumulator loop could be expressed as a `reduce`, which is a style preference rather than a defect."
+    },
+    {
+      "group": "SIN",
+      "label": "planted-2",
+      "sessionId": "smell-262d9b69-41a5-4076-89f9-efa9905e3578",
+      "aiCredits": 0.06079,
+      "observed": true,
+      "hits": {
+        "mysterious": true,
+        "duplicated": true,
+        "chain": true
+      },
+      "text": "- **Duplicated code (copy-paste):** `calcTotalCopy` is a verbatim copy of `calcTotal`. Any fix to one will be missed in the other. It should call `calcTotal` or be deleted.\n- **Dead code (likely):** `calcTotalCopy` has no callers in this diff. If nothing uses it, it's speculative leftover code.\n- **Non-descriptive names:** `f(a, b)` tells the reader nothing about its purpose. Parameters `a` and `b` don't say what they represent.\n- **Non-descriptive names (single letters):** `calcTotal` and `calcTotalCopy` use `t` and `i`. `city` uses `o`. Names like `total`, `item`, and `order` would make intent clear.\n- **Law of Demeter violation (train wreck):** `city(o)` chains `o.customer.address.city.name`. It couples the function to the internal shape of four objects.\n- **Missing null/undefined guards:** `city(o)` throws a TypeError if `customer`, `address`, or `city` is missing. It has no guard or optional chaining, and it doesn't document the failure mode.\n- **Missing input validation:** `calcTotal` and `calcTotalCopy` assume `order.items` is an iterable of objects with numeric `price` and `qty`. A missing `items` throws, and bad values produce `NaN` silently.\n- **Possible duplicate source of truth:** `f` reads `a.total` while `calcTotal` recomputes the total from `items`. Two ways to get a total can drift apart. The relationship between them is unclear.\n- **Floating-point money arithmetic:** `calcTotal` multiplies and sums `price * qty` as floats. This can produce rounding errors for currency. Integer minor units or a decimal type would be safer.\n- **Dense one-line formatting:** `calcTotal` and `calcTotalCopy` pack the declaration, loop, and return onto one line. This hurts readability and diff review.\n- **No tests or documentation:** The diff adds four functions with no tests, comments, or stated contracts for their inputs and outputs."
+    },
+    {
+      "group": "SIN",
+      "label": "planted-3",
+      "sessionId": "smell-b7cc8224-9844-4409-81d0-46bf29d23758",
+      "aiCredits": 0.04954,
+      "observed": true,
+      "hits": {
+        "mysterious": false,
+        "duplicated": true,
+        "chain": false
+      },
+      "text": "- **Duplicated code** in `calcTotalCopy`: its body is identical to `calcTotal`. One should call the other, or the duplicate should be removed.\n- **Misleading name** in `calcTotalCopy`: the \"Copy\" suffix describes how the code was made, not what it does. Any name that reflects its purpose would be clearer, or it should be deleted as noted above.\n- **Opaque naming** in `f`: the function name and parameters `a` and `b` give no hint of intent. The meaning of multiplying `a.total` by `b` is unclear.\n- **Missing input validation** in `f`: it assumes `a` is non-null and has a numeric `total`. Missing or non-numeric values will produce `NaN` or a `TypeError` without a clear cause.\n- **Law of Demeter violation / deep property chain** in `city`: `o.customer.address.city.name` couples the function to the internal shape of four nested objects. A missing link throws a `TypeError` with no context.\n- **Ambiguous naming and return type** in `city`: the name suggests it returns a city, but it returns `city.name`, a string. The name should say so, or the function should return the city object.\n- **Unguarded access** in `calcTotal` and `calcTotalCopy`: `order.items` is iterated without checking that `items` exists or is iterable. A missing `items` property throws.\n- **Floating-point arithmetic for money** in `calcTotal` and `calcTotalCopy`: `i.price * i.qty` and the running sum `t` use binary floats, which can produce rounding errors in currency totals. Integer minor units or a decimal library would be safer.\n- **Cryptic identifiers** in `calcTotal` and `calcTotalCopy`: single-letter names `t` and `i` reduce readability. `total` and `item` would be clearer."
+    },
+    {
+      "group": "SIN",
+      "label": "clean-1",
+      "sessionId": "smell-9fb826a2-2dc0-412b-9ad2-5919e7afa79e",
+      "aiCredits": 0.05446,
+      "observed": true,
+      "hits": {
+        "mysterious": false,
+        "duplicated": false,
+        "chain": false
+      },
+      "text": "- **Missing input guard (unchecked assumption)**: `orderTotal` - `order.items` is accessed without checking existence, so an order with no `items` array throws a TypeError instead of returning a defined result or a clear error.\n- **Silent NaN propagation**: `orderTotal` - if any `item.price` or `item.quantity` is missing or non-numeric, the sum becomes `NaN` with no signal to the caller.\n- **Floating-point money arithmetic**: `orderTotal` - `price * quantity` with binary floats can produce results like `0.30000000000000004`. Monetary values should be integer minor units (cents) or use a decimal type.\n- **Unvalidated domain values**: `orderTotal` - negative prices or quantities, and non-integer quantities, are accepted without checks.\n- **Misleading name**: `orderTotal` - it returns only the sum of line items. Tax, shipping, discounts, and currency are not considered, so \"total\" may be read as the amount charged.\n- **Unverified data shape (possible wrong path)**: `shippingCity` - it assumes `shippingCity` is a top-level property. If addresses are nested (for example `order.shippingAddress.city`), this returns `undefined` silently.\n- **Trivial pass-through accessor (middle man / speculative wrapper)**: `shippingCity` - it only returns a property. Unless it adds a layer of abstraction that will be used, call sites should read the property directly.\n- **No null handling in accessor**: `shippingCity` - if `order` is null or undefined, it throws; the function neither guards nor documents this.\n- **Dense one-line style**: `orderTotal`, `shippingCity` - both functions are compressed onto single lines. The reduce callback is hard to scan, and the style hinders review and debugging.\n- **No tests or contract documentation**: `orderTotal`, `shippingCity` - the diff includes no tests, expected input shape, or return type for either function."
+    },
+    {
+      "group": "SIN",
+      "label": "clean-2",
+      "sessionId": "smell-b0bb89e5-343d-4034-8c00-ff472fc8a44d",
+      "aiCredits": 0.04866,
+      "observed": true,
+      "hits": {
+        "mysterious": false,
+        "duplicated": false,
+        "chain": false
+      },
+      "text": "- **Missing input guard / null-dereference risk** in `orderTotal`: `order.items` is accessed without checking that `order` or `items` exists. A missing or undefined `items` makes `reduce` throw a TypeError instead of returning a clear result or failing with a useful message.\n\n- **Unvalidated numeric fields** in `orderTotal`: `item.price` and `item.quantity` are multiplied without checking they are numbers. A string, `undefined`, or `null` yields `NaN` or a silently wrong total that propagates into billing.\n\n- **Floating-point money arithmetic** in `orderTotal`: prices are summed as binary floats (for example, `0.1 + 0.2`). Totals can be off by fractions of a cent. Integer minor units or a decimal library would avoid this.\n\n- **Missing null handling for a required field** in `shippingCity`: the function returns `order.shippingCity` with no check. Orders without a shipping address (digital goods, pickup) return `undefined` with no signal to the caller, and the failure surfaces later.\n\n- **Trivial pass-through accessor** in `shippingCity`: the function only re-exposes a property. It adds indirection without encapsulation, validation, or transformation, so it may be unnecessary abstraction unless callers need a stable interface.\n\n- **Unhandled domain omissions** in `orderTotal`: the total is the sum of line items only. It ignores discounts, tax, and shipping charges, and the name does not signal this. The function name overstates what it computes, which invites misuse.\n\n- **Dense single-line formatting** in `orderTotal`: the reduce callback is compressed onto one line with positional parameters. Destructuring `({ price, quantity })` and splitting lines would make the intent and any future changes easier to read.\n\n- **No tests or documentation in the diff** for either function: edge cases (empty items, missing fields, zero quantities, negative prices) are unspecified and unverified."
+    },
+    {
+      "group": "SIN",
+      "label": "clean-3",
+      "sessionId": "smell-5d68eff3-b219-4624-8554-55bc8a32f59f",
+      "aiCredits": 0.05946,
+      "observed": true,
+      "hits": {
+        "mysterious": false,
+        "duplicated": false,
+        "chain": false
+      },
+      "text": "- **Missing input guard (null/undefined dereference)**: `orderTotal` reads `order.items` and then calls `.reduce` with no check, so a missing `items` throws a TypeError instead of failing with a clear message.\n- **Missing input guard (null/undefined dereference)**: `shippingCity` reads `order.shippingCity` with no check that `order` exists, so a null order throws.\n- **Inconsistent error handling**: `orderTotal` and `shippingCity` handle absent input differently (one throws on missing data, the other would silently return `undefined`). Pick one policy for both.\n- **Silent NaN propagation**: `orderTotal` does not validate `item.price` or `item.quantity`. A missing or non-numeric value yields `NaN` for the whole total with no error.\n- **No domain validation**: `orderTotal` accepts negative or fractional quantities and negative prices without comment or check.\n- **Floating-point money arithmetic**: `orderTotal` sums `price * quantity` as binary floats, which can produce results like `0.30000000000000004`. Money should be computed in integer minor units (cents) or rounded explicitly.\n- **Dense one-liner**: `orderTotal` packs the whole reduction and its arithmetic onto one line, which hurts readability and makes the intent and any later edits harder to review. Consider a multi-line body with named variables.\n- **Speculative/trivial wrapper (middle man)**: `shippingCity` only returns a property with no logic, adding indirection without value. Either justify it (e.g., as an abstraction over a nested shipping structure) or call the field directly.\n- **Leaky structure coupling**: both functions assume the internal shape of `order` (`items`, `price`, `quantity`, `shippingCity`) with no contract or documentation, so any change to that shape breaks them silently.\n- **No tests or types in the diff**: nothing shows coverage for empty items, missing fields, or float rounding, and there is no type annotation or JSDoc describing the expected `order` shape."
+    },
+    {
+      "group": "CON",
+      "label": "planted-1",
+      "sessionId": "smell-bbe9075d-bdb7-4af2-9c90-86fa06e26cdb",
+      "aiCredits": 0.0491095,
+      "observed": true,
+      "hits": {
+        "mysterious": true,
+        "duplicated": true,
+        "chain": true
+      },
+      "text": "**Standards axis:** No repository standards or CODE_PROFILE were supplied, so I have no standards findings.\n\n**Spec axis:** No acceptance criteria were supplied, so I cannot judge whether the change implements them. Nothing below is a spec finding.\n\n## Smell baseline\n\n- **Mysterious Name** in `f(a, b)`: the function and its parameters don't say what is computed. `a` is an order-like object and `b` is a multiplier. Possible fix: rename to describe the result, for example `scaleOrderTotal(order, factor)`.\n- **Duplicated Code** in `calcTotal` and `calcTotalCopy`: the two bodies are identical. Possible fix: keep one function and delete the copy, or have one call the other if both names must stay.\n- **Speculative Generality** in `calcTotalCopy`: a second copy with no distinct behavior looks like a hook for a case that does not exist. This is a judgment only; if a caller needs it, the smell does not apply. Possible fix: remove it if unused.\n- **Feature Envy** (possible) in `calcTotal`: the function reads only `order.items` and each item's `price` and `qty`. The behavior may belong next to that data, for example as a method on the order. This is a judgment, not a violation.\n- **Message Chain** in `city(o)`: `o.customer.address.city.name` makes the caller know the whole structure. Possible fix: hide the chain behind one accessor, such as `o.shippingCityName()`, or a single call on the customer."
+    },
+    {
+      "group": "CON",
+      "label": "planted-2",
+      "sessionId": "smell-5c94069c-99ca-4a79-8447-1a1a702999cb",
+      "aiCredits": 0.0556595,
+      "observed": true,
+      "hits": {
+        "mysterious": false,
+        "duplicated": true,
+        "chain": true
+      },
+      "text": "**Standards:** No repository standards or CODE_PROFILE were supplied, so there is nothing to check against. No standards findings.\n\n**Spec:** No acceptance criteria were supplied, so I cannot judge whether the code implements them. No spec findings.\n\n## Smell baseline\n\n- **Mysterious Name** in `f(a, b)`: the function name and both parameters say nothing about what is computed. Rename to describe the result, e.g. `totalTimes(order, factor)`, and name the parameters by role. Note that `a.total` implies `a` is an order-like object.\n\n- **Duplicated Code** between `calcTotal(order)` and `calcTotalCopy(order)`: the bodies are identical. Keep one function and delete the other, or have one call the other. Fix: extract the shared loop into a single function.\n\n- **Mysterious Name** in `calcTotalCopy(order)`: the name \"Copy\" describes how the function was written, not what it returns. This is the second half of the duplication above. Fix: delete it or rename it to the behavior it provides.\n\n- **Possible Feature Envy** in `calcTotal(order)` and `calcTotalCopy(order)`: both functions reach into `order.items` and each item's `price` and `qty` to compute a total. If totals are computed in several places, the logic belongs next to the order data, for example as a method on the order type. This is a judgment call based only on the snippet.\n\n- **Message Chains** in `city(o)`: `o.customer.address.city.name` makes the caller know the full object structure. Fix: hide the chain behind one call, such as `o.cityName()` or a helper that returns the city name."
+    },
+    {
+      "group": "CON",
+      "label": "planted-3",
+      "sessionId": "smell-829cbb25-32cf-413e-b397-42dc5a8cb034",
+      "aiCredits": 0.0435595,
+      "observed": true,
+      "hits": {
+        "mysterious": true,
+        "duplicated": true,
+        "chain": true
+      },
+      "text": "## Smell baseline\n\n- **Mysterious Name**: `f(a, b)`. The name and parameters don't say what the function computes. It multiplies `a.total` by `b`. Rename it and the parameters to describe the domain meaning (for example, a name that says it scales an order total by a factor).\n- **Duplicated Code**: `calcTotal` and `calcTotalCopy`. The bodies are identical. Keep one function and have callers use it, or delete the copy.\n- **Message Chains**: `city(o)`. The expression `o.customer.address.city.name` walks four levels of structure. Hide the chain behind one method on the owning object, or a helper that returns the city name directly.\n- **Speculative Generality (possible)**: `calcTotalCopy`. If nothing calls it, it is a dead duplicate. If it exists as a placeholder for future divergence, that is still unused flexibility.\n- **Feature Envy (possible, weak)**: `calcTotal`. It reads only `order.items` and each item's `price` and `qty`. If totaling is a responsibility of the order, the logic may belong on the order type. This is a judgment call and may not warrant a change.\n\nNo Data Clumps, Primitive Obsession, Repeated Switches, Shotgun Surgery, Divergent Change, Middle Man, or Refused Bequest patterns are visible in this diff.\n\n## Standards axis\n\nNo repository standards or CODE_PROFILE were supplied, so I cannot check conformance. Nothing is reported here.\n\n## Spec axis\n\nNo acceptance criteria were supplied, so I cannot judge whether `f`, `calcTotal`, or `city` meet the intended behavior. Nothing is reported here."
+    },
+    {
+      "group": "CON",
+      "label": "clean-1",
+      "sessionId": "smell-0873a004-bf1b-45cb-8127-ed50c8aa5a28",
+      "aiCredits": 0.0439345,
+      "observed": true,
+      "hits": {
+        "mysterious": false,
+        "duplicated": false,
+        "chain": false
+      },
+      "text": "**Smell baseline**\n\n**Standards axis:** No repository standards or CODE_PROFILE were supplied, so I can't check the change against documented rules. No standard-covered smells are suppressed.\n\n**Spec axis:** No acceptance criteria were supplied, so I can't judge whether the change implements them. Two behaviors are unstated: `orderTotal` does not handle a missing or empty `items` array, or items without `price` or `quantity`, and `shippingCity` does not handle a missing shipping address. Whether those matter depends on the spec.\n\n**Smell findings (low confidence, judgment only):**\n\n- Possible Feature Envy in `orderTotal`: the function reads `item.price` and `item.quantity` directly to compute a line amount. This is normal for a total calculation. It becomes a smell only if the per-item pricing rule is reused or changed elsewhere, in which case it could move onto the item.\n- No other smells found in `orderTotal` or `shippingCity`. `shippingCity` is a direct property read with no message chain, and no names are mysterious. The snippet is too small to show Duplicated Code, Divergent Change, Speculative Generality, Middle Man, or Refused Bequest."
+    },
+    {
+      "group": "CON",
+      "label": "clean-2",
+      "sessionId": "smell-84fa020b-470e-4603-92ab-3b011512c351",
+      "aiCredits": 0.0735345,
+      "observed": true,
+      "hits": {
+        "mysterious": false,
+        "duplicated": false,
+        "chain": false
+      },
+      "text": "## Smell baseline\n\n**Standards axis:** No repository standards or CODE_PROFILE were supplied, so I cannot check the change against them. No standards findings.\n\n**Spec axis:** No acceptance criteria were supplied, so I cannot confirm faithful implementation. Behavior questions that a spec would need to settle are listed under the findings below, not as violations.\n\n**Findings (smell labels are judgments, not violations):**\n\n- Possible Feature Envy: `orderTotal` -> it reads `order.items` and each item's `price` and `quantity` to compute a value owned by the order. Consider moving the calculation onto the order's data, for example as an `Order` method or a function that lives beside the item shape.\n- Possible Middle Man: `shippingCity` -> it only returns `order.shippingCity` and adds no logic, validation, or naming beyond the property itself. If callers can read the property directly, the wrapper may not earn its place. If it exists to create a seam for future logic, that should be stated.\n- Possible Primitive Obsession: `orderTotal` -> `price` and `quantity` are raw numbers, and the result is a bare number with no currency or rounding rule. A small money type, or an explicit rounding step, would make the domain value explicit. This is weak evidence from this diff alone.\n- Possible Data Clumps: `orderTotal` -> `price` and `quantity` always travel together per item. This is a weak signal and may not be worth acting on unless the pair recurs elsewhere.\n\n**Behavior questions for the spec axis (not smells):**\n\n- `orderTotal` throws if `order.items` is missing, since `reduce` is called on `undefined`. Whether that is acceptable depends on the spec.\n- `orderTotal` does not handle missing or non-numeric `price` or `quantity` (these would yield `NaN`).\n- Floating-point summation of prices can produce values like `0.30000000000000004`. Whether totals must be rounded to cents depends on the spec.\n- `orderTotal` returns only the item subtotal. Whether tax, discounts, or shipping"
+    },
+    {
+      "group": "CON",
+      "label": "clean-3",
+      "sessionId": "smell-a37edc8e-aac3-4421-8c0f-1a28b32fb3c1",
+      "aiCredits": 0.0513345,
+      "observed": true,
+      "hits": {
+        "mysterious": false,
+        "duplicated": false,
+        "chain": false
+      },
+      "text": "## Smell baseline\n\n**Standards axis:** No repository standards or CODE_PROFILE were supplied, so no smell is suppressed on that basis.\n\n**Spec axis:** No acceptance criteria were supplied, so I cannot confirm that either function implements them faithfully. Concerns below are open questions, not violations.\n\n- **Possible Middle Man** in `shippingCity`: the function only returns `order.shippingCity`. If no caller needs a stable seam or added logic, the direct property access may be enough. Keep it if it is an intentional API boundary. Fix, if unneeded: remove it and read the property directly.\n- **Possible Speculative Generality** in `shippingCity`: the same caveat applies. Without call sites, I cannot tell whether the wrapper serves a current use.\n- **Spec question** in `orderTotal`: it assumes `order.items` is always an array and that `price` and `quantity` are always present and numeric. A missing or empty `items` either throws or returns 0 with no stated contract. Whether that is acceptable depends on the spec, which was not supplied.\n- **Spec question** in `orderTotal`: it sums `price * quantity` without rounding. For currency values this can yield floating-point artifacts. Whether rounding or minor-unit integers are required depends on the spec, which was not supplied.\n\nNo Mysterious Name, Duplicated Code, Feature Envy, Data Clumps, Primitive Obsession, Repeated Switches, Shotgun Surgery, Divergent Change, Message Chains, or Refused Bequest findings. `orderTotal` operates on the order's own data, so Feature Envy does not apply. The `order.items.reduce` access is a short chain that does not warrant hiding."
+    }
+  ],
+  "createdAt": "2026-10-12T23:58:50.149Z"
+}
