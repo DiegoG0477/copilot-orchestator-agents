@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import path from 'node:path';
 import os from 'node:os';
 import { mkdtemp, mkdir, readFile, rm, lstat } from 'node:fs/promises';
-import { parseArchCandidates, saveArchCandidates, makeArchReviewWriteTool, archReviewDir } from '../dist/arch-review.js';
+import { parseArchCandidates, saveArchCandidates, makeArchReviewWriteTool, archReviewDir, withArchReviewCsp } from '../dist/arch-review.js';
 import { ensureSprint, createTask, updateTask } from '../dist/state.js';
 import { listArtifacts } from '../dist/artifacts.js';
 import { routeCapabilities } from '../dist/capability-router.js';
@@ -62,10 +62,28 @@ test('writer tool writes only under the sprint workspace, only when architecture
   await assert.rejects(tool.handler({ file: 'index.html', content: '<script>alert(1)</script>' }, {}), /ARCH_REVIEW_FORBIDDEN_MARKUP/);
   await assert.rejects(tool.handler({ file: 'index.html', content: '<iframe src="x"></iframe>' }, {}), /ARCH_REVIEW_FORBIDDEN_MARKUP/);
 
+  for (const vector of [
+    '<img src=x onerror=alert(1)>',
+    '<svg onload=alert(1)>',
+    '<body onload="x()">',
+    '<a href="javascript:alert(1)">x</a>',
+    '<base href="https://evil.example/">',
+    '<meta http-equiv="refresh" content="0;url=https://evil.example">',
+    '<link rel="stylesheet" href="https://evil.example/x.css">',
+    '<img src="https://evil.example/p.png">',
+    '<form action="https://evil.example"><input></form>',
+    '<style>@import url(https://evil.example/x.css);</style>',
+    '<iframe srcdoc="<p>x</p>"></iframe>',
+  ]) {
+    await assert.rejects(tool.handler({ file: 'index.html', content: `<p>ok</p>${vector}` }, {}), /ARCH_REVIEW_FORBIDDEN_MARKUP/, vector);
+  }
   const result = await tool.handler({ file: 'index.html', content: '<!doctype html><title>Review</title><p>No repository changes.</p>' }, {});
   assert.equal(result.ok, true);
   assert.equal(result.path, path.join(archReviewDir(workspace, task.id), 'index.html'));
-  assert.match(await readFile(result.path, 'utf8'), /No repository changes/);
+  const written = await readFile(result.path, 'utf8');
+  assert.match(written, /No repository changes/);
+  assert.match(written, /Content-Security-Policy" content="default-src 'none'/, 'enforcing CSP is injected');
+  assert.ok(written.indexOf('Content-Security-Policy') < written.indexOf('<title>'), 'CSP sits inside head before content');
   await assert.rejects(lstat(path.join(repo, 'index.html')), { code: 'ENOENT' });
 
   await updateTask({ workspace, id: task.id, capabilitySettings: { mode: 'off', capabilities: ['architecture-review'] } });
@@ -80,4 +98,11 @@ test('architecture-review is explicit for scout and writer only, and never auto-
   assert.ok(!routeCapabilities({ intent: 'architecture review of the order service', role: 'scout' }).workflows.includes('architecture-review'));
   assert.ok(!routeCapabilities({ intent: 'architecture review of the order service', role: 'scout', capabilities: ['architecture-review'], capabilityMode: 'off' }).workflows.includes('architecture-review'));
   assert.ok(!routeCapabilities({ intent: 'architecture review', role: 'implementation' }).workflows.includes('architecture-review'));
+});
+
+test('inline style is allowed and every page gets an enforcing CSP even without a head', () => {
+  assert.match(withArchReviewCsp('<style>td{color:#222}</style><p>x</p>'), /^<meta http-equiv="Content-Security-Policy"/);
+  const headed = withArchReviewCsp('<!doctype html><html><head><title>T</title></head><body></body></html>');
+  assert.ok(headed.indexOf('Content-Security-Policy') < headed.indexOf('<title>'));
+  assert.equal(withArchReviewCsp(headed), headed, 'idempotent when CSP already present');
 });

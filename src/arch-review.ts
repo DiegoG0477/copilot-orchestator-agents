@@ -56,7 +56,15 @@ export async function saveArchCandidates(workspace: string | undefined, input: {
 
 const FILE_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}\.html$/;
 const TASK_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
-const FORBIDDEN_HTML = /<\s*(script|iframe)\b/i;
+// Blocklist of active or remote-loading markup. The CSP below is the enforcing layer; this only rejects early.
+const FORBIDDEN_HTML = /<\s*\/?\s*(script|iframe|frame|frameset|object|embed|applet|svg|math|base|link|meta|form|template|noscript|xml)\b|\bon[a-z]+\s*=|javascript\s*:|srcdoc\s*=|@import|data\s*:\s*text\/html|(src|href|action|formaction|poster|background)\s*=\s*["']?\s*(https?:|\/\/)/i;
+// Applied to every written page: no scripts, no frames, no forms, no remote fetches; only inline styles and data images.
+const ARCH_REVIEW_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'";
+export function withArchReviewCsp(content: string) {
+  const meta = `<meta http-equiv="Content-Security-Policy" content="${ARCH_REVIEW_CSP}">`;
+  if (/<meta[^>]*Content-Security-Policy/i.test(content)) return content;
+  return /<head\b[^>]*>/i.test(content) ? content.replace(/<head\b[^>]*>/i, (head) => `${head}\n${meta}`) : `${meta}\n${content}`;
+}
 
 /** Directory that receives architecture review HTML for one task. */
 export function archReviewDir(workspace: string | undefined, taskId: string) {
@@ -82,12 +90,13 @@ export function makeArchReviewWriteTool(workspace: string | undefined, taskId: s
       }
       if (!FILE_PATTERN.test(file)) throw new Error(`ARCH_REVIEW_INVALID_FILE: ${file}`);
       if (content.length > ARCH_REVIEW_MAX_HTML_CHARS) throw new Error("ARCH_REVIEW_TOO_LARGE");
-      if (FORBIDDEN_HTML.test(content)) throw new Error("ARCH_REVIEW_FORBIDDEN_MARKUP: scripts and iframes are not allowed");
+      if (FORBIDDEN_HTML.test(content)) throw new Error("ARCH_REVIEW_FORBIDDEN_MARKUP: active, remote or form markup is not allowed");
       const dir = archReviewDir(workspace, taskId);
       await mkdir(dir, { recursive: true });
       const target = path.join(dir, file);
-      await writeFile(target, content, "utf8");
-      return { ok: true, path: target, bytes: Buffer.byteLength(content, "utf8") };
+      const page = withArchReviewCsp(content);
+      await writeFile(target, page, "utf8");
+      return { ok: true, path: target, bytes: Buffer.byteLength(page, "utf8") };
     },
   });
 }
