@@ -1,0 +1,93 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { defineTool } from "@github/copilot-sdk";
+import * as z from "zod/v4";
+import { saveArtifact } from "./artifacts.js";
+import { loadTask, resolveWorkspace } from "./state.js";
+import { recordDiagnosticEvent } from "./diagnostics.js";
+
+// Read-only architecture review (F3). The scout emits one marker line with deepening candidates;
+// the writer renders HTML only under the sprint workspace, never under the repository.
+export const ARCH_REVIEW_CAPABILITY = "architecture-review";
+export const ARCH_CANDIDATES_MARKER = "ARCH_CANDIDATES_JSON:";
+export const ARCH_REVIEW_MAX_HTML_CHARS = 300_000;
+
+const candidateSchema = z.object({
+  files: z.array(z.string().min(1).max(260)).min(1).max(12),
+  problem: z.string().min(1).max(600),
+  solution: z.string().min(1).max(600),
+  locality: z.string().min(1).max(400),
+  leverage: z.string().min(1).max(400),
+  strength: z.enum(["strong", "moderate", "weak"]),
+});
+const payloadSchema = z.object({ candidates: z.array(candidateSchema).min(1).max(10) });
+
+export type ArchCandidatesParse =
+  | { candidates: z.infer<typeof candidateSchema>[] }
+  | { error: "ARCH_CANDIDATES_INVALID_JSON" | "ARCH_CANDIDATES_INVALID_SHAPE" };
+
+/** Returns null when the reply carries no marker; the last marker line wins. */
+export function parseArchCandidates(content: string): ArchCandidatesParse | null {
+  const lines = String(content || "").split(/\r?\n/).filter((line) => line.trimStart().startsWith(ARCH_CANDIDATES_MARKER));
+  const last = lines.at(-1);
+  if (!last) return null;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(last.trimStart().slice(ARCH_CANDIDATES_MARKER.length));
+  } catch {
+    return { error: "ARCH_CANDIDATES_INVALID_JSON" };
+  }
+  const parsed = payloadSchema.safeParse(raw);
+  if (!parsed.success) return { error: "ARCH_CANDIDATES_INVALID_SHAPE" };
+  return { candidates: parsed.data.candidates };
+}
+
+/** Persists ARCH_CANDIDATES bound to the task and requirement version. Silent when the reply has no marker. */
+export async function saveArchCandidates(workspace: string | undefined, input: { taskId: string; requirementVersion: number; sessionId: string; content: string }) {
+  const parsed = parseArchCandidates(input.content);
+  if (!parsed) return null;
+  if ("error" in parsed) {
+    recordDiagnosticEvent("arch_candidates_invalid", { taskId: input.taskId, sessionId: input.sessionId, error: parsed.error });
+    return { error: parsed.error, artifactId: null };
+  }
+  const artifact = await saveArtifact(workspace, "ARCH_CANDIDATES", { sessionId: input.sessionId, candidates: parsed.candidates }, { taskId: input.taskId, requirementVersion: input.requirementVersion });
+  return { error: null, artifactId: artifact.artifactId };
+}
+
+const FILE_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}\.html$/;
+const TASK_ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
+const FORBIDDEN_HTML = /<\s*(script|iframe)\b/i;
+
+/** Directory that receives architecture review HTML for one task. */
+export function archReviewDir(workspace: string | undefined, taskId: string) {
+  if (!TASK_ID_PATTERN.test(taskId)) throw new Error("ARCH_REVIEW_INVALID_TASK");
+  return path.join(resolveWorkspace(workspace), ".orchestrator", "arch-review", taskId);
+}
+
+/** Writer-only tool. It is usable only while the task has architecture-review selected, and writes nowhere else. */
+export function makeArchReviewWriteTool(workspace: string | undefined, taskId: string) {
+  return defineTool("arch_review_write", {
+    description: "Write one self-contained architecture review HTML file under the sprint workspace (never the repository). Only when this task has architecture-review selected. No scripts, iframes or remote resources.",
+    parameters: z.object({
+      file: z.string().min(1).describe("Simple file name ending in .html, for example index.html or candidates.html."),
+      content: z.string().min(1).describe("Complete self-contained HTML document."),
+    }),
+    skipPermission: true,
+    defer: "never",
+    handler: async ({ file, content }) => {
+      const task = await loadTask(workspace, taskId);
+      const selected = task?.capabilitySettings?.capabilities ?? [];
+      if (task?.capabilitySettings?.mode === "off" || !selected.includes(ARCH_REVIEW_CAPABILITY)) {
+        throw new Error("ARCH_REVIEW_NOT_SELECTED: architecture-review is not selected for this task");
+      }
+      if (!FILE_PATTERN.test(file)) throw new Error(`ARCH_REVIEW_INVALID_FILE: ${file}`);
+      if (content.length > ARCH_REVIEW_MAX_HTML_CHARS) throw new Error("ARCH_REVIEW_TOO_LARGE");
+      if (FORBIDDEN_HTML.test(content)) throw new Error("ARCH_REVIEW_FORBIDDEN_MARKUP: scripts and iframes are not allowed");
+      const dir = archReviewDir(workspace, taskId);
+      await mkdir(dir, { recursive: true });
+      const target = path.join(dir, file);
+      await writeFile(target, content, "utf8");
+      return { ok: true, path: target, bytes: Buffer.byteLength(content, "utf8") };
+    },
+  });
+}

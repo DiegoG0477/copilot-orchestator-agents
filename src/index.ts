@@ -125,6 +125,7 @@ process.on("exit", (code) => {
 
 import { workerTurnTimeoutMs, WORKER_TURN_TIMEOUT_MS, SCOUT_STALL_MS, SCOUT_MAX_TOOL_CALLS, DRAFTER_TURN_TIMEOUT_MS, withTurnDeadline, draftFaultMode } from "./turn-timeout.js";
 import { classifyWorkerStop, type WorkerStop } from "./worker-stop.js";
+import { makeArchReviewWriteTool, saveArchCandidates } from "./arch-review.js";
 import { draftAppPlan } from "./app-plan.js";
 const WORKER_BUDGET_RESERVE_CREDITS = Math.max(0.5, Number(process.env.ORCHESTRATOR_BUDGET_RESERVE_CREDITS || 2));
 const SCOUT_OUTPUT_MAX_CHARS = Math.max(6000, Number(process.env.ORCHESTRATOR_SCOUT_OUTPUT_MAX_CHARS || 18000));
@@ -489,7 +490,8 @@ async function workerSessionTools(
   }
   if (role === "writer") {
     if (!allowedPaths.length) throw new Error("Writer session requires allowedPaths");
-    return { repo, tools: [guarded(makeWriterFileTool(repo, allowedPaths, source)), ...boundedReadTools], availableTools: ["docs_write_file", ...readNames], hooks };
+    const archReviewTools = workspace && taskId ? [guarded(makeArchReviewWriteTool(workspace, taskId))] : [];
+    return { repo, tools: [guarded(makeWriterFileTool(repo, allowedPaths, source)), ...archReviewTools, ...boundedReadTools], availableTools: ["docs_write_file", ...(archReviewTools.length ? ["arch_review_write"] : []), ...readNames], hooks };
   }
   return { repo, tools: [guarded(makeBoundaryTool(repo,workspace,source,amberReviewer)),guarded(makeSourceEditTool(repo, source)), guarded(makeCodegraphTool(repo, workspace, source)), guarded(makeReadonlyGitTool(repo,workspace,source)), ...(implementationAllowShell ? [guarded(makeWorkerExecTool(repo, workspace, source))] : []), ...boundedReadTools], availableTools: ["boundary_request", "source_edit", "codegraph_explore", "git_inspect", ...(implementationAllowShell ? ["worker_exec"] : []), ...readNames], hooks };
 
@@ -2639,6 +2641,7 @@ The read-only question limits your discovery work, not the remaining objective. 
           coordinationRisk,
           decisionFallback,
         });
+        await saveArchCandidates(workspace, { taskId: durableTask.id, requirementVersion: durableTask.requirementVersion || 1, sessionId, content: String(response?.data?.content || "") });
         await upsertWorker(workspace, {
           sessionId,
           taskId: durableTask.id,
@@ -5475,6 +5478,7 @@ ${message}`, {
             coordinationRisk: parseScoutCoordinationRisk(answer, COORDINATION_PLANNER_THRESHOLD),
           })
         : null;
+      if (workerRole === "scout" && durableTaskId) await saveArchCandidates(workspace, { taskId: durableTaskId, requirementVersion: durableTask?.requirementVersion || 1, sessionId: activeSessionId, content: String(response?.data?.content || "") });
       const priorValidationForContinue = workerRole === "validator" && durableTaskId
         ? await latestCurrentPackForTask(workspace, "VALID", durableTaskId)
         : null;

@@ -2271,6 +2271,7 @@ codebase-design       planner, scout, reviewer   vendored, MIT
 tracer-slices         planner                    own text, inspired by mattpocock/skills (MIT)
 smell-baseline        reviewer, validator        own text, inspired by mattpocock/skills (MIT)
 tdd                   implementation             version 1.1.0, extended
+architecture-review   scout, writer              workflow: scout lists deepening candidates (ARCH_CANDIDATES), writer renders HTML under <workspace>/.orchestrator/arch-review/
 ```
 
 List them locally with:

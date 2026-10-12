@@ -770,3 +770,11 @@ Use begin_supervisor_turn once per user work message; diagnostic trace/usage cal
 - `runtime`: installation identity and available tool names. `task`: needs `workspace` and `taskId`.
 
 None of these starts a worker, marks a supervisor turn or spends credits. The `orch-retro` skill uses them to propose environment improvements with linkable evidence.
+
+## Architecture review (read-only)
+
+Select `architecture-review` explicitly with `work_capabilities` (or task `capabilities`). It is never auto-applied.
+
+- The scout reviews the repository with CodeGraph and recent git history and ends its reply with one `ARCH_CANDIDATES_JSON:` line. The MCP persists it as an `ARCH_CANDIDATES` artifact bound to the task and requirement version. A malformed marker is recorded as a diagnostic event and is not saved.
+- The writer reads that evidence and renders one HTML report with `arch_review_write`, written only to `<workspace>/.orchestrator/arch-review/<taskId>/`. The tool refuses scripts, iframes, other file names, and tasks without the capability selected.
+- Nothing in the repository changes. Discussing a candidate is a requirement decision: use `work_decide`, and do not start an implementation from the report without a new task.
