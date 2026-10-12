@@ -208,7 +208,7 @@ cp "$INSTALL_DIR/integrations/antigravity/agent.md" "$AG_AGENT"
 cp "$INSTALL_DIR/integrations/antigravity/SKILL.md" "$AG_SKILL"
 cp "$INSTALL_DIR/integrations/antigravity/trace/SKILL.md" "$AG_TRACE_SKILL"
 cp "$INSTALL_DIR/integrations/antigravity/usage/SKILL.md" "$AG_USAGE_SKILL"
-for feature in openadapter advisor; do
+for feature in openadapter advisor retro; do
   feature_dir="$HOME/.gemini/antigravity-cli/skills/orch-$feature"
   mkdir -p "$feature_dir"
   backup "$feature_dir/SKILL.md"
@@ -335,7 +335,7 @@ cp "$INSTALL_DIR/integrations/codex/usage/SKILL.md" "$CODEX_USAGE_SKILL"
 mkdir -p "$HOME/.config/opencode/skills/orchestrate"
 backup "$HOME/.config/opencode/skills/orchestrate/SKILL.md"
 cp "$INSTALL_DIR/integrations/opencode/SKILL.md" "$HOME/.config/opencode/skills/orchestrate/SKILL.md"
-for feature in openadapter advisor; do
+for feature in openadapter advisor retro; do
   feature_dir="$CODEX_HOME_DIR/skills/orch-$feature"
   mkdir -p "$feature_dir"
   backup "$feature_dir/SKILL.md"
@@ -345,7 +345,7 @@ for feature in openadapter advisor; do
   backup "$opencode_feature_dir/SKILL.md"
   cp "$INSTALL_DIR/integrations/opencode/$feature/SKILL.md" "$opencode_feature_dir/SKILL.md"
 done
-ok "Codex profile + \$orchestrate + \$orch-trace + \$orch-usage skills configured"
+ok "Codex profile + \$orchestrate + \$orch-trace + \$orch-usage + \$orch-retro skills configured"
 
 log "7/10 Configuring legacy GitHub Copilot CLI supervisor compatibility"
 warn "Copilot CLI as supervisor is deprecated; prefer agy-orchestrator or codex-orchestrator. Copilot SDK workers remain supported."

@@ -760,3 +760,13 @@ Use begin_supervisor_turn once per user work message; diagnostic trace/usage cal
 8. Planner reserva dos créditos para PLAN/fallback y bloquea lecturas adicionales al alcanzar discovery. `plannerAbortWatchCredits` es un umbral observable, no un hard cap: una llamada puede excederlo. Usa el `PLANNER_FALLBACK` durable si no hay PLAN.
 9. Lee GITOP con `git_operation_read` (también compatible con `artifact_read`) y usa el `receiptArtifactId` immutable de `git_prepare_commit` para revisión staged.
 10. Para commit/push/PR normales compila `authorization_bundle` con bounds completos, presenta su resumen y acepta “Sí, autorizar” mediante `confirm_authorization_bundle`. El humano no copia JSON. Pasa `bundleId`/`operationKey` a las herramientas Git. `$commit:key` limita un hash posterior al commit preparado por esa operación del bundle. `git_create_pull_request` exige push verificado y `gh` autenticado. DEC exactas siguen disponibles para compatibilidad.
+
+## Diagnostic usage, traces and incidents
+
+`work_usage` is read-only and needs no work boundary. Its `kind` values are:
+
+- `global`: usage by day, model and role. `trace`: session traces with `warnings`, repeated validation fingerprints and `cacheReadShare`.
+- `incidents`: the most recent incidents reported with `work_report_issue`, read from `mcp-incidents.jsonl` (bounded, 80 entries).
+- `runtime`: installation identity and available tool names. `task`: needs `workspace` and `taskId`.
+
+None of these starts a worker, marks a supervisor turn or spends credits. The `orch-retro` skill uses them to propose environment improvements with linkable evidence.

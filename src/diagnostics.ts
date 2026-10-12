@@ -148,3 +148,16 @@ export function readMcpDiagnostics(limit = 80) {
     events,
   };
 }
+
+/** Read-only tail of incidents reported through work_report_issue; never writes or rotates. */
+export function readDiagnosticIncidents(limit = 80) {
+  const file = path.join(ensureDir(), "mcp-incidents.jsonl");
+  try {
+    const lines = readFileSync(file, "utf8").split(/\r?\n/).filter(Boolean);
+    return lines.slice(-Math.max(1, Math.min(200, limit))).map((line) => {
+      try { return JSON.parse(line); } catch { return { raw: line.slice(0, 500) }; }
+    });
+  } catch {
+    return [];
+  }
+}
