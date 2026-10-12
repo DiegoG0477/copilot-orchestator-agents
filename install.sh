@@ -35,14 +35,16 @@ export ORCHESTRATOR_MODELS_CONFIG="$MODELS_CONFIG"
 ORCHESTRATOR_MODEL_PRESET="$(node "$SRC_DIR/scripts/select-model-preset.mjs" "$@")" || die "Model selection failed; installation aborted."
 export ORCHESTRATOR_MODEL_PRESET
 MODEL_PROBE_ARGS=()
+MODEL_INTERACTIVE_ARGS=(--interactive)
 for install_arg in "$@"; do
   if [[ "$install_arg" == "--probe-models" ]]; then MODEL_PROBE_ARGS=(--probe-missing); fi
+  if [[ "$install_arg" == "--non-interactive" ]]; then MODEL_INTERACTIVE_ARGS=(); fi
 done
 mkdir -p "$BACKUP_ROOT" "$BIN_DIR" "$SPRINTS_ROOT" "$(dirname "$MODELS_CONFIG")"
 
 node "$SRC_DIR/scripts/install-process-check.mjs" "$INSTALL_DIR" || die "Installation aborted before replacing code; existing sessions were preserved."
 
-log "1/10 Installing Copilot Orchestrator V6 ($VERSION)"
+log "1/10 Installing Copilot Orchestrator $VERSION (MCP V7)"
 if [[ "$SRC_DIR" != "$INSTALL_DIR" ]]; then
   mkdir -p "$INSTALL_DIR"
   tar -C "$SRC_DIR" --exclude='./node_modules' --exclude='./dist' --exclude='./.git' -cf - . | tar -C "$INSTALL_DIR" -xf -
@@ -130,7 +132,7 @@ fi
 
 log "4/10 Discovering Copilot worker model IDs"
 backup "$MODELS_CONFIG"
-if ORCHESTRATOR_MODELS_CONFIG="$MODELS_CONFIG" node "$INSTALL_DIR/scripts/configure-models.mjs" "${MODEL_PROBE_ARGS[@]}"; then
+if ORCHESTRATOR_MODELS_CONFIG="$MODELS_CONFIG" node "$INSTALL_DIR/scripts/configure-models.mjs" "${MODEL_PROBE_ARGS[@]}" "${MODEL_INTERACTIVE_ARGS[@]}"; then
   ok "Model profiles configured"
 else
   warn "No model IDs were synthesized. Any previous models configuration is preserved."
@@ -395,7 +397,7 @@ python3 -m json.tool "$AG_SETTINGS" >/dev/null
 ok "JSON/TOML configs and installation regression smokes are valid"
 
 log "10/10 Finished"
-printf '\nCopilot Orchestrator V6 (%s) installed.\n' "$VERSION"
+printf '\nCopilot Orchestrator %s (MCP V7) installed.\n' "$VERSION"
 printf '  Code:           %s\n' "$INSTALL_DIR"
 printf '  MCP:            %s\n' "$MCP_BIN"
 printf '  Profiles:       %s\n' "$MODELS_CONFIG"

@@ -16,3 +16,15 @@ export async function probeModel(client,id,{timeoutMs=45000}={}){
  finally{try{await session?.disconnect();}catch{}result.durationMs=Date.now()-started;result.aiCredits=credits.length?credits.reduce((a,b)=>a+b,0):null;}
  return result;
 }
+
+// Include retained variants even when the primary cheap model is already listed.
+export function missingProbeTargets({models,previous={},candidates=[],excluded=new Set()}) {
+ const retained=[...Object.values(previous.profiles??{}),...Object.values(previous.cheapVariants??{})].map(p=>p?.model);
+ const preferred=[];
+ for(const id of candidates){
+  const listed=models.find(m=>m.id===id);
+  if(listed&&listed.available!==false&&listed.isAvailable!==false&&listed.policy?.state!=='disabled'&&!excluded.has(id))break;
+  preferred.push(id);
+ }
+ return [...new Set([...retained,...preferred])].filter(id=>/^gemini-3\.[78]-flash$/.test(id)&&!excluded.has(id)&&!models.some(m=>m.id===id));
+}

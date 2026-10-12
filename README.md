@@ -1,4 +1,6 @@
-# Copilot Orchestrator V6.1
+# Copilot Orchestrator 2.0 — MCP V7
+
+El instalador ofrece verificar modelos Gemini omitidos por el catálogo con confirmación explícita (consume créditos de Copilot). En modo no interactivo, usa `./install.sh --probe-models` para autorizar esa verificación. La configuración anterior se conserva si no se verifica el modelo.
 
 
 A technology-agnostic MCP control plane for delegating coding work from a lightweight supervisor (Antigravity or Codex) to autonomous GitHub Copilot workers.

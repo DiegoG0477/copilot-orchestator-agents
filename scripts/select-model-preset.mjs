@@ -10,7 +10,7 @@ export async function selectModelPreset({requested,previous='current',interactiv
   const fixed=choosePreset({requested,previous,interactive});if(fixed)return fixed;
   log('Baraja de modelos (independiente de tu suscripción; no garantiza ahorro):');
   log('  1) Legacy: baraja histórica estable');
-  log('  2) Estándar: Gemini 3.8→3.7→MAI cheap + MAI mechanical + Grok agentic + 5.3-Codex candidate + Sonnet/Opus');
+  log('  2) Estándar: Gemini 3.8→3.7→MAI cheap + MAI mechanical + Grok agentic + 5.3-Codex candidate + Sonnet 5.5 premium');
   log('  3) Cheap: baraja anterior Nueva — MAI cheap + recovery Gemini/Haiku + premium Sonnet');
   log(`  Enter) Conservar: ${MODEL_PRESETS[normalizePreset(previous)]?.label??'baraja instalada actual'}`);
   let family;
@@ -22,8 +22,8 @@ export async function selectModelPreset({requested,previous='current',interactiv
     if(answer==='3'){family='cheap';break;}
     log('Opción inválida.');
   }
-  if(family==='standard')log('Variante Estándar: 1) Pro — deep Sonnet 5.5; 2) Pro+ — deep Opus 5.5 (sin Sol en auto-route).');
-  else log('Variante Cheap: 1) Pro — MAI cheap + Sonnet deep; 2) Pro+ — Sol deep coding + Opus arquitectura (comportamiento anterior).');
+  if(family==='standard')log('Variante Estándar: 1) Pro — deep Sonnet 5.5; 2) Pro+ — deep Sonnet 5.5 (política MCP V7).');
+  else log('Variante Cheap: 1) Pro — MAI cheap + Sonnet deep; 2) Pro+ — Sonnet 5.5 deep coding y arquitectura (política MCP V7).');
   while(true){
     const answer=(await question('Selecciona [1/2]: ')).trim();
     if(answer==='1')return family==='standard'?'standard_pro':'cheap_pro';

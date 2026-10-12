@@ -1,5 +1,14 @@
 # Notas de uso de orchestrator
 
+## Reinstalación: catálogo omitido y versiones visibles
+
+**Documentado:** 2026-10-12T02:38:21Z. **Hora del incidente:** desconocida (transcripción aportada por el usuario). **Versiones observadas:** orchestrator 1.7.12, Node 22.22.2, Copilot CLI 1.0.95; SDK del repositorio 1.0.19.
+
+La transcripción muestra OpenAdapter configurado con plan declarado Go y 105 modelos descubiertos; después falla el paso 4 con `MODEL_CATALOG_OMISSION: cheapVariants.coupled ... gemini-3.8-flash`. El catálogo descubierto no certifica acceso funcional. El instalador solo sugería repetir con `--probe-models`; ahora ofrece la verificación en la misma ejecución, con consentimiento y aviso de consumo de créditos. No/Enter mantiene el bloqueo y conserva models.json. Se corrigió además que los probes no alcanzaban variantes Gemini retenidas cuando cheap ya tenía un candidato listado, y que podían detenerse tras verificar otro Gemini. No se hicieron llamadas reales para esta corrección.
+
+El banner seguía anunciando V6 y los menús prometían Opus/Sol pese a la política Sonnet V7. Paquete y lockfile pasan a 2.0.0; instalador y README identifican MCP V7. Validación: 26 pruebas locales de presets/canary, TypeScript y sintaxis del instalador correctos. La disponibilidad real de Gemini sigue pendiente del probe autorizado por el usuario en su instalación.
+
+
 ## Implementación OpenAdapter v7: observaciones de integración
 
 **Documentado:** 2026-10-12T00:20:41Z. **Versiones:** orchestrator 1.7.12, Node 22.22.2, `@github/copilot-sdk` 1.0.19, Copilot CLI 1.0.95. **Hora exacta de los incidentes:** desconocida salvo el timestamp explícito del catálogo; no se deduce de la hora de documentación.

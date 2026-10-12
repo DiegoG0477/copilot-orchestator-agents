@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';import {test} from 'node:test';
-import {probeModel,canaryVerified} from './model-canary.mjs';
+import {probeModel,canaryVerified,missingProbeTargets} from './model-canary.mjs';
 import {buildModelConfiguration} from './model-policy.mjs';
 import {MODEL_PRESETS} from './model-presets.mjs';
 import {exactModelConfiguration,workerSessionConfiguration} from '../dist/copilot-runtime.js';
@@ -39,4 +39,14 @@ test('reinstall preserves configured Gemini on omission without promoting histor
   assert(!denied.cheapVariants.coupled);assert.equal(denied.profiles.cheap.model,'mai-code-1.1-flash');
   assert(!buildModelConfiguration({models,env,previous:denied}).cheapVariants.coupled,'historical positive cannot revive denied/excluded availability');
  }
+});
+
+test('missing probes cover retained coupled Gemini even when cheap MAI is listed',()=>{
+ const input={models:[{id:'mai-code-1.1-flash'}],candidates:['mai-code-1.1-flash'],previous:{profiles:{cheap:{model:'mai-code-1.1-flash'}},cheapVariants:{coupled:{model:'gemini-3.8-flash',source:'preset'}}}};
+ assert.deepEqual(missingProbeTargets(input),['gemini-3.8-flash']);
+ assert.deepEqual(missingProbeTargets({...input,excluded:new Set(['gemini-3.8-flash'])}),[]);
+ assert.deepEqual(missingProbeTargets({...input,models:[...input.models,{id:'gemini-3.8-flash',available:false}]}),[]);
+});
+test('missing probes deduplicate retained models and cover both Gemini versions',()=>{
+ assert.deepEqual(missingProbeTargets({models:[],candidates:['gemini-3.8-flash','gemini-3.7-flash'],previous:{profiles:{cheap:{model:'gemini-3.8-flash'}},cheapVariants:{coupled:{model:'gemini-3.7-flash'}}}}),['gemini-3.8-flash','gemini-3.7-flash']);
 });
