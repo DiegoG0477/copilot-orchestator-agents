@@ -3,6 +3,8 @@
 
 A technology-agnostic MCP control plane for delegating coding work from a lightweight supervisor (Antigravity or Codex) to autonomous GitHub Copilot workers.
 
+OpenAdapter, Advisor V2 y Auditor: [implementación y activación escalonada de la guía v7](ref/openadapter-v7-implementacion.md). La configuración inicial conserva los incumbentes, no certifica modelos descubiertos y expone si la barrera de auditoría está activada. Las pruebas en vivo y los benchmarks de modelos son pasos separados.
+
 ## V6.1 / 1.7.0 — Agent-native sandbox
 
 Workers edit a fully writable private shadow with local shells, scripts, toolchains, arbitrary build outputs and localhost services. The real repository receives a patch only through `shadow_publish` after scope/policy, exact PatchGraph and Validator checks, plus baseline CAS. Host credentials and external publication stay in the control plane; `boundary_request` handles bounded AMBER actions and sparse Luna review. Recoverable tool errors return feedback, and malformed Scout metadata preserves its evidence. See [docs/v6.1.md](docs/v6.1.md) for the contract and workflow.

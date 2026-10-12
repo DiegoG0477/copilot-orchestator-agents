@@ -1,0 +1,241 @@
+{
+  "observedAt": "2026-10-11T23:40:13.196Z",
+  "sdk": "1.0.19",
+  "runtimeVersion": "1.0.95",
+  "models": [
+    {
+      "id": "claude-sonnet-5.5",
+      "policy": "enabled",
+      "capabilities": {
+        "family": "claude-sonnet-5.5",
+        "limits": {
+          "max_context_window_tokens": 1000000,
+          "max_non_streaming_output_tokens": 16000,
+          "max_output_tokens": 128000,
+          "max_prompt_tokens": 936000,
+          "vision": {
+            "max_prompt_image_size": 3145728,
+            "max_prompt_images": 5,
+            "supported_media_types": [
+              "image/jpeg",
+              "image/png",
+              "image/webp",
+              "image/gif",
+              "application/pdf"
+            ]
+          }
+        },
+        "object": "model_capabilities",
+        "supports": {
+          "adaptive_thinking": "adaptive_only",
+          "parallel_tool_calls": true,
+          "reasoning_effort": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "streaming": true,
+          "structured_outputs": true,
+          "tool_calls": true,
+          "vision": true,
+          "reasoningEffort": true
+        },
+        "tokenizer": "o200k_base",
+        "type": "chat"
+      },
+      "billing": {
+        "tokenPrices": {
+          "inputPrice": 200,
+          "outputPrice": 1000,
+          "cachePrice": 10,
+          "cacheReadPrice": 10,
+          "cacheWritePrice": 250,
+          "cacheWrite1hPrice": 400,
+          "contextMax": 200000,
+          "maxPromptTokens": 200000,
+          "batchSize": 1000000,
+          "longContext": {
+            "inputPrice": 200,
+            "outputPrice": 1000,
+            "cachePrice": 10,
+            "cacheReadPrice": 10,
+            "cacheWritePrice": 250,
+            "cacheWrite1hPrice": 400,
+            "contextMax": 936000,
+            "maxPromptTokens": 936000
+          }
+        }
+      }
+    },
+    {
+      "id": "claude-haiku-5.5",
+      "policy": "enabled",
+      "capabilities": {
+        "family": "claude-haiku-5.5",
+        "limits": {
+          "max_context_window_tokens": 1000000,
+          "max_non_streaming_output_tokens": 16000,
+          "max_output_tokens": 128000,
+          "max_prompt_tokens": 936000,
+          "vision": {
+            "max_prompt_image_size": 3145728,
+            "max_prompt_images": 5,
+            "supported_media_types": [
+              "image/jpeg",
+              "image/png",
+              "image/webp",
+              "image/gif",
+              "application/pdf"
+            ]
+          }
+        },
+        "object": "model_capabilities",
+        "supports": {
+          "adaptive_thinking": "adaptive_only",
+          "parallel_tool_calls": true,
+          "reasoning_effort": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "streaming": true,
+          "structured_outputs": true,
+          "tool_calls": true,
+          "vision": true,
+          "reasoningEffort": true
+        },
+        "tokenizer": "o200k_base",
+        "type": "chat"
+      },
+      "billing": {
+        "tokenPrices": {
+          "inputPrice": 10,
+          "outputPrice": 50,
+          "cachePrice": 1,
+          "cacheReadPrice": 1,
+          "cacheWritePrice": 12.5,
+          "cacheWrite1hPrice": 20,
+          "contextMax": 100000,
+          "maxPromptTokens": 100000,
+          "batchSize": 1000000,
+          "longContext": {
+            "inputPrice": 50,
+            "outputPrice": 250,
+            "cachePrice": 5,
+            "cacheReadPrice": 5,
+            "cacheWritePrice": 62.5,
+            "cacheWrite1hPrice": 100,
+            "contextMax": 936000,
+            "maxPromptTokens": 936000
+          }
+        }
+      }
+    },
+    {
+      "id": "claude-haiku-4.5",
+      "policy": "enabled",
+      "capabilities": {
+        "family": "claude-haiku-4.5",
+        "limits": {
+          "max_context_window_tokens": 144000,
+          "max_non_streaming_output_tokens": 16000,
+          "max_output_tokens": 32000,
+          "max_prompt_tokens": 128000,
+          "vision": {
+            "max_prompt_image_size": 3145728,
+            "max_prompt_images": 5,
+            "supported_media_types": [
+              "image/jpeg",
+              "image/png",
+              "image/webp",
+              "application/pdf"
+            ]
+          }
+        },
+        "object": "model_capabilities",
+        "supports": {
+          "max_thinking_budget": 32000,
+          "min_thinking_budget": 1024,
+          "parallel_tool_calls": true,
+          "streaming": true,
+          "tool_calls": true,
+          "vision": true,
+          "adaptive_thinking": "unsupported",
+          "reasoningEffort": false
+        },
+        "tokenizer": "o200k_base",
+        "type": "chat"
+      },
+      "billing": {
+        "tokenPrices": {
+          "inputPrice": 100,
+          "outputPrice": 500,
+          "cachePrice": 10,
+          "cacheReadPrice": 10,
+          "cacheWritePrice": 125,
+          "batchSize": 1000000
+        }
+      }
+    },
+    {
+      "id": "mai-code-1.1-flash",
+      "policy": "enabled",
+      "capabilities": {
+        "family": "oswe-vscode-modelD",
+        "limits": {
+          "max_context_window_tokens": 256000,
+          "max_output_tokens": 128000,
+          "max_prompt_tokens": 128000,
+          "vision": {
+            "max_prompt_image_size": 3145728,
+            "max_prompt_images": 1,
+            "supported_media_types": [
+              "image/jpeg",
+              "image/png",
+              "image/webp",
+              "image/gif",
+              "application/pdf"
+            ]
+          }
+        },
+        "object": "model_capabilities",
+        "supports": {
+          "parallel_tool_calls": true,
+          "reasoning_effort": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "streaming": true,
+          "structured_outputs": true,
+          "tool_calls": true,
+          "vision": true,
+          "adaptive_thinking": "unsupported",
+          "reasoningEffort": true
+        },
+        "tokenizer": "o200k_base",
+        "type": "chat"
+      },
+      "billing": {
+        "tokenPrices": {
+          "inputPrice": 20,
+          "outputPrice": 120,
+          "cachePrice": 2,
+          "cacheReadPrice": 2,
+          "cacheWritePrice": 25,
+          "contextMax": 128000,
+          "maxPromptTokens": 128000,
+          "batchSize": 1000000
+        }
+      }
+    }
+  ],
+  "omitted": [
+    "gemini-3.8-flash"
+  ],
+  "note": "Catalog observation only; not functional certification."
+}
