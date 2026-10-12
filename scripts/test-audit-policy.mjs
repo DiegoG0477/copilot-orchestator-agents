@@ -26,3 +26,16 @@ test('Legacy and lower-tier PASS cannot satisfy a current tier',()=>{
  assert.equal(auditTierSatisfies({requiredTier:'auditor_cheap',executedTier:'auditor_standard'},'auditor_cheap'),true);
  assert.equal(auditTierSatisfies({requiredTier:'auditor_standard',executedTier:'auditor_standard'},'auditor_hard'),false);
 });
+
+test('Cheap comparative admission validates identity, thresholds and unchanged evidence receipt',async()=>{
+ const {admittedCheapAuditor}=await import('../dist/audit-policy.js'),{loadBalancerConfig}=await import('../dist/balancer/config.js'),{writeFile}=await import('node:fs/promises'),{createHash}=await import('node:crypto');
+ const config=await loadBalancerConfig(),evidencePath=path.join(process.env.ORCHESTRATOR_BALANCER_DIR,'certified.json');
+ const candidate={providerId:'github',modelId:'gemini-3.8-flash',infrastructure:'github',role:'auditor',variant:'auditor_cheap',availability:'available',certification:'FULL',admissionKind:'comparative_certified',evidenceRefs:['v7:auditor_cheap:scoped-admission']};
+ const evidence={...candidate,acceptances:20,firstPass:1,withinTwo:1,contractFailureRate:0,p95Ms:100,acceptanceP50Ms:80,incumbent:{firstPass:1,withinTwo:1,p95Ms:100,acceptanceP50Ms:80},auditor:{recall:1,falsePositiveRate:0,incumbentRecall:1,incumbentFalsePositiveRate:0,seededDefects:10}};
+ const bytes=JSON.stringify(evidence);await writeFile(evidencePath,bytes);candidate.certificationReceipt={evidencePath,evidenceSha256:createHash('sha256').update(bytes).digest('hex'),approvedAt:new Date().toISOString()};
+ assert.equal(await admittedCheapAuditor(candidate,config),true);
+ for(const patch of [{certification:'SHADOW'},{availability:'unavailable'},{certificationReceipt:undefined},{evidenceRefs:[]},{modelId:'grok-4.7'},{role:'cheap'}])assert.equal(await admittedCheapAuditor({...candidate,...patch},config),false);
+ assert.equal(await admittedCheapAuditor({...candidate,admissionKind:'selected_incumbent',certificationReceipt:undefined},config),true);
+ await writeFile(evidencePath,JSON.stringify({...evidence,acceptances:0}));assert.equal(await admittedCheapAuditor(candidate,config),false);
+ const invalid=JSON.stringify({...evidence,acceptances:0});candidate.certificationReceipt.evidenceSha256=createHash('sha256').update(invalid).digest('hex');assert.equal(await admittedCheapAuditor(candidate,config),false);
+});

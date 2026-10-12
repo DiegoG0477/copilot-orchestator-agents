@@ -1,3 +1,4 @@
+import {routeAvailabilityAdmitted} from './availability.js';
 import {effectiveQuota} from './quota.js';
 import {createHash} from 'node:crypto';
 import {modelFamily} from './family.js';
@@ -37,7 +38,7 @@ export function route(request:RouteRequest,state:RoutingState,config:BalancerCon
     const provider=s.providers[c.providerId],circuit=s.models[candidateKey(c)];
     if(lane&&(lane.modelId!==c.modelId||lane.providerId!==c.providerId))reason='LANE_AFFINITY';
     else if(r.excludedFamilies?.includes(modelFamily(c.modelId,c.family)))reason='AUDITOR_INDEPENDENCE';
-    else if(c.availability!=='available')reason='CATALOG_UNVERIFIED';
+    else if(!routeAvailabilityAdmitted(c,r))reason='CATALOG_UNVERIFIED';
     else if(c.certification!=='FULL' && !(c.certification==='SHADOW'&&r.purpose==='benchmark') && !(c.certification==='LIMITED'&&r.limitedAssistance) && !(c.certification==='CANARY'&&!premium&&r.riskClass==='low'&&r.independentValidator&&canaryBucket<config.canary.pct&&s.canariesToday<config.canary.dailyCap))reason='CERTIFICATION_REQUIRED';
     else if(r.role==='auditor'&&r.purpose!=='benchmark'&&c.certification!=='FULL')reason='AUDITOR_FULL_REQUIRED';
     else if(!c.evidenceRefs.length)reason='CERTIFICATION_EVIDENCE_REQUIRED';

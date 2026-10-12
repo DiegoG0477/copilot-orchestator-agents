@@ -1,9 +1,26 @@
+import {candidateAvailabilityAdmitted} from './balancer/availability.js';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {loadBalancerConfig} from './balancer/config.js';
 import {listArtifacts} from './artifacts.js';
 import {mutateBalancer} from './balancer/state.js';
 import {modelFamily} from './balancer/family.js';
+import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {evaluateCertification} from './balancer/certify.js';
+import type {Candidate} from './balancer/types.js';
+import type {BalancerConfig} from './balancer/config.js';
+export async function admittedCheapAuditor(candidate:Candidate,config:BalancerConfig,accountScope?:string){
+ if(candidate.role!=='auditor'||candidate.variant!=='auditor_cheap'||candidate.certification!=='FULL'||!candidateAvailabilityAdmitted(candidate,accountScope)||!candidate.evidenceRefs.includes('v7:auditor_cheap:scoped-admission')||(candidate.providerId==='github'&&candidate.modelId!==config.audit.tiers?.auditor_cheap))return false;
+ if(candidate.admissionKind==='selected_incumbent')return true;
+ if(candidate.admissionKind!=='comparative_certified'||!candidate.certificationReceipt)return false;
+ try{
+  const bytes=await readFile(candidate.certificationReceipt.evidencePath,'utf8');
+  if(createHash('sha256').update(bytes).digest('hex')!==candidate.certificationReceipt.evidenceSha256)return false;
+  const evidence=JSON.parse(bytes);
+  return ['providerId','modelId','infrastructure','role','variant'].every(k=>evidence[k]===(candidate as any)[k])&&evidence.evidenceRefs.includes('v7:auditor_cheap:scoped-admission')&&evaluateCertification(evidence,config).eligible;
+ }catch{return false;}
+}
 /** Operator-selected baselines, not claims of comparative certification. */
 export const auditBaseline=(highRisk:boolean)=>highRisk?'claude-sonnet-5.5':'grok-4.7';
 export async function admitAuditBaseline(catalog:any[],highRisk:boolean){

@@ -5,6 +5,8 @@ import {readBalancerStore,mutateBalancer,explainDecisions} from '../dist/balance
 import {loadBalancerConfig} from '../dist/balancer/config.js';
 import {evaluateCertification} from '../dist/balancer/certify.js';
 import {runHealthProbe} from '../dist/balancer/probe.js';
+import {createHash} from 'node:crypto';
+import path from 'node:path';
 const [command,argument,...flags]=process.argv.slice(2);
 try {
   const config=await loadBalancerConfig();
@@ -28,7 +30,7 @@ try {
   }
   else if(command==='explain')console.log(JSON.stringify(explainDecisions(await readBalancerStore(),argument,config),null,2));
   else if(command==='certify'){
-    const evidence=JSON.parse(await readFile(argument,'utf8'));
+    const evidenceBytes=await readFile(argument,'utf8'),evidence=JSON.parse(evidenceBytes);
     const result=evaluateCertification(evidence,config);
     const stage=flags.includes('--stage')?flags[flags.indexOf('--stage')+1]:'FULL';
     if(!['FULL','CANARY','LIMITED'].includes(stage))throw Error('CERTIFICATION_STAGE_INVALID');
@@ -38,8 +40,8 @@ try {
       await mutateBalancer(store=>{
         const rows=store.state.candidates.filter(c=>c.providerId===evidence.providerId&&c.modelId===evidence.modelId&&c.infrastructure===evidence.infrastructure&&c.role===evidence.role&&c.variant===evidence.variant);
         if(!rows.length)throw Error('REGISTER_DISCOVERED_CANDIDATE_FIRST');
-        if(rows.some(row=>row.availability!=='available'||row.certification==='UNTESTED'))throw Error('VERIFIED_SMOKE_REQUIRED');
-        for(const row of rows){row.certification=stage;row.admissionKind='comparative_certified';row.certifiedFirstPass=evidence.firstPass;row.acceptanceP50Ms=evidence.acceptanceP50Ms;if(Number.isFinite(evidence.costPerAcceptance)&&evidence.costPerAcceptance>=0)row.costPerAcceptance=evidence.costPerAcceptance;row.evidenceRefs=[...new Set([...row.evidenceRefs,...evidence.evidenceRefs])];}
+        if(rows.some(row=>row.availability!=='available'||row.runtimeDeniedAt!==undefined||row.certification==='UNTESTED'))throw Error('VERIFIED_SMOKE_REQUIRED');
+        for(const row of rows){row.certification=stage;row.admissionKind='comparative_certified';row.certificationReceipt={evidencePath:path.resolve(argument),evidenceSha256:createHash('sha256').update(evidenceBytes).digest('hex'),approvedAt:new Date().toISOString()};row.certifiedFirstPass=evidence.firstPass;row.acceptanceP50Ms=evidence.acceptanceP50Ms;if(Number.isFinite(evidence.costPerAcceptance)&&evidence.costPerAcceptance>=0)row.costPerAcceptance=evidence.costPerAcceptance;row.evidenceRefs=[...new Set([...row.evidenceRefs,...evidence.evidenceRefs])];}
       });
     }
     console.log(JSON.stringify({...result,stage,approved:flags.includes('--approve')},null,2));

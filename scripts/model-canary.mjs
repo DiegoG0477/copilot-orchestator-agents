@@ -10,6 +10,8 @@ export async function probeModel(client,id,{timeoutMs=45000}={}){
   session=await client.createSession({model:id,allowedModels:[id],availableTools:['model_canary_echo'],tools:[defineTool('model_canary_echo',{description:'Return an inert verification nonce; no IO or side effects.',parameters:z.object({nonce:z.string()}),skipPermission:true,handler:async(input)=>{toolCalls++;nonceMatched=input.nonce===nonce;return {nonce:input.nonce}}})],onPermissionRequest:()=>({kind:'denied-by-rules'}),systemMessage:{mode:'replace',content:'Call model_canary_echo exactly once with the nonce supplied by the user. Then reply with only its returned nonce. No other action.'}});
   session.on('assistant.usage',e=>{observedModels.push(e.data.model??null);if(typeof e.data.copilotUsage?.totalNanoAiu==='number')credits.push(e.data.copilotUsage.totalNanoAiu/1e9);});
   const reply=await session.sendAndWait({prompt:'Verification nonce: '+nonce},timeoutMs);
+  const context=await Promise.resolve().then(()=>session.rpc.metadata.contextInfo({})).catch(()=>null);
+  result.contextLimit=context?.contextInfo?.limit??null;
   Object.assign(result,{toolCalls,nonceMatched:nonceMatched&&String(reply?.data?.content??'').trim()===nonce,observedModels,status:'verified'});
   if(!canaryVerified(result)){result.status='failed';result.reason='tool_nonce_or_model_identity_mismatch';}
  }catch(error){result.status='failed';result.reason=String(error?.message??error).slice(0,500);try{await session?.abort();}catch{}}

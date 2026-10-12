@@ -29,11 +29,15 @@ export async function recordBalancedRun(value:Record<string,any>){
     // Actual wire requests debit the Go cap before forwarding, including SDK-internal tool rounds.
   });
 }
+export function observedModelDenial(error:any,modelId:string){
+ const exact=`Model "${modelId}" is not available`,message=error?.message;
+ return typeof message==='string'&&(message===exact||message.endsWith(': '+exact));
+}
 export async function recordProviderFailure(sessionId:string,error:any){
   await mutateBalancer((store,config)=>{
     const lane=store.state.lanes[sessionId];if(!lane)return;
     // No provider response body or exception message is persisted: these may contain credentials/prompts.
-    const at=Date.now(),failure=observeFailure(store.state,lane.providerId,lane.modelId,{status:typeof error?.status==='number'?error.status:undefined,retryAfter:typeof error?.retryAfter==='string'?error.retryAfter:null,kind:error?.code==='ETIMEDOUT'?'timeout':undefined},at,config);
+    const at=Date.now(),failure=observeFailure(store.state,lane.providerId,lane.modelId,{status:typeof error?.status==='number'?error.status:observedModelDenial(error,lane.modelId)?403:undefined,retryAfter:typeof error?.retryAfter==='string'?error.retryAfter:null,kind:error?.code==='ETIMEDOUT'?'timeout':undefined},at,config);
     store.state.laneFailures??={};
     const previous=store.state.laneFailures[sessionId];
     // The bridge's direct HTTP observation is stronger than an opaque SDK error.

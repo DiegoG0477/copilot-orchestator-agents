@@ -5,7 +5,7 @@ import {execFileSync} from 'node:child_process';
 import {CopilotClient,RuntimeConnection} from '@github/copilot-sdk';
 import {readBalancerStore} from './balancer/state.js';
 import {routedOpenAdapterProvider} from './balancer/proxy.js';
-import {selectSessionLaunch,refreshCopilotCatalog,runtimeRouteOwner} from './balancer/launch.js';
+import {selectSessionLaunch,refreshCopilotCatalog,recordCopilotModelSuccess,runtimeRouteOwner} from './balancer/launch.js';
 import {reserveRoute,releaseRoute,cancelUnstartedRoute} from './balancer/state.js';
 import {recordProviderFailure,recordOfficialQuota,parseOfficialCreditQuota} from './balancer/telemetry.js';
 import {launchContext} from './balancer/launch-context.js';
@@ -39,6 +39,7 @@ export function instrumentRoutedSession<T extends {sessionId:string;sendAndWait:
    pendingLease=lease;
    hasDispatched=true;
    const response=await send(...args);
+   if(lease?.providerId==='github')await recordCopilotModelSuccess(lease.modelId);
    if(lease)await releaseRoute(lease.laneId,lease.ownerId,lease.fencingToken,true);
    pendingLease=undefined;uncertain=false;return response;
   }catch(error){if(error instanceof ContextBoundaryError)throw error;if(pendingLease)uncertain=true;if(lease)await recordProviderFailure(session.sessionId,error);throw error;}
@@ -88,11 +89,31 @@ export function exactModelConfiguration<T extends {model?:string;allowedModels?:
 export function workerSessionConfiguration<T extends {model?:string;allowedModels?:string[];disabledMcpServers?:string[]}>(config:T){
  return {...exactModelConfiguration(config),disabledMcpServers:[...new Set([...(config.disabledMcpServers??[]),'copilot-workers','github-mcp-server','githubiq'])]};
 }
+export function isolateCatalogDiscovery(client:CopilotClient,catalogClient:CopilotClient){
+ // CLI 1.0.95: listing a catalog that omits a routable model poisons subsequent
+ // session.create in that same runtime. Discovery is observational: keep it in
+ // a separate process, never synthesize catalog entries or loosen allowedModels.
+ let catalogStarted:Promise<void>|undefined,catalogAttempted=false;
+ const start=client.start.bind(client);
+ client.start=async()=>{
+  await start();
+  client.rpc.models.list=async params=>{
+   catalogAttempted=true;catalogStarted??=catalogClient.start().catch(error=>{catalogStarted=undefined;throw error;});await catalogStarted;
+   return catalogClient.rpc.models.list(params);
+  };
+ };
+ const stop=client.stop.bind(client);
+ client.stop=async()=>{try{return await stop();}finally{if(catalogAttempted){await catalogStarted?.catch(()=>{});await catalogClient.stop();catalogStarted=undefined;catalogAttempted=false;}}};
+ const forceStop=client.forceStop.bind(client);
+ client.forceStop=async()=>{try{await forceStop();}finally{if(catalogAttempted){await catalogClient.forceStop();catalogStarted=undefined;catalogAttempted=false;}}};
+}
+
 export function createOrchestratorCopilotClient(){
  const runtime=resolveCopilotRuntime();
  // SDK workers receive their scoped tools explicitly. Loading this same MCP
  // from the user's CLI config starts recursive idle servers in every shadow.
  const client=new CopilotClient({connection:RuntimeConnection.forStdio({path:runtime.path})});
+ isolateCatalogDiscovery(client,new CopilotClient({connection:RuntimeConnection.forStdio({path:runtime.path})}));
  const create=client.createSession.bind(client),resume=client.resumeSession.bind(client);
  let probing=false,routingActivated=false;
  const probeTimer=setInterval(()=>launchContext.exit(()=>{void (async()=>{

@@ -21,7 +21,7 @@ export function observeFailure(s:RoutingState,provider:ProviderId,modelId:string
   const f=classifyFailure(input,now,config),p=s.providers[provider],key=`${provider}:${modelId}`;
   s.healthEvents=[...(s.healthEvents??[]),{at:now,provider,modelId,event:f.failureClass}].slice(-1000);
   if(f.failureClass==='credential')p.credentialDisabled=true;
-  if(f.failureClass==='catalog')for(const c of s.candidates)if(c.providerId===provider&&c.modelId===modelId)c.availability='unavailable';
+  if(f.failureClass==='catalog')for(const c of s.candidates)if(c.providerId===provider&&c.modelId===modelId){c.availability='unavailable';c.runtimeDeniedAt=now;}
   if(['quota','burst','rate_limit_unknown'].includes(f.failureClass)){
     // Missing Retry-After is unknown, never an invented reset. Explicit refresh/probe required.
     p.blockedUntil=f.delay===null?null:now+f.delay;

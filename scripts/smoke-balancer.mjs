@@ -16,7 +16,7 @@ import {technicalAdvisorAssessment} from '../dist/advisor-v2.js';
 import {routedOpenAdapterProvider} from '../dist/balancer/proxy.js';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {instrumentRoutedSession,providerSessionConfiguration} from '../dist/copilot-runtime.js';
-import {runtimeRouteOwner,selectSessionLaunch,refreshCopilotCatalog} from '../dist/balancer/launch.js';
+import {runtimeRouteOwner,selectSessionLaunch,refreshCopilotCatalog,catalogAvailability,recordCopilotModelSuccess} from '../dist/balancer/launch.js';
 import {launchContext} from '../dist/balancer/launch-context.js';
 import {runHealthProbe} from '../dist/balancer/probe.js';
 import {execFileSync} from 'node:child_process';
@@ -206,7 +206,11 @@ test('real launch policy upgrades critical Validator, rejects foreign ownership 
  await assert.rejects(providerSessionConfiguration('critical-validator',{},true),/OWNED_OR_RETIRED/);
  await releaseRoute('critical-validator','other-process',lease.fencingToken,true);
  await refreshCopilotCatalog(catalog.filter(m=>m.id!=='claude-sonnet-5.5'));
- const c=(await readBalancerStore()).state.candidates.find(c=>c.role==='validator');assert.equal(c.availability,'unavailable');assert.equal(c.certification,'FULL');
+ const c=(await readBalancerStore()).state.candidates.find(c=>c.role==='validator');assert.equal(c.availability,'unknown');assert.equal(c.certification,'FULL');
+ await recordCopilotModelSuccess(c.modelId);await refreshCopilotCatalog([]);
+ assert.equal((await readBalancerStore()).state.candidates.find(x=>x.role==='validator').availability,'available');
+ await refreshCopilotCatalog([{id:c.modelId,policy:{state:'disabled'}}]);
+ assert.equal((await readBalancerStore()).state.candidates.find(x=>x.role==='validator').availability,'unavailable');
 });
 test('real frozen-candidate audit rejects seeded stale source, scope drift and unsupported dismissal',async()=>{
  const root=path.join(temp,'audit'),repo=path.join(root,'repo'),workspace=path.join(root,'control');
@@ -346,4 +350,13 @@ test('Automatic audit executes standard when cheap is unadmitted and rechecks ra
  await saveArtifact(workspace,'AUDIT_SEMANTIC',{...report.payload,report:{findings:[finding],reviewedFiles:['value.js'],limitations:[]}},metadata);
  const held=await loadArtifact(workspace,(await semanticAudit(workspace,task.id,runtime)).artifactId);
  assert.equal(held.payload.status,'FINDINGS');assert.equal(models.length,2);
+});
+
+test('catalog omission is not denial; only fresh observed success bridges an omission',()=>{
+ const at=1000000;
+ assert.equal(catalogAvailability(undefined,undefined,at),'unknown');
+ assert.equal(catalogAvailability(undefined,at-299999,at),'available');
+ assert.equal(catalogAvailability(undefined,at-300000,at),'unknown');
+ assert.equal(catalogAvailability(undefined,at+1,at),'unknown');
+ for(const entry of [{policy:{state:'disabled'}},{available:false},{isAvailable:false}])assert.equal(catalogAvailability(entry,at,at),'unavailable');
 });

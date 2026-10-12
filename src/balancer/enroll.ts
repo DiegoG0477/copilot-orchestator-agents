@@ -1,3 +1,4 @@
+import {copilotAccountScope} from './availability.js';
 import * as z from 'zod/v4';
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
@@ -19,7 +20,7 @@ export async function enrollOpenAdapter(raw:unknown){
     const prior=store.state.candidates.find(c=>c.providerId==='openadapter'&&c.modelId===input.modelId&&c.role===input.role&&c.variant===input.variant);
     if(prior){
       if(prior.infrastructure!==input.infrastructure)throw Error('CERTIFIED_IDENTITY_CHANGED');
-      if(smoke){prior.availability='available';if(['UNTESTED','DEMOTED'].includes(prior.certification))prior.certification='SHADOW';prior.evidenceRefs=[...new Set([...prior.evidenceRefs,input.smokeEvidencePath!])];}
+      if(smoke){delete prior.runtimeDeniedAt;prior.availability='available';if(['UNTESTED','DEMOTED'].includes(prior.certification))prior.certification='SHADOW';prior.evidenceRefs=[...new Set([...prior.evidenceRefs,input.smokeEvidencePath!])];}
       return {enrolled:true,reused:true,certification:prior.certification};
     }
     store.state.candidates.push({providerId:'openadapter',modelId:input.modelId,infrastructure:model.infrastructure,family:input.family,role:input.role,variant:input.variant,availability:smoke?'available':'unknown',certification:smoke?'SHADOW':'UNTESTED',evidenceRefs:input.smokeEvidencePath?[input.smokeEvidencePath]:[],capabilities:{tools:smoke?.tools===true?true:model.tools,vision:model.vision,contextMax:model.contextMax},functionalRank:0,costPerAcceptance:null,acceptanceP50Ms:null,fallback:input.fallback});
@@ -27,17 +28,26 @@ export async function enrollOpenAdapter(raw:unknown){
   });
 }
 export async function enrollCopilot(raw:unknown){
-  const input=z.object({modelId:z.string().min(1),role:z.string().min(1),variant:z.string().min(1),smokeEvidencePath:z.string().optional(),fallback:z.object({providerId:z.literal('openadapter'),modelId:z.string().min(1),level:z.enum(['FULL','LIMITED','BLOCKED'])}).optional()}).strict().parse(raw);
+  const input=z.object({modelId:z.string().min(1),role:z.string().min(1),variant:z.string().min(1),smokeEvidencePath:z.string().optional(),allowOmittedModel:z.boolean().optional(),fallback:z.object({providerId:z.literal('openadapter'),modelId:z.string().min(1),level:z.enum(['FULL','LIMITED','BLOCKED'])}).optional()}).strict().parse(raw);
   const config=JSON.parse(await readFile(process.env.ORCHESTRATOR_MODELS_CONFIG||path.join(balancerDirectory(),'models.json'),'utf8'));
-  const model=config.discovery?.catalog?.find((m:any)=>m.id===input.modelId);
-  if(!model)throw Error('MODEL_NOT_DISCOVERED');
+  let model=config.discovery?.catalog?.find((m:any)=>m.id===input.modelId);
   let smoke:any=null;
   if(input.smokeEvidencePath){smoke=JSON.parse(await readFile(input.smokeEvidencePath,'utf8'));if(smoke.provider!=='github'||smoke.modelId!==input.modelId||!smoke.passed)throw Error('SMOKE_EVIDENCE_INVALID');}
+  let omissionAdmissionScope:string|undefined;
+  if(!model){
+    const probe=smoke?.probe,age=Date.now()-Date.parse(probe?.capturedAt??'');
+    if(input.allowOmittedModel!==true||input.role!=='auditor'||input.variant!=='auditor_cheap'||!probe||probe.id!==input.modelId||probe.status!=='verified'||probe.toolCalls!==1||probe.nonceMatched!==true||!Array.isArray(probe.observedModels)||!probe.observedModels.length||probe.observedModels.some((m:unknown)=>m!==input.modelId)||!Number.isFinite(age)||age<0||age>=300000)throw Error('FRESH_EXACT_MODEL_CANARY_REQUIRED');
+    const {createOrchestratorCopilotClient}=await import('../copilot-runtime.js');const {client}=createOrchestratorCopilotClient();
+    try{await client.start();const [auth,catalog]=await Promise.all([client.getAuthStatus(),client.rpc.models.list({})]);const current=catalog.models.find(m=>m.id===input.modelId) as any;if(current&&(current.policy?.state==='disabled'||current.available===false||current.isAvailable===false))throw Error('MODEL_EXPLICITLY_DENIED');omissionAdmissionScope=copilotAccountScope(auth);}finally{await client.stop();}
+    if(!omissionAdmissionScope||omissionAdmissionScope!==smoke.accountScope)throw Error('COPILOT_ACCOUNT_SCOPE_MISMATCH');
+    // Explicit live discovery stays separate from the returned provider catalog.
+    model={id:input.modelId,capabilities:{supports:{tool_calls:true},limits:{max_context_window_tokens:Number.isFinite(probe.contextLimit)&&probe.contextLimit>0?probe.contextLimit:null}}};
+  }else if(model.policy?.state==='disabled'||model.available===false||model.isAvailable===false)throw Error('MODEL_EXPLICITLY_DENIED');
   return mutateBalancer(store=>{
     const old=store.state.candidates.find(c=>c.providerId==='github'&&c.modelId===input.modelId&&c.role===input.role&&c.variant===input.variant);
-    if(old){if(input.fallback)old.fallback=input.fallback;if(smoke&&['UNTESTED','DEMOTED'].includes(old.certification)){old.certification='SHADOW';old.availability='available';old.evidenceRefs.push(input.smokeEvidencePath!);}return old;}
+    if(old){if(smoke)delete old.runtimeDeniedAt;if(omissionAdmissionScope){old.omissionAdmissionScope=omissionAdmissionScope;old.catalogObservation='omitted';old.lastSuccessfulCallAt=Date.parse(smoke.probe.capturedAt);old.availability='available';old.capabilities={tools:true,vision:null,contextMax:model.capabilities.limits.max_context_window_tokens};old.evidenceRefs=[...new Set([...old.evidenceRefs,input.smokeEvidencePath!])];}if(input.fallback)old.fallback=input.fallback;if(smoke&&['UNTESTED','DEMOTED'].includes(old.certification)){old.certification='SHADOW';old.availability='available';old.evidenceRefs.push(input.smokeEvidencePath!);}return old;}
     const supports=model.capabilities?.supports??{},p=model.billing?.tokenPrices;
-    const candidate={providerId:'github' as const,modelId:input.modelId,role:input.role,variant:input.variant,infrastructure:'github',fallback:input.fallback,family:modelFamily(model.id,model.capabilities?.family),availability:smoke?'available' as const:'unknown' as const,certification:smoke?'SHADOW' as const:'UNTESTED' as const,evidenceRefs:input.smokeEvidencePath?[input.smokeEvidencePath]:[],capabilities:{tools:supports.tool_calls??null,vision:supports.vision??null,contextMax:model.capabilities?.limits?.max_context_window_tokens??null},functionalRank:0,costPerAcceptance:null,acceptanceP50Ms:null,...(p&&p.batchSize===1000000?{prices:{input:p.inputPrice,output:p.outputPrice,cacheRead:p.cacheReadPrice??null,cacheWrite:p.cacheWritePrice??null,aboveTokens:p.contextMax,longInput:p.longContext?.inputPrice,longOutput:p.longContext?.outputPrice}}:{})};
+    const candidate={...(omissionAdmissionScope?{omissionAdmissionScope,catalogObservation:'omitted' as const,lastSuccessfulCallAt:Date.parse(smoke.probe.capturedAt)}:{}),providerId:'github' as const,modelId:input.modelId,role:input.role,variant:input.variant,infrastructure:'github',fallback:input.fallback,family:modelFamily(model.id,model.capabilities?.family),availability:smoke?'available' as const:'unknown' as const,certification:smoke?'SHADOW' as const:'UNTESTED' as const,evidenceRefs:input.smokeEvidencePath?[input.smokeEvidencePath]:[],capabilities:{tools:supports.tool_calls??null,vision:supports.vision??null,contextMax:model.capabilities?.limits?.max_context_window_tokens??null},functionalRank:0,costPerAcceptance:null,acceptanceP50Ms:null,...(p&&p.batchSize===1000000?{prices:{input:p.inputPrice,output:p.outputPrice,cacheRead:p.cacheReadPrice??null,cacheWrite:p.cacheWritePrice??null,aboveTokens:p.contextMax,longInput:p.longContext?.inputPrice,longOutput:p.longContext?.outputPrice}}:{})};
     store.state.candidates.push(candidate);return candidate;
   });
 }

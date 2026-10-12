@@ -5,8 +5,13 @@ export type Certification = 'UNTESTED' | 'SHADOW' | 'CANARY' | 'LIMITED' | 'FULL
 export type Confidence = 'observed' | 'estimated' | 'unattributable' | 'unknown';
 export interface Candidate {
   admissionKind?: 'selected_incumbent' | 'comparative_certified';
+  certificationReceipt?: {evidencePath:string;evidenceSha256:string;approvedAt:string};
   providerId: ProviderId; modelId: string; infrastructure: string | null; family: string;
   role: string; variant: string; availability: 'available' | 'unavailable' | 'unknown';
+  lastSuccessfulCallAt?: number;
+  catalogObservation?: 'present' | 'omitted' | 'denied';
+  omissionAdmissionScope?: string;
+  runtimeDeniedAt?: number;
   certification: Certification; evidenceRefs: string[];
   capabilities: {tools: boolean | null; vision: boolean | null; contextMax: number | null};
   prices?: {input: number; output: number; cacheRead: number | null; cacheWrite: number | null; aboveTokens?: number; longInput?: number; longOutput?: number};
@@ -15,6 +20,7 @@ export interface Candidate {
   fallback?: {providerId: ProviderId; modelId: string; level: 'FULL' | 'LIMITED' | 'BLOCKED'};
 }
 export interface RouteRequest {
+  copilotAccountScope?: string;
   taskId: string; laneId: string; role: string; variant: string;
   riskClass: 'low' | 'medium' | 'critical'; dataClass: 'public' | 'internal' | 'confidential';
   confidentialGoOptIn?: boolean; predictedNextPromptTokens: number | null;

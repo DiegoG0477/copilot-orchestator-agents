@@ -12,11 +12,20 @@ import {modelFamily} from './family.js';
 import {loadShadow,stageShadow,shadowFingerprint} from '../shadow.js';
 export const runtimeRouteOwner=`runtime-${process.pid}-${randomUUID()}`;
 const operationRoles:Record<string,string>={spawn_scout:'scout',spawn_validator:'validator',spawn_writer:'writer',spawn_premium_probe:'premium_probe',run_sparse_supervision:'advisor',technical_advisor:'advisor',audit_candidate:'auditor'};
+export function catalogAvailability(entry:any,lastSuccessfulCallAt?:number,now=Date.now()){
+  if(entry)return entry.policy?.state==='disabled'||entry.available===false||entry.isAvailable===false?'unavailable' as const:'available' as const;
+  return lastSuccessfulCallAt!==undefined&&lastSuccessfulCallAt<=now&&now-lastSuccessfulCallAt<300000?'available' as const:'unknown' as const;
+}
+export async function recordCopilotModelSuccess(modelId:string,now=Date.now()){
+  await mutateBalancer(store=>{for(const c of store.state.candidates)if(c.providerId==='github'&&c.modelId===modelId){c.lastSuccessfulCallAt=now;c.availability='available';}});
+}
 export async function refreshCopilotCatalog(catalog:any[]){
   await mutateBalancer(store=>{for(const c of store.state.candidates){
     if(c.providerId!=='github')continue;
-    const live=catalog.find(m=>m.id===c.modelId&&m.policy?.state!=='disabled'&&m.available!==false&&m.isAvailable!==false);
-    if(!live){c.availability='unavailable';continue;}
+    const live=catalog.find(m=>m.id===c.modelId);
+    c.availability=catalogAvailability(live,c.lastSuccessfulCallAt);
+    c.catalogObservation=!live?'omitted':c.availability==='unavailable'?'denied':'present';
+    if(!live||c.availability!=='available')continue;
     c.availability='available';const supports=live.capabilities?.supports??{},p=live.billing?.tokenPrices;
     c.capabilities={tools:supports.tool_calls??null,vision:supports.vision??null,contextMax:live.capabilities?.limits?.max_context_window_tokens??null};
     c.prices=p?.batchSize===1000000?{input:p.inputPrice,output:p.outputPrice,cacheRead:p.cacheReadPrice??null,cacheWrite:p.cacheWritePrice??null,aboveTokens:p.contextMax,longInput:p.longContext?.inputPrice,longOutput:p.longContext?.outputPrice}:undefined;
@@ -59,7 +68,7 @@ export async function selectSessionLaunch(sessionId:string|undefined,model:strin
       s.state.candidates.push({providerId:'github',modelId:model,infrastructure:'github',...observed,role,variant,certification:role==='coding_strong'?'UNTESTED':'FULL',evidenceRefs:[`existing-server-profile:${role}:${model}`],functionalRank:0,costPerAcceptance:null,acceptanceP50Ms:null});
     });
   }
-  else if(catalog.length)await mutateBalancer(s=>{for(const c of s.state.candidates)if(c.providerId==='github'&&c.modelId===model)c.availability='unavailable';});
+  else if(catalog.length)await mutateBalancer(s=>{for(const c of s.state.candidates)if(c.providerId==='github'&&c.modelId===model)c.availability=catalogAvailability(catalog.find(entry=>entry.id===model),c.lastSuccessfulCallAt);});
   }
   if(!hasLive&&!store.state.candidates.some(c=>c.role===role&&c.variant===variant))throw Error('CATALOG_UNVERIFIED: no eligible incumbent or certified alternative');
   const inherited=source&&!serviceRole?store.state.lanes[source.sessionId]:null;
