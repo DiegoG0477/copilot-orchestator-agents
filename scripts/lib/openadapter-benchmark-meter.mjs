@@ -26,7 +26,7 @@ export async function startBenchmarkMeter({key,directory,purpose,upstream='https
    row.httpStatus=response.status;row.routeProvider=response.headers.get('x-route-provider');row.routeModel=response.headers.get('x-route-model');
    if(stopOnDenial&&[401,403,429].includes(response.status))deniedStatus=response.status;
    row.quota=Object.fromEntries(['x-quota-5h','x-quota-week','x-quota-month','retry-after'].map(h=>[h,response.headers.get(h)]).filter(([,v])=>v!==null));
-   res.writeHead(response.status,{'Content-Type':response.headers.get('content-type')||'application/json'});
+   res.writeHead(response.status,{'Content-Type':response.headers.get('content-type')||'application/json',...(response.headers.has('retry-after')?{'Retry-After':response.headers.get('retry-after')}:{})});
    const sse=response.headers.get('content-type')?.includes('text/event-stream');let buffer='',decoder=new TextDecoder();
    const inspect=text=>{try{const value=JSON.parse(text);if(value.usage)row.usage=value.usage;}catch{}};
    for await(const chunk of response.body){

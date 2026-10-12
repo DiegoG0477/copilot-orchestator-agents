@@ -16,3 +16,11 @@ test('Identical assertions execute imported real bad and repaired implementation
  const copied='function price(n){return n||10};assert.equal(price(0),0);';assert.equal((await runReproducer(bad,copied)).passed,false);assert.equal((await runReproducer(good,copied)).passed,false);
  assert.equal((await runReproducer(good,"sut.price=()=>10;")).passed,false);
 });
+
+test('fixed cohort early rejection holds even with perfect remaining cases',async()=>{
+ const {fixedCohortRejection}=await import('./lib/audit-benchmark-report.mjs');const policy={minAcceptances:20,contractFailureMax:.02,p95RatioMax:1.5};const ok={accepted:true,formatConformant:true,elapsedMs:1};
+ assert.deepEqual(fixedCohortRejection([{...ok,elapsedMs:200}],20,policy,100),[]);
+ for(const prefix of [[{...ok,elapsedMs:200},{...ok,elapsedMs:160}],[{...ok,formatConformant:false}],[{...ok,accepted:false}]]){
+  const before=fixedCohortRejection(prefix,20,policy,100),complete=[...prefix,...Array.from({length:20-prefix.length},()=>ok)];assert(before.length);assert.deepEqual(fixedCohortRejection(complete,20,policy,100),before);
+ }
+});

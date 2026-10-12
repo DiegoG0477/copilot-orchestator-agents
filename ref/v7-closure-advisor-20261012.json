@@ -1,0 +1,64 @@
+{
+  "consultation": {
+    "schema_version": 3,
+    "status": "completed",
+    "outcome": "accepted",
+    "consultation_id": "47c0aba4-2c2f-49ef-8210-7b025e2e2bb2",
+    "selection": {
+      "tier": "standard",
+      "model": "gpt-6-sol",
+      "effort": "xhigh",
+      "source": "live-config",
+      "revision": "sha256:66ece2191085d6736ae05eb9912825885125e84c034c7db138f0b4918afca4c6",
+      "source_revision": "sha256:66ece2191085d6736ae05eb9912825885125e84c034c7db138f0b4918afca4c6",
+      "transport_contract_version": "1.4"
+    },
+    "attempts": [
+      {
+        "number": 1,
+        "outcome": "accepted",
+        "duration_ms": 26862,
+        "usage": {
+          "cached_input": 16128,
+          "input": 18776,
+          "output": 1168,
+          "reasoning": 516
+        },
+        "availability": {
+          "cached_input": "available",
+          "input": "available",
+          "output": "available",
+          "reasoning": "available"
+        }
+      }
+    ],
+    "usage": {
+      "total_duration_ms": 27446,
+      "totals": {
+        "input": 18776,
+        "cached_input": 16128,
+        "output": 1168,
+        "reasoning": 516
+      },
+      "availability": {
+        "input": "available",
+        "cached_input": "available",
+        "output": "available",
+        "reasoning": "available"
+      }
+    },
+    "runtime": {
+      "thread_id": "01a13198-f73b-7c71-9e56-7ca1ae079b7b",
+      "parent_thread_id": "01a12d4a-7f97-7761-a9df-d0cccf2ceb42",
+      "agent_role": "advisor-tier-standard",
+      "transport": "codex-exec",
+      "model": "gpt-6-sol",
+      "effort": "xhigh",
+      "sandbox_policy_type": "read-only",
+      "permission_profile_type": "managed"
+    },
+    "response": "ADVISOR RESPONSE\nRECOMMENDATION: Accept bounded closure for Gemini admission and audits, and for the tested public Advisor and rollover flows, after the pending benchmark and documentation changes are committed, pushed, installed, and checked. Report Go auditor results separately; promote none.\nWHY: The packet reports passing Gemini comparative gates, 20/20 published audits, and two later public cases selecting the certified candidate on the same account. It also reports 6/6 published Advisor flows and 2/2 verified rollover flows. Those results support the tested contracts, with the stated fixture and account limits. GLM-5.2 passed its 20-case functional cohort, but its missing context metadata and mixed gateway routes leave operational certification unestablished.\nSTRONGEST OBJECTION: The public Advisor cases used seeded preconditions, and the rollover cases used accumulated SDK pressure. They demonstrate those controlled flows, not organic repair chains or native client performance. The final benchmark and documentation state is also not yet committed and installed, so shipped-state closure is premature.\nCHANGE MY MIND: Withdraw the bounded claims if a fresh same-account omitted-catalog Gemini audit bypasses the nonce or identity gates, an SDK denial is silently cleared by catalog refresh, a served-model mismatch is accepted, or a public flow fails to publish under its stated preconditions. Reconsider Go promotion only with a passing comparative cohort and evidence of the actual provider, model, infrastructure, and required context capability for the certified route.\nACCEPTANCE CHECKS: Commit and push the remaining benchmark and documentation changes; reinstall and verify the installed hashes match the intended source state.; Preserve the Gemini cohort record: 20/20 published, ten defect and ten clean fixtures, independently failing and passing defect scripts, costs, latency, and unchanged comparative gates.; Verify admission rejects changed or unknown accounts, missing served identity for an omitted candidate, and served-model mismatch; verify catalog refresh cannot erase an explicit denial.; Verify metadata isolation, lazy startup, and stop cleanup, including the same-process list-then-create failure scenario and the separate-process recovery.; Retain the public Advisor and rollover traces with seeded preconditions, client identities, publish results, rollover pressure evidence, and per-task spend.; Report every Go cohort with its denominator and failures. Mark original latency comparisons involving 503 responses as confounded, GLM-5 and GLM-5.1 as stopped cohorts, and GLM-5.2 as a functional pass without operational certification.; Keep unknown Go context and backend fields unknown in certificates and reports; do not infer them from a gateway catalog entry or a shared model name.\nRISKS: The Gemini certificate is personal and account bound, not transferable to other users. Small controlled public cohorts do not establish broad production reliability. Gateway routing may vary, and missing context metadata limits what a Go certificate can honestly assert. No fixed quota, token cost, or USD cost follows from the observed gateway fields.\nFOLLOW-UP AREAS: Root should finish the pending commit, install, and hash check. Later work can collect route-specific Go identity and context evidence, then run a new comparative certification cohort if promotion remains useful. Organic repair chains and native client performance need separate evidence before either is claimed.\n"
+  },
+  "rootDecision": "Accept bounded closure; correct advisor wording: public rollovers used controlled incoming pressure, earlier SDK cohorts used accumulated context. No Go promotion.",
+  "toolCalls": 0
+}

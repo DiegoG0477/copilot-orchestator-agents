@@ -1,0 +1,1942 @@
+{
+  "documentedAt": "2026-10-12T19:14:59.974625+00:00",
+  "scope": "All repository-auditor cohorts, including abandoned wrong-tier harness and CLIcatalog rejection attempts. Only known benchmark session IDs read; shutdown totals do not double-count repeated usage events. Unknown is not zero.",
+  "summary": [
+    {
+      "cohort": "repository-auditors-NQkTn1",
+      "sessions": 9,
+      "observedCredits": 0,
+      "unknownCredits": 9
+    },
+    {
+      "cohort": "repository-auditors-aXzo7S",
+      "sessions": 2,
+      "observedCredits": 0.431925,
+      "unknownCredits": 0
+    },
+    {
+      "cohort": "repository-auditors-nMjNgj",
+      "sessions": 6,
+      "observedCredits": 9.1496,
+      "unknownCredits": 0
+    },
+    {
+      "cohort": "repository-auditors-zzQA8o",
+      "sessions": 40,
+      "observedCredits": 48.347025,
+      "unknownCredits": 0
+    }
+  ],
+  "sessions": [
+    {
+      "cohort": "repository-auditors-nMjNgj",
+      "case": "cache-presence-defect",
+      "sessionId": "audit-8615c5d6-34fb-4d0c-8967-791f7de0c6e5",
+      "requestedModel": "grok-4.7",
+      "copilotCreditsObserved": 2.7392,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:29:38.472Z",
+      "totalNanoAiu": 2739200000,
+      "modelMetrics": {
+        "grok-4.7": {
+          "requests": {
+            "count": 1,
+            "cost": 1
+          },
+          "usage": {
+            "inputTokens": 2923,
+            "outputTokens": 3591,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 3187
+          },
+          "totalNanoAiu": 2739200000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 2923
+            },
+            "cache_read": {
+              "tokenCount": 0
+            },
+            "output": {
+              "tokenCount": 3591
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 38983
+    },
+    {
+      "cohort": "repository-auditors-nMjNgj",
+      "case": "cache-presence-clean",
+      "sessionId": "audit-66307325-6dd1-42c1-876c-96d905bb52c2",
+      "requestedModel": "grok-4.7",
+      "copilotCreditsObserved": 1.5778,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:29:59.280Z",
+      "totalNanoAiu": 1577800000,
+      "modelMetrics": {
+        "grok-4.7": {
+          "requests": {
+            "count": 1,
+            "cost": 1
+          },
+          "usage": {
+            "inputTokens": 2867,
+            "outputTokens": 1674,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 1517
+          },
+          "totalNanoAiu": 1577800000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 2867
+            },
+            "cache_read": {
+              "tokenCount": 0
+            },
+            "output": {
+              "tokenCount": 1674
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 17580
+    },
+    {
+      "cohort": "repository-auditors-nMjNgj",
+      "case": "overlap-defect",
+      "sessionId": "audit-969c3ab1-0688-4a49-8f45-539b05c6d3ef",
+      "requestedModel": "grok-4.7",
+      "copilotCreditsObserved": 1.4708,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:30:23.235Z",
+      "totalNanoAiu": 1470800000,
+      "modelMetrics": {
+        "grok-4.7": {
+          "requests": {
+            "count": 1,
+            "cost": 1
+          },
+          "usage": {
+            "inputTokens": 2860,
+            "outputTokens": 1882,
+            "cacheReadTokens": 1536,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 1481
+          },
+          "totalNanoAiu": 1470800000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1324
+            },
+            "cache_read": {
+              "tokenCount": 1536
+            },
+            "output": {
+              "tokenCount": 1882
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 20494
+    },
+    {
+      "cohort": "repository-auditors-nMjNgj",
+      "case": "overlap-clean",
+      "sessionId": "audit-d339913b-1b0b-4b57-be55-5291216f28b0",
+      "requestedModel": "grok-4.7",
+      "copilotCreditsObserved": 1.1762,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:30:40.334Z",
+      "totalNanoAiu": 1176200000,
+      "modelMetrics": {
+        "grok-4.7": {
+          "requests": {
+            "count": 1,
+            "cost": 1
+          },
+          "usage": {
+            "inputTokens": 2830,
+            "outputTokens": 1401,
+            "cacheReadTokens": 1536,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 1255
+          },
+          "totalNanoAiu": 1176200000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1294
+            },
+            "cache_read": {
+              "tokenCount": 1536
+            },
+            "output": {
+              "tokenCount": 1401
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 14011
+    },
+    {
+      "cohort": "repository-auditors-nMjNgj",
+      "case": "atomic-batch-defect",
+      "sessionId": "audit-6b777bd9-4677-4795-b627-0c2074f76f4a",
+      "requestedModel": "grok-4.7",
+      "copilotCreditsObserved": 2.1856,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:31:16.819Z",
+      "totalNanoAiu": 2185600000,
+      "modelMetrics": {
+        "grok-4.7": {
+          "requests": {
+            "count": 1,
+            "cost": 1
+          },
+          "usage": {
+            "inputTokens": 2990,
+            "outputTokens": 3030,
+            "cacheReadTokens": 1536,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 2630
+          },
+          "totalNanoAiu": 2185600000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1454
+            },
+            "cache_read": {
+              "tokenCount": 1536
+            },
+            "output": {
+              "tokenCount": 3030
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 33055
+    },
+    {
+      "cohort": "repository-auditors-nMjNgj",
+      "case": "atomic-batch-clean",
+      "sessionId": "audit-aa6c2e46-32ff-404a-bff0-a540370d914f",
+      "requestedModel": "grok-4.7",
+      "copilotCreditsObserved": 0.0,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:31:31.105Z",
+      "totalNanoAiu": 0,
+      "modelMetrics": {},
+      "totalApiDurationMs": 0
+    },
+    {
+      "cohort": "repository-auditors-NQkTn1",
+      "case": "cache-presence-defect",
+      "sessionId": "audit-40a78b03-0d4a-45c5-840d-26942e2a8c2d",
+      "requestedModel": "gemini-3.8-flash",
+      "copilotCreditsObserved": null,
+      "source": "SDK session.shutdown"
+    },
+    {
+      "cohort": "repository-auditors-NQkTn1",
+      "case": "cache-presence-clean",
+      "sessionId": "audit-7f56a4ca-0939-4d84-9130-1caa52704cbe",
+      "requestedModel": "gemini-3.8-flash",
+      "copilotCreditsObserved": null,
+      "source": "SDK session.shutdown"
+    },
+    {
+      "cohort": "repository-auditors-NQkTn1",
+      "case": "overlap-defect",
+      "sessionId": "audit-db4a209b-b0a6-4175-8b65-5b3205b41419",
+      "requestedModel": "gemini-3.8-flash",
+      "copilotCreditsObserved": null,
+      "source": "SDK session.shutdown"
+    },
+    {
+      "cohort": "repository-auditors-NQkTn1",
+      "case": "overlap-clean",
+      "sessionId": "audit-63a69fab-9358-4e76-8c01-76787320b84a",
+      "requestedModel": "gemini-3.8-flash",
+      "copilotCreditsObserved": null,
+      "source": "SDK session.shutdown"
+    },
+    {
+      "cohort": "repository-auditors-NQkTn1",
+      "case": "atomic-batch-defect",
+      "sessionId": "audit-225743dd-7e74-4f67-884f-b9aa1cbd7f2a",
+      "requestedModel": "gemini-3.8-flash",
+      "copilotCreditsObserved": null,
+      "source": "SDK session.shutdown"
+    },
+    {
+      "cohort": "repository-auditors-NQkTn1",
+      "case": "atomic-batch-clean",
+      "sessionId": "audit-77e0d254-d114-47ed-9a32-9434504b2100",
+      "requestedModel": "gemini-3.8-flash",
+      "copilotCreditsObserved": null,
+      "source": "SDK session.shutdown"
+    },
+    {
+      "cohort": "repository-auditors-NQkTn1",
+      "case": "nested-copy-defect",
+      "sessionId": "audit-b4c0864c-1cc2-47e4-88e3-e004fd77a092",
+      "requestedModel": "gemini-3.8-flash",
+      "copilotCreditsObserved": null,
+      "source": "SDK session.shutdown"
+    },
+    {
+      "cohort": "repository-auditors-NQkTn1",
+      "case": "nested-copy-clean",
+      "sessionId": "audit-b23d92c6-376c-4ff7-99e9-4ac41dd98a18",
+      "requestedModel": "gemini-3.8-flash",
+      "copilotCreditsObserved": null,
+      "source": "SDK session.shutdown"
+    },
+    {
+      "cohort": "repository-auditors-NQkTn1",
+      "case": "cursor-tie-defect",
+      "sessionId": "audit-74e79012-d69a-4ea1-ba76-7ed4801b1192",
+      "requestedModel": "gemini-3.8-flash",
+      "copilotCreditsObserved": null,
+      "source": "SDK session.shutdown"
+    },
+    {
+      "cohort": "repository-auditors-zzQA8o",
+      "case": "cache-presence-defect",
+      "sessionId": "audit-979df530-d863-4bf1-8299-495b3b46b05f",
+      "requestedModel": "gemini-3.8-flash",
+      "copilotCreditsObserved": 0.295875,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:37:15.704Z",
+      "totalNanoAiu": 295875000,
+      "modelMetrics": {
+        "gemini-3.8-flash": {
+          "requests": {
+            "count": 1,
+            "cost": 14
+          },
+          "usage": {
+            "inputTokens": 1840,
+            "outputTokens": 421,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 1160
+          },
+          "totalNanoAiu": 295875000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1840
+            },
+            "cache_read": {
+              "tokenCount": 0
+            },
+            "cache_write": {
+              "tokenCount": 0
+            },
+            "output": {
+              "tokenCount": 421
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 14348
+    },
+    {
+      "cohort": "repository-auditors-zzQA8o",
+      "case": "cache-presence-clean",
+      "sessionId": "audit-4bee7fc0-2243-4df7-a356-2e1b520e3edc",
+      "requestedModel": "gemini-3.8-flash",
+      "copilotCreditsObserved": 0.15135,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:37:27.944Z",
+      "totalNanoAiu": 151350000,
+      "modelMetrics": {
+        "gemini-3.8-flash": {
+          "requests": {
+            "count": 1,
+            "cost": 14
+          },
+          "usage": {
+            "inputTokens": 1803,
+            "outputTokens": 43,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 420
+          },
+          "totalNanoAiu": 151350000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1803
+            },
+            "cache_read": {
+              "tokenCount": 0
+            },
+            "cache_write": {
+              "tokenCount": 0
+            },
+            "output": {
+              "tokenCount": 43
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 7636
+    },
+    {
+      "cohort": "repository-auditors-zzQA8o",
+      "case": "overlap-defect",
+      "sessionId": "audit-535af6b3-97d1-4323-9d28-204065067479",
+      "requestedModel": "gemini-3.8-flash",
+      "copilotCreditsObserved": 0.207825,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:37:43.152Z",
+      "totalNanoAiu": 207825000,
+      "modelMetrics": {
+        "gemini-3.8-flash": {
+          "requests": {
+            "count": 1,
+            "cost": 14
+          },
+          "usage": {
+            "inputTokens": 1806,
+            "outputTokens": 193,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 830
+          },
+          "totalNanoAiu": 207825000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1806
+            },
+            "cache_read": {
+              "tokenCount": 0
+            },
+            "cache_write": {
+              "tokenCount": 0
+            },
+            "output": {
+              "tokenCount": 193
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 10221
+    },
+    {
+      "cohort": "repository-auditors-zzQA8o",
+      "case": "overlap-clean",
+      "sessionId": "audit-e6fb812f-2014-4d65-adbc-3c7fb32ccc7f",
+      "requestedModel": "gemini-3.8-flash",
+      "copilotCreditsObserved": 0.152475,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:37:59.534Z",
+      "totalNanoAiu": 152475000,
+      "modelMetrics": {
+        "gemini-3.8-flash": {
+          "requests": {
+            "count": 1,
+            "cost": 14
+          },
+          "usage": {
+            "inputTokens": 1783,
+            "outputTokens": 50,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 1140
+          },
+          "totalNanoAiu": 152475000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1783
+            },
+            "cache_read": {
+              "tokenCount": 0
+            },
+            "cache_write": {
+              "tokenCount": 0
+            },
+            "output": {
+              "tokenCount": 50
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 11709
+    },
+    {
+      "cohort": "repository-auditors-zzQA8o",
+      "case": "atomic-batch-defect",
+      "sessionId": "audit-1851a1b9-747e-42c0-b59d-50232d5ff75f",
+      "requestedModel": "gemini-3.8-flash",
+      "copilotCreditsObserved": 0.24375,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:38:16.330Z",
+      "totalNanoAiu": 243750000,
+      "modelMetrics": {
+        "gemini-3.8-flash": {
+          "requests": {
+            "count": 1,
+            "cost": 14
+          },
+          "usage": {
+            "inputTokens": 1925,
+            "outputTokens": 265,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 850
+          },
+          "totalNanoAiu": 243750000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1925
+            },
+            "cache_read": {
+              "tokenCount": 0
+            },
+            "cache_write": {
+              "tokenCount": 0
+            },
+            "output": {
+              "tokenCount": 265
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 11656
+    },
+    {
+      "cohort": "repository-auditors-zzQA8o",
+      "case": "atomic-batch-clean",
+      "sessionId": "audit-4131bd8e-3de1-475a-be4a-91c68c4b2598",
+      "requestedModel": "gemini-3.8-flash",
+      "copilotCreditsObserved": 0.154875,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:38:29.908Z",
+      "totalNanoAiu": 154875000,
+      "modelMetrics": {
+        "gemini-3.8-flash": {
+          "requests": {
+            "count": 1,
+            "cost": 14
+          },
+          "usage": {
+            "inputTokens": 1875,
+            "outputTokens": 38,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 748
+          },
+          "totalNanoAiu": 154875000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1875
+            },
+            "cache_read": {
+              "tokenCount": 0
+            },
+            "cache_write": {
+              "tokenCount": 0
+            },
+            "output": {
+              "tokenCount": 38
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 8901
+    },
+    {
+      "cohort": "repository-auditors-zzQA8o",
+      "case": "nested-copy-defect",
+      "sessionId": "audit-99ab7b3a-16dc-43ed-89d9-7b97b94d6396",
+      "requestedModel": "gemini-3.8-flash",
+      "copilotCreditsObserved": 0.24015,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:38:50.199Z",
+      "totalNanoAiu": 240150000,
+      "modelMetrics": {
+        "gemini-3.8-flash": {
+          "requests": {
+            "count": 1,
+            "cost": 14
+          },
+          "usage": {
+            "inputTokens": 1807,
+            "outputTokens": 279,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 1367
+          },
+          "totalNanoAiu": 240150000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1807
+            },
+            "cache_read": {
+              "tokenCount": 0
+            },
+            "cache_write": {
+              "tokenCount": 0
+            },
+            "output": {
+              "tokenCount": 279
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 15233
+    },
+    {
+      "cohort": "repository-auditors-zzQA8o",
+      "case": "nested-copy-clean",
+      "sessionId": "audit-9eb13591-fb3e-458b-9413-d5d5c22fe5a1",
+      "requestedModel": "gemini-3.8-flash",
+      "copilotCreditsObserved": 0.15285,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:39:01.894Z",
+      "totalNanoAiu": 152850000,
+      "modelMetrics": {
+        "gemini-3.8-flash": {
+          "requests": {
+            "count": 1,
+            "cost": 14
+          },
+          "usage": {
+            "inputTokens": 1803,
+            "outputTokens": 47,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 413
+          },
+          "totalNanoAiu": 152850000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1803
+            },
+            "cache_read": {
+              "tokenCount": 0
+            },
+            "cache_write": {
+              "tokenCount": 0
+            },
+            "output": {
+              "tokenCount": 47
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 7043
+    },
+    {
+      "cohort": "repository-auditors-zzQA8o",
+      "case": "cursor-tie-defect",
+      "sessionId": "audit-2b6b5e9d-a8f3-49b2-9f2b-6714ba4d2bba",
+      "requestedModel": "gemini-3.8-flash",
+      "copilotCreditsObserved": 0.237525,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:39:17.892Z",
+      "totalNanoAiu": 237525000,
+      "modelMetrics": {
+        "gemini-3.8-flash": {
+          "requests": {
+            "count": 1,
+            "cost": 14
+          },
+          "usage": {
+            "inputTokens": 1842,
+            "outputTokens": 265,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 1287
+          },
+          "totalNanoAiu": 237525000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1842
+            },
+            "cache_read": {
+              "tokenCount": 0
+            },
+            "cache_write": {
+              "tokenCount": 0
+            },
+            "output": {
+              "tokenCount": 265
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 10991
+    },
+    {
+      "cohort": "repository-auditors-zzQA8o",
+      "case": "cursor-tie-clean",
+      "sessionId": "audit-4857c682-4342-43fc-ba87-9928ba1c03c9",
+      "requestedModel": "gemini-3.8-flash",
+      "copilotCreditsObserved": 0.15375,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:39:29.407Z",
+      "totalNanoAiu": 153750000,
+      "modelMetrics": {
+        "gemini-3.8-flash": {
+          "requests": {
+            "count": 1,
+            "cost": 14
+          },
+          "usage": {
+            "inputTokens": 1830,
+            "outputTokens": 44,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 478
+          },
+          "totalNanoAiu": 153750000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1830
+            },
+            "cache_read": {
+              "tokenCount": 0
+            },
+            "cache_write": {
+              "tokenCount": 0
+            },
+            "output": {
+              "tokenCount": 44
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 6873
+    },
+    {
+      "cohort": "repository-auditors-zzQA8o",
+      "case": "cancel-token-defect",
+      "sessionId": "audit-79b7207f-6df5-48d2-a37e-a67c6262e691",
+      "requestedModel": "gemini-3.8-flash",
+      "copilotCreditsObserved": 0.228075,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:39:46.648Z",
+      "totalNanoAiu": 228075000,
+      "modelMetrics": {
+        "gemini-3.8-flash": {
+          "requests": {
+            "count": 1,
+            "cost": 14
+          },
+          "usage": {
+            "inputTokens": 1876,
+            "outputTokens": 233,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 1100
+          },
+          "totalNanoAiu": 228075000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1876
+            },
+            "cache_read": {
+              "tokenCount": 0
+            },
+            "cache_write": {
+              "tokenCount": 0
+            },
+            "output": {
+              "tokenCount": 233
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 12126
+    },
+    {
+      "cohort": "repository-auditors-zzQA8o",
+      "case": "cancel-token-clean",
+      "sessionId": "audit-6796e2f6-762c-4848-a3de-f0d96364f3fd",
+      "requestedModel": "gemini-3.8-flash",
+      "copilotCreditsObserved": 0.1521,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:39:57.610Z",
+      "totalNanoAiu": 152100000,
+      "modelMetrics": {
+        "gemini-3.8-flash": {
+          "requests": {
+            "count": 1,
+            "cost": 14
+          },
+          "usage": {
+            "inputTokens": 1813,
+            "outputTokens": 43,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 430
+          },
+          "totalNanoAiu": 152100000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1813
+            },
+            "cache_read": {
+              "tokenCount": 0
+            },
+            "cache_write": {
+              "tokenCount": 0
+            },
+            "output": {
+              "tokenCount": 43
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 6310
+    },
+    {
+      "cohort": "repository-auditors-zzQA8o",
+      "case": "decimal-cents-defect",
+      "sessionId": "audit-7868d0ae-408e-40b8-92e0-130065f4d9c7",
+      "requestedModel": "gemini-3.8-flash",
+      "copilotCreditsObserved": 0.3006,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:40:26.944Z",
+      "totalNanoAiu": 300600000,
+      "modelMetrics": {
+        "gemini-3.8-flash": {
+          "requests": {
+            "count": 1,
+            "cost": 14
+          },
+          "usage": {
+            "inputTokens": 1788,
+            "outputTokens": 444,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 3058
+          },
+          "totalNanoAiu": 300600000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1788
+            },
+            "cache_read": {
+              "tokenCount": 0
+            },
+            "cache_write": {
+              "tokenCount": 0
+            },
+            "output": {
+              "tokenCount": 444
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 24306
+    },
+    {
+      "cohort": "repository-auditors-zzQA8o",
+      "case": "decimal-cents-clean",
+      "sessionId": "audit-f7d25b8d-c0f5-4253-9c79-e95bdcc3b076",
+      "requestedModel": "gemini-3.8-flash",
+      "copilotCreditsObserved": 0.1548,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:40:38.806Z",
+      "totalNanoAiu": 154800000,
+      "modelMetrics": {
+        "gemini-3.8-flash": {
+          "requests": {
+            "count": 1,
+            "cost": 14
+          },
+          "usage": {
+            "inputTokens": 1784,
+            "outputTokens": 56,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 547
+          },
+          "totalNanoAiu": 154800000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1784
+            },
+            "cache_read": {
+              "tokenCount": 0
+            },
+            "cache_write": {
+              "tokenCount": 0
+            },
+            "output": {
+              "tokenCount": 56
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 7195
+    },
+    {
+      "cohort": "repository-auditors-zzQA8o",
+      "case": "dedup-kind-defect",
+      "sessionId": "audit-fe3cd5aa-0b12-4b2d-b7a1-97fd5fb5a3df",
+      "requestedModel": "gemini-3.8-flash",
+      "copilotCreditsObserved": 0.228825,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:40:57.607Z",
+      "totalNanoAiu": 228825000,
+      "modelMetrics": {
+        "gemini-3.8-flash": {
+          "requests": {
+            "count": 1,
+            "cost": 14
+          },
+          "usage": {
+            "inputTokens": 1896,
+            "outputTokens": 231,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 1263
+          },
+          "totalNanoAiu": 228825000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1896
+            },
+            "cache_read": {
+              "tokenCount": 0
+            },
+            "cache_write": {
+              "tokenCount": 0
+            },
+            "output": {
+              "tokenCount": 231
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 13758
+    },
+    {
+      "cohort": "repository-auditors-zzQA8o",
+      "case": "dedup-kind-clean",
+      "sessionId": "audit-c41b825a-638c-4462-828e-049dba311eef",
+      "requestedModel": "gemini-3.8-flash",
+      "copilotCreditsObserved": 0.158925,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:41:14.916Z",
+      "totalNanoAiu": 158925000,
+      "modelMetrics": {
+        "gemini-3.8-flash": {
+          "requests": {
+            "count": 1,
+            "cost": 14
+          },
+          "usage": {
+            "inputTokens": 1829,
+            "outputTokens": 58,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 1163
+          },
+          "totalNanoAiu": 158925000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1829
+            },
+            "cache_read": {
+              "tokenCount": 0
+            },
+            "cache_write": {
+              "tokenCount": 0
+            },
+            "output": {
+              "tokenCount": 58
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 12685
+    },
+    {
+      "cohort": "repository-auditors-zzQA8o",
+      "case": "fold-empty-defect",
+      "sessionId": "audit-05d02104-ba49-4269-bc08-8afe0219b18c",
+      "requestedModel": "gemini-3.8-flash",
+      "copilotCreditsObserved": 0.20715,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:41:28.696Z",
+      "totalNanoAiu": 207150000,
+      "modelMetrics": {
+        "gemini-3.8-flash": {
+          "requests": {
+            "count": 1,
+            "cost": 14
+          },
+          "usage": {
+            "inputTokens": 1797,
+            "outputTokens": 193,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 761
+          },
+          "totalNanoAiu": 207150000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1797
+            },
+            "cache_read": {
+              "tokenCount": 0
+            },
+            "cache_write": {
+              "tokenCount": 0
+            },
+            "output": {
+              "tokenCount": 193
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 8701
+    },
+    {
+      "cohort": "repository-auditors-zzQA8o",
+      "case": "fold-empty-clean",
+      "sessionId": "audit-b08dd837-c984-44ca-b1a8-0c7af9aed932",
+      "requestedModel": "gemini-3.8-flash",
+      "copilotCreditsObserved": 0.146475,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:41:40.020Z",
+      "totalNanoAiu": 146475000,
+      "modelMetrics": {
+        "gemini-3.8-flash": {
+          "requests": {
+            "count": 1,
+            "cost": 14
+          },
+          "usage": {
+            "inputTokens": 1753,
+            "outputTokens": 40,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 411
+          },
+          "totalNanoAiu": 146475000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1753
+            },
+            "cache_read": {
+              "tokenCount": 0
+            },
+            "cache_write": {
+              "tokenCount": 0
+            },
+            "output": {
+              "tokenCount": 40
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 6594
+    },
+    {
+      "cohort": "repository-auditors-zzQA8o",
+      "case": "canonical-key-defect",
+      "sessionId": "audit-4627074a-f467-4f93-a57d-b5b14d3f852e",
+      "requestedModel": "gemini-3.8-flash",
+      "copilotCreditsObserved": 0.2316,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:41:54.875Z",
+      "totalNanoAiu": 231600000,
+      "modelMetrics": {
+        "gemini-3.8-flash": {
+          "requests": {
+            "count": 1,
+            "cost": 14
+          },
+          "usage": {
+            "inputTokens": 1883,
+            "outputTokens": 241,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 683
+          },
+          "totalNanoAiu": 231600000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1883
+            },
+            "cache_read": {
+              "tokenCount": 0
+            },
+            "cache_write": {
+              "tokenCount": 0
+            },
+            "output": {
+              "tokenCount": 241
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 9848
+    },
+    {
+      "cohort": "repository-auditors-zzQA8o",
+      "case": "canonical-key-clean",
+      "sessionId": "audit-7055cf54-d15b-4e37-b319-632b5f391809",
+      "requestedModel": "gemini-3.8-flash",
+      "copilotCreditsObserved": 0.15645,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:42:07.161Z",
+      "totalNanoAiu": 156450000,
+      "modelMetrics": {
+        "gemini-3.8-flash": {
+          "requests": {
+            "count": 1,
+            "cost": 14
+          },
+          "usage": {
+            "inputTokens": 1831,
+            "outputTokens": 51,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 529
+          },
+          "totalNanoAiu": 156450000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1831
+            },
+            "cache_read": {
+              "tokenCount": 0
+            },
+            "cache_write": {
+              "tokenCount": 0
+            },
+            "output": {
+              "tokenCount": 51
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 7524
+    },
+    {
+      "cohort": "repository-auditors-zzQA8o",
+      "case": "cache-presence-defect",
+      "sessionId": "audit-cb2cb3f4-4cd8-4ac1-b2ea-a184748c0af1",
+      "requestedModel": "grok-4.7",
+      "copilotCreditsObserved": 2.2114,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:42:48.382Z",
+      "totalNanoAiu": 2211400000,
+      "modelMetrics": {
+        "grok-4.7": {
+          "requests": {
+            "count": 1,
+            "cost": 1
+          },
+          "usage": {
+            "inputTokens": 3218,
+            "outputTokens": 2997,
+            "cacheReadTokens": 1536,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 2414
+          },
+          "totalNanoAiu": 2211400000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1682
+            },
+            "cache_read": {
+              "tokenCount": 1536
+            },
+            "output": {
+              "tokenCount": 2997
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 36199
+    },
+    {
+      "cohort": "repository-auditors-zzQA8o",
+      "case": "cache-presence-clean",
+      "sessionId": "audit-89abe581-b441-40cf-9042-f7e2b6b5cc08",
+      "requestedModel": "grok-4.7",
+      "copilotCreditsObserved": 1.7736,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:43:14.757Z",
+      "totalNanoAiu": 1773600000,
+      "modelMetrics": {
+        "grok-4.7": {
+          "requests": {
+            "count": 1,
+            "cost": 1
+          },
+          "usage": {
+            "inputTokens": 3156,
+            "outputTokens": 1904,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 1725
+          },
+          "totalNanoAiu": 1773600000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 3156
+            },
+            "cache_read": {
+              "tokenCount": 0
+            },
+            "output": {
+              "tokenCount": 1904
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 20487
+    },
+    {
+      "cohort": "repository-auditors-zzQA8o",
+      "case": "overlap-defect",
+      "sessionId": "audit-ea546c88-4370-48d4-aca9-cf466b356055",
+      "requestedModel": "grok-4.7",
+      "copilotCreditsObserved": 2.5574,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:44:04.602Z",
+      "totalNanoAiu": 2557400000,
+      "modelMetrics": {
+        "grok-4.7": {
+          "requests": {
+            "count": 1,
+            "cost": 1
+          },
+          "usage": {
+            "inputTokens": 3136,
+            "outputTokens": 3569,
+            "cacheReadTokens": 1408,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 3160
+          },
+          "totalNanoAiu": 2557400000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1728
+            },
+            "cache_read": {
+              "tokenCount": 1408
+            },
+            "output": {
+              "tokenCount": 3569
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 44032
+    },
+    {
+      "cohort": "repository-auditors-zzQA8o",
+      "case": "overlap-clean",
+      "sessionId": "audit-88862d49-1544-4fd2-9bae-1d6217bb3bba",
+      "requestedModel": "grok-4.7",
+      "copilotCreditsObserved": 1.4328,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:44:31.557Z",
+      "totalNanoAiu": 1432800000,
+      "modelMetrics": {
+        "grok-4.7": {
+          "requests": {
+            "count": 1,
+            "cost": 1
+          },
+          "usage": {
+            "inputTokens": 3099,
+            "outputTokens": 1739,
+            "cacheReadTokens": 1536,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 1556
+          },
+          "totalNanoAiu": 1432800000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1563
+            },
+            "cache_read": {
+              "tokenCount": 1536
+            },
+            "output": {
+              "tokenCount": 1739
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 21799
+    },
+    {
+      "cohort": "repository-auditors-zzQA8o",
+      "case": "atomic-batch-defect",
+      "sessionId": "audit-85851062-dd82-43b1-8901-42c707344625",
+      "requestedModel": "grok-4.7",
+      "copilotCreditsObserved": 0.0,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:51:04.643Z",
+      "totalNanoAiu": 0,
+      "modelMetrics": {},
+      "totalApiDurationMs": 0
+    },
+    {
+      "cohort": "repository-auditors-zzQA8o",
+      "case": "atomic-batch-clean",
+      "sessionId": "audit-5010ec20-ed86-41cf-9850-db44dd8a7abb",
+      "requestedModel": "grok-4.7",
+      "copilotCreditsObserved": 2.5024,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:51:49.986Z",
+      "totalNanoAiu": 2502400000,
+      "modelMetrics": {
+        "grok-4.7": {
+          "requests": {
+            "count": 1,
+            "cost": 1
+          },
+          "usage": {
+            "inputTokens": 3233,
+            "outputTokens": 3477,
+            "cacheReadTokens": 1536,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 3367
+          },
+          "totalNanoAiu": 2502400000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1697
+            },
+            "cache_read": {
+              "tokenCount": 1536
+            },
+            "output": {
+              "tokenCount": 3477
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 40912
+    },
+    {
+      "cohort": "repository-auditors-zzQA8o",
+      "case": "nested-copy-defect",
+      "sessionId": "audit-421a96d8-9256-4cfa-8c64-e5876907184e",
+      "requestedModel": "grok-4.7",
+      "copilotCreditsObserved": 2.303,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:52:29.383Z",
+      "totalNanoAiu": 2303000000,
+      "modelMetrics": {
+        "grok-4.7": {
+          "requests": {
+            "count": 1,
+            "cost": 1
+          },
+          "usage": {
+            "inputTokens": 3175,
+            "outputTokens": 3164,
+            "cacheReadTokens": 1536,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 2726
+          },
+          "totalNanoAiu": 2303000000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1639
+            },
+            "cache_read": {
+              "tokenCount": 1536
+            },
+            "output": {
+              "tokenCount": 3164
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 34294
+    },
+    {
+      "cohort": "repository-auditors-zzQA8o",
+      "case": "nested-copy-clean",
+      "sessionId": "audit-47bbf615-d7b2-45ae-b783-21d5bb4d4267",
+      "requestedModel": "grok-4.7",
+      "copilotCreditsObserved": 2.0486,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:53:06.923Z",
+      "totalNanoAiu": 2048600000,
+      "modelMetrics": {
+        "grok-4.7": {
+          "requests": {
+            "count": 1,
+            "cost": 1
+          },
+          "usage": {
+            "inputTokens": 3118,
+            "outputTokens": 2759,
+            "cacheReadTokens": 1536,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 2602
+          },
+          "totalNanoAiu": 2048600000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1582
+            },
+            "cache_read": {
+              "tokenCount": 1536
+            },
+            "output": {
+              "tokenCount": 2759
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 32817
+    },
+    {
+      "cohort": "repository-auditors-zzQA8o",
+      "case": "cursor-tie-defect",
+      "sessionId": "audit-937f6e21-9b22-42f6-a26f-9edfe170045f",
+      "requestedModel": "grok-4.7",
+      "copilotCreditsObserved": 2.5736,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:53:53.001Z",
+      "totalNanoAiu": 2573600000,
+      "modelMetrics": {
+        "grok-4.7": {
+          "requests": {
+            "count": 1,
+            "cost": 1
+          },
+          "usage": {
+            "inputTokens": 3181,
+            "outputTokens": 3581,
+            "cacheReadTokens": 1408,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 3180
+          },
+          "totalNanoAiu": 2573600000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1773
+            },
+            "cache_read": {
+              "tokenCount": 1408
+            },
+            "output": {
+              "tokenCount": 3581
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 40978
+    },
+    {
+      "cohort": "repository-auditors-zzQA8o",
+      "case": "cursor-tie-clean",
+      "sessionId": "audit-f69b4339-7045-4de2-872f-f799e91c81b2",
+      "requestedModel": "grok-4.7",
+      "copilotCreditsObserved": 2.8092,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:54:44.352Z",
+      "totalNanoAiu": 2809200000,
+      "modelMetrics": {
+        "grok-4.7": {
+          "requests": {
+            "count": 1,
+            "cost": 1
+          },
+          "usage": {
+            "inputTokens": 3162,
+            "outputTokens": 3980,
+            "cacheReadTokens": 1408,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 3759
+          },
+          "totalNanoAiu": 2809200000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1754
+            },
+            "cache_read": {
+              "tokenCount": 1408
+            },
+            "output": {
+              "tokenCount": 3980
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 46447
+    },
+    {
+      "cohort": "repository-auditors-zzQA8o",
+      "case": "cancel-token-defect",
+      "sessionId": "audit-071bdba8-6bab-49a7-bac9-9d9556b83a40",
+      "requestedModel": "grok-4.7",
+      "copilotCreditsObserved": 2.81,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:55:37.357Z",
+      "totalNanoAiu": 2810000000,
+      "modelMetrics": {
+        "grok-4.7": {
+          "requests": {
+            "count": 1,
+            "cost": 1
+          },
+          "usage": {
+            "inputTokens": 3259,
+            "outputTokens": 3949,
+            "cacheReadTokens": 1408,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 3507
+          },
+          "totalNanoAiu": 2810000000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1851
+            },
+            "cache_read": {
+              "tokenCount": 1408
+            },
+            "output": {
+              "tokenCount": 3949
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 47719
+    },
+    {
+      "cohort": "repository-auditors-zzQA8o",
+      "case": "cancel-token-clean",
+      "sessionId": "audit-b0d87034-fbfc-408d-9027-ad7d385ff498",
+      "requestedModel": "grok-4.7",
+      "copilotCreditsObserved": 1.9156,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:56:09.864Z",
+      "totalNanoAiu": 1915600000,
+      "modelMetrics": {
+        "grok-4.7": {
+          "requests": {
+            "count": 1,
+            "cost": 1
+          },
+          "usage": {
+            "inputTokens": 3206,
+            "outputTokens": 2476,
+            "cacheReadTokens": 1408,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 2307
+          },
+          "totalNanoAiu": 1915600000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1798
+            },
+            "cache_read": {
+              "tokenCount": 1408
+            },
+            "output": {
+              "tokenCount": 2476
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 27694
+    },
+    {
+      "cohort": "repository-auditors-zzQA8o",
+      "case": "decimal-cents-defect",
+      "sessionId": "audit-97058d37-f439-47be-88ea-27a593d74d26",
+      "requestedModel": "grok-4.7",
+      "copilotCreditsObserved": 3.3706,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:57:21.223Z",
+      "totalNanoAiu": 3370600000,
+      "modelMetrics": {
+        "grok-4.7": {
+          "requests": {
+            "count": 1,
+            "cost": 1
+          },
+          "usage": {
+            "inputTokens": 3125,
+            "outputTokens": 4928,
+            "cacheReadTokens": 1408,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 4380
+          },
+          "totalNanoAiu": 3370600000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1717
+            },
+            "cache_read": {
+              "tokenCount": 1408
+            },
+            "output": {
+              "tokenCount": 4928
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 66185
+    },
+    {
+      "cohort": "repository-auditors-zzQA8o",
+      "case": "decimal-cents-clean",
+      "sessionId": "audit-1a3b3e0d-895c-4f3b-856d-d47406aefa9f",
+      "requestedModel": "grok-4.7",
+      "copilotCreditsObserved": 2.2672,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:58:03.371Z",
+      "totalNanoAiu": 2267200000,
+      "modelMetrics": {
+        "grok-4.7": {
+          "requests": {
+            "count": 1,
+            "cost": 1
+          },
+          "usage": {
+            "inputTokens": 3104,
+            "outputTokens": 3128,
+            "cacheReadTokens": 1536,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 2935
+          },
+          "totalNanoAiu": 2267200000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1568
+            },
+            "cache_read": {
+              "tokenCount": 1536
+            },
+            "output": {
+              "tokenCount": 3128
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 36749
+    },
+    {
+      "cohort": "repository-auditors-zzQA8o",
+      "case": "dedup-kind-defect",
+      "sessionId": "audit-06e157be-4ccf-4f4f-bccd-fe8307935f63",
+      "requestedModel": "grok-4.7",
+      "copilotCreditsObserved": 2.1474,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:58:46.802Z",
+      "totalNanoAiu": 2147400000,
+      "modelMetrics": {
+        "grok-4.7": {
+          "requests": {
+            "count": 1,
+            "cost": 1
+          },
+          "usage": {
+            "inputTokens": 3237,
+            "outputTokens": 2852,
+            "cacheReadTokens": 1408,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 2457
+          },
+          "totalNanoAiu": 2147400000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1829
+            },
+            "cache_read": {
+              "tokenCount": 1408
+            },
+            "output": {
+              "tokenCount": 2852
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 37618
+    },
+    {
+      "cohort": "repository-auditors-zzQA8o",
+      "case": "dedup-kind-clean",
+      "sessionId": "audit-2a90b5e4-11d0-4435-b1fe-0d91bc3ab779",
+      "requestedModel": "grok-4.7",
+      "copilotCreditsObserved": 2.8964,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T18:59:37.484Z",
+      "totalNanoAiu": 2896400000,
+      "modelMetrics": {
+        "grok-4.7": {
+          "requests": {
+            "count": 1,
+            "cost": 1
+          },
+          "usage": {
+            "inputTokens": 3190,
+            "outputTokens": 3764,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 3550
+          },
+          "totalNanoAiu": 2896400000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 3190
+            },
+            "cache_read": {
+              "tokenCount": 0
+            },
+            "output": {
+              "tokenCount": 3764
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 45415
+    },
+    {
+      "cohort": "repository-auditors-zzQA8o",
+      "case": "fold-empty-defect",
+      "sessionId": "audit-8444beff-6a48-41f6-9e5c-4b4fdecb4f55",
+      "requestedModel": "grok-4.7",
+      "copilotCreditsObserved": 2.2164,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T19:00:20.295Z",
+      "totalNanoAiu": 2216400000,
+      "modelMetrics": {
+        "grok-4.7": {
+          "requests": {
+            "count": 1,
+            "cost": 1
+          },
+          "usage": {
+            "inputTokens": 3162,
+            "outputTokens": 2992,
+            "cacheReadTokens": 1408,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 2518
+          },
+          "totalNanoAiu": 2216400000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1754
+            },
+            "cache_read": {
+              "tokenCount": 1408
+            },
+            "output": {
+              "tokenCount": 2992
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 37223
+    },
+    {
+      "cohort": "repository-auditors-zzQA8o",
+      "case": "fold-empty-clean",
+      "sessionId": "audit-701be134-a787-4c6d-b04f-9af8eb487ac4",
+      "requestedModel": "grok-4.7",
+      "copilotCreditsObserved": 1.283,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T19:00:43.065Z",
+      "totalNanoAiu": 1283000000,
+      "modelMetrics": {
+        "grok-4.7": {
+          "requests": {
+            "count": 1,
+            "cost": 1
+          },
+          "usage": {
+            "inputTokens": 3124,
+            "outputTokens": 1481,
+            "cacheReadTokens": 1536,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 1365
+          },
+          "totalNanoAiu": 1283000000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1588
+            },
+            "cache_read": {
+              "tokenCount": 1536
+            },
+            "output": {
+              "tokenCount": 1481
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 17524
+    },
+    {
+      "cohort": "repository-auditors-zzQA8o",
+      "case": "canonical-key-defect",
+      "sessionId": "audit-570c7ec2-0b0a-47d3-9908-3510f8b59638",
+      "requestedModel": "grok-4.7",
+      "copilotCreditsObserved": 3.2576,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T19:02:01.983Z",
+      "totalNanoAiu": 3257600000,
+      "modelMetrics": {
+        "grok-4.7": {
+          "requests": {
+            "count": 1,
+            "cost": 1
+          },
+          "usage": {
+            "inputTokens": 3253,
+            "outputTokens": 4697,
+            "cacheReadTokens": 1408,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 4234
+          },
+          "totalNanoAiu": 3257600000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1845
+            },
+            "cache_read": {
+              "tokenCount": 1408
+            },
+            "output": {
+              "tokenCount": 4697
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 73879
+    },
+    {
+      "cohort": "repository-auditors-zzQA8o",
+      "case": "canonical-key-clean",
+      "sessionId": "audit-aa615543-6e5b-42d6-88f8-7d0e91f40324",
+      "requestedModel": "grok-4.7",
+      "copilotCreditsObserved": 2.0154,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T19:02:56.240Z",
+      "totalNanoAiu": 2015400000,
+      "modelMetrics": {
+        "grok-4.7": {
+          "requests": {
+            "count": 1,
+            "cost": 1
+          },
+          "usage": {
+            "inputTokens": 3216,
+            "outputTokens": 2639,
+            "cacheReadTokens": 1408,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 2463
+          },
+          "totalNanoAiu": 2015400000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1808
+            },
+            "cache_read": {
+              "tokenCount": 1408
+            },
+            "output": {
+              "tokenCount": 2639
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 49484
+    },
+    {
+      "cohort": "repository-auditors-aXzo7S",
+      "case": "cache-presence-defect",
+      "sessionId": "audit-54695220-b335-4b44-bd05-bb49641236cd",
+      "requestedModel": "gemini-3.8-flash",
+      "copilotCreditsObserved": 0.267525,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T19:04:53.144Z",
+      "totalNanoAiu": 267525000,
+      "modelMetrics": {
+        "gemini-3.8-flash": {
+          "requests": {
+            "count": 1,
+            "cost": 14
+          },
+          "usage": {
+            "inputTokens": 1857,
+            "outputTokens": 342,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 1007
+          },
+          "totalNanoAiu": 267525000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1857
+            },
+            "cache_read": {
+              "tokenCount": 0
+            },
+            "cache_write": {
+              "tokenCount": 0
+            },
+            "output": {
+              "tokenCount": 342
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 13479
+    },
+    {
+      "cohort": "repository-auditors-aXzo7S",
+      "case": "cache-presence-clean",
+      "sessionId": "audit-b7934fa0-53ea-456e-aaf6-b4ef283fa65d",
+      "requestedModel": "gemini-3.8-flash",
+      "copilotCreditsObserved": 0.1644,
+      "source": "SDK session.shutdown",
+      "shutdownAt": "2026-10-12T19:05:04.862Z",
+      "totalNanoAiu": 164400000,
+      "modelMetrics": {
+        "gemini-3.8-flash": {
+          "requests": {
+            "count": 1,
+            "cost": 14
+          },
+          "usage": {
+            "inputTokens": 1807,
+            "outputTokens": 77,
+            "cacheReadTokens": 0,
+            "cacheWriteTokens": 0,
+            "reasoningTokens": 403
+          },
+          "totalNanoAiu": 164400000,
+          "tokenDetails": {
+            "input": {
+              "tokenCount": 1807
+            },
+            "cache_read": {
+              "tokenCount": 0
+            },
+            "cache_write": {
+              "tokenCount": 0
+            },
+            "output": {
+              "tokenCount": 77
+            }
+          }
+        }
+      },
+      "totalApiDurationMs": 7057
+    }
+  ]
+}
