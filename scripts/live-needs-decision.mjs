@@ -33,8 +33,9 @@ try {
   const scout = await m.call('work_investigate', { ...ctx, mode: 'scout', instruction: 'Inspect src/id.mjs and test.mjs for the canonical id requirement.' });
   note('investigate', { state: scout.state ?? scout.reason, operationId: scout.operationId, evidencePackId: scout.evidencePackId, next: scout.next?.tool });
   if (scout.operationId) note('scoutWait', await wait(scout.operationId, ctx));
-  const impl = await m.call('work_implement', { ...ctx, instruction: 'Implement normalizeId as specified by the task acceptance criteria. Use the scout evidence; do not rediscover.' });
-  note('implement', { accepted: impl.accepted, state: impl.state, operationId: impl.operationId, reason: impl.reason });
+  const profile = process.env.WORKER_PROFILE || undefined;
+  const impl = await m.call('work_implement', { ...ctx, ...(profile ? { profile, benchmarkReason: 'live NEEDS_DECISION check' } : {}), instruction: 'Implement normalizeId as specified by the task acceptance criteria. Use the scout evidence; do not rediscover.' });
+  note('implement', { profile: profile ?? 'scout-selected', accepted: impl.accepted, state: impl.state, operationId: impl.operationId, reason: impl.reason });
   const first = impl.operationId ? await wait(impl.operationId, ctx) : impl;
   note('implementWait', first);
   const status = await m.call('work_status', { ...ctx });
@@ -43,7 +44,8 @@ try {
   if (!dec) {
     note('outcome', { stopped: false, reason: 'no requirement DEC was created; worker did not emit NEEDS_DECISION or the stop was not persisted' });
   } else {
-    const answer = 'Canonical means lowercase with surrounding whitespace removed. Keep the tenant unchanged.';
+    // Neutral answer: the user delegates remaining details to the worker. Material ambiguity left after that must still stop the worker.
+    const answer = process.env.SCOUT_ANSWER || 'Apply your best judgment for the remaining details of the canonical form.';
     // A fresh user reply is a NEW user turn: the facade refuses to resolve in the requestId that created the DEC.
     const turn = await m.call('work_begin', { client: 'antigravity', workspace: repo, repo, resumeTaskId: begin.taskId, objectiveKey: begin.objectiveKey ?? undefined });
     if (!turn.workContext) note('newUserTurnFailed', turn);
@@ -55,6 +57,8 @@ try {
     const done = again.operationId ? await wait(again.operationId, turn.workContext) : again;
     note('continueWait', done);
     note('finalStatus', await m.call('work_status', { ...turn.workContext }));
+    const workerStop = (await m.call('work_status', { ...turn.workContext })).pendingDecisions?.find((d) => d.category === 'requirement' && d.status === 'pending');
+    note('workerStopCheck', workerStop ? { workerRequirementDec: workerStop.id, question: workerStop.question } : { workerRequirementDec: null });
     const run = await import('node:child_process').then((cp) => cp.spawnSync('node', ['test.mjs'], { cwd: repo, encoding: 'utf8' }));
     note('testRun', { status: run.status, stdout: run.stdout.trim(), stderr: run.stderr.trim().slice(0, 300) });
   }
