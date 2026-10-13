@@ -10,6 +10,11 @@ export function facadeModelQuotaStop(error:unknown){
 import { assertNoShadowMaintenance, previewShadowCleanup } from './shadow-cleanup.js';
 import { runtimeIdentity } from './runtime-identity.js';
 import { readDiagnosticIncidents, recordDiagnosticIncident, writeDiagnosticIncident } from './diagnostics.js';
+// A scout open decision is a material choice the user must make. "other" is not a user-decision category
+// in requiresUserDecision, so it would be suppressed and the supervisor would have nothing to resolve.
+export function scoutFallbackCategory(category: unknown) {
+  return category === 'other' || category === undefined || category === null ? 'requirement' : category;
+}
 import { gitContractRepair } from './git-contract.js';
 import { currentAppMode, setAppMode, assertAppModeAllows } from './app-mode.js';
 import { importAppPlanSources, readAppPlanSource, readPlanDraft, saveAppPlan, saveAppPlanDraft, appPlanSourceSchema, appPlanSchema } from './app-plan.js';
@@ -771,7 +776,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       let pendingDecision=pending.length===1?pending[0]:null;
       if(!pendingDecision&&fallbacks.length===1){
         const item=fallbacks[0];
-        pendingDecision=await invoke('request_decision',input,extra,{category:item.category,question:item.question,options:item.options??[],recommendation:item.recommendation,context:`Scout decision ${item.key??'material'}: ${item.reason??''}\nFACADE_DECISION_REQUEST_ID:${input.requestId}`,sourceWorkerSessionId:evidence.sessionId,requiresFreshUserReply:true,persistHint:'decision'});
+        pendingDecision=await invoke('request_decision',input,extra,{category:scoutFallbackCategory(item.category),question:item.question,options:item.options??[],recommendation:item.recommendation,context:`Scout decision ${item.key??'material'}: ${item.reason??''}\nFACADE_DECISION_REQUEST_ID:${input.requestId}`,sourceWorkerSessionId:evidence.sessionId,requiresFreshUserReply:true,persistHint:'decision'});
       }
       return bounded({blocked:true,reason:'user_decision_required',taskId:input.taskId,evidencePackId:evidence.id,openDecisions:fallbacks,pendingDecision,next:pendingDecision?{tool:'work_decide',action:'resolve',parameters:{decisionId:pendingDecision.id,answer:'<fresh user reply>',freshUserReply:true}}:{tool:'work_status'},guidance:pendingDecision?'Present the existing Scout material decision to the user. After a genuinely fresh reply, resolve that exact DEC. A later work_implement call auto-hydrates the resolved decision; do not guess resolvedRoutingDecisionId or create a model-tier token.':'Scout requires material user decisions. Use the durable openDecisions/pendingDecisions; do not synthesize an answer or probe implementation parameters.'},input);
     }

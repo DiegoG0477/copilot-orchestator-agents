@@ -3896,7 +3896,7 @@ BUDGET
         decisions.push(await requestDecision({
           workspace,
           taskId,
-          category: item.category || "other",
+          category: item.category && item.category !== "other" ? item.category : "requirement",
           question: item.question,
           options: item.options || [],
           recommendation: item.recommendation || undefined,
@@ -3943,7 +3943,7 @@ BUDGET
         decisions.push(await requestDecision({
           workspace,
           taskId,
-          category: item.category || "other",
+          category: item.category && item.category !== "other" ? item.category : "requirement",
           question: item.question,
           options: item.options || [],
           recommendation: item.recommendation || undefined,

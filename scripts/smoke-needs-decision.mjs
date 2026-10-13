@@ -5,6 +5,7 @@ import os from 'node:os';
 import { mkdtemp, mkdir, readFile, rm } from 'node:fs/promises';
 import { classifyWorkerStop } from '../dist/worker-stop.js';
 import { ensureSprint, createTask, requestDecision, resolveDecision, loadSprint } from '../dist/state.js';
+import { requiresUserDecision } from '../dist/intelligence.js';
 
 async function fixture(run) {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'orch-needs-decision-'));
@@ -51,4 +52,13 @@ test('worker policy carries the requirement ambiguity gate and keeps the scope g
   assert.match(dist, /Write NEEDS_DECISION alone on its own line/);
   assert.match(dist, /Do not use NEEDS_DECISION for scope expansion/);
   assert.match(dist, /report NEEDS_APPROVAL with: what you found/);
+});
+
+test('scout catch-all decisions become answerable requirement DECs, not suppressed "other" ones', async () => {
+  const { scoutFallbackCategory } = await import('../dist/supervisor-facade.js');
+  assert.equal(scoutFallbackCategory('other'), 'requirement');
+  assert.equal(scoutFallbackCategory(undefined), 'requirement');
+  assert.equal(scoutFallbackCategory('scope'), 'scope');
+  assert.equal(requiresUserDecision({ category: 'requirement' }), true);
+  assert.equal(requiresUserDecision({ category: 'other' }), false, 'other stays suppressed for request_decision');
 });
