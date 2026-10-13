@@ -44,13 +44,17 @@ try {
     note('outcome', { stopped: false, reason: 'no requirement DEC was created; worker did not emit NEEDS_DECISION or the stop was not persisted' });
   } else {
     const answer = 'Canonical means lowercase with surrounding whitespace removed. Keep the tenant unchanged.';
-    const decided = await m.call('work_decide', { ...ctx, action: 'resolve', parameters: { decisionId: dec.id, answer, resolutionCode: 'clarify_requirement', freshUserReply: true } });
+    // A fresh user reply is a NEW user turn: the facade refuses to resolve in the requestId that created the DEC.
+    const turn = await m.call('work_begin', { client: 'antigravity', workspace: repo, repo, resumeTaskId: begin.taskId, objectiveKey: begin.objectiveKey ?? undefined });
+    if (!turn.workContext) note('newUserTurnFailed', turn);
+    note('newUserTurn', { requestId: turn.workContext?.requestId, taskId: turn.taskId });
+    const decided = await m.call('work_decide', { ...turn.workContext, action: 'resolve', parameters: { decisionId: dec.id, answer, resolutionCode: 'clarify_requirement', freshUserReply: true } });
     note('resolve', { ok: !decided.error && !decided.blocked, reason: decided.reason ?? decided.error ?? null });
-    const again = await m.call('work_implement', { ...ctx, instruction: 'Requirement answered. Continue the same lane: implement normalizeId with the answered requirement.' });
+    const again = await m.call('work_implement', { ...turn.workContext, instruction: 'Requirement answered. Continue the same lane: implement normalizeId with the answered requirement.' });
     note('continue', { accepted: again.accepted, state: again.state, operationId: again.operationId, reason: again.reason });
-    const done = again.operationId ? await wait(again.operationId, ctx) : again;
+    const done = again.operationId ? await wait(again.operationId, turn.workContext) : again;
     note('continueWait', done);
-    note('finalStatus', await m.call('work_status', { ...ctx }));
+    note('finalStatus', await m.call('work_status', { ...turn.workContext }));
     const run = await import('node:child_process').then((cp) => cp.spawnSync('node', ['test.mjs'], { cwd: repo, encoding: 'utf8' }));
     note('testRun', { status: run.status, stdout: run.stdout.trim(), stderr: run.stderr.trim().slice(0, 300) });
   }
