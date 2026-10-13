@@ -161,3 +161,21 @@ test('a symlink planted at the final HTML file is never followed', () => fixture
   await assert.rejects(tool.handler({ file: 'index.html', content: '<p>x</p>' }, {}));
   assert.equal(await readFile(victim, 'utf8'), 'keep me');
 }));
+
+test('candidates citing files outside or missing from the task repository are rejected, real files are kept', () => fixture(async dir => {
+  const workspace = path.join(dir, 'workspace');
+  const repo = path.join(dir, 'repo');
+  await mkdir(workspace);
+  await mkdir(path.join(repo, 'src'), { recursive: true });
+  await writeFile(path.join(repo, 'src', 'real.mjs'), 'export const x = 1;\n');
+  await ensureSprint({ workspace, title: 'Arch files', projectKey: 'ARCHC' });
+  const task = await createTask({ workspace, repo, title: 'Files', objectiveKey: 'arch-files', goal: 'Check citations' });
+  const line = (files) => 'ARCH_CANDIDATES_JSON: ' + JSON.stringify({ candidates: [{ files, problem: 'p', solution: 's', locality: 'l', leverage: 'v', strength: 'weak' }] });
+  const missing = await saveArchCandidates(workspace, { repo, taskId: task.id, requirementVersion: 1, sessionId: 's1', content: line(['src/ghost.mjs']) });
+  assert.match(missing.error, /ARCH_CANDIDATES_UNKNOWN_FILE/);
+  const escape = await saveArchCandidates(workspace, { repo, taskId: task.id, requirementVersion: 1, sessionId: 's2', content: line(['../secret.txt']) });
+  assert.match(escape.error, /ARCH_CANDIDATES_UNKNOWN_FILE/);
+  const ok = await saveArchCandidates(workspace, { repo, taskId: task.id, requirementVersion: 1, sessionId: 's3', content: line(['src/real.mjs']) });
+  assert.equal(ok.error, null);
+  assert.equal((await listArtifacts(workspace, 'ARCH_CANDIDATES', task.id)).length, 1);
+}));

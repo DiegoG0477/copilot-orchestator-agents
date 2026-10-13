@@ -43,14 +43,37 @@ export function parseArchCandidates(content: string): ArchCandidatesParse | null
   return { candidates: parsed.data.candidates };
 }
 
+async function unknownCandidateFiles(repo: string, candidates: { files: string[] }[]) {
+  const root = path.resolve(repo);
+  const unknown: string[] = [];
+  for (const candidate of candidates) {
+    for (const file of candidate.files) {
+      const target = path.resolve(root, file);
+      const inside = target === root || target.startsWith(root + path.sep);
+      let exists = false;
+      try { exists = (await lstat(target)).isFile(); } catch { exists = false; }
+      if (!inside || !exists) unknown.push(file);
+    }
+  }
+  return unknown;
+}
+
+function saveArchCandidatesRejected(input: { taskId: string; sessionId: string }, error: string) {
+  recordDiagnosticEvent("arch_candidates_invalid", { taskId: input.taskId, sessionId: input.sessionId, error });
+  return { error, artifactId: null };
+}
+
 /** Persists ARCH_CANDIDATES bound to the task and requirement version. Silent when the reply has no marker. */
-export async function saveArchCandidates(workspace: string | undefined, input: { taskId: string; requirementVersion: number; sessionId: string; content: string }) {
+export async function saveArchCandidates(workspace: string | undefined, input: { taskId: string; requirementVersion: number; sessionId: string; content: string; repo?: string }) {
   const parsed = parseArchCandidates(input.content);
   if (!parsed) return null;
   if ("error" in parsed) {
     recordDiagnosticEvent("arch_candidates_invalid", { taskId: input.taskId, sessionId: input.sessionId, error: parsed.error });
     return { error: parsed.error, artifactId: null };
   }
+  // Every cited file must be a real file inside the task repository, so injected text can only point at code that exists.
+  const unknown = input.repo ? await unknownCandidateFiles(input.repo, parsed.candidates) : [];
+  if (unknown.length) return saveArchCandidatesRejected(input, "ARCH_CANDIDATES_UNKNOWN_FILE: " + unknown.slice(0, 3).join(", "));
   const artifact = await saveArtifact(workspace, "ARCH_CANDIDATES", { sessionId: input.sessionId, candidates: parsed.candidates }, { taskId: input.taskId, requirementVersion: input.requirementVersion });
   return { error: null, artifactId: artifact.artifactId };
 }

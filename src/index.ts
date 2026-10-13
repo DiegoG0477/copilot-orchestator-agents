@@ -2642,7 +2642,7 @@ The read-only question limits your discovery work, not the remaining objective. 
           coordinationRisk,
           decisionFallback,
         });
-        await saveArchCandidates(workspace, { taskId: durableTask.id, requirementVersion: durableTask.requirementVersion || 1, sessionId, content: String(response?.data?.content || "") });
+        await saveArchCandidates(workspace, { repo: resolvedRepo, taskId: durableTask.id, requirementVersion: durableTask.requirementVersion || 1, sessionId, content: String(response?.data?.content || "") });
         await upsertWorker(workspace, {
           sessionId,
           taskId: durableTask.id,
@@ -5481,7 +5481,7 @@ ${message}`, {
             coordinationRisk: parseScoutCoordinationRisk(answer, COORDINATION_PLANNER_THRESHOLD),
           })
         : null;
-      if (workerRole === "scout" && durableTaskId) await saveArchCandidates(workspace, { taskId: durableTaskId, requirementVersion: durableTask?.requirementVersion || 1, sessionId: activeSessionId, content: String(response?.data?.content || "") });
+      if (workerRole === "scout" && durableTaskId) await saveArchCandidates(workspace, { repo: resolvedRepo, taskId: durableTaskId, requirementVersion: durableTask?.requirementVersion || 1, sessionId: activeSessionId, content: String(response?.data?.content || "") });
       const priorValidationForContinue = workerRole === "validator" && durableTaskId
         ? await latestCurrentPackForTask(workspace, "VALID", durableTaskId)
         : null;
