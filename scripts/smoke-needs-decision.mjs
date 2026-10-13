@@ -74,3 +74,11 @@ test('every supervisor skill documents the NEEDS_DECISION resolution flow with a
     assert.match(text, /architecture-review/, `${host} must describe the architecture review capability`);
   }
 });
+
+test('a fresh answer to a requirement DEC satisfies the user-decision gate that a scout raised', async () => {
+  const { selectFacadeFreshRoutingDecision } = await import('../dist/supervisor-facade.js');
+  const answered = { id: 'DEC-req', status: 'resolved', freshUserReplyConfirmed: true, category: 'requirement' };
+  assert.equal(selectFacadeFreshRoutingDecision([answered])?.id, 'DEC-req');
+  assert.equal(selectFacadeFreshRoutingDecision([{ ...answered, freshUserReplyConfirmed: false }]), null, 'stale replies never satisfy the gate');
+  assert.equal(selectFacadeFreshRoutingDecision([{ ...answered, status: 'pending' }]), null);
+});

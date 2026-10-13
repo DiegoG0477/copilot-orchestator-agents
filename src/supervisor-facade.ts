@@ -211,7 +211,7 @@ export function facadeAuthorizedRollover(result:any,latest:any,instruction:strin
 }
 
 export function selectFacadeFreshRoutingDecision(decisions:any[]){
-  const eligible=(decisions??[]).filter(d=>d?.status==='resolved'&&d?.freshUserReplyConfirmed===true&&['scope','architecture','workflow'].includes(String(d?.category||'')));
+  const eligible=(decisions??[]).filter(d=>d?.status==='resolved'&&d?.freshUserReplyConfirmed===true&&['scope','architecture','workflow','requirement'].includes(String(d?.category||'')));
   return eligible.length===1?eligible[0]:null;
 }
 

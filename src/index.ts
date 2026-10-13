@@ -4185,7 +4185,7 @@ BUDGET
       const routeDecisionIsDirectUserAnswer =
         Boolean(resolvedRoutingDecision) &&
         routeAction === "user_decision" &&
-        ["scope", "architecture", "workflow"].includes(resolvedRoutingDecision.category || "") &&
+        ["scope", "architecture", "workflow", "requirement"].includes(resolvedRoutingDecision.category || "") &&
         resolvedRoutingDecision.freshUserReplyConfirmed === true;
 
       if (!validationPack && evidenceAction === "validator") {
