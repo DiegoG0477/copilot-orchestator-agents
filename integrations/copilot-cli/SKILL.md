@@ -67,3 +67,7 @@ Para verificar el runtime MCP usa primero `work_usage({kind:"runtime"})`, sin ab
 Git de lectura: `work_git(action="log",parameters={maxCount:5})` pide cinco commits; `limit` y `offset` son caracteres, normalmente omítelos. Para comparar revisiones usa `ref:"HEAD~1..HEAD"`; `paths:["ref/notes.md"]` filtra rutas. No uses diff del working tree limpio como lectura de archivos. Para validar un objetivo preciso sin Scout, `parameters.allowWithoutEvidenceReason` debe explicar el objetivo conocido y por qué no se necesita Scout; no inventa autorización ni evidencia.
 
 Diagnóstico de solo lectura: entrega solo afirmaciones respaldadas por EVID; conserva condiciones de rol/tenant y distingue datos sintéticos de producción. No inventes columnas, rutas ni consultas al resumir; si faltan, declara pseudocódigo o el dato pendiente. Una conexión API separada no verifica cambios aún sin commit en otra transacción. Si work_investigate devuelve operationId, continúa work_wait con ese ID hasta recibir el resultado; una respuesta accepted no es un diagnóstico completado.
+
+## Blocked states and worker stops
+
+- A blocked task with `needsDecision` (requirement ambiguity) or `needsApproval` (scope) has a pending DEC. Show the user the ambiguity and the interpretations, do not choose one yourself, resolve with `work_decide(action="resolve", parameters={decisionId, answer, resolutionCode, freshUserReply:true})` only after a new user message, then continue the same task.

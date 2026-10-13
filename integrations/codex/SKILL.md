@@ -107,6 +107,21 @@ La API administrativa existe únicamente para mantenimiento con `ORCHESTRATOR_AP
 
 **Recovery stop contract:** If `next.noAutomaticRetry=true` or `next.stop=true`, report that exact blocker and stop automated recovery. Do not return to reconcile via status/wait, guess force/terminate parameters, request another Validator, or call unlisted tools. `work_decide(action="reconcile")` accepts only `parameters={}`. A maintenance preview is read-only; only a human operator who has stopped all clients/descendants and controls the workspace exclusively may authorize an offline interruption. The supervisor must never manufacture that attestation.
 
+### Blocked states and worker stops
+
+- `work_implement` can block before any worker runs. `blocked` with `reason=user_decision_required` means a Scout material decision is pending: the result names its DEC in `pendingDecision` or `next`. `reason=advisor_decision_required` means the server consulted the technical Advisor first: read the report and record your own decision with `work_decide(action="advisor", parameters={reportId, decision:"accept"|"reject", reason})`. Neither is a failure; do not retry blindly.
+- A worker that stops with `NEEDS_APPROVAL` (scope expansion) or `NEEDS_DECISION` (two or more materially different readings of the requirement) leaves the task `blocked` with a pending DEC. The result carries `needsApproval` or `needsDecision`.
+- For `NEEDS_DECISION`: show the user the ambiguity, the interpretations, the worker's recommendation and the blocked slice. Do not choose an interpretation yourself. Wait for a NEW user message, then `work_decide(action="resolve", parameters={decisionId, answer, resolutionCode, freshUserReply:true})`. `freshUserReply` must be true only for an actual new user reply; the server refuses otherwise. If the answer changes requirements, call `work_decide(action="revise", ...)` first.
+- Then continue the SAME task with `work_implement`. Do not create another task or worker. If the user has not answered, leave the task blocked and report exactly that state.
+- `NEEDS_APPROVAL` uses the same DEC flow. Never grant scope yourself.
+
+### Architecture review (read-only, explicit)
+
+- Enable it on the task with `work_capabilities(action="configure", parameters={mode:"manual", capabilities:["architecture-review"]})`. It is never auto-applied.
+- The Scout step (`work_investigate` with `mode=scout`) returns deepening candidates, saved as `ARCH_CANDIDATES` bound to the task. Report them from the Scout result.
+- The HTML report needs a Writer step that the supervisor facade does NOT expose yet (`work_investigate` accepts only `scout` or `planner`). Do not claim an HTML report exists unless a Writer step produced it.
+- Nothing in the repository changes. Acting on a candidate needs a new task.
+
 ### Autorización Git ya incluida en el encargo
 
 Si el usuario pide commit/push al final, registra una vez en `work_begin`:

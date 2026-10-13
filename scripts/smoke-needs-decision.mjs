@@ -62,3 +62,15 @@ test('scout catch-all decisions become answerable requirement DECs, not suppress
   assert.equal(requiresUserDecision({ category: 'requirement' }), true);
   assert.equal(requiresUserDecision({ category: 'other' }), false, 'other stays suppressed for request_decision');
 });
+
+test('every supervisor skill documents the NEEDS_DECISION resolution flow with a fresh reply', async () => {
+  for (const host of ['antigravity', 'codex', 'opencode', 'copilot-cli']) {
+    const text = await readFile(new URL(`../integrations/${host}/SKILL.md`, import.meta.url), 'utf8');
+    assert.match(text, /NEEDS_DECISION/, `${host} must describe NEEDS_DECISION`);
+    assert.match(text, /freshUserReply:true/, `${host} must require a fresh user reply`);
+  }
+  for (const host of ['antigravity', 'codex']) {
+    const text = await readFile(new URL(`../integrations/${host}/SKILL.md`, import.meta.url), 'utf8');
+    assert.match(text, /architecture-review/, `${host} must describe the architecture review capability`);
+  }
+});
