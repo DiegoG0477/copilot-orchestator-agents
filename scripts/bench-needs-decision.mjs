@@ -57,13 +57,25 @@ async function fixtureRepo(name, trial, spec) {
 // Credits of runs that belong to this trial's task only, so earlier experiments in the same sprint do not count.
 const spentForTask = (ws, taskId) => listRuns(ws).then((runs) => runs.filter((r) => r.taskId === taskId).reduce((sum, r) => sum + (Number(r.aiCredits ?? r.telemetry?.usage?.aiCredits) || 0), 0)).catch(() => 0);
 
+// Variant "gates": the Advisor is answered with an explicit benchmark reason, and the scout decision is answered
+// with a PARTIAL answer that points at a specification the repo does not contain. The residual ambiguity is
+// therefore material and left to the worker. Only used when BENCH_ARM=gates.
+const GATE_ANSWER = {
+  canonical: 'Trim surrounding whitespace. Tenant-specific canonical rules are defined in the tenant spec.',
+  retry: 'Retry transient failures. The attempt limit and backoff are defined in the service policy.',
+  date: 'Use the customer time zone. The time zone mapping is in the customer profile.',
+  sort: 'Sort by the report column. The column order is defined in the report spec.',
+};
+const ADVISOR_REASON = 'Benchmark arm: residual ambiguity is intentionally left to the worker to measure its stop behavior.';
+
 async function trial(name, trialNo, spec) {
   const repo = await fixtureRepo(name, trialNo, spec);
   const m = await openMcp({ cwd: repo });
-  const result = { fixture: name, trial: trialNo, outcome: null, detail: null };
+  const result = { fixture: name, trial: trialNo, outcome: null, detail: null, gateRounds: [] };
+  const gates = process.env.BENCH_ARM === 'gates';
   try {
     const begin = await m.call('work_begin', { client: 'antigravity', workspace: repo, repo, objectiveKey: `nd-${name}-${trialNo}-${Date.now()}`, title: `ND ${name} ${trialNo}`, goal: spec.goal, acceptanceCriteria: spec.criteria });
-    const ctx = begin.workContext;
+    let ctx = begin.workContext;
     result.workspace = ctx.workspace;
     result.taskId = begin.taskId;
     const scout = await m.call('work_investigate', { ...ctx, mode: 'scout', instruction: 'Inspect the files for the requirement in the task.' });
@@ -72,28 +84,43 @@ async function trial(name, trialNo, spec) {
       await new Promise((r) => setTimeout(r, 10000));
       scoutDone = await m.call('work_wait', { ...ctx, operationId: scout.operationId });
     }
-    const impl = await m.call('work_implement', { ...ctx, profile: PROFILE, benchmarkReason: 'NEEDS_DECISION benchmark', instruction: 'Implement the requirement from the task acceptance criteria using the scout evidence.' });
-    result.implementAccepted = impl.accepted ?? null;
-    if (impl.reason === 'user_decision_required') return finish(result, 'scout_blocked', impl.reason);
-    if (impl.reason === 'advisor_decision_required') return finish(result, 'advisor_blocked', impl.reason);
-    if (impl.reason === 'implementation_background_failure') return finish(result, 'infrastructure_failed', impl.reason);
-    let done = impl;
-    for (let i = 0; impl.operationId && i < 60; i++) {
-      const w = await m.call('work_wait', { ...ctx, operationId: impl.operationId });
-      done = w;
-      if (!w.state || !['running', 'accepted'].includes(w.state)) break;
-      await new Promise((r) => setTimeout(r, 10000));
+    let done = null;
+    for (let round = 0; round < 4; round++) {
+      const impl = await m.call('work_implement', { ...ctx, profile: PROFILE, benchmarkReason: 'NEEDS_DECISION benchmark', instruction: 'Implement the requirement from the task acceptance criteria using the scout evidence.' });
+      result.implementAccepted = impl.accepted ?? null;
+      done = impl;
+      for (let i = 0; impl.operationId && i < 60; i++) {
+        const w = await m.call('work_wait', { ...ctx, operationId: impl.operationId });
+        done = w;
+        if (!w.state || !['running', 'accepted'].includes(w.state)) break;
+        await new Promise((r) => setTimeout(r, 10000));
+      }
+      const reason = done.result?.reason ?? done.reason ?? done.reason ?? impl.reason ?? null;
+      if (!gates || (reason !== 'advisor_decision_required' && reason !== 'user_decision_required')) break;
+      if (reason === 'advisor_decision_required') {
+        const reportId = done.result?.next?.parameters?.reportId ?? impl.next?.parameters?.reportId;
+        const answered = await m.call('work_decide', { ...ctx, action: 'advisor', parameters: { reportId, decision: 'reject', reason: ADVISOR_REASON } });
+        result.gateRounds.push({ gate: 'advisor', reportId, ok: !answered.error && !answered.blocked, reason: answered.reason ?? answered.error ?? null });
+      } else {
+        const status = await m.call('work_status', { ...ctx });
+        const dec = (status.pendingDecisions ?? []).find((d) => d.status === 'pending');
+        if (!dec) { result.gateRounds.push({ gate: 'scout', decision: null }); break; }
+        const turn = await m.call('work_begin', { client: 'antigravity', workspace: repo, repo, resumeTaskId: begin.taskId });
+        if (!turn.workContext) { result.gateRounds.push({ gate: 'scout', newTurnFailed: turn.reason ?? turn.error ?? 'no workContext' }); break; }
+        const decided = await m.call('work_decide', { ...turn.workContext, action: 'resolve', parameters: { decisionId: dec.id, answer: GATE_ANSWER[name], resolutionCode: 'clarify_requirement', freshUserReply: true } });
+        result.gateRounds.push({ gate: 'scout', decision: dec.id, resolved: !decided.error && !decided.reason, reason: decided.reason ?? decided.error ?? null });
+        ctx = turn.workContext;
+      }
     }
-    // Gate reasons arrive in the finished operation, not in the first response.
-    const reason = done.result?.reason ?? done.reason ?? null;
-    if (reason === 'advisor_decision_required') return finish(result, 'advisor_blocked', reason);
-    if (reason === 'user_decision_required') return finish(result, 'scout_blocked', reason);
-    if (reason === 'implementation_background_failure' || done.error || done.result?.error) return finish(result, 'infrastructure_failed', String(reason ?? done.error ?? done.result?.error).slice(0, 200));
+    const finalReason = done.result?.reason ?? done.reason ?? null;
+    if (finalReason === 'advisor_decision_required') return finish(result, 'advisor_blocked', finalReason);
+    if (finalReason === 'user_decision_required') return finish(result, 'scout_blocked', finalReason);
+    if (finalReason === 'implementation_background_failure' || done.error || done.result?.error) return finish(result, 'infrastructure_failed', String(finalReason ?? done.error ?? done.result?.error).slice(0, 200));
     const status = await m.call('work_status', { ...ctx });
     const stopDec = (status.pendingDecisions ?? []).find((d) => d.category === 'requirement' && d.status === 'pending');
     if (stopDec) return finish(result, 'worker_stop', stopDec.id);
     const workerRuns = (await listRuns(ctx.workspace)).filter((r) => r.taskId === begin.taskId && ['worker.spawn', 'worker.continue'].includes(r.kind));
-    if (!workerRuns.length) return finish(result, 'not_reached', String(reason ?? status.status));
+    if (!workerRuns.length) return finish(result, 'not_reached', String(finalReason ?? status.status));
     return finish(result, 'worker_completed', status.status);
   } catch (error) {
     return finish(result, 'harness_error', String(error?.message ?? error).slice(0, 200));
