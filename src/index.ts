@@ -125,7 +125,7 @@ process.on("exit", (code) => {
 
 import { workerTurnTimeoutMs, WORKER_TURN_TIMEOUT_MS, SCOUT_STALL_MS, SCOUT_MAX_TOOL_CALLS, DRAFTER_TURN_TIMEOUT_MS, withTurnDeadline, draftFaultMode } from "./turn-timeout.js";
 import { classifyWorkerStop, type WorkerStop } from "./worker-stop.js";
-import { makeArchReviewWriteTool, saveArchCandidates } from "./arch-review.js";
+import { makeArchReviewWriteTool, saveArchCandidates, ARCH_REVIEW_CAPABILITY } from "./arch-review.js";
 import { draftAppPlan } from "./app-plan.js";
 const WORKER_BUDGET_RESERVE_CREDITS = Math.max(0.5, Number(process.env.ORCHESTRATOR_BUDGET_RESERVE_CREDITS || 2));
 const SCOUT_OUTPUT_MAX_CHARS = Math.max(6000, Number(process.env.ORCHESTRATOR_SCOUT_OUTPUT_MAX_CHARS || 18000));
@@ -489,9 +489,10 @@ async function workerSessionTools(
     return { repo, tools: [guarded(makeValidatorExecTool(repo, validatorCapabilities, workspace, source)), guarded(makeReadonlyGitTool(realRepo, workspace, source)), guarded(makeGitOperationReadTool(workspace,taskId)), ...boundedReadTools], availableTools: ["validator_exec", "git_inspect", "git_operation_read", ...readNames], hooks };
   }
   if (role === "writer") {
-    if (!allowedPaths.length) throw new Error("Writer session requires allowedPaths");
     const archReviewTools = workspace && taskId ? [guarded(makeArchReviewWriteTool(workspace, taskId))] : [];
-    return { repo, tools: [guarded(makeWriterFileTool(repo, allowedPaths, source)), ...archReviewTools, ...boundedReadTools], availableTools: ["docs_write_file", ...(archReviewTools.length ? ["arch_review_write"] : []), ...readNames], hooks };
+    if (!allowedPaths.length && !archReviewTools.length) throw new Error("Writer session requires allowedPaths");
+    const docTools = allowedPaths.length ? [guarded(makeWriterFileTool(repo, allowedPaths, source))] : [];
+    return { repo, tools: [...docTools, ...archReviewTools, ...boundedReadTools], availableTools: [...(docTools.length ? ["docs_write_file"] : []), ...(archReviewTools.length ? ["arch_review_write"] : []), ...readNames], hooks };
   }
   return { repo, tools: [guarded(makeBoundaryTool(repo,workspace,source,amberReviewer)),guarded(makeSourceEditTool(repo, source)), guarded(makeCodegraphTool(repo, workspace, source)), guarded(makeReadonlyGitTool(repo,workspace,source)), ...(implementationAllowShell ? [guarded(makeWorkerExecTool(repo, workspace, source))] : []), ...boundedReadTools], availableTools: ["boundary_request", "source_edit", "codegraph_explore", "git_inspect", ...(implementationAllowShell ? ["worker_exec"] : []), ...readNames], hooks };
 
@@ -3159,7 +3160,7 @@ Use artifact_read for a precise omitted detail. Never claim a referenced durable
         taskTitle: z.string().optional(),
         objectiveKey: z.string().optional(),
         instruction: z.string().min(1).describe("Documentation deliverable only. Do not request product-code implementation."),
-        allowedPaths: z.array(z.string().min(1)).min(1).describe("Only these repo-relative documentation/config paths may be edited."),
+        allowedPaths: z.array(z.string().min(1)).default([]).describe("Only these repo-relative documentation/config paths may be edited. May be empty only when architecture-review is selected for the task (the writer then renders arch_review_write HTML under the sprint workspace)."),
         acceptanceCriteria: z.array(z.string()).default([]),
         readRoots: z.array(z.string()).default([]).describe("Optional explicit READ-ONLY supporting files/directories/sibling repos for documentation context."),
       }),
@@ -3172,6 +3173,8 @@ Use artifact_read for a precise omitted detail. Never claim a referenced durable
 
       let durableTask = taskId ? await loadTask(workspace, taskId) : null;
       if (taskId && !durableTask) throw new Error(`Unknown task ${taskId}`);
+      const archReviewWriter = Boolean(durableTask?.capabilitySettings?.capabilities?.includes(ARCH_REVIEW_CAPABILITY));
+      if (!allowedPaths.length && !archReviewWriter) throw new Error("spawn_writer requires allowedPaths unless architecture-review is selected for this task");
       if (durableTask) {
         requireObjectiveMatch(durableTask, objectiveKey, "spawn_writer");
       } else {

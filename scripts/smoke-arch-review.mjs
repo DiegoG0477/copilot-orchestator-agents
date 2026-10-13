@@ -116,3 +116,13 @@ test('the page shell carries the CSP in head and wraps only the body fragment', 
   assert.ok(page.indexOf('<body>') < page.indexOf('<style>td{color:#222}</style>'));
   assert.equal(page.match(/Content-Security-Policy/g).length, 1);
 });
+
+test('the writer tool is in the worker allowlist and the facade exposes a writer step only for architecture review', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const workerexec = await readFile(new URL('../dist/workerexec.js', import.meta.url), 'utf8');
+  assert.match(workerexec, /"arch_review_write", "repo_read"/);
+  const facade = await readFile(new URL('../dist/supervisor-facade.js', import.meta.url), 'utf8');
+  assert.match(facade, /architectureWriterStep/);
+  assert.match(facade, /architecture_review_not_selected/);
+  assert.match(facade, /arch_candidates_missing/);
+});
