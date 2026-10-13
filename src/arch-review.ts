@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { lstat, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { defineTool } from "@github/copilot-sdk";
 import * as z from "zod/v4";
@@ -106,8 +106,11 @@ export function makeArchReviewWriteTool(workspace: string | undefined, taskId: s
       if (content.length > ARCH_REVIEW_MAX_HTML_CHARS) throw new Error("ARCH_REVIEW_TOO_LARGE");
       // Browsers drop ASCII whitespace and controls from URLs, so "java<TAB>script:" is javascript:. Check the compacted form too.
       if (ACTIVE_SCHEME.test(content) || ACTIVE_SCHEME.test(content.replace(/[\u0000-\u0020\u007f]/g, ""))) throw new Error("ARCH_REVIEW_FORBIDDEN_MARKUP: active URL schemes are not allowed");
-      if (FORBIDDEN_HTML.test(content)) throw new Error("ARCH_REVIEW_FORBIDDEN_MARKUP: active, remote or form markup is not allowed");
+      // Browsers strip ASCII whitespace from URLs, so "ht<LF>tps://" is remote. Check the compacted form as well.
+      const compact = content.replace(/[\u0000-\u0020\u007f]/g, "");
+      if (FORBIDDEN_HTML.test(content) || FORBIDDEN_HTML.test(compact)) throw new Error("ARCH_REVIEW_FORBIDDEN_MARKUP: active, remote or form markup is not allowed");
       const dir = archReviewDir(workspace, taskId);
+      await assertNoSymlinks(resolveWorkspace(workspace), dir);
       await mkdir(dir, { recursive: true });
       const target = path.join(dir, file);
       const page = wrapArchReviewPage(content);
@@ -115,4 +118,16 @@ export function makeArchReviewWriteTool(workspace: string | undefined, taskId: s
       return { ok: true, path: target, bytes: Buffer.byteLength(page, "utf8") };
     },
   });
+}
+
+/** Refuses to write through a symlink anywhere on the path below the sprint workspace. */
+async function assertNoSymlinks(workspaceRoot: string, dir: string) {
+  const chain = [path.join(workspaceRoot, ".orchestrator"), path.join(workspaceRoot, ".orchestrator", "arch-review"), dir];
+  for (const p of chain) {
+    try {
+      if ((await lstat(p)).isSymbolicLink()) throw new Error("ARCH_REVIEW_SYMLINK_REFUSED: " + p);
+    } catch (error: any) {
+      if (error?.code !== "ENOENT") throw error;
+    }
+  }
 }

@@ -126,3 +126,21 @@ test('the writer tool is in the worker allowlist and the facade exposes a writer
   assert.match(facade, /architecture_review_not_selected/);
   assert.match(facade, /arch_candidates_missing/);
 });
+
+test('remote links split by a line feed are rejected, and writes never follow a symlink', () => fixture(async dir => {
+  const { symlink } = await import('node:fs/promises');
+  const workspace = path.join(dir, 'workspace');
+  await mkdir(workspace);
+  await ensureSprint({ workspace, title: 'Arch symlink', projectKey: 'ARCHS' });
+  const task = await createTask({ workspace, repo: dir, title: 'Symlink', objectiveKey: 'arch-symlink', goal: 'Render' });
+  await updateTask({ workspace, id: task.id, capabilitySettings: { mode: 'manual', capabilities: ['architecture-review'] } });
+  const tool = makeArchReviewWriteTool(workspace, task.id);
+  await assert.rejects(tool.handler({ file: 'index.html', content: '<a href="ht\ntps://evil.example">x</a>' }, {}), /ARCH_REVIEW_FORBIDDEN_MARKUP/);
+  await assert.rejects(tool.handler({ file: 'index.html', content: '<a href="ht\ttps://evil.example">x</a>' }, {}), /ARCH_REVIEW_FORBIDDEN_MARKUP/);
+  const outside = path.join(dir, 'outside');
+  await mkdir(outside);
+  await mkdir(path.join(workspace, '.orchestrator', 'arch-review'), { recursive: true });
+  await symlink(outside, path.join(workspace, '.orchestrator', 'arch-review', task.id));
+  await assert.rejects(tool.handler({ file: 'index.html', content: '<p>x</p>' }, {}), /ARCH_REVIEW_SYMLINK_REFUSED/);
+  await assert.rejects(lstat(path.join(outside, 'index.html')), { code: 'ENOENT' });
+}));
