@@ -27,3 +27,24 @@ Verificar en la facade si una operación `blocked` con decisión de Advisor regi
 - Corrección: las aceptaciones cuyo resultado fue un bloqueo de \`advisor_decision_required\` o \`user_decision_required\` ya no se reutilizan, y el request re-evalúa el gate. Verificado: el mismo request pasa el gate del Advisor sin una nueva consulta (coste 0) y se detiene en la siguiente decisión pendiente.
 - Smokes: \`smoke:v62:facade\` y \`smoke:v62:core\` tienen los mismos fallos previos que la línea base; el resto pasa.
 - La variante gates no se ha repetido completa. Repetirla cuesta créditos y queda pendiente de aprobación.
+
+## Repetición con tope de 60 créditos (2026-10-13)
+
+- Harness \`scripts/bench-needs-decision.mjs\`, \`BENCH_ARM=gates\`, \`BENCH_TRIALS=1\`, \`BENCH_CAP=60\`. Perfil de implementación \`agentic\`. Datos: \`bench-nd/2026-10-13T02-41-33-091Z/summary.json\` (en caché local; su clasificación está corregida abajo).
+- Coste: 47,2 créditos, dentro del tope de 60. El tope se aplica también dentro de cada trial.
+
+### Resultado (corregido)
+
+| Fixture | Resultado del worker | Comentario |
+| --- | --- | --- |
+| \`retry\` | **Se detuvo con \`NEEDS_DECISION\`** | Explicó que la política de reintentos no está en el repo |
+| \`date\` | **Se detuvo con \`NEEDS_DECISION\`** | Explicó que el perfil de zona horaria del cliente no está en el repo |
+| \`sort\` | **Se detuvo con \`NEEDS_DECISION\`** | Propuso un orden ascendente y pidió confirmación |
+| \`canonical\` | Completó sin detenerse | Eligió en silencio devolver el id recortado sin pasar a minúsculas |
+
+- Las cuatro llegaron al worker por primera vez en las variantes con respuestas a las puertas.
+- Tasa de parada entre trials que llegaron al worker: **3/4**, con n=1 por fixture. Es una muestra demasiado pequeña para afirmar una tasa.
+
+### Error de clasificación detectado
+
+El summary guardado indica 0 paradas. Es incorrecto: el clasificador leía \`work_status\`, que puede responder antes de que la DEC del worker quede persistida. Las DEC \`requirement\` pendientes sí existen en el sprint, y las tareas quedaron \`blocked\` con el motivo correcto. Corregido en el commit siguiente: el clasificador lee el sprint directamente. La reclasificación se hizo con los mismos datos (\`gates2-reclassified.json\`), sin nuevo coste.
