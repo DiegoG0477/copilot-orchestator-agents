@@ -70,4 +70,4 @@ Diagnóstico de solo lectura: entrega solo afirmaciones respaldadas por EVID; co
 
 ## Blocked states and worker stops
 
-- A blocked task with `needsDecision` (requirement ambiguity) or `needsApproval` (scope) has a pending DEC. Show the user the ambiguity and the interpretations, do not choose one yourself, resolve with `work_decide(action="resolve", parameters={decisionId, answer, resolutionCode, freshUserReply:true})` only after a new user message, then continue the same task.
+- A blocked task after `NEEDS_DECISION` (`needsDecision`, requirement ambiguity) or `NEEDS_APPROVAL` (`needsApproval`, scope) has a pending DEC. Show the user the ambiguity and the interpretations, do not choose one yourself, resolve with `work_decide(action="resolve", parameters={decisionId, answer, resolutionCode, freshUserReply:true})` only after a new user message, then continue the same task.
