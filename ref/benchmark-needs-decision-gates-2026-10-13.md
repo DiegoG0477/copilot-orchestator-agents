@@ -20,3 +20,10 @@ Harness `scripts/bench-needs-decision.mjs` con `BENCH_ARM=gates`. Estado: **dete
 ## Siguiente paso
 
 Verificar en la facade si una operación `blocked` con decisión de Advisor registrada se reanuda o se devuelve tal cual. Si se devuelve tal cual, es un bug de reanudación. Después repetir la variante.
+
+## Addendum: causa confirmada y corregida
+
+- Causa: \`work_implement\` reutilizaba la última aceptación si coincidían \`requestId\` y el hash de la instrucción, aunque esa aceptación hubiera terminado en un bloqueo de gate (Advisor o decisión del scout) que no lanzó ningún worker. Por eso, tras registrar la decisión del Advisor, el mismo request devolvía el bloqueo viejo. Reproducido sin coste: \`alreadyAccepted: true\`, \`advisor_decision_required\`.
+- Corrección: las aceptaciones cuyo resultado fue un bloqueo de \`advisor_decision_required\` o \`user_decision_required\` ya no se reutilizan, y el request re-evalúa el gate. Verificado: el mismo request pasa el gate del Advisor sin una nueva consulta (coste 0) y se detiene en la siguiente decisión pendiente.
+- Smokes: \`smoke:v62:facade\` y \`smoke:v62:core\` tienen los mismos fallos previos que la línea base; el resto pasa.
+- La variante gates no se ha repetido completa. Repetirla cuesta créditos y queda pendiente de aprobación.

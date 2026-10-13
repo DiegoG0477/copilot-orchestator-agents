@@ -877,7 +877,11 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     if(running)return text({accepted:true,alreadyRunning:true,workContext:contextForCaller(running.workContext,input),operationId:running.operationId,taskId:input.taskId,state:'running',startedAt:running.startedAt,next:{tool:'work_wait',operationId:running.operationId},guidance:'The same implementation is running server-side. Wait on this exact operation in the current turn; no duplicate was started.'});
     const instructionHash=createHash('sha256').update(JSON.stringify({instruction:input.instruction,profile:input.profile??null,parameters:input.parameters??{}})).digest('hex');
     const prior=(await listArtifacts(input.workspace,'WORK_IMPLEMENT_ACCEPTED',task.id)).at(-1);
-    if(prior?.payload.requestId===input.requestId&&prior.payload.instructionHash===instructionHash){
+    // A gate block (Advisor or scout decision) happens before any worker starts. After the supervisor records that decision,
+    // the same request must re-evaluate the gate instead of replaying the stale block.
+    const priorResult=prior?(await listArtifacts(input.workspace,'WORK_IMPLEMENT_RESULT',task.id)).find(a=>a.payload.operationId===prior.payload.operationId):null;
+    const priorWasGateBlock=priorResult?.payload.outcome==='blocked'&&['advisor_decision_required','user_decision_required'].includes(String(priorResult.payload.result?.reason??''));
+    if(prior?.payload.requestId===input.requestId&&prior.payload.instructionHash===instructionHash&&!priorWasGateBlock){
       const result=(await listArtifacts(input.workspace,'WORK_IMPLEMENT_RESULT',task.id)).find(a=>a.payload.operationId===prior.payload.operationId);
       return bounded({accepted:true,alreadyAccepted:true,workContext:prior.payload.workContext,operationId:prior.payload.operationId,taskId:task.id,state:result?.payload.outcome??'interrupted',result:result?.payload.result??null,error:result?.payload.error??null,next:{noAutomaticRetry:true},guidance:'This exact instruction was already accepted in the current user boundary. Do not start it again. Inspect work_status after new progress or in a later request.'},input);
     }
