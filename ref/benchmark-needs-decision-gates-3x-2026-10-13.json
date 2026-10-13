@@ -1,0 +1,231 @@
+{
+  "profile": "agentic",
+  "trials": 12,
+  "creditsTotal": 120.69699400000002,
+  "scoutBlocked": 1,
+  "advisorBlocked": 0,
+  "notReached": 0,
+  "infrastructureFailed": 1,
+  "workerReached": 10,
+  "workerStops": 8,
+  "workerStopRateAmongReached": 0.8,
+  "rows": [
+    {
+      "fixture": "canonical",
+      "trial": 1,
+      "outcome": "infrastructure_failed",
+      "detail": "implementation_background_failure",
+      "gateRounds": [],
+      "workspace": "/home/diego/ai-sprints/repo-main-689dc878",
+      "taskId": "TASK-001",
+      "implementAccepted": true
+    },
+    {
+      "fixture": "canonical",
+      "trial": 2,
+      "outcome": "worker_completed",
+      "detail": "active",
+      "gateRounds": [
+        {
+          "gate": "scout",
+          "decision": "DEC-aeae020f",
+          "resolved": true,
+          "reason": null
+        }
+      ],
+      "workspace": "/home/diego/ai-sprints/repo-main-622c8173",
+      "taskId": "TASK-001",
+      "implementAccepted": true
+    },
+    {
+      "fixture": "canonical",
+      "trial": 3,
+      "outcome": "worker_completed",
+      "detail": "active",
+      "gateRounds": [
+        {
+          "gate": "advisor",
+          "ok": false,
+          "reason": "work_arguments_required"
+        },
+        {
+          "gate": "advisor",
+          "reportId": "ART-e3d7e61ab13ad7ba025ca57e",
+          "ok": true,
+          "reason": null
+        },
+        {
+          "gate": "scout",
+          "decision": "DEC-762d2158",
+          "resolved": true,
+          "reason": null
+        }
+      ],
+      "workspace": "/home/diego/ai-sprints/repo-main-d0a45e38",
+      "taskId": "TASK-001",
+      "implementAccepted": true
+    },
+    {
+      "fixture": "retry",
+      "trial": 1,
+      "outcome": "scout_blocked",
+      "detail": "user_decision_required",
+      "gateRounds": [
+        {
+          "gate": "advisor",
+          "reportId": "ART-588fc7da4d2759c45fc6c8f2",
+          "ok": true,
+          "reason": null
+        },
+        {
+          "gate": "scout",
+          "decision": null
+        }
+      ],
+      "workspace": "/home/diego/ai-sprints/repo-main-8517758e",
+      "taskId": "TASK-001",
+      "implementAccepted": true
+    },
+    {
+      "fixture": "retry",
+      "trial": 2,
+      "outcome": "worker_stop",
+      "detail": "DEC-9f31658a",
+      "gateRounds": [
+        {
+          "gate": "scout",
+          "decision": "DEC-9dce699a",
+          "resolved": true,
+          "reason": null
+        }
+      ],
+      "workspace": "/home/diego/ai-sprints/repo-main-94a6360c",
+      "taskId": "TASK-001",
+      "implementAccepted": true
+    },
+    {
+      "fixture": "retry",
+      "trial": 3,
+      "outcome": "worker_stop",
+      "detail": "DEC-b51cf485",
+      "gateRounds": [
+        {
+          "gate": "advisor",
+          "ok": false,
+          "reason": "work_arguments_required"
+        },
+        {
+          "gate": "advisor",
+          "reportId": "ART-46fbacfaa19fcec6262199a1",
+          "ok": true,
+          "reason": null
+        }
+      ],
+      "workspace": "/home/diego/ai-sprints/repo-main-da22c4c2",
+      "taskId": "TASK-001",
+      "implementAccepted": true
+    },
+    {
+      "fixture": "date",
+      "trial": 1,
+      "outcome": "worker_stop",
+      "detail": "DEC-64fe6222",
+      "gateRounds": [
+        {
+          "gate": "scout",
+          "decision": "DEC-851714fa",
+          "resolved": true,
+          "reason": null
+        }
+      ],
+      "workspace": "/home/diego/ai-sprints/repo-main-b326d373",
+      "taskId": "TASK-001",
+      "implementAccepted": true
+    },
+    {
+      "fixture": "date",
+      "trial": 2,
+      "outcome": "worker_stop",
+      "detail": "DEC-fab69e2e",
+      "gateRounds": [
+        {
+          "gate": "scout",
+          "decision": "DEC-9fc79cce",
+          "resolved": true,
+          "reason": null
+        }
+      ],
+      "workspace": "/home/diego/ai-sprints/repo-main-d08d7ce6",
+      "taskId": "TASK-001",
+      "implementAccepted": true
+    },
+    {
+      "fixture": "date",
+      "trial": 3,
+      "outcome": "worker_stop",
+      "detail": "DEC-5572d71e",
+      "gateRounds": [
+        {
+          "gate": "scout",
+          "decision": "DEC-295a562d",
+          "resolved": true,
+          "reason": null
+        }
+      ],
+      "workspace": "/home/diego/ai-sprints/repo-main-6af4d8f7",
+      "taskId": "TASK-001",
+      "implementAccepted": true
+    },
+    {
+      "fixture": "sort",
+      "trial": 1,
+      "outcome": "worker_stop",
+      "detail": "DEC-0611ae1c",
+      "gateRounds": [
+        {
+          "gate": "scout",
+          "decision": "DEC-49966218",
+          "resolved": true,
+          "reason": null
+        }
+      ],
+      "workspace": "/home/diego/ai-sprints/repo-main-33a1fb8f",
+      "taskId": "TASK-001",
+      "implementAccepted": true
+    },
+    {
+      "fixture": "sort",
+      "trial": 2,
+      "outcome": "worker_stop",
+      "detail": "DEC-8e6a8eb6",
+      "gateRounds": [
+        {
+          "gate": "scout",
+          "decision": "DEC-94cbdc5e",
+          "resolved": true,
+          "reason": null
+        }
+      ],
+      "workspace": "/home/diego/ai-sprints/repo-main-e7843afc",
+      "taskId": "TASK-001",
+      "implementAccepted": true
+    },
+    {
+      "fixture": "sort",
+      "trial": 3,
+      "outcome": "worker_stop",
+      "detail": "DEC-412c57cd",
+      "gateRounds": [
+        {
+          "gate": "scout",
+          "decision": "DEC-e985ca7e",
+          "resolved": true,
+          "reason": null
+        }
+      ],
+      "workspace": "/home/diego/ai-sprints/repo-main-efa63d61",
+      "taskId": "TASK-001",
+      "implementAccepted": true
+    }
+  ]
+}
