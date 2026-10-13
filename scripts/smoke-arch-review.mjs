@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import path from 'node:path';
 import os from 'node:os';
-import { mkdtemp, mkdir, readFile, rm, lstat } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, lstat, writeFile } from 'node:fs/promises';
 import { parseArchCandidates, saveArchCandidates, makeArchReviewWriteTool, archReviewDir, wrapArchReviewPage } from '../dist/arch-review.js';
 import { ensureSprint, createTask, updateTask } from '../dist/state.js';
 import { listArtifacts } from '../dist/artifacts.js';
@@ -143,4 +143,21 @@ test('remote links split by a line feed are rejected, and writes never follow a 
   await symlink(outside, path.join(workspace, '.orchestrator', 'arch-review', task.id));
   await assert.rejects(tool.handler({ file: 'index.html', content: '<p>x</p>' }, {}), /ARCH_REVIEW_SYMLINK_REFUSED/);
   await assert.rejects(lstat(path.join(outside, 'index.html')), { code: 'ENOENT' });
+}));
+
+test('a symlink planted at the final HTML file is never followed', () => fixture(async dir => {
+  const { symlink } = await import('node:fs/promises');
+  const workspace = path.join(dir, 'workspace');
+  await mkdir(workspace);
+  await ensureSprint({ workspace, title: 'Arch file symlink', projectKey: 'ARCHF' });
+  const task = await createTask({ workspace, repo: dir, title: 'File symlink', objectiveKey: 'arch-file-symlink', goal: 'Render' });
+  await updateTask({ workspace, id: task.id, capabilitySettings: { mode: 'manual', capabilities: ['architecture-review'] } });
+  const tool = makeArchReviewWriteTool(workspace, task.id);
+  const taskDir = archReviewDir(workspace, task.id);
+  await mkdir(taskDir, { recursive: true });
+  const victim = path.join(dir, 'victim.txt');
+  await writeFile(victim, 'keep me');
+  await symlink(victim, path.join(taskDir, 'index.html'));
+  await assert.rejects(tool.handler({ file: 'index.html', content: '<p>x</p>' }, {}));
+  assert.equal(await readFile(victim, 'utf8'), 'keep me');
 }));

@@ -1,4 +1,5 @@
 import { lstat, mkdir, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
 import path from "node:path";
 import { defineTool } from "@github/copilot-sdk";
 import * as z from "zod/v4";
@@ -110,19 +111,20 @@ export function makeArchReviewWriteTool(workspace: string | undefined, taskId: s
       const compact = content.replace(/[\u0000-\u0020\u007f]/g, "");
       if (FORBIDDEN_HTML.test(content) || FORBIDDEN_HTML.test(compact)) throw new Error("ARCH_REVIEW_FORBIDDEN_MARKUP: active, remote or form markup is not allowed");
       const dir = archReviewDir(workspace, taskId);
-      await assertNoSymlinks(resolveWorkspace(workspace), dir);
-      await mkdir(dir, { recursive: true });
       const target = path.join(dir, file);
+      await assertNoSymlinks(resolveWorkspace(workspace), dir, target);
+      await mkdir(dir, { recursive: true });
       const page = wrapArchReviewPage(content);
-      await writeFile(target, page, "utf8");
+      // O_NOFOLLOW closes the window between the lstat above and the write: a symlink at the final component fails the open.
+      await writeFile(target, page, { encoding: "utf8", flag: constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW });
       return { ok: true, path: target, bytes: Buffer.byteLength(page, "utf8") };
     },
   });
 }
 
 /** Refuses to write through a symlink anywhere on the path below the sprint workspace. */
-async function assertNoSymlinks(workspaceRoot: string, dir: string) {
-  const chain = [path.join(workspaceRoot, ".orchestrator"), path.join(workspaceRoot, ".orchestrator", "arch-review"), dir];
+async function assertNoSymlinks(workspaceRoot: string, dir: string, target: string) {
+  const chain = [path.join(workspaceRoot, ".orchestrator"), path.join(workspaceRoot, ".orchestrator", "arch-review"), dir, target];
   for (const p of chain) {
     try {
       if ((await lstat(p)).isSymbolicLink()) throw new Error("ARCH_REVIEW_SYMLINK_REFUSED: " + p);
