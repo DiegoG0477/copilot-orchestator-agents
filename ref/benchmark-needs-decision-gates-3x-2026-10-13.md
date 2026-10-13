@@ -35,3 +35,9 @@ Coste: 120,7 créditos, dentro del tope de 200. El tope se aplica dentro de cada
 - Cuatro fixtures con ambigüedades de tipo similar. No es un muestreo representativo de requisitos reales.
 - El fallo de infraestructura no se ha analizado.
 - Las puertas se responden con una plantilla fija, lo que induce un patrón de respuesta conocido.
+
+## Addendum: causa del fallo de infraestructura
+
+- Trial \`canonical\` 1 (workspace \`repo-main-689dc878\`). Causa verificada: el scout emitió la línea \`ADVISOR_TRIGGER_JSON: {"reasonCode":null,"question":"","evidence":[]}\`. Es un trigger vacío, pero el centinela de \`parseAdvisorTrigger\` solo reconocía \`question\` nula, no cadena vacía. El trigger pasó a \`triggerSchema.parse\`, que lo rechazó, y la implementación terminó como \`implementation_background_failure\`.
+- Corrección: el centinela vacío acepta \`question\` nula o vacía. Un trigger no vacío y mal formado sigue fallando. Tests en \`smoke-needs-decision.mjs\`.
+- Este fallo afecta a cualquier tarea real en la que el scout emita un trigger vacío con cadena vacía, no solo al benchmark. El trial no se ha repetido, así que el resultado de 10 trials con worker se mantiene tal cual.

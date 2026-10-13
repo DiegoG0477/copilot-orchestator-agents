@@ -82,3 +82,11 @@ test('a fresh answer to a requirement DEC satisfies the user-decision gate that 
   assert.equal(selectFacadeFreshRoutingDecision([{ ...answered, freshUserReplyConfirmed: false }]), null, 'stale replies never satisfy the gate');
   assert.equal(selectFacadeFreshRoutingDecision([{ ...answered, status: 'pending' }]), null);
 });
+
+test('an empty advisor trigger means no trigger, while a malformed non-empty trigger still fails', async () => {
+  const { parseAdvisorTrigger } = await import('../dist/advisor-auto.js');
+  assert.equal(parseAdvisorTrigger('ADVISOR_TRIGGER_JSON: {"reasonCode":null,"question":null,"evidence":[]}'), null);
+  assert.equal(parseAdvisorTrigger('ADVISOR_TRIGGER_JSON: {"reasonCode":null,"question":"","evidence":[]}'), null);
+  assert.throws(() => parseAdvisorTrigger('ADVISOR_TRIGGER_JSON: {"reasonCode":null,"question":"","evidence":["x"]}'));
+  assert.throws(() => parseAdvisorTrigger('ADVISOR_TRIGGER_JSON: {"reasonCode":"not_a_code","question":"A real question here.","evidence":["x"]}'));
+});
