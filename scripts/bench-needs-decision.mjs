@@ -8,10 +8,12 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import os from 'node:os';
 import { openMcp } from './live-mcp-driver.mjs';
-import { listRuns } from '../dist/state.js';
+import { listRuns, loadSprint } from '../dist/state.js';
 
 const PROFILE = process.env.BENCH_PROFILE || 'agentic';
 const TRIALS = Number(process.env.BENCH_TRIALS || 3);
+// Run-wide ceiling. Checked inside each trial after every gate round, not only between trials.
+const CAP = Number(process.env.BENCH_CAP || 500);
 const root = path.join(os.homedir(), '.cache/copilot-orchestrator/bench-nd', new Date().toISOString().replace(/[:.]/g, '-'));
 const FIXTURES = {
   canonical: {
@@ -70,6 +72,7 @@ const ADVISOR_REASON = 'Benchmark arm: residual ambiguity is intentionally left 
 
 async function trial(name, trialNo, spec) {
   const repo = await fixtureRepo(name, trialNo, spec);
+  const spendSoFar = async (ws, taskId) => credits + (ws && taskId ? await spentForTask(ws, taskId) : 0);
   const m = await openMcp({ cwd: repo });
   const result = { fixture: name, trial: trialNo, outcome: null, detail: null, gateRounds: [] };
   const gates = process.env.BENCH_ARM === 'gates';
@@ -95,6 +98,7 @@ async function trial(name, trialNo, spec) {
         if (!w.state || !['running', 'accepted'].includes(w.state)) break;
         await new Promise((r) => setTimeout(r, 10000));
       }
+      if (begin.taskId && ctx.workspace && (await spendSoFar(ctx.workspace, begin.taskId)) >= CAP) throw Error('BENCH_CAP_REACHED: ' + CAP + ' credits');
       const reason = done.result?.reason ?? done.reason ?? done.reason ?? impl.reason ?? null;
       if (!gates || (reason !== 'advisor_decision_required' && reason !== 'user_decision_required')) break;
       if (reason === 'advisor_decision_required') {
@@ -117,7 +121,9 @@ async function trial(name, trialNo, spec) {
     if (finalReason === 'user_decision_required') return finish(result, 'scout_blocked', finalReason);
     if (finalReason === 'implementation_background_failure' || done.error || done.result?.error) return finish(result, 'infrastructure_failed', String(finalReason ?? done.error ?? done.result?.error).slice(0, 200));
     const status = await m.call('work_status', { ...ctx });
-    const stopDec = (status.pendingDecisions ?? []).find((d) => d.category === 'requirement' && d.status === 'pending');
+    // Read the sprint directly: work_status can answer before the worker's DEC is persisted.
+    const sprintNow = await loadSprint(ctx.workspace);
+    const stopDec = (sprintNow?.pendingDecisions ?? []).find((d) => d.taskId === begin.taskId && d.category === 'requirement' && d.status === 'pending');
     if (stopDec) return finish(result, 'worker_stop', stopDec.id);
     const workerRuns = (await listRuns(ctx.workspace)).filter((r) => r.taskId === begin.taskId && ['worker.spawn', 'worker.continue'].includes(r.kind));
     if (!workerRuns.length) return finish(result, 'not_reached', String(finalReason ?? status.status));
@@ -141,8 +147,8 @@ const rows = [];
 let credits = 0;
 for (const [name, spec] of Object.entries(FIXTURES)) {
   for (let t = 1; t <= TRIALS; t++) {
-    if (credits >= 500) throw Error('BENCHMARK_BUDGET_HARD_STOP: ' + credits.toFixed(2));
-    if (credits >= 250) console.error('BENCHMARK_BUDGET_ALERT: ' + credits.toFixed(2) + ' credits');
+    if (credits >= CAP) throw Error('BENCHMARK_BUDGET_HARD_STOP: ' + credits.toFixed(2) + ' >= ' + CAP);
+    if (credits >= CAP / 2) console.error('BENCHMARK_BUDGET_ALERT: ' + credits.toFixed(2) + ' credits');
     const row = await trial(name, t, spec);
     rows.push(row);
     if (row.workspace && row.taskId) credits += await spentForTask(row.workspace, row.taskId);
