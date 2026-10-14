@@ -33,20 +33,12 @@ async function fixture(fn){
   }finally{await rm(root,{recursive:true,force:true});}
 }
 
-test('work_git diff without workContext reads a named repository root read-only',async()=>{
+test('work_git reads without workContext are refused even when parameters.repo names a repository',async()=>{
   await fixture(async({repo,handlers})=>{
-    const out=decode(await handlers.get('work_git')({...noContext,action:'diff',parameters:{repo,nameOnly:true}},{}));
-    assert.equal(out.readOnly,true);
-    assert.match(out.content,/^src\/a\.txt$/m);
-  });
-});
-
-test('work_git status without workContext reports the branch line',async()=>{
-  await fixture(async({repo,handlers})=>{
-    const out=decode(await handlers.get('work_git')({...noContext,action:'status',parameters:{repo}},{}));
-    assert.equal(out.action,'status');
-    assert.match(out.content,/^## /m);
-    assert.match(out.content,/src\/a\.txt/);
+    for(const action of ['status','diff','log']){
+      const out=decode(await handlers.get('work_git')({...noContext,action,parameters:{repo}},{}));
+      assert.equal(out.reason,'work_context_required',action);
+    }
   });
 });
 
@@ -54,15 +46,6 @@ test('a mutating Git action without workContext is still blocked',async()=>{
   await fixture(async({repo,handlers})=>{
     const out=decode(await handlers.get('work_git')({...noContext,action:'commit',parameters:{repo}},{}));
     assert.equal(out.reason,'work_context_required');
-  });
-});
-
-test('a context-less read without repo is still blocked, and a subdirectory is refused',async()=>{
-  await fixture(async({repo,handlers})=>{
-    const noRepo=decode(await handlers.get('work_git')({...noContext,action:'status'},{}));
-    assert.equal(noRepo.reason,'work_context_required');
-    const sub=decode(await handlers.get('work_git')({...noContext,action:'diff',parameters:{repo:path.join(repo,'src')}},{}));
-    assert.equal(sub.reason,'repo_path_not_git');
   });
 });
 

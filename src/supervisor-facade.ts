@@ -1,6 +1,5 @@
 import {automaticAdvisorRequest} from './advisor-auto.js';
 import { execFile } from 'node:child_process';
-import { gitReadDetail } from './git-flex.js';
 import { promisify } from 'node:util';
 import {registerBalancerFacade} from './balancer/facade.js';
 import { publicationAcceptanceIssues } from './acceptance-contract.js';
@@ -12,17 +11,6 @@ export async function repoOrientation(repo:string|null|undefined){
   const git=(args:string[])=>execFileAsync('git',args,{cwd:repo,maxBuffer:64*1024*1024}).then(r=>r.stdout,()=>'');
   const [branch,status,tracked]=await Promise.all([git(['rev-parse','--abbrev-ref','HEAD']),git(['status','--short']),git(['ls-files'])]);
   return {branch:branch.trim()||null,changedFiles:status.split('\n').filter(Boolean).slice(0,8),changedFileCount:status.split('\n').filter(Boolean).length,topLevel:[...new Set(tracked.split('\n').filter(Boolean).map(p=>p.split('/')[0]))].slice(0,20)};
-}
-// Read-only Git without a task (v7.6): the supervisor names the repository root explicitly; nothing is inferred or written.
-const contextlessGitActions=new Set(['status','diff','log']);
-async function contextlessGitRead(input:any){
-  // work_git carries repo inside parameters (top-level keys other than the context fields are stripped by its schema).
-  const options=input.parameters??{};
-  const repo=path.resolve(options.repo);
-  const top=await execFileAsync('git',['rev-parse','--show-toplevel'],{cwd:repo}).then(r=>path.resolve(r.stdout.trim()),()=>null);
-  if(top!==repo)return text({blocked:true,reason:'repo_path_not_git',repo:options.repo,guidance:'Without a task, Git reads need the repository root itself as parameters.repo (one of repoCandidates from work_begin). Subdirectories and non-git folders are refused.'});
-  if(input.action==='status'){const {stdout}=await execFileAsync('git',['status','--short','--branch'],{cwd:repo,maxBuffer:16*1024*1024});return text({action:'status',repo,readOnly:true,content:stdout});}
-  return text({...gitReadDetail(repo,input.action,options),repo,readOnly:true});
 }
 export function facadeModelQuotaStop(error:unknown){
   const message=String((error as any)?.message??error);
@@ -412,7 +400,6 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
     if(name==='work_status'&&!input?.artifactId&&!input?.taskId&&!missingContext.includes('taskId'))missingContext.push('taskId');
     // Direct-mode operations (UTIL-) are task-less: waiting on them needs only the operationId.
     const directWait=name==='work_wait'&&String(input?.operationId??'').startsWith('UTIL-');
-    if(missingContext.length&&name==='work_git'&&contextlessGitActions.has(input?.action)&&typeof input?.parameters?.repo==='string'&&!input.parameters.repo.startsWith(missingContextPrefix))return contextlessGitRead(input);
     if(missingContext.length&&!directWait){
       const repoOnly=['work_exec','work_git','work_capabilities','work_validate','work_implement','work_publish'].includes(name);
       return persistRepair({blocked:true,reason:'work_context_required',tool:name,missing:missingContext,next:{tool:'work_begin'},...(repoOnly?{directAlternative:{tool:'work_utility',note:'Repository tools need a repository boundary. For file work in a direct folder use work_utility after a direct work_begin; use your native tools for anything else. Never ask the user to run commands.'}}:{}),guidance:'This call has no valid workContext yet. Call work_begin once for the current user request, then copy the server-issued workspace/client/requestId/taskId unchanged. For a taskless global/trace SUPERVISOR_RESULT, work_status needs only workspace+artifactId. Do not probe internal tools.'});
