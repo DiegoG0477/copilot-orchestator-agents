@@ -27,6 +27,8 @@ import {summarizeBenchmark} from './summarize-balancer-benchmark.mjs';
 import {registerReviewTools} from '../dist/review-tools.js';
 import {saveArtifact,loadArtifact} from '../dist/artifacts.js';
 import {auditCandidate,assertAuditReadiness,auditFingerprint,verifyAuditFinding} from '../dist/audit.js';
+// Profiles come from the committed example, never the developer's ~/.config file, so the suite is hermetic.
+process.env.ORCHESTRATOR_MODELS_CONFIG=new URL('../config/models.example.json',import.meta.url).pathname;
 const temp=await mkdtemp(path.join(os.tmpdir(),'balancer-test-'));
 process.env.ORCHESTRATOR_BALANCER_DIR=temp;
 const config=await loadBalancerConfig(),now=1800000000000;
