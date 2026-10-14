@@ -152,7 +152,7 @@ export async function artifactRead(workspace: string | undefined, id: string, op
       if (!payload || typeof payload !== "object" || !Object.hasOwn(payload, options.section)) {
         const availableSections=payload&&typeof payload==='object'?Object.keys(payload).slice(0,12):[];
         const error=new Error("TOOL_ARGUMENT_INVALID: Unknown artifact section. Use one of: "+availableSections.join(", ")+"; or omit section and follow nextOffset.");
-        Object.assign(error,{code:'TOOL_ARGUMENT_INVALID',availableSections,correctedArguments:{artifactId:id,offset:options.offset??0,limit:Math.min(options.limit??2000,3000)},correctedSuggestion:'Retry artifact_read with correctedArguments, omitting section; choose only an availableSections value for a specific field. Follow nextOffset.'});
+        Object.assign(error,{code:'TOOL_ARGUMENT_INVALID',availableSections,correctedArguments:{artifactId:id,offset:options.offset??0,limit:Math.min(options.limit??4000,6000)},correctedSuggestion:'Retry artifact_read with correctedArguments, omitting section; choose only an availableSections value for a specific field. Follow nextOffset.'});
         throw error;
       }
       payload = payload[options.section];

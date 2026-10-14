@@ -27,5 +27,7 @@ export async function assertAppModeAllows(workspace:string|undefined,taskId:stri
   // Planning can inspect already-existing metadata/resources, but cannot
   // configure workers, create candidates, promote skills or run image models.
   if(mode.mode==='plan'&&(tool==='code_profile'||(tool==='work_capabilities'&&['catalog','route','code_profile','design_profile','design_catalog','theme','context','debug'].includes(action??''))||(tool==='work_skills'&&['catalog','candidates'].includes(action??''))))return;
+  // Read-only Scout evidence is allowed in plan mode; the planner mode stays blocked (v7.6).
+  if(mode.mode==='plan'&&tool==='work_investigate'&&['scout','auto','delta','full'].includes(action??''))return;
   if(mode.mode==='plan'&&!(tool==='work_exec'&&action==='cancel')&&!planReads.has(tool)&&!(tool==='work_git'&&['status','diff','log','receipt','bundle_read'].includes(action??'')))throw Error('APP_PLAN_READ_ONLY: planning mode allows source/plan reads and planning artifacts only; explicitly exit with work_begin(appMode="standard") when the user requests implementation. The internal Planner is separate.');
 }

@@ -5,7 +5,8 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import os from 'node:os';
 import { registerSupervisorFacade } from '../dist/supervisor-facade.js';
-import { ensureSprint, createTask, saveRun } from '../dist/state.js';
+import { ensureSprint, createTask, saveRun, listRuns } from '../dist/state.js';
+import { aggregateSupervisorFacade } from '../dist/trace.js';
 import { setAppMode } from '../dist/app-mode.js';
 import { draftAppPlan } from '../dist/app-plan.js';
 import { listArtifacts } from '../dist/artifacts.js';
@@ -29,7 +30,7 @@ async function facade({delayMs=0,drafter,withDrafter=true}={}){
   await writeFile(path.join(repo,'spec.md'),SPEC);
   await ensureSprint({workspace,title:'Plan draft fixture',projectKey:'PLAN'});
   const task=await createTask({workspace,repo,title:'Plan',objectiveKey:'plan-draft',goal:'Plan a dashboard',acceptanceCriteria:['plan saved']});
-  const handlers=new Map();
+  const handlers=new Map(),schemas=new Map();
   const dispatcher=async(name,input)=>{
     if(name==='begin_supervisor_turn'){
       const token='turn-plandraft-fixture';
@@ -45,12 +46,12 @@ async function facade({delayMs=0,drafter,withDrafter=true}={}){
     const src=(await listArtifacts(input.workspace,'APP_PLAN_SOURCE',input.taskId))[0];
     return draftAppPlan({...input,runTurn:async()=>'APP_PLAN_JSON: '+JSON.stringify(planFor(src.artifactId))});
   };
-  registerSupervisorFacade((name,config,handler)=>handlers.set(name,handler),dispatcher,undefined,withDrafter?(drafter??defaultDrafter):undefined);
+  registerSupervisorFacade((name,config,handler)=>{handlers.set(name,handler);schemas.set(name,config.inputSchema);},dispatcher,undefined,withDrafter?(drafter??defaultDrafter):undefined);
   const begin=decode(await handlers.get('work_begin')({client:'antigravity',repo,objectiveKey:'plan-draft',title:'Plan',goal:'Plan a dashboard'},{}));
   await setAppMode(workspace,task.id,'plan','Plan only','request-plan','fixture');
   const ctx={...begin.workContext};
   const cleanup=()=>rm(root,{recursive:true,force:true});
-  return {handlers,workspace,ctx,taskId:task.id,cleanup};
+  return {handlers,schemas,workspace,ctx,taskId:task.id,cleanup};
 }
 async function importSource(f){
   const imported=decode(await f.handlers.get('work_plan')({...f.ctx,action:'import',sources:[{name:'spec',path:'spec.md'}]},{}));
@@ -106,8 +107,8 @@ test('a completed draft can be reviewed through work_plan read without becoming 
     const started=decode(await f.handlers.get('work_plan')({...f.ctx,action:'draft'},{}));
     const review=decode(await f.handlers.get('work_plan')({...f.ctx,action:'read',artifactId:started.draftArtifactId,offset:0,limit:12000},{}));
     assert.equal(review.review,true);assert.equal(review.kind,"WORK_PLAN_DRAFT");assert.equal(review.implementationAuthorized,false);
-    const plan=JSON.parse(review.content);
-    assert.equal(plan.requirements.length,1);assert.equal(plan.nextOffset??null,null);
+    assert.match(review.content,/^## Requirements$/m);assert.match(review.content,/^## Phases$/m);
+    assert.equal((review.content.match(/\(sources: /g)??[]).length,1);assert.equal(review.nextOffset??null,null);
   }finally{await f.cleanup();}
 });
 
@@ -121,5 +122,17 @@ test('work_status reports the latest draft operation with its outcome and next s
     assert.equal(status.planDraftOperation.state,'completed');
     assert.equal(status.planDraftOperation.draftArtifactId,started.draftArtifactId);
     assert.deepEqual(status.planDraftOperation.next,{tool:'work_plan',action:'save',draftArtifactId:started.draftArtifactId});
+  }finally{await f.cleanup();}
+});
+
+test('an invalid import batch is refused as a whole, names the bad path, and is counted as a missing path',async()=>{
+  const f=await facade({withDrafter:false});
+  try{
+    // Parse through the registered schema, as the MCP SDK does, so the call shape is the real one.
+    const input=f.schemas.get('work_plan').parse({...f.ctx,action:'import',sources:[{name:'spec',path:'spec.md'},{name:'bad',path:'specs/missing.md'}]});
+    await assert.rejects(f.handlers.get('work_plan')(input,{}),error=>/APP_PLAN_IMPORT_INVALID/.test(error.message)&&error.message.includes('specs/missing.md'));
+    assert.equal((await listArtifacts(f.workspace,'APP_PLAN_SOURCE',f.taskId)).length,0,'the valid file of a refused batch is not saved either');
+    const runs=(await listRuns(f.workspace)).filter(r=>r.kind==='supervisor.facade.call'&&r.tool==='work_plan');
+    assert.equal(aggregateSupervisorFacade(runs).pathNotFound,1);
   }finally{await f.cleanup();}
 });
