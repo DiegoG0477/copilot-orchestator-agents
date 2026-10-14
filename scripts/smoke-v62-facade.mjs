@@ -4,6 +4,9 @@ import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { spawn, execFileSync } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { ensureShadow, stageShadow, certifyShadow, shadowFingerprint, publishShadow } from '../dist/shadow.js';
+import { buildPatchGraph } from '../dist/patchgraph.js';
+import { passAuditGate } from './support/audit-fixture.mjs';
 import { listRuns, listTasks, loadTask, saveEvidencePack, saveValidationPack, listWorkers, requestDecision, resolveDecision } from '../dist/state.js';
 import { SUPERVISOR_TOOLS, SUPERVISOR_ARTIFACT_PAGE_DEFAULT, SUPERVISOR_ARTIFACT_PAGE_MAX, facadeAuthority, facadeAuthorizedRollover, facadeValidationStopTransition, facadeWorkerOutputRepair, compactFacadeWorkerStatus, parseShadowConflictFiles, facadeFinalCoverageReady, requiresRebasedImplementationLane, implementationHandoffState, selectFacadeFreshRoutingDecision, selectFacadeImplementationProfile, selectFacadeWorkerSession, facadeValidationRepairTransition } from '../dist/supervisor-facade.js';
 import { parseScoutImplementationProfile } from '../dist/scout.js';
@@ -339,9 +342,19 @@ test('actual MCP facade lists advertised tools and preserves task, turn and Git 
   // Existing publication closes with a usable receipt, without returning the
   // full task contract or forcing artifact pagination just to confirm closure.
   const receiptWork=decoded(await call('work_begin',{client:'codex',repo,objectiveKey:'compact-receipt',title:'Compact receipt',goal:'Close a published candidate',acceptanceCriteria:['syntax']}));
-  const receiptCandidate=await candidateArtifacts.saveArtifact(workspace,'SHADOW_PATCH',{sessionId:'receipt-impl',changedFiles:['src/receipt.ts'],fingerprint:'receipt-fingerprint'},{taskId:receiptWork.taskId,requirementVersion:1});
-  await candidateArtifacts.saveArtifact(workspace,'SHADOW_MATERIALIZATION',{candidateId:receiptCandidate.artifactId},{taskId:receiptWork.taskId,requirementVersion:1});
-  const receiptPublication=await candidateArtifacts.saveArtifact(workspace,'SHADOW_PUBLICATION',{candidateId:receiptCandidate.artifactId},{taskId:receiptWork.taskId,requirementVersion:1});
+  // A real shadow candidate, validated by a real validator proof and audited through the publication gate.
+  const receiptShadow=await ensureShadow(workspace,repo,receiptWork.taskId,'receipt-impl','implementation',1);
+  await mkdir(path.join(receiptShadow.root,'src'),{recursive:true});await writeFile(path.join(receiptShadow.root,'src/receipt.mjs'),'export const receipt = 1;\n');
+  const receiptCandidate=await stageShadow(workspace,receiptShadow);
+  const receiptValidator=await ensureShadow(workspace,repo,receiptWork.taskId,'receipt-validator-shadow','validator',1,{root:receiptShadow.root,artifactId:receiptCandidate.artifactId});
+  const receiptSourceHash=await shadowFingerprint(receiptValidator.root,['src/receipt.mjs']);
+  const receiptCheck=await candidateArtifacts.saveArtifact(workspace,'PROCESS_RESULT',{program:'node',args:['--check','src/receipt.mjs'],cwd:'.',candidateId:receiptCandidate.artifactId,sourceRoot:receiptValidator.root,sourceHash:receiptSourceHash,result:{ok:true,exitCode:0}},{taskId:receiptWork.taskId,sessionId:'receipt-validator-shadow',requirementVersion:1});
+  execFileSync('node',['--check','src/receipt.mjs'],{cwd:receiptValidator.root,stdio:'pipe'});
+  const receiptProof=await certifyShadow(workspace,receiptValidator,receiptCandidate.artifactId,true,[receiptCheck.artifactId]);
+  await passAuditGate({workspace,taskId:receiptWork.taskId,candidate:receiptCandidate,shadow:receiptValidator});
+  // Publish through the real CAS path so the host tree really holds the candidate that was audited.
+  const receiptGraph=await buildPatchGraph(workspace,receiptWork.taskId,{repo:receiptShadow.root,baselineCommit:receiptShadow.baselineCommit,shadowPatchId:receiptCandidate.artifactId,queryGraph:false});
+  const receiptPublication=await publishShadow(workspace,receiptCandidate.artifactId,receiptProof.artifactId,receiptGraph.patchGraphId,{taskId:receiptWork.taskId,requirementVersion:1,writeScope:{exactPaths:['src/receipt.mjs'],allowedDirectories:[],allowCreate:true,allowDelete:false}});
   await saveValidationPack(workspace,{taskId:receiptWork.taskId,sessionId:'receipt-validator',model:'fixture',profile:'validator',content:'Verified syntax',recommendedAction:'stop',finalCoverage:{requirementVersion:1,criteria:[{index:1,criterion:'syntax',status:'pass',evidence:'Fixture syntax check'}]}});
   const closure=decoded(await call('work_publish',receiptWork.workContext));assert.equal(closure.finalized,true);assert.equal(closure.receipt,receiptPublication.artifactId);assert.equal(closure.candidateId,receiptCandidate.artifactId);assert.equal(closure.finalization.task.status,'completed');assert.equal(closure.next,null);assert.equal(closure.resultArtifactId,undefined);assert(JSON.stringify(closure).length<1000);
   // Historical ORCH tasks can have ZERO explicit criteria and ZERO

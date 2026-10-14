@@ -9,6 +9,8 @@ import {withStateLock} from '../dist/state-lock.js';
 import {registerSupervisorFacade} from '../dist/supervisor-facade.js';
 import {assertInstallationIdle} from './install-process-check.mjs';
 import {buildFingerprint} from './build-fingerprint.mjs';
+import {execFileSync} from 'node:child_process';
+import {stageRealCandidate,finishRealCandidate} from './support/audit-fixture.mjs';
 async function fixture(fn){const dir=await mkdtemp(path.join(os.tmpdir(),'orch-maintenance-'));try{return await fn(dir);}finally{await rm(dir,{recursive:true,force:true});}}
 const quiet=async()=>({processes:[],uncertain:[]});
 async function setup(dir){const root=path.join(dir,'.orchestrator');await mkdir(path.join(root,'tasks'),{recursive:true});await writeFile(path.join(root,'tasks','T.json'),JSON.stringify({id:'T',workerSessions:['legacy'],requirementVersion:1}));const worker={sessionId:'legacy',taskId:'T',status:'running',updatedAt:'2026-10-07T22:55:36.546Z',lastRunId:'never-persisted'};const file=path.join(root,'workers.json');await writeFile(file,JSON.stringify({workers:[worker]}));const preview=await previewWorkerMaintenance(dir,'T','legacy');return {root,file,worker,input:{workspace:dir,taskId:'T',sessionId:'legacy',expectedDigest:preview.expectedDigest,attestation:EXCLUSIVE_ATTESTATION}};}
@@ -87,13 +89,12 @@ test('structured reconciliation blockages are failures in facade telemetry',()=>
 test('published legacy candidate retains proof but cannot advertise publishReady with a running worker',()=>fixture(async workspace=>{
  const {ensureSprint,createTask,saveValidationPack,loadTask,statePaths}=await import('../dist/state.js');
  const {saveArtifact}=await import('../dist/artifacts.js');const {facadeCandidateState}=await import('../dist/supervisor-facade.js');
- await ensureSprint({workspace});const task=await createTask({workspace,id:'T',title:'Legacy',goal:'Existing task',repo:workspace});
- const candidate=await saveArtifact(workspace,'SHADOW_PATCH',{sessionId:'impl',fingerprint:'exact',changedFiles:['a']},{taskId:task.id,requirementVersion:1});
+ await ensureSprint({workspace});const repo=path.join(workspace,'repo');await mkdir(repo);execFileSync('git',['init','-q',repo]);await writeFile(path.join(repo,'seed.txt'),'seed\n');execFileSync('git',['-C',repo,'add','.']);execFileSync('git',['-C',repo,'-c','user.name=Fixture','-c','user.email=fixture@localhost','commit','-qm','fixture']);const task=await createTask({workspace,id:'T',title:'Legacy',goal:'Existing task',repo,acceptanceCriteria:['a exports a']});
+ const staged=await stageRealCandidate({workspace,repo,taskId:task.id,sessionId:'impl',file:'a.mjs',content:'export const a = 1;\n'});const candidate=staged.candidate;
  await saveArtifact(workspace,'SHADOW_VALIDATION',{candidateId:candidate.artifactId,status:'pass',fingerprint:'wrong'},{taskId:task.id,requirementVersion:1});
- const validation=await saveValidationPack(workspace,{taskId:task.id,sessionId:'validator',model:'fixture',profile:'validator',content:'FINAL',recommendedAction:'stop',finalCoverage:{requirementVersion:1,criteria:[],requirements:[]}});
  const current=await loadTask(workspace,task.id);assert.equal((await facadeCandidateState(workspace,current)).candidateProofReady,false);
- const proof=await saveArtifact(workspace,'SHADOW_VALIDATION',{candidateId:candidate.artifactId,status:'pass',fingerprint:'exact'},{taskId:task.id,requirementVersion:1});
- await saveArtifact(workspace,'SHADOW_PUBLICATION',{candidateId:candidate.artifactId},{taskId:task.id,requirementVersion:1});
+ const real=await finishRealCandidate(staged);const proof=real.proof;
+ const validation=await saveValidationPack(workspace,{taskId:task.id,sessionId:'validator',model:'fixture',profile:'validator',content:'FINAL',recommendedAction:'stop',finalCoverage:{requirementVersion:1,criteria:[{index:1,criterion:'a exports a',status:'pass',evidence:'a.mjs passes node --check with exit 0'}],requirements:[]}});
  const worker={sessionId:'legacy',taskId:task.id,status:'running',updatedAt:'2026-01-01T00:00:00Z'};
  await writeFile(statePaths(workspace).workers,JSON.stringify({workers:[worker]}));
  const blocked=await facadeCandidateState(workspace,current);assert.equal(blocked.published,true);assert.equal(blocked.validationReady,true);assert.equal(blocked.publishReady,false);assert.equal(blocked.finalized,false);assert.equal(blocked.finalizationBlockers[0].sessionId,'legacy');

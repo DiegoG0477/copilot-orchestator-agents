@@ -18,6 +18,8 @@ import { plannerEnvelope } from '../dist/planner.js';
 import { taskCapabilitySource } from '../dist/capabilities.js';
 import { enforceImplementationGovernor } from '../dist/policy.js';
 import { deterministicRoute } from '../dist/supervision.js';
+import { loadShadow } from '../dist/shadow.js';
+import { passAuditGate } from './support/audit-fixture.mjs';
 
 if (process.argv.includes('--serve')) {
   const copilot={createSession:async options=>{
@@ -254,6 +256,8 @@ try {
     const state=await call('shadow_status',{workspace,taskId:shadowTask.id});
     const candidate=state.artifacts.filter(a=>a.kind==='SHADOW_PATCH').at(-1),graph=state.artifacts.find(a=>a.kind==='PATCH_GRAPH'&&a.shadowPatchId===candidate.artifactId),proof=state.artifacts.find(a=>a.kind==='SHADOW_VALIDATION'&&a.shadowPatchId===candidate.artifactId);
     assert.ok(proof,JSON.stringify(state));assert.ok(graph);
+    const loadedCandidate=await loadArtifact(workspace,candidate.artifactId);
+    await passAuditGate({workspace,taskId:shadowTask.id,candidate:loadedCandidate,shadow:await loadShadow(workspace,loadedCandidate.payload.sessionId)});
     await call('shadow_publish',{workspace,taskId:shadowTask.id,candidateId:candidate.artifactId,validationId:proof.artifactId,patchGraphId:graph.artifactId});
     assert.equal(await fs.readFile(path.join(repo,'shadow-source.txt'),'utf8'),'changed');
     console.log('V6.1 real stdio MCP: shell edits remain shadow-local, finalize rejects pending publication, Validator binds exact candidate, and authorized CAS publication changes the real repo');

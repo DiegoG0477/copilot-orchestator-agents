@@ -12,6 +12,7 @@ import { ensureShadow, stageShadow, certifyShadow, publishShadow, materializeSha
 import { saveArtifact, loadArtifact, listArtifacts } from '../dist/artifacts.js';
 import { buildPatchGraph } from '../dist/patchgraph.js';
 import { assertWriteAllowed } from '../dist/capabilities.js';
+import { passAuditGate } from './support/audit-fixture.mjs';
 const git=(root,...args)=>execFileSync('git',['-C',root,...args],{encoding:'utf8',stdio:'pipe'});
 async function fixture(run){const dir=await mkdtemp(path.join(os.tmpdir(),'orch-v62-core-'));try{return await run(dir);}finally{await rm(dir,{recursive:true,force:true});}}
 async function put(root,file,text='fixture'){const full=path.join(root,file);await mkdir(path.dirname(full),{recursive:true});await writeFile(full,text);return full;}
@@ -73,6 +74,7 @@ test('Real candidate: generic success cannot certify; exact syntax check can pub
  const generic=await saveArtifact(workspace,'PROCESS_RESULT',{...common,program:'true',args:[]},metadata);await assert.rejects(certifyShadow(workspace,v,candidate.artifactId,true,[generic.artifactId]),/MANDATORY_CHECK/);
  execFileSync('node',['--check','main.js'],{cwd:v.root,stdio:'pipe'});
  const exact=await saveArtifact(workspace,'PROCESS_RESULT',{...common,program:'node',args:['--check','main.js']},metadata);const proof=await certifyShadow(workspace,v,candidate.artifactId,true,[exact.artifactId]);
+ await passAuditGate({workspace,taskId:task.id,candidate,shadow:v});
  const caps={taskId:task.id,requirementVersion:1,writeScope:{exactPaths:['main.js'],allowedDirectories:[],allowCreate:false,allowDelete:false}};
  assert.throws(()=>assertWriteAllowed(repo,'main.js',caps),/hardlink/);await publishShadow(workspace,candidate.artifactId,proof.artifactId,graph.patchGraphId,caps);assert.equal(await readFile(path.join(repo,'main.js'),'utf8'),'const value = 2;\n');assert.equal(await readFile(path.join(dir,'host-alias'),'utf8'),'const value = 1;\n');
 }));
@@ -84,7 +86,7 @@ test('Implementation candidate materializes locally before validation and valida
  const materialized=await materializeShadow(workspace,candidate.artifactId,caps);assert.equal(materialized.kind,'SHADOW_MATERIALIZATION');assert.equal(await readFile(path.join(repo,'main.js'),'utf8'),'const value = 2;\n');assert.equal(git(repo,'status','--short').trim(),'M main.js');
  const validator=await ensureShadow(workspace,repo,task.id,'validator','validator',1,{root:shadow.root,artifactId:candidate.artifactId});const sourceHash=candidate.fingerprint;const metadata={taskId:task.id,sessionId:'validator',requirementVersion:1};
  const receipt=await saveArtifact(workspace,'PROCESS_RESULT',{program:'node',args:['--check','main.js'],cwd:'.',candidateId:candidate.artifactId,sourceRoot:validator.root,sourceHash,result:{ok:true,exitCode:0}},metadata);const proof=await certifyShadow(workspace,validator,candidate.artifactId,true,[receipt.artifactId]);const graph=await buildPatchGraph(workspace,task.id,{repo:shadow.root,baselineCommit:shadow.baselineCommit,shadowPatchId:candidate.artifactId,queryGraph:false});
- const publication=await publishShadow(workspace,candidate.artifactId,proof.artifactId,graph.patchGraphId,caps);assert.equal(publication.kind,'SHADOW_PUBLICATION');assert.equal((await loadArtifact(workspace,publication.artifactId)).payload.publication,'validated-existing-local-materialization');assert.equal(await readFile(path.join(repo,'main.js'),'utf8'),'const value = 2;\n');
+ await passAuditGate({workspace,taskId:task.id,candidate,shadow});const publication=await publishShadow(workspace,candidate.artifactId,proof.artifactId,graph.patchGraphId,caps);assert.equal(publication.kind,'SHADOW_PUBLICATION');assert.equal((await loadArtifact(workspace,publication.artifactId)).payload.publication,'validated-existing-local-materialization');assert.equal(await readFile(path.join(repo,'main.js'),'utf8'),'const value = 2;\n');
 }));
 
 test('bug debug gate applies to local materialization, reuse, and already-materialized publication',()=>fixture(async dir=>{
@@ -102,7 +104,7 @@ test('bug debug gate applies to local materialization, reuse, and already-materi
  const receipt=await saveArtifact(workspace,'PROCESS_RESULT',{program:'node',args:['--check','main.js'],cwd:'.',candidateId:candidate.artifactId,sourceRoot:validator.root,sourceHash:candidate.fingerprint,result:{ok:true,exitCode:0}},{taskId:task.id,sessionId:'validator',requirementVersion:1});
  const proof=await certifyShadow(workspace,validator,candidate.artifactId,true,[receipt.artifactId]);
  const graph=await buildPatchGraph(workspace,task.id,{repo:shadow.root,baselineCommit:shadow.baselineCommit,shadowPatchId:candidate.artifactId,queryGraph:false});
- await assert.rejects(publishShadow(workspace,candidate.artifactId,proof.artifactId,graph.patchGraphId,guarded),/DEBUG_REPRODUCTION_GATE/);
+ await passAuditGate({workspace,taskId:task.id,candidate,shadow});await assert.rejects(publishShadow(workspace,candidate.artifactId,proof.artifactId,graph.patchGraphId,guarded),/DEBUG_REPRODUCTION_GATE/);
  assert.equal((await listArtifacts(workspace,'SHADOW_PUBLICATION')).length,0);
 }));
 
@@ -117,7 +119,7 @@ test('Local materialization exposes edits before validation, then exact proof fi
  const v=await ensureShadow(workspace,repo,task.id,'validator','validator',1,{root:shadow.root,artifactId:candidate.artifactId});
  const sourceHash=await shadowFingerprint(v.root,['main.js']);const receipt=await saveArtifact(workspace,'PROCESS_RESULT',{program:'node',args:['--check','main.js'],cwd:'.',candidateId:candidate.artifactId,sourceRoot:v.root,sourceHash,result:{ok:true,exitCode:0}},{taskId:task.id,sessionId:'validator',requirementVersion:1});
  const proof=await certifyShadow(workspace,v,candidate.artifactId,true,[receipt.artifactId]);
- await publishShadow(workspace,candidate.artifactId,proof.artifactId,graph.patchGraphId,caps);
+ await passAuditGate({workspace,taskId:task.id,candidate,shadow}); await publishShadow(workspace,candidate.artifactId,proof.artifactId,graph.patchGraphId,caps);
  assert.equal(await readFile(path.join(repo,'main.js'),'utf8'),'const value=2;\n');assert.match(git(repo,'status','--short'),/M main.js/);
 }));
 test('Shadow apply accepts unrelated host commits and validates exact touched files only',()=>fixture(async dir=>{
@@ -139,7 +141,7 @@ test('Shadow apply accepts unrelated host commits and validates exact touched fi
  const sourceHash=candidate.fingerprint;
  const receipt=await saveArtifact(workspace,'PROCESS_RESULT',{program:'node',args:['--check','main.js'],cwd:'.',candidateId:candidate.artifactId,sourceRoot:validator.root,sourceHash,result:{ok:true,exitCode:0}},{taskId:task.id,sessionId:'validator',requirementVersion:1});
  const proof=await certifyShadow(workspace,validator,candidate.artifactId,true,[receipt.artifactId]);
- await publishShadow(workspace,candidate.artifactId,proof.artifactId,graph.patchGraphId,caps);
+ await passAuditGate({workspace,taskId:task.id,candidate,shadow}); await publishShadow(workspace,candidate.artifactId,proof.artifactId,graph.patchGraphId,caps);
  assert.equal(await readFile(path.join(repo,'unrelated.txt'),'utf8'),'newer host commit\n');
  assert.equal(await readFile(path.join(repo,'main.js'),'utf8'),'const value=2;\n');
 }));

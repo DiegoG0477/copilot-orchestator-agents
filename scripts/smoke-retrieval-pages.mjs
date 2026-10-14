@@ -4,6 +4,7 @@ import {mkdtemp,rm,mkdir,writeFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {ContextBudgetManager} from '../dist/context-budget.js';
+import {stageRealCandidate,finishRealCandidate} from './support/audit-fixture.mjs';
 import {artifactRead,saveArtifact,listArtifacts,makeArtifactReadTool,loadArtifact,assertCurrentSourceEvidence} from '../dist/artifacts.js';
 import {canonicalJson} from '../dist/prompt-frame.js';
 import {assertClaims} from '../dist/intelligence.js';
@@ -151,9 +152,9 @@ test('legacy FINAL with stale inspection offers only one bounded recheck, never 
  const repo=path.join(workspace,'repo');await mkdir(repo);execFileSync('git',['init','-q',repo]);await writeFile(path.join(repo,'service.mjs'),'duplicated');execFileSync('git',['-C',repo,'add','.']);execFileSync('git',['-C',repo,'-c','user.name=Fixture','-c','user.email=fixture@localhost','commit','-qm','fixture']);
  await ensureSprint({workspace});const task=await createTask({workspace,repo,id:'T',title:'Current-source check',goal:'Check shared validation',acceptanceCriteria:['No duplicate validation']});
  const old=await saveArtifact(workspace,'SOURCE_INSPECTION',{path:'service.mjs',sourceHash:await sourceFingerprint(repo),result:{output:'duplicated'}},{taskId:'T',requirementVersion:1});
- await writeFile(path.join(repo,'service.mjs'),'shared');
- const candidate=await saveArtifact(workspace,'SHADOW_PATCH',{fingerprint:await sourceFingerprint(repo),changedFiles:['service.mjs'],current:{}},{taskId:'T',requirementVersion:1});
- await saveArtifact(workspace,'SHADOW_PUBLICATION',{candidateId:candidate.artifactId},{taskId:'T',requirementVersion:1});
+ // A real candidate publishes the change, which makes the old inspection stale.
+ const staged=await stageRealCandidate({workspace,repo,taskId:task.id,sessionId:'impl',file:'service.mjs',content:'export const shared = true;\n'});
+ const candidate=(await finishRealCandidate(staged)).candidate;
  const validation=await saveValidationPack(workspace,{taskId:'T',sessionId:'fixture',model:'fixture',profile:'validator',content:'Legacy wrong FINAL',recommendedAction:'cheap',finalCoverage:{requirementVersion:1,criteria:[{index:1,criterion:'No duplicate validation',status:'fail',evidence:old.artifactId,reason:'Old inspection duplicates'}]}});
  let state=await facadeCandidateState(workspace,task);assert.equal(state.validationRepair.reason,'validation_source_evidence_invalid');assert.equal(state.validationRepair.next.tool,'work_validate');assert.equal(state.validationRepair.next.parameters.controlRecheckValidationId,validation.id);assert.equal(state.finalCoverageReady,false);
  await saveRun(workspace,{runId:'reserved',kind:'validation.source_recheck_reserved',taskId:'T',controlRecheckValidationId:validation.id});state=await facadeCandidateState(workspace,task);assert.equal(state.validationRepair.next.stop,true);assert.equal(state.validationRepair.next.noAutomaticRetry,true);
