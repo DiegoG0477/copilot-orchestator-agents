@@ -27,7 +27,7 @@ jobs:
       - name: Install immutable system toolchain for protected execution
         run: |
           sudo apt-get update
-          sudo apt-get install -y bubblewrap npm
+          sudo apt-get install -y bubblewrap npm python3-pil
           # Hosted images make /usr/share writable for provisioning. The worker
           # contract requires immutable toolchain parents, including npm's.
           sudo chown root:root /usr/share

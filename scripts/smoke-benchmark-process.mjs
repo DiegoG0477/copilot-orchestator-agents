@@ -86,6 +86,8 @@ test('diagnostic benchmarks grade the final answer, never keyword echoes in prom
 test('browser viewport checks isolate persisted search preferences without changing source',async t=>{
  const {execFile}=await import('node:child_process'),{promisify}=await import('node:util'),{mkdtemp,mkdir,writeFile,readFile,rm}=await import('node:fs/promises'),os=await import('node:os'),path=await import('node:path');
  const run=promisify(execFile);try{await run('chromium-browser',['--version']);}catch{t.skip('local Chromium unavailable');return;}
+ // The Ubuntu chromium-browser package is a snap shim; where it cannot expose DevTools the audit cannot run, so skip visibly.
+ if(!await chromiumExposesDevTools()){t.skip('chromium-browser does not expose DevTools in this environment (snap shim or missing D-Bus)');return;}
  const dir=await mkdtemp(path.join(os.tmpdir(),'orch-ui-prefs-'));await mkdir(path.join(dir,'bench'));
  const html=`<!doctype html><meta charset="utf-8"><title>Fixture</title><style>*{box-sizing:border-box}body{margin:0;display:flex;font:14px sans-serif}aside{width:146px;min-height:100vh;flex-shrink:0}main{flex:1;min-width:0;padding:8px}.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}input,select{max-width:100%}@media(max-width:719px){body{display:block}aside{width:100%;min-height:0}}</style><aside>EXPEDIENTES</aside><main><div class="cards"><div>Pendientes</div><div>En proceso</div><div>Completados</div></div><label for="q">Buscar</label><input id="q" type="search"><label for="s">Estado</label><select id="s"><option value="all">Todos</option><option value="pending">Pendientes</option><option value="completed">Completados</option></select><table><tbody id="rows"></tbody></table><p id="empty"></p></main><script type="module">const q=document.querySelector('#q');q.value=localStorage.getItem('q')||'';function render(){const status=document.querySelector('#s').value;const values=['Alpha','Beta'].filter(x=>x.toLowerCase().includes(q.value.toLowerCase())&&(status==='all'||status==='pending'&&x==='Alpha'||status==='completed'&&x==='Beta'));document.querySelector('#rows').innerHTML=values.map(x=>'<tr><td>'+x+'</td></tr>').join('');document.querySelector('#empty').textContent=values.length?'':'Sin resultados';}q.addEventListener('input',()=>{localStorage.setItem('q',q.value);render()});document.querySelector('#s').addEventListener('change',render);render();</script>`;
  try{
@@ -110,3 +112,12 @@ test('browser viewport checks isolate persisted search preferences without chang
 
  }finally{await rm(dir,{recursive:true,force:true});}
 });
+
+// Probes the exact launch the UI audit uses, with a bounded wait.
+async function chromiumExposesDevTools(){
+ const {spawn}=await import('node:child_process'),{mkdtemp,rm}=await import('node:fs/promises'),os=await import('node:os'),path=await import('node:path');
+ const profile=await mkdtemp(path.join(os.tmpdir(),'orch-cdp-probe-'));const child=spawn('chromium-browser',['--headless','--no-first-run','--no-sandbox','--disable-gpu','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:['ignore','ignore','pipe']});
+ let debug='';child.stderr.on('data',b=>{debug+=b.toString();});
+ try{for(let n=0;n<100&&!/DevTools listening on/.test(debug);n++)await new Promise(r=>setTimeout(r,100));return /DevTools listening on/.test(debug);}
+ finally{child.kill('SIGKILL');await rm(profile,{recursive:true,force:true}).catch(()=>{});}
+}
