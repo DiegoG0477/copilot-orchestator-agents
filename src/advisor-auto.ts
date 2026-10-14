@@ -11,7 +11,7 @@ export function parseAdvisorTrigger(content:string){
  if(lines.length!==1)throw Error('ADVISOR_TRIGGER_AMBIGUOUS');
  const value=JSON.parse(lines[0].slice('ADVISOR_TRIGGER_JSON:'.length));
  // Equivalent empty sentinel observed from Qwen; never suppress a nonempty or malformed decision.
- if(value&&Object.keys(value).sort().join(',')==='evidence,question,reasonCode'&&value.reasonCode===null&&value.question===null&&Array.isArray(value.evidence)&&value.evidence.length===0)return null;
+ if(value&&Object.keys(value).sort().join(',')==='evidence,question,reasonCode'&&value.reasonCode===null&&(value.question===null||value.question==='')&&Array.isArray(value.evidence)&&value.evidence.length===0)return null;
  return value===null?null:triggerSchema.parse(value);
 }
 export async function automaticAdvisorRequest(workspace:string|undefined,taskId:string,evidence:any){

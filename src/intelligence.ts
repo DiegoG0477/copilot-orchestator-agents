@@ -40,7 +40,7 @@ export function classifyExecution(request: string, constraints: WorkflowConstrai
 }
 
 export function requiresUserDecision(decision: { impact?: string; category?: string }) {
-  return ["product", "scope", "security", "external_infrastructure", "extraordinary_cost", "privilege", "publication", "irreversible"].includes(decision.impact ?? "") || ["scope", "architecture", "git", "deployment", "budget", "escalation"].includes(decision.category ?? "");
+  return ["product", "scope", "security", "external_infrastructure", "extraordinary_cost", "privilege", "publication", "irreversible"].includes(decision.impact ?? "") || ["scope", "architecture", "git", "deployment", "budget", "escalation", "requirement"].includes(decision.category ?? "");
 }
 export function assertOwnership(capabilityAvailable: boolean, action: UserActionRequired) {
   if(action.kind!=="USER_ACTION_REQUIRED" || !["PHYSICAL_INTERACTION","SECRET_UNAVAILABLE","EXTERNAL_INTERACTIVE_AUTH","SAFETY_APPROVAL","PRIVILEGE_BOUNDARY","UNAVAILABLE_CAPABILITY","EXTERNAL_DEVICE_ACCESS"].includes(action.reason))throw new Error("EXECUTION_OWNERSHIP_GUARD: valid structured reason required");

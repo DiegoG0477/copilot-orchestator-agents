@@ -23,6 +23,8 @@ Profile what is actually evidenced:
 - security/performance conventions that are visibly established;
 - representative files/symbols that future workers should imitate.
 
+Domain vocabulary and architecture decisions, only if they exist: read GLOSSARY.md and docs/adr/*.md with repo_read. GLOSSARY.md fixes vocabulary (names and meanings), not behavior. Accepted ADRs are current architectural decisions. If neither exists, omit this section and do not mention them.
+
 Do not turn accidental one-off code into a convention. Label confidence and disagreements between areas. Prefer nearby/path-specific style over repo-wide generalization.
 
 Final format:

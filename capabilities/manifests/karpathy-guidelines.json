@@ -1,0 +1,23 @@
+{
+  "id": "karpathy-guidelines",
+  "kind": "overlay",
+  "version": "1.0.0",
+  "description": "Behavioral guidelines to reduce common LLM coding mistakes (vendored, MIT)",
+  "roles": ["implementation", "reviewer"],
+  "phases": ["implementation", "validation"],
+  "body": "third_party/karpathy-guidelines/UPSTREAM.md",
+  "priority": 30,
+  "contextCost": "medium",
+  "autoApply": "explicit",
+  "conflicts": [],
+  "requires": [],
+  "triggers": { "intents": ["explicit-karpathy-guidelines"] },
+  "source": {
+    "repository": "https://github.com/multica-ai/andrej-karpathy-skills",
+    "path": "skills/karpathy-guidelines/SKILL.md",
+    "commit": "2c606141936f1eeef17fa3043a72095b4765b9c2",
+    "license": "MIT",
+    "sha256": "6e22cc54cb02a5e98ae42d06d9d7292db0c1b43894831b32879beb0166b2aea7",
+    "importedAt": "2026-10-12T22:30:00.395482+00:00"
+  }
+}

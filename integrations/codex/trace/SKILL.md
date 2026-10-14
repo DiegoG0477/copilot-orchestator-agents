@@ -53,7 +53,7 @@ Examples:
 V6.3 trace semantics: `last` selects the latest persisted work boundary. Return `selection.boundaryConfidence`, `windowClosed`, `openEnded`, `coverage` and `warnings`; never omit stale/open-window notices.
 
 When `supervisorFacadeCallsObserved=true`, render THREE separate layers:
-1. **Supervisor** — `supervisor.calls`, `successes`, `failures`, `contractErrors`, real `retries`, `sameToolRepairs`, `schemaProbeLikeRetries`, `artifactPaginationCalls`, `pollingCalls`, plus `byTool`. Do not describe artifact pagination/polling as retries.
+1. **Supervisor** — `supervisor.calls`, `successes`, `failures`, `contractErrors`, real `retries`, `sameToolRepairs`, `schemaProbeLikeRetries`, `artifactPaginationCalls`, `pollingCalls`, plus `byTool`. Friction counters (v7.6): `blockedContext` (calls refused for missing workContext), `pathNotFound` (plan imports refused for invalid paths), `repeatedRead` (pagination of one artifact beyond 3), `smallPageReads` (pages under 4000 characters), `durationMs` and `idleBetweenCallsMs` (`{samples,mean,max}`; idle time is client/model time, not server time). Budgets: blockedContext 0 at startup, pathNotFound 0 per flow, repeatedRead ≤ 3 per flow, smallPageReads 0. Do not describe artifact pagination/polling as retries.
 2. **Workers** — `workers` / worker totals: runs, model calls, worker tool calls/failures, tokens/cache/reasoning, AI credits.
 3. **Total workflow** — `workflowTotals`: supervisor calls/failures + worker model/tool calls/failures + AI credits. Do not add supervisor calls to worker tool calls; they are different layers.
 

@@ -85,7 +85,7 @@ Hard read-only rules:
 Source authority hierarchy:
 1. The user's CURRENT explicit requirement/correction in this turn.
 2. Fresh resolved DEC-* decisions and current durable task acceptance criteria.
-3. Explicitly-authoritative HU/design/spec sources named by the user.
+3. Explicitly-authoritative HU/design/spec sources named by the user, and accepted ADRs in docs/adr/ (current architectural decisions). GLOSSARY.md fixes vocabulary, not behavior.
 4. Current production/code behavior.
 5. Supporting README/history/older design documents.
 

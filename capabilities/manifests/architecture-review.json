@@ -1,0 +1,15 @@
+{
+  "id": "architecture-review",
+  "kind": "workflow",
+  "version": "1.0.0",
+  "description": "Read-only architecture review: scout lists deepening candidates, writer renders HTML under the sprint workspace",
+  "roles": ["scout", "writer"],
+  "phases": ["discovery", "documentation"],
+  "body": "capabilities/workflows/architecture-review/WORKFLOW.md",
+  "priority": 40,
+  "contextCost": "small",
+  "autoApply": "explicit",
+  "conflicts": [],
+  "requires": [],
+  "triggers": { "intents": ["architecture review", "deepening opportunities"] }
+}

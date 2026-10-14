@@ -27,6 +27,7 @@ export type DecisionCategory =
   | "deployment"
   | "budget"
   | "escalation"
+  | "requirement"
   | "other";
 
 export type DecisionRequest = {

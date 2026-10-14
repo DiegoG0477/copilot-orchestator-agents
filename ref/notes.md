@@ -1,5 +1,15 @@
 # Notas de uso de orchestrator
 
+## Smoke v62 facade: `work_publish` devuelve texto plano AUDIT_SHADOW_REQUIRED fuera de JSON
+
+**Documentado:** 2026-10-14T03:34:09Z. **Hora del incidente:** desconocida (ejecución local de `scripts/smoke-v62-facade.mjs`; no se registró la hora exacta). **Versiones observadas:** orchestrator package 2.0.1, rama `feat/skills-integration`, commit base `c98c287`, Node 22.22.2.
+
+- Fallo reproducido en un worktree limpio de `c98c287` (sin cambios de la v7.6): `not ok 23 - actual MCP facade lists advertised tools and preserves task, turn and Git gates without an SDK`, con `Unexpected token 'A', "AUDIT_SHAD"... is not valid JSON` en la línea 346 (`work_publish` del cierre).
+- Causa observada: el facade devuelve el error `AUDIT_SHADOW_REQUIRED` (lanzado en `src/audit.ts:33` y `src/audit-semantic.ts:31`) como texto plano, no como sobre JSON; el test decodifica JSON y falla antes de llegar a las aserciones posteriores.
+- Límite: no se ha establecido si el texto plano es el contrato previsto. El test no ejecuta las aserciones posteriores a la línea 346 mientras falle.
+- Evidencia: salida en `/tmp/claude-1000/.../scratchpad/base.log` (no persistida en el repo).
+- Misma comparación en worktree limpio de `c98c287` frente a la rama v7.6 (misma máquina, mismo Node): `smoke-maintenance` 1 fallo / 1, `smoke-retrieval-pages` 1 / 1, `smoke-v62-core` 5 / 5, `smoke-v62-facade` 1 / 1 (test 23), `smoke-v61-sandbox` termina con error en ambos, `smoke-v7-advisor-live` sale con `Explicit --live required` (esperado sin `--live`). Todos los fallos de `AUDIT_READINESS_REQUIRED` aparecen igual en la base: no los causa el parche v7.6.
+
 ## Reinstalación: catálogo omitido y versiones visibles
 
 **Documentado:** 2026-10-12T02:38:21Z. **Hora del incidente:** desconocida (transcripción aportada por el usuario). **Versiones observadas:** orchestrator 1.7.12, Node 22.22.2, Copilot CLI 1.0.95; SDK del repositorio 1.0.19.

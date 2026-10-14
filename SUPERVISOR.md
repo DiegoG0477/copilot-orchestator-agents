@@ -178,6 +178,25 @@ supervisor → continue_worker(existing session)
 
 Do not create another worker after approval.
 
+## Requirement decision gate
+
+An implementation worker stops with `NEEDS_DECISION` on its own line when two or more materially different readings of the request or its acceptance criteria exist and the repo, TASK, DEC, EVID or PLAN do not resolve them. It is not a scope request: scope expansion stays `NEEDS_APPROVAL`.
+
+The runtime records a pending DEC with category `requirement`, blocks the task with `blockedReason` "Worker requested a requirement decision", and returns `needsDecision: true`. A same-line `NEEDS_APPROVAL` takes precedence.
+
+Flow:
+
+```text
+worker → NEEDS_DECISION (interpretations, recommendation, safe work done, blocked slice)
+supervisor → present the ambiguity and interpretations to the user
+user answers in a NEW message
+supervisor → resolve_decision(freshUserReply=true) for the requirement DEC
+supervisor → revise_task_requirements when the answer changes requirements (planImpact local or structural)
+supervisor → continue_worker(same session, same task lane)
+```
+
+The supervisor must not settle a requirement ambiguity on its own: the DEC requires a fresh user reply. Do not create another worker to resolve it.
+
 ## Routing
 
 - `scout`: read-only evidence gathering / archaeology.
@@ -741,3 +760,21 @@ Use begin_supervisor_turn once per user work message; diagnostic trace/usage cal
 8. Planner reserva dos créditos para PLAN/fallback y bloquea lecturas adicionales al alcanzar discovery. `plannerAbortWatchCredits` es un umbral observable, no un hard cap: una llamada puede excederlo. Usa el `PLANNER_FALLBACK` durable si no hay PLAN.
 9. Lee GITOP con `git_operation_read` (también compatible con `artifact_read`) y usa el `receiptArtifactId` immutable de `git_prepare_commit` para revisión staged.
 10. Para commit/push/PR normales compila `authorization_bundle` con bounds completos, presenta su resumen y acepta “Sí, autorizar” mediante `confirm_authorization_bundle`. El humano no copia JSON. Pasa `bundleId`/`operationKey` a las herramientas Git. `$commit:key` limita un hash posterior al commit preparado por esa operación del bundle. `git_create_pull_request` exige push verificado y `gh` autenticado. DEC exactas siguen disponibles para compatibilidad.
+
+## Diagnostic usage, traces and incidents
+
+`work_usage` is read-only and needs no work boundary. Its `kind` values are:
+
+- `global`: usage by day, model and role. `trace`: session traces with `warnings`, repeated validation fingerprints and `cacheReadShare`.
+- `incidents`: the most recent incidents reported with `work_report_issue`, read from `mcp-incidents.jsonl` (bounded, 80 entries).
+- `runtime`: installation identity and available tool names. `task`: needs `workspace` and `taskId`.
+
+None of these starts a worker, marks a supervisor turn or spends credits. The `orch-retro` skill uses them to propose environment improvements with linkable evidence.
+
+## Architecture review (read-only)
+
+Select `architecture-review` explicitly with `work_capabilities` (or task `capabilities`). It is never auto-applied.
+
+- The scout reviews the repository with CodeGraph and recent git history and ends its reply with one `ARCH_CANDIDATES_JSON:` line. The MCP persists it as an `ARCH_CANDIDATES` artifact bound to the task and requirement version. A malformed marker is recorded as a diagnostic event and is not saved.
+- The writer reads that evidence and renders one HTML report with `arch_review_write`, written only to `<workspace>/.orchestrator/arch-review/<taskId>/`. The tool refuses scripts, iframes, other file names, and tasks without the capability selected.
+- Nothing in the repository changes. Discussing a candidate is a requirement decision: use `work_decide`, and do not start an implementation from the report without a new task.

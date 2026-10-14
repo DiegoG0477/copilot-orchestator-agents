@@ -45,7 +45,15 @@ export function aggregateSupervisorFacade(runs: AnyRun[]) {
   const byTool: Record<string,{calls:number;successes:number;failures:number;contractErrors:number}> = {};
   const seen = new Map<string,AnyRun>();
   let successes=0,failures=0,contractErrors=0,retries=0,schemaProbeLikeRetries=0,artifactPaginationCalls=0,pollingCalls=0,sameToolRepairs=0;
+  // Friction counters (v7.6): blocked context, missing paths, repeated pagination of one artifact, small pages, and timing.
+  let blockedContext=0,pathNotFound=0,repeatedRead=0,smallPageReads=0;
+  const paginationsByArtifact=new Map<string,number>(),durations:number[]=[],idle:number[]=[];
   for (const run of runs) {
+    const r:AnyRun=run;
+    const error=String(r.error??"");
+    if(error.includes("work_context_required"))blockedContext+=1;
+    if(/ENOENT|APP_PLAN_IMPORT_INVALID/.test(error))pathNotFound+=1;
+    if(Number.isFinite(Number(r.durationMs)))durations.push(Number(r.durationMs));
     const tool=String(run.tool||"unknown");
     const bucket=byTool[tool]??={calls:0,successes:0,failures:0,contractErrors:0};
     bucket.calls+=1;
@@ -53,6 +61,8 @@ export function aggregateSupervisorFacade(runs: AnyRun[]) {
     if(run.failureClass==="contract"){contractErrors+=1;bucket.contractErrors+=1;}
     const operationClass=String(run.operationClass||"operation");
     if(operationClass==="artifact_pagination")artifactPaginationCalls+=1;
+    if(operationClass==="artifact_pagination"&&typeof r.artifactId==="string"){const n=(paginationsByArtifact.get(r.artifactId)??0)+1;paginationsByArtifact.set(r.artifactId,n);if(n>3)repeatedRead+=1;}
+    if(operationClass==="artifact_pagination"&&Number(r.pageLimit)>0&&Number(r.pageLimit)<4000)smallPageReads+=1;
     if(operationClass==="polling")pollingCalls+=1;
     const key=[tool,run.action??'',run.client??"",run.requestId??"",run.taskId??""].join("|");
     const prior=seen.get(key);
@@ -63,7 +73,11 @@ export function aggregateSupervisorFacade(runs: AnyRun[]) {
     }
     seen.set(key,run);
   }
-  return {calls:runs.length,successes,failures,contractErrors,retries,schemaProbeLikeRetries,artifactPaginationCalls,pollingCalls,sameToolRepairs,byTool,retryIdentityCoverage:{actionObserved:runs.filter(r=>typeof r.action==="string").length,legacyWithoutAction:runs.filter(r=>r.action===undefined).length},retryDefinition:"Same tool/action after failure; distinct known operation keys excluded. Legacy records without action use tool-only inference."};
+  // Idle time between consecutive calls of the same task: client/model time, not server time.
+  const ordered=[...runs].filter(r=>r.createdAt&&r.taskId).sort((a,b)=>String(a.createdAt).localeCompare(String(b.createdAt)));
+  for(let i=1;i<ordered.length;i++){if(ordered[i].taskId!==ordered[i-1].taskId)continue;const gap=Date.parse(ordered[i].createdAt)-Date.parse(ordered[i-1].finishedAt??ordered[i-1].createdAt);if(Number.isFinite(gap)&&gap>=0)idle.push(gap);}
+  const summarize=(xs:number[])=>xs.length?{samples:xs.length,mean:Math.round(xs.reduce((a,b)=>a+b,0)/xs.length),max:Math.max(...xs)}:{samples:0,mean:null,max:null};
+  return {blockedContext,pathNotFound,repeatedRead,smallPageReads,durationMs:summarize(durations),idleBetweenCallsMs:summarize(idle),calls:runs.length,successes,failures,contractErrors,retries,schemaProbeLikeRetries,artifactPaginationCalls,pollingCalls,sameToolRepairs,byTool,retryIdentityCoverage:{actionObserved:runs.filter(r=>typeof r.action==="string").length,legacyWithoutAction:runs.filter(r=>r.action===undefined).length},retryDefinition:"Same tool/action after failure; distinct known operation keys excluded. Legacy records without action use tool-only inference."};
 }
 
 function quotaSnapshotUsed(snapshot: AnyRun | null | undefined) {

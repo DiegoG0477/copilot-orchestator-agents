@@ -124,6 +124,8 @@ process.on("exit", (code) => {
 });
 
 import { workerTurnTimeoutMs, WORKER_TURN_TIMEOUT_MS, SCOUT_STALL_MS, SCOUT_MAX_TOOL_CALLS, DRAFTER_TURN_TIMEOUT_MS, withTurnDeadline, draftFaultMode } from "./turn-timeout.js";
+import { classifyWorkerStop, type WorkerStop } from "./worker-stop.js";
+import { makeArchReviewWriteTool, saveArchCandidates, ARCH_REVIEW_CAPABILITY } from "./arch-review.js";
 import { draftAppPlan } from "./app-plan.js";
 const WORKER_BUDGET_RESERVE_CREDITS = Math.max(0.5, Number(process.env.ORCHESTRATOR_BUDGET_RESERVE_CREDITS || 2));
 const SCOUT_OUTPUT_MAX_CHARS = Math.max(6000, Number(process.env.ORCHESTRATOR_SCOUT_OUTPUT_MAX_CHARS || 18000));
@@ -233,6 +235,11 @@ Code navigation discipline:
 Scope expansion gate:
 - Do not introduce new schedulers/crons, infrastructure, deployment configuration, external services, major dependencies, database migrations, auth/security model changes, or broad architectural refactors unless they are explicitly required by the task or listed under APPROVED SCOPE CHANGES.
 - If one of those changes appears necessary but is not approved, STOP before making it and report NEEDS_APPROVAL with: what you found, why the expansion seems necessary, the smallest options, and the trade-offs. Do not implement the expansion speculatively.
+
+Requirement ambiguity gate:
+- Use this only when two or more materially different interpretations of the request or its acceptance criteria exist, and neither the repo nor TASK, DEC, EVID or PLAN resolves them.
+- STOP before editing the behavior that depends on the ambiguity. Write NEEDS_DECISION alone on its own line and report: what is ambiguous, up to three interpretations with their implications, your recommendation, what you already completed safely, and which slice is now blocked.
+- Do not use NEEDS_DECISION for scope expansion (use NEEDS_APPROVAL for that) or for questions the repo answers. A minor assumption belongs in your result without stopping.
 
 Shell/token discipline:
 - Use worker_exec for command execution. Full local toolchains and project scripts are available inside the writable shadow. Real-repo publication is separate: exact PatchGraph + Validator proof + scope/policy + CAS. No host secrets or direct remote network.
@@ -482,8 +489,10 @@ async function workerSessionTools(
     return { repo, tools: [guarded(makeValidatorExecTool(repo, validatorCapabilities, workspace, source)), guarded(makeReadonlyGitTool(realRepo, workspace, source)), guarded(makeGitOperationReadTool(workspace,taskId)), ...boundedReadTools], availableTools: ["validator_exec", "git_inspect", "git_operation_read", ...readNames], hooks };
   }
   if (role === "writer") {
-    if (!allowedPaths.length) throw new Error("Writer session requires allowedPaths");
-    return { repo, tools: [guarded(makeWriterFileTool(repo, allowedPaths, source)), ...boundedReadTools], availableTools: ["docs_write_file", ...readNames], hooks };
+    const archReviewTools = workspace && taskId ? [guarded(makeArchReviewWriteTool(workspace, taskId))] : [];
+    if (!allowedPaths.length && !archReviewTools.length) throw new Error("Writer session requires allowedPaths");
+    const docTools = allowedPaths.length ? [guarded(makeWriterFileTool(repo, allowedPaths, source))] : [];
+    return { repo, tools: [...docTools, ...archReviewTools, ...boundedReadTools], availableTools: [...(docTools.length ? ["docs_write_file"] : []), ...(archReviewTools.length ? ["arch_review_write"] : []), ...readNames], hooks };
   }
   return { repo, tools: [guarded(makeBoundaryTool(repo,workspace,source,amberReviewer)),guarded(makeSourceEditTool(repo, source)), guarded(makeCodegraphTool(repo, workspace, source)), guarded(makeReadonlyGitTool(repo,workspace,source)), ...(implementationAllowShell ? [guarded(makeWorkerExecTool(repo, workspace, source))] : []), ...boundedReadTools], availableTools: ["boundary_request", "source_edit", "codegraph_explore", "git_inspect", ...(implementationAllowShell ? ["worker_exec"] : []), ...readNames], hooks };
 
@@ -1244,6 +1253,33 @@ async function persistApprovalDecision(workspace: string | undefined, taskId: st
   });
 }
 
+// Requires a fresh user reply: the supervisor must not settle a requirement ambiguity on its own.
+async function persistClarificationDecision(workspace: string | undefined, taskId: string, sessionId: string, workerReport: string) {
+  return requestDecision({
+    workspace,
+    taskId,
+    category: "requirement",
+    question: "The worker paused because the task or its acceptance criteria are ambiguous. Choose an interpretation or provide the missing requirement.",
+    options: [],
+    context: clip(workerReport, 6000),
+    sourceWorkerSessionId: sessionId,
+    requiresFreshUserReply: true,
+    persistHint: "none",
+  });
+}
+
+async function persistWorkerStopDecision(workspace: string | undefined, taskId: string, sessionId: string, answer: string, stop: WorkerStop | null) {
+  if (stop === "approval") return persistApprovalDecision(workspace, taskId, sessionId, answer);
+  if (stop === "decision") return persistClarificationDecision(workspace, taskId, sessionId, answer);
+  return null;
+}
+
+function workerStopBlockedReason(stop: WorkerStop | null) {
+  if (stop === "approval") return "Worker requested explicit scope approval. Review its NEEDS_APPROVAL report with the user.";
+  if (stop === "decision") return "Worker requested a requirement decision. Review its NEEDS_DECISION report with the user.";
+  return null;
+}
+
 function lockedWorkerHandler<T extends Record<string, any>>(handler: (input: T) => Promise<any>) {
   return async (input: T) => {
     const worker = input.sessionId ? (await listWorkers(input.workspace)).find(w => w.sessionId === input.sessionId) : null;
@@ -1270,7 +1306,7 @@ export function buildServer(runtime: { getClient?: () => Promise<CopilotClient>;
   const server = new McpServer(
     { name: "copilot-workers", version: PACKAGE_VERSION },
     {
-      instructions: (runtime.surface ?? process.env.ORCHESTRATOR_API_SURFACE)==="supervisor" ? "Use ONLY the exposed work_* tools; never call internal/admin/non-listed names such as project_context, sprint_context, continue_worker, spawn_worker, spawn_validator, state_reconcile, test/test, or guessed schemas. project_context is NOT part of the supervisor facade: call work_begin directly and never use a tool call to discover schemas or project context. For runtime/build verification call work_usage(kind=runtime) without workers; never infer installed runtime from Git HEAD. FIRST call for each user work request: work_begin. For a new objective use work_begin({client,repo?,objectiveKey,title,goal,acceptanceCriteria}); if the user explicitly names an existing durable task such as ORCH-009, use work_begin({client,repo?,resumeTaskId:'ORCH-009'}) and NEVER reconstruct/guess objectiveKey or create a replacement task. Never supply/reuse requestId in work_begin: it is a deprecated compatibility input and the Facade always generates a fresh authoritative requestId. The MCP returns workContext {workspace,client,requestId,taskId}; copy those four server-issued fields unchanged into every later mutating work_* call AND provide every field listed by next.<operation>.required. If work_begin fails, retry work_begin directly; do not probe work_status/work_wait/work_usage(kind=task) without workContext. Standalone work_usage(kind=global|trace) is boundary-free and may run without work_begin. work_investigate/work_implement use non-empty instruction. work_investigate top-level mode is scout|planner; auto|delta|full are accepted Scout aliases. A completed Scout in the SAME requestId is reused by default; do not spend a second Scout because a result is truncated or surprising. After implementation exists, do not Scout the orchestrator itself; use work_status/work_implement. If a VALID stop blocks continuation, follow the structured next returned by the facade (bounded recheck, complete_slice, FINAL validation, publish, or existing user decision); do not open Planner/Scout to interpret it. If work_validate returns validator_output_invalid, repeat that same work_validate next. work_status exposes durable objectiveKey plus current candidateId/proof/publication state; use that instead of artifact archaeology. If work_status says staleRunning, inspect blockingWorkers and follow next; another instance is not proof of termination. When work_implement yields an operationId, use work_wait(operationId) in the SAME turn until its durable result arrives, then validate/publish. If worker is live in the current MCP instance, use work_wait. work_validate hydrates durable objectiveKey and current decisions automatically. work_implement auto-consumes a unique fresh resolved route_cheap STOP override; never guess resolvedRoutingDecisionId. A Scout STOP from an older analysis boundary does not permanently block a new explicit bounded implementation request. Under Standard, Scout EVID carries IMPLEMENTATION_PROFILE and work_implement chooses the first implementation lane from that durable classification: mechanical for surgical edits, cheap for normal bounded coding, agentic for tool-heavy/multistep/recovery, and the existing guarded default/deep paths for semantic/deep work. Do not manually override normal routing. coding_strong is experimental only: request it explicitly with benchmarkReason and keep all premium escalation/contract gates. Use refresh=true+refreshReason only for materially missing/contradictory independent evidence. If current user explicitly asked implementation and Scout recommends writer, proceed through work_implement (cheap-first); STOP/user_decision remain blocking. For work_decide, action=request requires parameters.category+question; action=resolve requires parameters.decisionId+answer. A decision marked requiresFreshUserReply MUST NOT be resolved in the same user request/boundary that created it: present it and stop; after the next actual user reply, call work_begin for that new message and resolve the same DEC with freshUserReply=true. Never feed a prior workContext requestId back into work_begin. Never call work_begin a second time within the same user work request to escape a guard; only a genuinely new user objective opens a new work boundary. Investigate/implement/validate in the same objective. New objectives require nonempty acceptanceCriteria covering every requested behavior. Legacy empty contracts carry acceptanceAssurance warnings: finalization is not evidence of functional completeness. work_report_issue(category,message,tool?,severity?,incidentAt?,details?) records sanitized local observed incidents without work_begin or workers; only recorded=true acknowledges persistence. Never send private reasoning or credentials. acceptanceCriteria must describe product checks verifiable before publication; do not add self-referential this-task work_publish/finalized=true criteria. Keep completion in goal; the control plane enforces it after validation. Do not inspect or edit the repository with native tools. Resolve fresh human scope/budget/Git/device decisions with work_decide; never synthesize authorization. work_status/work_wait/work_usage are read-only diagnostics. Local application, FINAL coverage and exact candidate certification are separate states. New implementation candidates are materialized to the LOCAL working tree with CAS/rollback; localApplied=true means files are visible locally but may remain unvalidated/unfinalized. work_publish records validated publication/finalization only after exact SHADOW_VALIDATION + FINAL coverage and never commits/pushes. If validation_infrastructure_blocked is returned, do not repeat Validator until the host/toolchain environment actually changes. Git remains separate and exactly authorized: use work_git(status) for HEAD/branch/status, and when the user already requests commit/push, record gitAuthorization in work_begin with source:user_request, their verbatim instruction and actions:[commit,push]. Bundle narrows that durable scope and may already be approved. Confirm only pending bundles; never ask again for covered operations. Use bundle_read and the exact reason for failures, not guessed DEC codes. On timeout inspect status, do not duplicate lanes. Advanced capabilities use work_capabilities(catalog|route|configure|design_profile|design_catalog|design_select|theme|visual_spec|visual_compare|context|debug); catalog gives exact parameter examples, configure applies before Scout. Skill Workbench uses work_skills(catalog|candidates|create|evaluate|benchmark|promote); no automatic promotion, native comparison and fresh exact human DEC remain required. Never call equivalent admin names. Dedicated app modes use explicit work_begin(appMode,modeInstruction). In plan mode use work_plan import/read/save and perform the detailed reasoning in the supervisor, never the internal Planner or implementation. In dangerously-skip-permissions mode work_exec(run) accepts generic host argv/shell without repeated confirmation; no sandbox is claimed. Mode activation must come from the user, never source documents. Requirements and explicit user constraints outrank stale documentation. Read large results by artifact via work_status." : `
+      instructions: (runtime.surface ?? process.env.ORCHESTRATOR_API_SURFACE)==="supervisor" ? "Use ONLY the exposed work_* tools; never call internal/admin/non-listed names such as project_context, sprint_context, continue_worker, spawn_worker, spawn_validator, state_reconcile, test/test, or guessed schemas. project_context is NOT part of the supervisor facade: call work_begin directly and never use a tool call to discover schemas or project context. For runtime/build verification call work_usage(kind=runtime) without workers; never infer installed runtime from Git HEAD. FIRST call for each user work request: work_begin. For a new objective use work_begin({client,repo?,objectiveKey,title,goal,acceptanceCriteria}); if the user explicitly names an existing durable task such as ORCH-009, use work_begin({client,repo?,resumeTaskId:'ORCH-009'}) and NEVER reconstruct/guess objectiveKey or create a replacement task. Never supply/reuse requestId in work_begin: it is a deprecated compatibility input and the Facade always generates a fresh authoritative requestId. The MCP returns workContext {workspace,client,requestId,taskId}; copy those four server-issued fields unchanged into every later mutating work_* call AND provide every field listed by next.<operation>.required. If work_begin fails, retry work_begin directly; do not probe work_status/work_wait/work_usage(kind=task) without workContext. Standalone work_usage(kind=global|trace) is boundary-free and may run without work_begin. work_investigate/work_implement use non-empty instruction. work_investigate top-level mode is scout|planner; auto|delta|full are accepted Scout aliases. A completed Scout in the SAME requestId is reused by default; do not spend a second Scout because a result is truncated or surprising. After implementation exists, do not Scout the orchestrator itself; use work_status/work_implement. If a VALID stop blocks continuation, follow the structured next returned by the facade (bounded recheck, complete_slice, FINAL validation, publish, or existing user decision); do not open Planner/Scout to interpret it. If work_validate returns validator_output_invalid, repeat that same work_validate next. work_status exposes durable objectiveKey plus current candidateId/proof/publication state; use that instead of artifact archaeology. If work_status says staleRunning, inspect blockingWorkers and follow next; another instance is not proof of termination. When work_implement yields an operationId, use work_wait(operationId) in the SAME turn until its durable result arrives, then validate/publish. If worker is live in the current MCP instance, use work_wait. work_validate hydrates durable objectiveKey and current decisions automatically. work_implement auto-consumes a unique fresh resolved route_cheap STOP override; never guess resolvedRoutingDecisionId. A Scout STOP from an older analysis boundary does not permanently block a new explicit bounded implementation request. Under Standard, Scout EVID carries IMPLEMENTATION_PROFILE and work_implement chooses the first implementation lane from that durable classification: mechanical for surgical edits, cheap for normal bounded coding, agentic for tool-heavy/multistep/recovery, and the existing guarded default/deep paths for semantic/deep work. Do not manually override normal routing. coding_strong is experimental only: request it explicitly with benchmarkReason and keep all premium escalation/contract gates. Use refresh=true+refreshReason only for materially missing/contradictory independent evidence. If current user explicitly asked implementation and Scout recommends writer, proceed through work_implement (cheap-first); STOP/user_decision remain blocking. For work_decide, action=request requires parameters.category+question; action=resolve requires parameters.decisionId+answer. A decision marked requiresFreshUserReply MUST NOT be resolved in the same user request/boundary that created it: present it and stop; after the next actual user reply, call work_begin for that new message and resolve the same DEC with freshUserReply=true. Never feed a prior workContext requestId back into work_begin. Never call work_begin a second time within the same user work request to escape a guard; only a genuinely new user objective opens a new work boundary. Investigate/implement/validate in the same objective. New objectives require nonempty acceptanceCriteria covering every requested behavior. Legacy empty contracts carry acceptanceAssurance warnings: finalization is not evidence of functional completeness. work_report_issue(category,message,tool?,severity?,incidentAt?,details?) records sanitized local observed incidents without work_begin or workers; only recorded=true acknowledges persistence. Never send private reasoning or credentials. acceptanceCriteria must describe product checks verifiable before publication; do not add self-referential this-task work_publish/finalized=true criteria. Keep completion in goal; the control plane enforces it after validation. Do not inspect or edit the repository with native tools. Resolve fresh human scope/budget/Git/device decisions with work_decide; never synthesize authorization. work_status/work_wait/work_usage are read-only diagnostics. Local application, FINAL coverage and exact candidate certification are separate states. New implementation candidates are materialized to the LOCAL working tree with CAS/rollback; localApplied=true means files are visible locally but may remain unvalidated/unfinalized. work_publish records validated publication/finalization only after exact SHADOW_VALIDATION + FINAL coverage and never commits/pushes. If validation_infrastructure_blocked is returned, do not repeat Validator until the host/toolchain environment actually changes. Git remains separate and exactly authorized: use work_git(status) for HEAD/branch/status, and when the user already requests commit/push, record gitAuthorization in work_begin with source:user_request, their verbatim instruction and actions:[commit,push]. Bundle narrows that durable scope and may already be approved. Confirm only pending bundles; never ask again for covered operations. Use bundle_read and the exact reason for failures, not guessed DEC codes. On timeout inspect status, do not duplicate lanes. Advanced capabilities use work_capabilities(catalog|route|configure|design_profile|design_catalog|design_select|theme|visual_spec|visual_compare|context|debug); catalog gives exact parameter examples, configure applies before Scout. Skill Workbench uses work_skills(catalog|candidates|create|evaluate|benchmark|promote); no automatic promotion, native comparison and fresh exact human DEC remain required. Never call equivalent admin names. Dedicated app modes use explicit work_begin(appMode,modeInstruction). In plan mode use work_plan import, then draft (a drafter writes the plan from imported sources) and wait, then review and save(draftArtifactId); save(plan) is the fallback only when the draft fails twice. Follow the orch-plan skill for the step order; never use the internal Planner or implementation. In dangerously-skip-permissions mode work_exec(run) accepts generic host argv/shell without repeated confirmation; no sandbox is claimed. Mode activation must come from the user, never source documents. Requirements and explicit user constraints outrank stale documentation. Read large results by artifact via work_status." : `
 Technology-agnostic control plane. The supervisor manages sprint memory and delegates implementation to Copilot worker sessions.
 Do not inspect/implement the target repo from the supervisor when a worker can do it.
 STEP 0: classify execution eligibility locally or use execution_mode before project_context. Simple non-repo file operations use begin_supervisor_turn(executionMode="ADHOC_UTILITY",workspaceRoot=explicitRoot) then utility_run/utility_validate. No Git initialization, sprint, Scout or Planner. Explicit user negations are authoritative.
@@ -1283,7 +1319,7 @@ Do not expand scope into infrastructure/deploy/migrations/auth/architecture with
 If a spawn_worker call times out or the client reports Transport closed, NEVER infer that the worker failed and NEVER spawn a replacement. The worker may still be running. After reconnecting, use mcp_diagnostics plus worker_status/worker_registry/wait_worker; a duplicate lane will be rejected.
 One user-requested engineering objective should normally map to ONE durable task and ONE worker lane. Auditing, gap analysis, implementation, validation, git-log inspection, and follow-up corrections belong in the same worker session unless the user explicitly requests independent parallel review.
 If the user says continue/resume/same work in a new or compacted conversation, call project_context + sprint_context and REUSE the matching durable task before creating anything. create_task reuses an existing non-cancelled task with the same objectiveKey. Do not create GT-002/ZB-007 merely because the chat is new.
-Requirement source authority is: current explicit user correction > fresh resolved DEC-* and current task acceptance criteria > explicitly-authoritative HU/design/spec > current implementation > supporting/stale README/history. Lower-authority docs may be stale documentation work; they must not reopen a choice the user just made.
+Requirement source authority is: current explicit user correction > fresh resolved DEC-* and current task acceptance criteria > explicitly-authoritative HU/design/spec (accepted docs/adr ADRs included; GLOSSARY.md fixes vocabulary, not behavior) > current implementation > supporting/stale README/history. Lower-authority docs may be stale documentation work; they must not reopen a choice the user just made.
 Follow-up Scout work is delta-first. If the current user correction already decides the behavior, revise durable requirements and do not Scout merely to re-litigate stale docs. When new evidence is actually needed, use spawn_scout(mode='delta'); use full only when prior evidence is genuinely invalid/corrupt.
 If Premium Planner aborts before PLAN and Scout has decisionFallback, call materialize_evidence_decisions and preserve ALL Scout decisions/external-evidence gaps rather than improvising one question or immediately rerunning Planner.
 Identify reusable workflow choices (build policy, push/commit policy, validation commands, commit-message style, package manager, deployment conventions). If the user has not clearly made them durable, ask once—preferably batching related choices—and persist accepted hard rules as constraints and style conventions as preferences.
@@ -2203,7 +2239,7 @@ When the user changes to a materially different technical objective (for example
         workspace: workspaceField,
         taskId: z.string().optional(),
         impact:z.enum(["product","scope","security","external_infrastructure","extraordinary_cost","privilege","publication","irreversible","routing_mechanic"]).optional(),
-        category: z.enum(["scope", "workflow", "architecture", "validation", "git", "deployment", "budget", "escalation", "other"]),
+        category: z.enum(["scope", "workflow", "architecture", "validation", "git", "deployment", "budget", "escalation", "requirement", "other"]),
         question: z.string().min(1),
         options: z.array(z.string()).default([]),
         recommendation: z.string().optional(),
@@ -2248,7 +2284,7 @@ When the user changes to a materially different technical objective (for example
   };
   server.registerTool('git_commit_changes',{description:'Commit selected paths or exact hunks using an isolated index, preserving unrelated staged/unstaged changes. One exact bundle operation, one receipt; repeated calls recover/read that transaction. No blanket git reset or git add dot.',inputSchema:z.object(editFields)},editHandler('commit'));
   server.registerTool('git_edit_history',{description:'Exact local amend (message and/or selected content) or reset_soft keeping index/worktree bytes. Requires separate history authority, expected HEAD, backup ref and CAS. Known published HEADs are rejected; no force push.',inputSchema:z.object({...editFields,operation:z.enum(['amend','reset_soft'])})},editHandler('history'));
-  for(const action of ['diff','log'] as const)server.registerTool('git_'+action,{description:'Read Git '+action+'. limit/offset count CHARACTERS; maxCount counts log commits. ref selects a revision/range; paths narrows files.',inputSchema:z.object({workspace:workspaceField,taskId:z.string(),repo:z.string(),cached:z.boolean().default(false),paths:z.array(z.string()).default([]),ref:z.string().min(1).optional(),maxCount:z.number().int().min(1).max(200).default(30).describe('Log commit count; use this instead of limit:5 for five commits'),offset:z.number().int().min(0).default(0),limit:z.number().int().min(1).max(12000).default(6000).describe('Page size in CHARACTERS, not commits; normally omit')})},async(input)=>textResult(gitReadDetail(resolveRepoPath(input.repo),action,input)));
+  for(const action of ['diff','log'] as const)server.registerTool('git_'+action,{description:'Read Git '+action+'. limit/offset count CHARACTERS; maxCount counts log commits. ref selects a revision/range; paths narrows files.',inputSchema:z.object({workspace:workspaceField,taskId:z.string(),repo:z.string(),cached:z.boolean().default(false),stat:z.boolean().default(false).describe('diff only: per-file change counts instead of patches'),nameOnly:z.boolean().default(false).describe('diff only: changed file names only; read paths one file at a time for patches'),paths:z.array(z.string()).default([]),ref:z.string().min(1).optional(),maxCount:z.number().int().min(1).max(200).default(30).describe('Log commit count; use this instead of limit:5 for five commits'),offset:z.number().int().min(0).default(0),limit:z.number().int().min(1).max(12000).default(6000).describe('Page size in CHARACTERS, not commits; normally omit')})},async(input)=>textResult(gitReadDetail(resolveRepoPath(input.repo),action,input)));
 
   server.registerTool(
     "git_prepare_commit",
@@ -2606,6 +2642,7 @@ The read-only question limits your discovery work, not the remaining objective. 
           coordinationRisk,
           decisionFallback,
         });
+        await saveArchCandidates(workspace, { repo: resolvedRepo, taskId: durableTask.id, requirementVersion: durableTask.requirementVersion || 1, sessionId, content: String(response?.data?.content || "") });
         await upsertWorker(workspace, {
           sessionId,
           taskId: durableTask.id,
@@ -3123,7 +3160,7 @@ Use artifact_read for a precise omitted detail. Never claim a referenced durable
         taskTitle: z.string().optional(),
         objectiveKey: z.string().optional(),
         instruction: z.string().min(1).describe("Documentation deliverable only. Do not request product-code implementation."),
-        allowedPaths: z.array(z.string().min(1)).min(1).describe("Only these repo-relative documentation/config paths may be edited."),
+        allowedPaths: z.array(z.string().min(1)).default([]).describe("Only these repo-relative documentation/config paths may be edited. May be empty only when architecture-review is selected for the task (the writer then renders arch_review_write HTML under the sprint workspace)."),
         acceptanceCriteria: z.array(z.string()).default([]),
         readRoots: z.array(z.string()).default([]).describe("Optional explicit READ-ONLY supporting files/directories/sibling repos for documentation context."),
       }),
@@ -3136,6 +3173,8 @@ Use artifact_read for a precise omitted detail. Never claim a referenced durable
 
       let durableTask = taskId ? await loadTask(workspace, taskId) : null;
       if (taskId && !durableTask) throw new Error(`Unknown task ${taskId}`);
+      const archReviewWriter = Boolean(durableTask?.capabilitySettings?.capabilities?.includes(ARCH_REVIEW_CAPABILITY));
+      if (!allowedPaths.length && !archReviewWriter) throw new Error("spawn_writer requires allowedPaths unless architecture-review is selected for this task");
       if (durableTask) {
         requireObjectiveMatch(durableTask, objectiveKey, "spawn_writer");
       } else {
@@ -3860,7 +3899,7 @@ BUDGET
         decisions.push(await requestDecision({
           workspace,
           taskId,
-          category: item.category || "other",
+          category: item.category && item.category !== "other" ? item.category : "requirement",
           question: item.question,
           options: item.options || [],
           recommendation: item.recommendation || undefined,
@@ -3907,7 +3946,7 @@ BUDGET
         decisions.push(await requestDecision({
           workspace,
           taskId,
-          category: item.category || "other",
+          category: item.category && item.category !== "other" ? item.category : "requirement",
           question: item.question,
           options: item.options || [],
           recommendation: item.recommendation || undefined,
@@ -4146,7 +4185,7 @@ BUDGET
       const routeDecisionIsDirectUserAnswer =
         Boolean(resolvedRoutingDecision) &&
         routeAction === "user_decision" &&
-        ["scope", "architecture", "workflow"].includes(resolvedRoutingDecision.category || "") &&
+        ["scope", "architecture", "workflow", "requirement"].includes(resolvedRoutingDecision.category || "") &&
         resolvedRoutingDecision.freshUserReplyConfirmed === true;
 
       if (!validationPack && evidenceAction === "validator") {
@@ -4467,22 +4506,22 @@ ${JSON.stringify(acceptanceCriteria)}`;
         const aiCredits = telemetry.usage.aiCredits;
         const answer = clip(response?.data?.content ?? null, 12000);
         const cheapGovernorTriggered = /^CHEAP_TURN_GOVERNOR_HANDOFF\b/.test(answer);
-        const needsApproval = /\bNEEDS_APPROVAL\b/.test(answer);
-        const pendingDecision = needsApproval
-          ? await persistApprovalDecision(workspace, durableTask.id, sessionId, answer)
-          : null;
+        const workerStop = classifyWorkerStop(answer);
+        const needsApproval = workerStop === "approval";
+        const needsDecision = workerStop === "decision";
+        const pendingDecision = await persistWorkerStopDecision(workspace, durableTask.id, sessionId, answer, workerStop);
         await upsertWorker(workspace, { sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", profile: resolvedProfileName, model: resolvedModel, cheapRouting: mappedProfile.cheapRouting, maxAiCredits: resolvedMaxAiCredits, targetAiCredits: resolvedTargetAiCredits, plugins: pluginBundle.ids, readRoots: attachedReadRoots.map((r) => r.path), allowShell: resolvedAllowShell, planId: currentPremiumPlan?.id || null, planSliceKey: planSliceKey || null, escalationContract: verifiedEscalationContract, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
         await updateTask({
           workspace,
           id: durableTask.id,
-          status: needsApproval ? "blocked" : "active",
-          blockedReason: needsApproval ? "Worker requested explicit scope approval. Review its NEEDS_APPROVAL report with the user." : null,
+          status: workerStop ? "blocked" : "active",
+          blockedReason: workerStopBlockedReason(workerStop),
           latestResult: answer,
           latestCredits: aiCredits,
           workerSessionId: sessionId,
         });
         await saveRun(workspace, { runId, kind: "worker.spawn", sessionId, taskId: durableTask.id, repo: resolvedRepo, role: "implementation", profile: resolvedProfileName, model: resolvedModel, cheapRouting: mappedProfile.cheapRouting, aiCredits, telemetry, planId: currentPremiumPlan?.id || null, planSliceKey: planSliceKey || null, premiumExecutionAuthorizationUsed: premiumEnvelopeUsed, premiumExecutionAuthorizationDecisionId: premiumEnvelopeUsed ? durableTask.premiumExecutionAuthorization?.decisionId || null : null, needsApproval, cheapGovernorTriggered, pendingDecisionId: pendingDecision?.id || null, baselineSnapshotId: baseline, answer, createdAt, finishedAt: new Date().toISOString() });
-        return textResult({ taskId: durableTask.id, sessionId, runId, profile: resolvedProfileName, model: resolvedModel, cheapRouting: mappedProfile.cheapRouting, repo: resolvedRepo, targetAiCredits: resolvedTargetAiCredits, plugins: pluginBundle.ids, readRoots: attachedReadRoots.map((r) => r.path), aiCredits, usage: compactTelemetry(telemetry), cheapGovernorTriggered, needsApproval, pendingDecision, baselineSnapshotId: baseline, guidance: cheapGovernorTriggered ? "Cheap turn was intentionally bounded. Validate the current slice before any continuation; do not restart discovery." : null, result: answer });
+        return textResult({ taskId: durableTask.id, sessionId, runId, profile: resolvedProfileName, model: resolvedModel, cheapRouting: mappedProfile.cheapRouting, repo: resolvedRepo, targetAiCredits: resolvedTargetAiCredits, plugins: pluginBundle.ids, readRoots: attachedReadRoots.map((r) => r.path), aiCredits, usage: compactTelemetry(telemetry), cheapGovernorTriggered, needsApproval, needsDecision, pendingDecision, baselineSnapshotId: baseline, guidance: cheapGovernorTriggered ? "Cheap turn was intentionally bounded. Validate the current slice before any continuation; do not restart discovery." : null, result: answer });
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         const usageAfter = await safeUsageSnapshot(session);
@@ -4836,10 +4875,10 @@ ${message}`;
             })
           : null;
         const cheapGovernorTriggered = /^CHEAP_TURN_GOVERNOR_HANDOFF\b/.test(answer);
-        const needsApproval = /\bNEEDS_APPROVAL\b/.test(answer);
-        const pendingDecision = needsApproval
-          ? await persistApprovalDecision(workspace, taskId, newSessionId, answer)
-          : null;
+        const workerStop = classifyWorkerStop(answer);
+        const needsApproval = workerStop === "approval";
+        const needsDecision = workerStop === "decision";
+        const pendingDecision = await persistWorkerStopDecision(workspace, taskId, newSessionId, answer, workerStop);
 
         await upsertWorker(workspace, {
           sessionId: newSessionId,
@@ -4871,12 +4910,12 @@ ${message}`;
         await updateTask({
           workspace,
           id: taskId,
-          status: needsApproval
+          status: workerStop
           ? "blocked"
           : workerRole === "writer" && task.workKind === "documentation"
             ? "completed"
             : "active",
-          blockedReason: needsApproval ? "Worker requested explicit scope approval. Review its NEEDS_APPROVAL report with the user." : null,
+          blockedReason: workerStopBlockedReason(workerStop),
           latestResult: workerRole === "scout" && scoutEvidence
             ? `Scout evidence pack ${scoutEvidence.id} ready.`
             : workerRole === "validator" && validationPack
@@ -4910,6 +4949,7 @@ ${message}`;
           rolloverRecommendation: recommendation,
           cheapGovernorTriggered,
           needsApproval,
+          needsDecision,
           pendingDecisionId: pendingDecision?.id || null,
           validationFailure: rolloverValidationFailure,
           validationDecomposition: rolloverValidationDecomposition,
@@ -4946,6 +4986,7 @@ ${message}`;
           rolloverRecommendation: recommendation,
           cheapGovernorTriggered,
           needsApproval,
+          needsDecision,
           pendingDecision,
           rolloverAuthorizationUsed: authorizationUsed,
           automaticRollover:Boolean(rolloverAuthorizationStatus?.automatic),
@@ -5440,6 +5481,7 @@ ${message}`, {
             coordinationRisk: parseScoutCoordinationRisk(answer, COORDINATION_PLANNER_THRESHOLD),
           })
         : null;
+      if (workerRole === "scout" && durableTaskId) await saveArchCandidates(workspace, { repo: resolvedRepo, taskId: durableTaskId, requirementVersion: durableTask?.requirementVersion || 1, sessionId: activeSessionId, content: String(response?.data?.content || "") });
       const priorValidationForContinue = workerRole === "validator" && durableTaskId
         ? await latestCurrentPackForTask(workspace, "VALID", durableTaskId)
         : null;
@@ -5470,20 +5512,22 @@ ${message}`, {
         : null;
       const createdAt = prior?.createdAt || new Date().toISOString();
       const cheapGovernorTriggered = /^CHEAP_TURN_GOVERNOR_HANDOFF\b/.test(answer);
-      const needsApproval = /\bNEEDS_APPROVAL\b/.test(answer);
-      const pendingDecision = needsApproval && durableTaskId
-        ? await persistApprovalDecision(workspace, durableTaskId, activeSessionId, answer)
+      const workerStop = classifyWorkerStop(answer);
+      const needsApproval = workerStop === "approval";
+      const needsDecision = workerStop === "decision";
+      const pendingDecision = durableTaskId
+        ? await persistWorkerStopDecision(workspace, durableTaskId, activeSessionId, answer, workerStop)
         : null;
       await upsertWorker(workspace, { sessionId: activeSessionId, contextAiCreditsSpent, recoveredFromSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, role: workerRole, profile: prior?.profile ?? null, model: activeModel, maxAiCredits: resolvedContinueCredits, targetAiCredits: prior.targetAiCredits ?? null, allowedPaths: prior.allowedPaths || [], validatorCapabilities: prior.validatorCapabilities || [], plugins: continuedPlugins.ids, readRoots: attachedReadRoots.map((r) => r.path), allowShell: prior.allowShell ?? true, planId: prior.planId || null, planSliceKey: prior.planSliceKey || null, escalationContract: prior.escalationContract || null, status: "completed", createdAt, updatedAt: new Date().toISOString(), lastCredits: aiCredits, lastRunId: runId, ownerInstanceId: MCP_INSTANCE_ID });
       if (durableTaskId) await updateTask({
         workspace,
         id: durableTaskId,
-        status: needsApproval
+        status: workerStop
           ? "blocked"
           : workerRole === "writer" && durableTask?.workKind === "documentation"
             ? "completed"
             : "active",
-        blockedReason: needsApproval ? "Worker requested explicit scope approval. Review its NEEDS_APPROVAL report with the user." : null,
+        blockedReason: workerStopBlockedReason(workerStop),
         latestResult: workerRole === "scout" && scoutEvidence
           ? `Scout evidence pack ${scoutEvidence.id} ready.`
           : workerRole === "validator" && validationPack
@@ -5494,7 +5538,7 @@ ${message}`, {
 
       });
       await saveRun(workspace, { runId, kind: workerRole === "scout" ? "worker.scout.continue" : workerRole === "validator" ? "worker.validator.continue" : workerRole === "writer" ? "worker.writer.continue" : "worker.continue", sessionId: activeSessionId, recoveredFromSessionId, taskId: durableTaskId ?? null, repo: resolvedRepo, role: workerRole, profile: prior?.profile ?? null, model: prior?.model || "unknown", aiCredits, telemetry, planId: prior?.planId || null, planSliceKey: prior?.planSliceKey || null, cheapGovernorTriggered, needsApproval, pendingDecisionId: pendingDecision?.id || null, validationFailure: continueValidationFailure, validationDecomposition: continueValidationDecomposition, repeatedFailureCount: continueRepeatedFailureCount, priorValidationPackId: priorValidationForContinue?.id || null, answer, createdAt: turnStartedAt, finishedAt: new Date().toISOString() });
-      return textResult({ taskId: durableTaskId ?? null, sessionId: activeSessionId, recoveredFromSessionId, runId, role: workerRole, evidencePackId: scoutEvidence?.id || null, validationPackId: validationPack?.id || null, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, aiCredits, usage: compactTelemetry(telemetry), cheapGovernorTriggered, needsApproval, pendingDecision, guidance: cheapGovernorTriggered ? "Cheap turn was intentionally bounded. Validate the current slice before continuing or rolling over cheap." : null, result: answer });
+      return textResult({ taskId: durableTaskId ?? null, sessionId: activeSessionId, recoveredFromSessionId, runId, role: workerRole, evidencePackId: scoutEvidence?.id || null, validationPackId: validationPack?.id || null, profile: prior?.profile ?? null, model: prior?.model || "unknown", maxAiCredits: resolvedContinueCredits, aiCredits, usage: compactTelemetry(telemetry), cheapGovernorTriggered, needsApproval, needsDecision, pendingDecision, guidance: cheapGovernorTriggered ? "Cheap turn was intentionally bounded. Validate the current slice before continuing or rolling over cheap." : null, result: answer });
       } catch (error) {
         if(error instanceof ContextBoundaryError){
           const authority=error.boundary.reason==='CONTEXT_ROLLOVER_REQUIRED'&&durableTask?await cheapRolloverAuthorizationStatus(workspace,durableTask,prior):null;
