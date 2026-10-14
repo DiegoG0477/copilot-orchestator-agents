@@ -101,3 +101,34 @@ test('git diff reads expose name-only and stat summaries without patch bodies',a
     assert.match(patch,/^\+one changed$/m);
   }finally{await rm(root,{recursive:true,force:true});}
 });
+
+test('gitRange imports every file changed in the range, and a bad range is refused before saving',async()=>{
+  const root=await mkdtemp(path.join(os.tmpdir(),'orch-v76-range-'));
+  try{
+    const repo=path.join(root,'repo'),workspace=path.join(root,'state');
+    await mkdir(repo);await mkdir(workspace);
+    const git=(...args)=>run('git',['-c','user.email=t@t','-c','user.name=t',...args],{cwd:repo});
+    await run('git',['init','-q'],{cwd:repo});
+    await writeFile(path.join(repo,'base.md'),'base\n');await git('add','-A');await git('commit','-qm','base');
+    await writeFile(path.join(repo,'feature.md'),'feature change\n');await git('add','-A');await git('commit','-qm','feature');
+    await ensureSprint({workspace});
+    await createTask({workspace,repo,id:'T',goal:'Plan a change',title:'Plan'});
+    await setAppMode(workspace,'T','plan','Plan only','request1','fixture');
+    const {sources}=await importAppPlanSources(workspace,'T',[{name:'changes',gitRange:'HEAD~1..HEAD'}]);
+    assert.deepEqual(sources.map(s=>s.name),['HEAD~1..HEAD:feature.md']);
+    await assert.rejects(importAppPlanSources(workspace,'T',[{name:'x',gitRange:'--output=/tmp/x'}]),error=>/APP_PLAN_GIT_RANGE_INVALID/.test(error.message));
+    await assert.rejects(importAppPlanSources(workspace,'T',[{name:'x',gitRange:'HEAD..HEAD'}]),error=>/APP_PLAN_GIT_RANGE_EMPTY/.test(error.message));
+  }finally{await rm(root,{recursive:true,force:true});}
+});
+
+test('a small text file is returned complete with a delivery receipt; a large one is not inlined',async()=>{
+  await fixture(async({workspace})=>{
+    const {sources}=await importAppPlanSources(workspace,'T',[{name:'note',text:'short note'},{name:'big',text:'x'.repeat(3001)}]);
+    assert.equal(sources[0].complete,true);assert.equal(sources[0].content,'short note');
+    assert.equal(sources[1].complete,undefined);assert.equal(sources[1].content,undefined);
+    const receipts=await listArtifacts(workspace,'APP_PLAN_SOURCE_READ','T');
+    assert.equal(receipts.length,1,'only the inlined source gets a receipt');
+    assert.equal(receipts[0].payload.sourceId,sources[0].artifactId);
+    assert.equal(receipts[0].payload.end,'short note'.length);
+  });
+});
