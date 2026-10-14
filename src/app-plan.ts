@@ -107,7 +107,7 @@ export async function validateAppPlan(workspace:string,taskId:string,raw:unknown
   const sources=await listArtifacts(workspace,'APP_PLAN_SOURCE',taskId),known=new Set(sources.map(a=>a.artifactId));
   const requirements=new Set(plan.requirements.map(r=>r.id)),phases=new Map(plan.phases.map(p=>[p.id,p]));
   if(requirements.size!==plan.requirements.length||phases.size!==plan.phases.length)throw Error('APP_PLAN_DUPLICATE_ID');
-  for(const r of plan.requirements)if(r.sources.some(id=>!known.has(id)))throw Error('APP_PLAN_SOURCE_MISSING: '+r.id);
+  for(const r of plan.requirements){const unknown=r.sources.filter(id=>!known.has(id));if(unknown.length)throw draftError('APP_PLAN_SOURCE_MISSING',`requirement ${r.id} cites ${unknown.join(', ')}, which are not APP_PLAN_SOURCE ids of this task; use these ids verbatim: ${JSON.stringify(sources.map(a=>({artifactId:a.artifactId,name:a.payload.name}))).slice(0,2500)}`,{requirementId:r.id,unknownSourceIds:unknown,knownSources:sources.map(a=>({artifactId:a.artifactId,name:a.payload.name}))});}
   const reads=await listArtifacts(workspace,'APP_PLAN_SOURCE_READ',taskId),missing:any[]=[];
   const referenced=new Set(plan.requirements.flatMap(r=>r.sources));
   for(const source of sources.filter(s=>referenced.has(s.artifactId)&&s.payload.readReceiptVersion===1)){

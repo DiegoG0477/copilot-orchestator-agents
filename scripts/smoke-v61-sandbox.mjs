@@ -7,6 +7,7 @@ import {createServer} from 'node:net';
 import {execFileSync} from 'node:child_process';
 import {ensureSprint,createTask,updateTask} from '../dist/state.js';
 import {ensureShadow,stageShadow,certifyShadow,publishShadow,shadowFingerprint} from '../dist/shadow.js';
+import {passAuditGate} from './support/audit-fixture.mjs';
 import {protectedExec,revocableOperation,revokeWorkerExecution} from '../dist/workerexec.js';
 import {buildPatchGraph} from '../dist/patchgraph.js';
 import {saveArtifact,loadArtifact} from '../dist/artifacts.js';
@@ -48,7 +49,8 @@ try{
  const sourceHash=await shadowFingerprint(validator.root,['source.txt','.gitignore']);assert.equal(sourceHash,candidate.fingerprint);
  const evidence=await saveArtifact(workspace,'PROCESS_RESULT',{sourceHash,result:validation},{taskId:task.id,sessionId:'validator',requirementVersion:1});
  const proof=await certifyShadow(workspace,validator,candidate.artifactId,true,[evidence.artifactId]);
- await assert.rejects(publishShadow(workspace,candidate.artifactId,proof.artifactId,graph.patchGraphId,{...caps,writeScope:{exactPaths:[],allowedDirectories:[],allowCreate:false,allowDelete:false}}),/WRITE_SCOPE_DENIED/);
+ await passAuditGate({workspace,taskId:task.id,candidate,shadow:s});
+await assert.rejects(publishShadow(workspace,candidate.artifactId,proof.artifactId,graph.patchGraphId,{...caps,writeScope:{exactPaths:[],allowedDirectories:[],allowCreate:false,allowDelete:false}}),/WRITE_SCOPE_DENIED/);
  await writeFile(path.join(repo,'source.txt'),'concurrent host edit\n');await assert.rejects(publishShadow(workspace,candidate.artifactId,proof.artifactId,graph.patchGraphId,caps),/SHADOW_CONFLICT/);assert.equal(await readFile(path.join(repo,'source.txt'),'utf8'),'concurrent host edit\n');
  await writeFile(path.join(repo,'source.txt'),'baseline\n');await publishShadow(workspace,candidate.artifactId,proof.artifactId,graph.patchGraphId,caps);assert.equal(await readFile(path.join(repo,'source.txt'),'utf8'),'changed\n');
  const duplicate=await publishShadow(workspace,candidate.artifactId,proof.artifactId,graph.patchGraphId,caps);assert.equal(duplicate.reused,true);

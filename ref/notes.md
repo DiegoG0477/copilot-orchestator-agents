@@ -1,5 +1,15 @@
 # Notas de uso de orchestrator
 
+## Benchmark v7.6 plan en vivo: caducidad de Codex y directorios de corrida desaparecidos
+
+**Documentado:** 2026-10-14 (UTC, tarde). **Hora de los incidentes:** 21:17 UTC (caducidad de Codex, `401 token_expired`); desaparición de directorios de corrida entre 21:19 y 21:21 UTC aprox. (hora exacta desconocida). **Versiones:** orchestrator 2.0.2, Codex CLI 0.162.1, Node 22.22.2.
+
+- Codex respondió `401 token_expired` al refrescar modelos y la corrida terminó en 30 s con `ok:false`. Minutos después una llamada mínima funcionó sin login nuevo, así que el token se renovó solo. Causa de la caducidad: no establecida.
+- Con cuenta ChatGPT, el modelo configurado `gpt-6-astra` devuelve `The 'gpt-6-astra' model is not supported when using Codex with a ChatGPT account`; el benchmark usa `gpt-6-luna`. Evidencia: `codex exec` directo, mismo día.
+- Los directorios de salida en `~/.cache/copilot-orchestator/benchmarks/` desaparecieron después de terminar la corrida, sin causa identificada en el repo ni en los timers de systemd. Las siguientes rondas usaron `~/orch-bench-v76/`.
+- Causa del 400 con astra verificada en plan gratuito de ChatGPT (14-oct-2026): `codex exec --profile orchestrator` devolvía 400 en cada llamada porque `~/.codex/config.toml` tenía `model = "gpt-6-astra"`. Cambiado a `gpt-6-luna` (copia en `~/.codex/config.toml.bak-20261014`); con ese cambio el perfil responde.
+- Error de guardado de Codex en la serie B: `APP_PLAN_SOURCE_MISSING: R1` / `R2` sin IDs válidos; corregido en la serie C (ver `ref/benchmark-v76-plan-live-2026-10-14.md`).
+
 ## Smoke v62 facade: `work_publish` devuelve texto plano AUDIT_SHADOW_REQUIRED fuera de JSON
 
 **Documentado:** 2026-10-14T03:34:09Z. **Hora del incidente:** desconocida (ejecución local de `scripts/smoke-v62-facade.mjs`; no se registró la hora exacta). **Versiones observadas:** orchestrator package 2.0.1, rama `feat/skills-integration`, commit base `c98c287`, Node 22.22.2.

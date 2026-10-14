@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {ensureSprint,createTask} from '../dist/state.js';
 import {setAppMode} from '../dist/app-mode.js';
-import {importAppPlanSources} from '../dist/app-plan.js';
+import {importAppPlanSources,saveAppPlan} from '../dist/app-plan.js';
 import {listArtifacts} from '../dist/artifacts.js';
 import {aggregateSupervisorFacade} from '../dist/trace.js';
 
@@ -130,5 +130,13 @@ test('a small text file is returned complete with a delivery receipt; a large on
     assert.equal(receipts.length,1,'only the inlined source gets a receipt');
     assert.equal(receipts[0].payload.sourceId,sources[0].artifactId);
     assert.equal(receipts[0].payload.end,'short note'.length);
+  });
+});
+
+test('a plan citing an unknown source id is refused and the message lists the valid ids',async()=>{
+  await fixture(async({workspace})=>{
+    const {sources}=await importAppPlanSources(workspace,'T',[{name:'spec',text:'Filter records by status.'}]);
+    const plan={objective:'o',outOfScope:[],requirements:[{id:'R1',text:'Filter',sources:['ART-not-imported']}],phases:[{id:'P1',title:'t',details:'d',dependsOn:[],requirementIds:['R1'],validation:['tests pass']}],decisions:[],risks:[],openQuestions:[]};
+    await assert.rejects(saveAppPlan(workspace,'T',plan),error=>/APP_PLAN_SOURCE_MISSING/.test(error.message)&&error.message.includes('ART-not-imported')&&error.message.includes(sources[0].artifactId));
   });
 });

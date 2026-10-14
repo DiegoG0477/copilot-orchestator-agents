@@ -942,7 +942,7 @@ export function registerSupervisorFacade(registerBase:Register,dispatch:Dispatch
       if(running&&running.operationId===input.operationId){
         let timer:ReturnType<typeof setTimeout>|undefined;
         try{
-          const raced=await Promise.race([running.promise.then(value=>({done:true as const,value})),new Promise<{done:false}>(resolve=>{timer=setTimeout(()=>resolve({done:false}),Math.min(input.timeoutSeconds??12,20)*1000);})]);
+          const raced=await Promise.race([running.promise.then(value=>({done:true as const,value})),new Promise<{done:false}>(resolve=>{timer=setTimeout(()=>resolve({done:false}),Math.min(Math.max(input.timeoutSeconds??12,20),20)*1000);})]);
           if(raced.done)return text({...raced.value,completedWait:true,next:{tool:'work_plan',action:'save',draftArtifactId:(raced.value as any).draftArtifactId??null}});
           return text({operationId:input.operationId,workContext:running.workContext,completedWait:false,state:'running',next:{tool:'work_wait',operationId:input.operationId,required:requiredWait},guidance:'The exact draft operation is still active. Continue bounded waits; do not start another draft.'});
         }finally{clearTimeout(timer);}
