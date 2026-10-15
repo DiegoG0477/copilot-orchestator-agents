@@ -152,7 +152,7 @@ export async function artifactRead(workspace: string | undefined, id: string, op
       if (!payload || typeof payload !== "object" || !Object.hasOwn(payload, options.section)) {
         const availableSections=payload&&typeof payload==='object'?Object.keys(payload).slice(0,12):[];
         const error=new Error("TOOL_ARGUMENT_INVALID: Unknown artifact section. Use one of: "+availableSections.join(", ")+"; or omit section and follow nextOffset.");
-        Object.assign(error,{code:'TOOL_ARGUMENT_INVALID',availableSections,correctedArguments:{artifactId:id,offset:options.offset??0,limit:Math.min(options.limit??4000,6000)},correctedSuggestion:'Retry artifact_read with correctedArguments, omitting section; choose only an availableSections value for a specific field. Follow nextOffset.'});
+        Object.assign(error,{code:'TOOL_ARGUMENT_INVALID',availableSections,correctedArguments:{artifactId:id,offset:options.offset??0,limit:Math.min(options.limit??3500,6000)},correctedSuggestion:'Retry artifact_read with correctedArguments, omitting section; choose only an availableSections value for a specific field. Follow nextOffset.'});
         throw error;
       }
       payload = payload[options.section];
@@ -160,7 +160,7 @@ export async function artifactRead(workspace: string | undefined, id: string, op
   }
   const text = typeof payload === "string" ? payload : JSON.stringify(payload, null, 2);
   const offset = Math.max(0, Math.floor(options.offset || 0));
-  const limit = Math.max(1, Math.min(12000, Math.floor(options.limit || 4000)));
+  const limit = Math.max(1, Math.min(12000, Math.floor(options.limit || 3500)));
   const end = Math.min(text.length, offset + limit);
   return { artifactId: id, kind: a.kind, metadata: a.metadata, ...(source?{source}:{}), section: options.section || null, offset, content: text.slice(offset, end), totalCharacters: text.length, truncated: end < text.length, nextOffset: end < text.length ? end : null };
 }
