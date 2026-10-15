@@ -15,6 +15,8 @@ export const PROFILE_CANDIDATES = Object.freeze({
   deep: ['claude-sonnet-5.5'],
   fallback: ['gpt-5.6-terra', 'gpt-5.4', 'claude-sonnet-5.5', 'claude-sonnet-5'],
 });
+// Opus 5.5 is allowed only by the Standard Pro+ preset, and only on these premium roles. Pro stays Sonnet-only.
+const OPUS_PRO_PLUS_ROLES = ['advisor','deep','deep_architecture'];
 const excludedFamily = /(?:^|[-_/])(kimi|qwen|deepseek|glm|minimax|ernie|hunyuan|doubao)(?:[-_/]|$)/i;
 const mechanicalOnly = /^mai-/i;
 const targets = { auto_reviewer: 1, critic: 1.5, advisor: 3, validator: 8, writer: 6, scout: 12, cheap: 12, agentic: 12, coding_strong: 12, premium_probe: 5, default: 14, deep: 18, fallback: 14, mechanical: 3 };
@@ -45,7 +47,8 @@ export function buildModelConfiguration({ models, probes = [], previous = {}, en
   const rawCatalog = new Map(models.filter(m => m && typeof m.id === 'string' && m.id.trim()).map(m => [m.id, m]));
   const available = new Map([...rawCatalog].filter(([,m]) => m.available !== false && m.isAvailable !== false && m.policy?.state !== 'disabled'));
   for(const probe of probes)if(canaryVerified(probe)&&!rawCatalog.has(probe.id)&&/^gemini-3\.[78]-flash$/.test(probe.id)&&!excluded.has(probe.id))available.set(probe.id,{id:probe.id,availabilitySource:'verified_live_probe'});
-  const allowed = (id, name) => (!['advisor','advisor_deep','default','deep','deep_coding','deep_architecture','planner','app_planner','premium_probe'].includes(name) || id === 'claude-sonnet-5.5') && available.has(id) && !excluded.has(id) && !excludedFamily.test(id) && (!mechanicalOnly.test(id) || name === 'mechanical' || (preset !== 'current' && name === 'cheap'));
+  const premiumAllowed = (id, name) => id === 'claude-sonnet-5.5' || (id === 'claude-opus-5.5' && preset === 'standard_pro_plus' && OPUS_PRO_PLUS_ROLES.includes(name));
+  const allowed = (id, name) => (!['advisor','advisor_deep','default','deep','deep_coding','deep_architecture','planner','app_planner','premium_probe'].includes(name) || premiumAllowed(id, name)) && available.has(id) && !excluded.has(id) && !excludedFamily.test(id) && (!mechanicalOnly.test(id) || name === 'mechanical' || (preset !== 'current' && name === 'cheap'));
   const candidateReason = (id, name) => {
     const raw=rawCatalog.get(id);
     if(!raw)return available.has(id)?'verified_live_probe':'not_returned_by_sdk';
