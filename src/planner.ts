@@ -57,6 +57,11 @@ export function pendingPlanSliceValidation(task: any, planPack: any, workers: an
   return latest;
 }
 
+// Internal planner model profile by complexity. Only tiny deltas use the Standard control model (planner_small);
+// every coordination-heavy or large planning pass keeps the premium probe.
+export function plannerProfileFor(complexity: string | undefined): "planner_small" | "premium_probe" {
+  return complexity === "DELTA_SMALL" ? "planner_small" : "premium_probe";
+}
 export function adaptivePlannerEnvelope(input:{requirements:number;slices:number;ownedPaths:number;packetChars:number;externalEvidenceCount:number;delta:boolean;spentCredits:number}) {
   for(const value of [input.requirements,input.slices,input.ownedPaths,input.packetChars,input.externalEvidenceCount,input.spentCredits])if(!Number.isFinite(value)||value<0)throw new Error('PLANNER_INPUT_INVALID');
   const complexity=input.delta&&input.requirements<=6&&input.slices<=3&&input.packetChars<20000?'DELTA_SMALL':input.requirements>=30||input.packetChars>=60000?'LARGE_SPEC':input.ownedPaths>=8||input.externalEvidenceCount>=3?'HIGH_COORDINATION':'STANDARD';

@@ -50,7 +50,7 @@ export const MODEL_PRESETS = Object.freeze({
   legacy: {
     label:'Legacy',
     description:'Baraja histórica: Gemini Flash en cheap, Luna para control, Sonnet 5.5 en planner/default/deep y Terra como fallback.',
-    candidates:{...legacyControl,cheap:legacyFlash,app_planner:appPlanner,premium_probe:sonnet,advisor:sonnet,default:sonnet,deep:sonnet,fallback:['gpt-5.6-terra','gpt-5.4']}
+    candidates:{...legacyControl,cheap:legacyFlash,planner_small:legacyLuna,app_planner:appPlanner,premium_probe:sonnet,advisor:sonnet,default:sonnet,deep:sonnet,fallback:['gpt-5.6-terra','gpt-5.4']}
   },
 
   standard_pro: {

@@ -253,7 +253,7 @@ export function buildSessionTrace(
       kind: run.kind ?? null,
       taskId: run.taskId ?? null,
       sessionId: run.sessionId ?? null,
-      role: run.role ?? (run.profile === "validator" ? "validator" : run.profile === "scout" ? "scout" : run.profile === "writer" ? "writer" : run.profile === "premium_probe" ? "planner" : "implementation"),
+      role: run.role ?? (run.profile === "validator" ? "validator" : run.profile === "scout" ? "scout" : run.profile === "writer" ? "writer" : (run.profile === "premium_probe" || run.profile === "planner_small") ? "planner" : "implementation"),
       profile: run.profile ?? null,
       model: run.model ?? null,
       startedAt: run.createdAt ?? null,

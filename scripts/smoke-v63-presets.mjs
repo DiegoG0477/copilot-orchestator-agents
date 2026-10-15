@@ -177,3 +177,13 @@ test('standard Pro keeps Sonnet 5.5 on advisor and deep roles; Opus is Pro+ only
  const c=build('standard_pro');
  for(const role of ['advisor','deep','deep_architecture'])assert.equal(c.profiles[role].model,'claude-sonnet-5.5',role);
 });
+
+test('the internal planner profile follows complexity: tiny deltas use planner_small, the rest keep the premium probe',async()=>{
+ const {plannerProfileFor,adaptivePlannerEnvelope}=await import('../dist/planner.js');
+ assert.equal(plannerProfileFor('DELTA_SMALL'),'planner_small');
+ for(const complexity of ['STANDARD','HIGH_COORDINATION','LARGE_SPEC',undefined])assert.equal(plannerProfileFor(complexity),'premium_probe',String(complexity));
+ const tiny=adaptivePlannerEnvelope({requirements:2,slices:1,ownedPaths:1,packetChars:1000,externalEvidenceCount:0,delta:true,spentCredits:0});
+ assert.equal(plannerProfileFor(tiny.complexity),'planner_small');
+ const large=adaptivePlannerEnvelope({requirements:40,slices:4,ownedPaths:2,packetChars:90000,externalEvidenceCount:0,delta:false,spentCredits:0});
+ assert.equal(plannerProfileFor(large.complexity),'premium_probe');
+});

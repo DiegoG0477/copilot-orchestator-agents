@@ -98,7 +98,7 @@ import { serialized } from "./failures.js";
 import { compileHandoff, compileTaskCapsule, type HandoffRole } from "./context.js";
 import { saveArtifact, loadArtifact, makeArtifactReadTool, artifactRead, listArtifacts, assertCurrentSourceEvidence, sourceEvidenceStatus } from "./artifacts.js";
 import { saveInsight, validInsights } from "./insights.js";
-import { makePlannerCheckpointTool, adaptivePlannerEnvelope, plannerEnvelope, plannerFallback, parsePlannerFallback, pendingPlanSliceValidation } from "./planner.js";
+import { makePlannerCheckpointTool, adaptivePlannerEnvelope, plannerEnvelope, plannerFallback, parsePlannerFallback, pendingPlanSliceValidation, plannerProfileFor } from "./planner.js";
 import { assertPlanGroupImplementable, loadPlanHierarchy, materializeLegacyPlanView, persistPlanHierarchy } from "./plan-hierarchy.js";
 import { beginSupervisorTurn } from "./turns.js";
 import { stopBlocks, failureHistory, repairGovernor } from "./failures.js";
@@ -3496,7 +3496,9 @@ COST TARGET: ${writerTargetAiCredits}; SDK cap: ${resolvedMaxAiCredits}.`;
       const lastAttempt=plannerRuns.filter(r=>r.sourcePackId===sourcePack.id&&r.planningMode===mode&&r.revisionOfPlanId===(priorPlanId||null)&&(r.targetGroupId??null)===(targetGroupId??null)).at(-1);
       if(lastAttempt&&/PREMIUM_PROBE_BUDGET_GUARD/.test(String(lastAttempt.error))&&checkpointProgress(priorCheckpoint)<=(lastAttempt.checkpointStartProgress??0))throw new Error('PLANNER_SAME_ENVELOPE_RETRY_DENIED: no checkpoint progress; gather the exact missing evidence instead of repeating a paid attempt');
       let plannerDiscoveryTools = 0;
-      const profile = await resolveModelProfile("premium_probe");
+      // The legacy governor envelope has no complexity, so it keeps the premium probe.
+      const plannerProfile = plannerProfileFor((envelope as { complexity?: string }).complexity);
+      const profile = await resolveModelProfile(plannerProfile);
       if(lastAttempt && /PREMIUM_PROBE_BUDGET_GUARD/.test(String(lastAttempt.error)) && lastAttempt.model!==profile.model)throw new Error("PLANNER_MODEL_CHANGED: checkpoint rollover cannot silently change the planning model");
       const maxAiCredits = Math.max(30, profile.maxAiCredits ?? 30);
       const targetAiCredits = "targetAiCredits" in envelope ? Number(envelope.targetAiCredits) : Math.max(1, Math.min(PREMIUM_PROBE_ABORT_AI_CREDITS, profile.targetAiCredits ?? PREMIUM_PROBE_TARGET_AI_CREDITS));
@@ -3528,7 +3530,7 @@ COST TARGET: ${writerTargetAiCredits}; SDK cap: ${resolvedMaxAiCredits}.`;
         taskId,
         repo: resolvedRepo,
         role: "planner",
-        profile: "premium_probe",
+        profile: plannerProfile,
         model: profile.model,
         maxAiCredits,
         targetAiCredits,
@@ -3630,7 +3632,7 @@ BUDGET
           premiumProbe: true,
           plannerEnvelope: envelope,
           usageBaselineNanoAiu: before.totalNanoAiu,
-          profile: "premium_probe",
+          profile: plannerProfile,
         });
         const after = await safeUsageSnapshot(session);
         const telemetry = collector.finish(before, after);
@@ -3695,7 +3697,7 @@ BUDGET
           taskId,
           repo: resolvedRepo,
           role: "planner",
-          profile: "premium_probe",
+          profile: plannerProfile,
           model: profile.model,
           maxAiCredits,
           targetAiCredits,
@@ -3734,7 +3736,7 @@ BUDGET
           sessionId,
           repo: resolvedRepo,
           role: "planner",
-          profile: "premium_probe",
+          profile: plannerProfile,
           model: profile.model,
           aiCredits: telemetry.usage.aiCredits,
           telemetry,
@@ -3775,7 +3777,7 @@ BUDGET
           sessionId,
           runId,
           role: "planner",
-          profile: "premium_probe",
+          profile: plannerProfile,
           model: profile.model,
           planningMode: mode,
           targetGroupId: targetGroupId ?? null,
@@ -3801,7 +3803,7 @@ BUDGET
           taskId,
           repo: resolvedRepo,
           role: "planner",
-          profile: "premium_probe",
+          profile: plannerProfile,
           model: profile.model,
           maxAiCredits,
           targetAiCredits,
@@ -3822,7 +3824,7 @@ BUDGET
           sessionId,
           repo: resolvedRepo,
           role: "planner",
-          profile: "premium_probe",
+          profile: plannerProfile,
           model: profile.model,
           aiCredits: telemetry.usage.aiCredits,
           telemetry,
