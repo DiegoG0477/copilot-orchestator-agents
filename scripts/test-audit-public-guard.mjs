@@ -1,4 +1,9 @@
 import test from'node:test';import assert from'node:assert/strict';import{mkdtemp,mkdir,writeFile,readFile}from'node:fs/promises';import path from'node:path';import os from'node:os';import{execFileSync}from'node:child_process';import{createHash}from'node:crypto';import{fileURLToPath}from'node:url';
+// The guard must refuse before any Copilot model call. The server resolves a Copilot CLI first, so a stand-in
+// that reports a supported version lets the guard decide; any real invocation fails the test.
+const standinDir=await mkdtemp(path.join(os.tmpdir(),'orch-copilot-standin-'));
+await writeFile(path.join(standinDir,'copilot'),'#!/bin/sh\nif [ "$1" = "--version" ]; then echo "GitHub Copilot CLI 1.0.95"; exit 0; fi\necho "stand-in Copilot CLI: model calls are not allowed in this test" >&2\nexit 1\n',{mode:0o755});
+const priorPath=process.env.PATH;process.env.PATH=standinDir+path.delimiter+priorPath;process.on('exit',()=>{process.env.PATH=priorPath;});
 import{publicBenchmark}from'./lib/public-mcp-benchmark.mjs';import{initialStore,readBalancerStore}from'../dist/balancer/state.js';import{loadBalancerConfig}from'../dist/balancer/config.js';import{auditInfrastructure}from'../dist/balancer/audit-envelope.js';
 import{saveArtifact,listArtifacts}from'../dist/artifacts.js';import{upsertWorker,saveValidationPack}from'../dist/state.js';import{ensureShadow,stageShadow,certifyShadow}from'../dist/shadow.js';
 const base=await mkdtemp(path.join(os.tmpdir(),'public-audit-guard-'));console.log('Public guard evidence: '+base);

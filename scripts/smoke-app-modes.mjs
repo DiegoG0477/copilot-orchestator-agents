@@ -99,7 +99,8 @@ test('danger parent death kills the broker, ordinary child and grandchild withou
  try{
   for(let i=0;i<150;i++){try{pids=(await readFile(path.join(repo,'pids'),'utf8')).trim().split(/\s+/).map(Number);}catch(e){if(e.code!=='ENOENT')throw e;}if(pids.length===3)break;await new Promise(r=>setTimeout(r,20));}
   assert.equal(pids.length,3);parent.kill('SIGKILL');await exited;
-  const live=async(pid)=>{try{return !/\) Z /.test(await readFile(`/proc/${pid}/stat`,'utf8'));}catch(e){if(e.code==='ENOENT')return false;throw e;}};
+  // ESRCH is the kernel's answer for a process that exits while its /proc entry is read: it is gone too.
+  const live=async(pid)=>{try{return !/\) Z /.test(await readFile(`/proc/${pid}/stat`,'utf8'));}catch(e){if(e.code==='ENOENT'||e.code==='ESRCH')return false;throw e;}};
   let running=pids;for(let i=0;i<100&&running.length;i++){running=(await Promise.all(pids.map(async p=>await live(p)?p:null))).filter(Boolean);if(running.length)await new Promise(r=>setTimeout(r,20));}
   assert.deepEqual(running,[],'No ordinary descendant remains running after parent death');
  }finally{if(parent.exitCode===null&&!parent.signalCode){parent.kill('SIGKILL');await exited;}if(pids[1])try{process.kill(-pids[1],'SIGKILL');}catch{}}
