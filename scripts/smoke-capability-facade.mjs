@@ -41,7 +41,9 @@ test('real supervisor access to resources/configuration and disabled skills, wit
  execFileSync('git',['init','-q',repo]);execFileSync('git',['-C',repo,'-c','user.name=Fixture','-c','user.email=fixture@localhost','commit','--allow-empty','-qm','fixture']);
  await writeFile(path.join(repo,'DESIGN.md'),'# Local authority\nUse neutral backgrounds, restrained blue actions and visible keyboard focus.\n');
  const server=path.join(root,'server.mjs');await writeFile(server,`import {serveStdio} from ${JSON.stringify(import.meta.resolve('@modelcontextprotocol/server/stdio'))};import {buildServer} from ${JSON.stringify(pathToFileURL(path.resolve('dist/index.js')).href)};serveStdio(()=>buildServer({surface:'supervisor',getClient:async()=>{throw Error('NO_SDK_ALLOWED')}}));`);
- const client=launchMcp(process.execPath,[server],{cwd:repo,env:{...process.env,ORCHESTRATOR_REPO:repo,ORCHESTRATOR_WORKSPACE:workspace,ORCHESTRATOR_AUTO_WORKSPACE:'0',ORCHESTRATOR_SPRINTS_ROOT:root,ORCHESTRATOR_DIAGNOSTICS_DIR:path.join(root,'logs')}});
+ // Own model profiles: the test must not depend on the developer's ~/.config models file.
+ const models=path.join(root,'models.json');await writeFile(models,JSON.stringify({profiles:{premium_probe:{model:'offline-planner-fixture',maxAiCredits:30,targetAiCredits:5},cheap:{model:'offline-fixture',maxAiCredits:30,targetAiCredits:12},validator:{model:'offline-validator-fixture',maxAiCredits:30,targetAiCredits:8},scout:{model:'offline-scout-fixture',maxAiCredits:30,targetAiCredits:4}}}));
+ const client=launchMcp(process.execPath,[server],{cwd:repo,env:{...process.env,ORCHESTRATOR_REPO:repo,ORCHESTRATOR_WORKSPACE:workspace,ORCHESTRATOR_AUTO_WORKSPACE:'0',ORCHESTRATOR_SPRINTS_ROOT:root,ORCHESTRATOR_DIAGNOSTICS_DIR:path.join(root,'logs'),ORCHESTRATOR_MODELS_CONFIG:models}});
  try{
   await client.initialize();const tools=(await client.rpc('tools/list',{})).tools;
   for(const name of ['work_capabilities','work_skills']){const t=tools.find(x=>x.name===name);assert.ok(t);assert(JSON.stringify(t.inputSchema).length<2200);assert.equal((await client.call(name,{action:'catalog'})).reason,'work_context_required');}

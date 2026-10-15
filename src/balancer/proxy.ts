@@ -43,7 +43,9 @@ export async function reserveWireRequest(binding:{laneId:string;ownerId:string;f
  return result;
 }
 async function handler(req:IncomingMessage,res:ServerResponse){
- let requestId:string|undefined,modelId:string|undefined;const started=Date.now();let measured:Record<string,unknown>|undefined,receipt:AuditWireReceipt|undefined;
+ let requestId:string|undefined,modelId:string|undefined;const started=Date.now();let measured:Record<string,unknown>|undefined,receipt:AuditWireReceipt|undefined,rejectedReceiptSaved=false;
+ // A rejected audit receipt must be durable before the client receives the error response.
+ const saveRejectedReceipt=async()=>{if(!receipt||receipt.accepted||rejectedReceiptSaved)return;rejectedReceiptSaved=true;const saved=receipt;await mutateBalancer(store=>{store.state.auditWireReceipts=[...(store.state.auditWireReceipts??[]),saved].slice(-2000);});};
  try{
   const auth=req.headers.authorization,token=auth?.startsWith('Bearer ')?auth.slice(7):'';
   const binding=bindings.get(token);if(!binding){res.writeHead(401);res.end();return;}
@@ -100,8 +102,9 @@ async function handler(req:IncomingMessage,res:ServerResponse){
   if(receipt){receipt.accepted=false;receipt.reason=error instanceof AuditEnvelopeError?error.code:'AUDIT_TRANSPORT_FAILED';}
   if(measured)measured.error=(error as Error).name;
   if(modelId&&(error as Error).name==='AbortError')await mutateBalancer((store,c)=>observeFailure(store.state,'openadapter',modelId!,{kind:'timeout'},Date.now(),c));
+  await saveRejectedReceipt();
   if(!res.headersSent){res.writeHead(error instanceof AuditEnvelopeError||receipt?400:503,{'Content-Type':'application/json'});res.end(JSON.stringify({error:{message:'Provider bridge stopped safely',code:error instanceof AuditEnvelopeError?error.code:'BALANCER_WIRE_STOP'}}));}else res.destroy();
- }finally{if(receipt&&!receipt.accepted)await mutateBalancer(store=>{store.state.auditWireReceipts=[...(store.state.auditWireReceipts??[]),receipt!].slice(-2000);});if(measured)await recordWireUsage({...measured,auditGuard:receipt?{accepted:receipt.accepted,reason:receipt.reason,requestSha256:receipt.requestSha256}:undefined,event:'request_finished',elapsedMs:Date.now()-started}).catch(()=>{});if(requestId)await mutateBalancer(store=>{delete store.state.wireRequests?.[requestId!];store.state.wireConcurrency=Object.keys(store.state.wireRequests??{}).length;});}
+ }finally{await saveRejectedReceipt();if(measured)await recordWireUsage({...measured,auditGuard:receipt?{accepted:receipt.accepted,reason:receipt.reason,requestSha256:receipt.requestSha256}:undefined,event:'request_finished',elapsedMs:Date.now()-started}).catch(()=>{});if(requestId)await mutateBalancer(store=>{delete store.state.wireRequests?.[requestId!];store.state.wireConcurrency=Object.keys(store.state.wireRequests??{}).length;});}
 }
 async function startProxy(){
  const server=createServer((req,res)=>{void handler(req,res).catch(()=>res.destroy());});
