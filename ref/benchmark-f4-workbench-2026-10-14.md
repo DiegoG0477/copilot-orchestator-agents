@@ -39,3 +39,9 @@ Cada caso se verificó antes de correrlo: el check acepta una implementación cu
 - Dos casos, 10 sesiones por caso repartidas en 5 y 5; no es una afirmación general de calidad de la capacidad.
 - El caso no discrimina con este perfil de worker. Para poder ver una mejora hace falta un caso donde la línea base falle de forma real, por ejemplo con un perfil más barato o con tareas de varios archivos; eso requiere autorización y un diseño previo.
 - Coste del supervisor no observado; el informe suma solo los créditos de workers persistidos.
+
+## Cierre de F4 (decisión del dueño, 14-oct-2026)
+
+- **F4 se cierra como medida, sin promoción.** No se diseñará otra ronda con el perfil `cheap`.
+- **`karpathy-guidelines` queda disponible en futuras tareas** como capacidad explícita: aparece en el registro, su vendorizado está `verified` y se aplica cuando se solicita (`capabilities` o selección explícita). En modo `auto` no se aplica. Comprobado sobre `master` tras fusionar la PR #52.
+- Si en el futuro se quiere promover, hará falta un caso con línea base que falle de verdad y una autorización nueva con presupuesto.
