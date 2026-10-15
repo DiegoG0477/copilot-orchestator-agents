@@ -3,6 +3,8 @@
 const legacyLuna = ['gpt-6-luna', 'gpt-5.6-luna', 'claude-haiku-4.5'];
 const standardLuna = ['gpt-6-luna', 'gpt-5.6-luna'];
 const sonnet = ['claude-sonnet-5.5'];
+// Pro+ only: Opus 5.5 leads the premium roles that need it; Sonnet 5.5 is the fallback.
+const opus = ['claude-opus-5.5', ...sonnet];
 const legacyFlash = ['gemini-3.8-flash', 'claude-haiku-4.5', 'gpt-6-luna'];
 const cheapVariants = {bounded:['claude-haiku-5.5','mai-code-1.1-flash','gemini-3.8-flash'],coupled:['claude-haiku-5.5','gemini-3.8-flash','gemini-3.7-flash']};
 const standardCheap = ['claude-haiku-5.5', 'gemini-3.8-flash', 'gemini-3.7-flash', 'mai-code-1.1-flash'];
@@ -48,7 +50,7 @@ export const MODEL_PRESETS = Object.freeze({
   legacy: {
     label:'Legacy',
     description:'Baraja histórica: Gemini Flash en cheap, Luna para control, Sonnet 5.5 en planner/default/deep y Terra como fallback.',
-    candidates:{...legacyControl,cheap:legacyFlash,app_planner:appPlanner,premium_probe:sonnet,advisor:sonnet,default:sonnet,deep:sonnet,fallback:['gpt-5.6-terra','gpt-5.4']}
+    candidates:{...legacyControl,cheap:legacyFlash,planner_small:legacyLuna,app_planner:appPlanner,premium_probe:sonnet,advisor:sonnet,default:sonnet,deep:sonnet,fallback:['gpt-5.6-terra','gpt-5.4']}
   },
 
   standard_pro: {
@@ -60,8 +62,8 @@ export const MODEL_PRESETS = Object.freeze({
   standard_pro_plus: {
     cheapVariants,
     label:'Estándar — Pro+',
-    description:'Estándar Pro+ con Sonnet 5.5 en todos los roles premium; sin sustitución automática por Opus o GPT.',
-    candidates:{...standardBase,deep:sonnet,deep_coding:sonnet,deep_architecture:sonnet,fallback:['gpt-5.6-terra',...sonnet]}
+    description:'Estándar Pro+: Opus 5.5 en advisor, deep y deep architecture (Sonnet 5.5 de respaldo); deep coding y default en Sonnet 5.5. Sin sustitución automática por GPT.',
+    candidates:{...standardBase,advisor:opus,deep:opus,deep_coding:sonnet,deep_architecture:opus,fallback:['gpt-5.6-terra',...sonnet]}
   },
 
   // Preserve the former "Nueva — Pro/Pro+" behavior as the explicit Cheap strategy.

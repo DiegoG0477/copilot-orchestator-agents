@@ -48,9 +48,10 @@ test('standard cheap falls back 3.8 -> 3.7 -> MAI without Haiku',()=>{
  assert(!Object.values(noGemini.profiles).some(p=>p.model==='claude-haiku-4.5'));
 });
 
-test('standard Pro+ uses Sonnet for all deep roles and excludes Sol from auto-route',()=>{
+test('standard Pro+ uses Opus 5.5 for advisor, deep and deep architecture, Sonnet for deep coding, and excludes Sol from auto-route',()=>{
  const c=build('standard_pro_plus');
- for(const role of ['deep','deep_coding','deep_architecture'])assert.equal(c.profiles[role].model,'claude-sonnet-5.5');
+ for(const role of ['advisor','deep','deep_architecture'])assert.equal(c.profiles[role].model,'claude-opus-5.5');
+ assert.equal(c.profiles.deep_coding.model,'claude-sonnet-5.5');
  assert(!Object.values(c.profiles).some(p=>p.model==='gpt-6.1-sol'));
  assert.equal(c.profiles.coding_strong.model,'gpt-5.3-codex');
 });
@@ -170,4 +171,19 @@ test('v7 Haiku leads both cheap variants and migrates unpinned Gemini',()=>{
  const denied=build('standard_pro_plus',updated,{models:[...models,{id:'claude-haiku-5.5',available:false}]});
  assert.equal(denied.cheapVariants.bounded.model,'mai-code-1.1-flash');
  assert.equal(denied.cheapVariants.coupled.model,'gemini-3.8-flash');
+});
+
+test('standard Pro keeps Sonnet 5.5 on advisor and deep roles; Opus is Pro+ only',()=>{
+ const c=build('standard_pro');
+ for(const role of ['advisor','deep','deep_architecture'])assert.equal(c.profiles[role].model,'claude-sonnet-5.5',role);
+});
+
+test('the internal planner profile follows complexity: tiny deltas use planner_small, the rest keep the premium probe',async()=>{
+ const {plannerProfileFor,adaptivePlannerEnvelope}=await import('../dist/planner.js');
+ assert.equal(plannerProfileFor('DELTA_SMALL'),'planner_small');
+ for(const complexity of ['STANDARD','HIGH_COORDINATION','LARGE_SPEC',undefined])assert.equal(plannerProfileFor(complexity),'premium_probe',String(complexity));
+ const tiny=adaptivePlannerEnvelope({requirements:2,slices:1,ownedPaths:1,packetChars:1000,externalEvidenceCount:0,delta:true,spentCredits:0});
+ assert.equal(plannerProfileFor(tiny.complexity),'planner_small');
+ const large=adaptivePlannerEnvelope({requirements:40,slices:4,ownedPaths:2,packetChars:90000,externalEvidenceCount:0,delta:false,spentCredits:0});
+ assert.equal(plannerProfileFor(large.complexity),'premium_probe');
 });
